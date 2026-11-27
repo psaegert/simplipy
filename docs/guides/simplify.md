@@ -533,8 +533,11 @@ not its true value, the rule is not in the `strict` set (`exp(-0.1*x0)` and
 ```python
 engine.simplify('exp(x0)/exp(x0)')        # -> '1'    (inf/inf is nan in float64 past x0 = 709.78)
 engine.simplify('x0*x1/x1')               # -> 'x0'   (x0*x1 can overflow first)
-engine.simplify('rootn(exp(800.5), 2)')   # -> 'exp(1601/4)'
+engine.simplify('x0*exp(1000)/exp(1000)')  # -> 'x0'   (exp(1000)/exp(1000) is 1, float64's inf/inf nan)
 ```
+
+A fully numeric part is valued whole, and its value is the cheapest the mode admits: float64's
+`inf` for `rootn(exp(800.5), 2)` (its true value, `exp(1601/4)`, is admitted too, and dearer).
 
 A pole is not an overflow (`atanh(1)` and `log(0)` are infinite exactly), and saturation is
 not one either: `tanh(20)` is exactly `1.0` in float64 without leaving the range, so

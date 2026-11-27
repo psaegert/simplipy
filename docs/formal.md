@@ -737,11 +737,22 @@ shipped row satisfies $J \in L_m$ in its file spelling and in every entry $m$ se
   through a range event; in `permissive` no value, or an infinity, in the table) the part is
   that atom, so no law reaches it: `0*tan(asin(1))` and `tan(asin(1))/tan(asin(1))` are NaN in
   `permissive`, `exp(t)/exp(t)` with `t = tan(asin(1))` is NaN in both modes, while
-  `x*exp(1000)/exp(1000)` is `x`. A step inside a fully numeric part is admitted for the whole
-  part, not only for the operand it rewrites (`1/sin(np.pi)` keeps float64's 8.2e15 in `strict`:
-  `sin(np.pi)` alone is 0, but `1/0` is no value of the whole), and `permissive`'s own
-  simplifications never act on a fully numeric operand (`asin(sin(4))` keeps its value,
-  $\pi - 4$).
+  `x*exp(1000)/exp(1000)` is `x`. Once built, the part stands as the constructors built it
+  only where the evaluator reads that as the part (in `strict`, where float64 gives it the part's
+  double); where a law or the exact arithmetic between its numbers moved float64's value, the part
+  is the cheapest expression the evaluator admits for it, the built form among the candidates
+  where it is admitted (`log(sin(1e-20 + np.pi))` is float64's -36.63870901270898, not the NaN of
+  the built `log(-sin(1e-20))`; `ceil(1/0.9999999999999999)` is 2). `complexity` parses with the
+  same evaluator, so its reading is the walk's start. A step inside a fully numeric part is
+  admitted for the whole part, not only for the operand it rewrites (`1/sin(np.pi)` keeps
+  float64's 8.2e15 in `strict`: `sin(np.pi)` alone is 0, but `1/0` is no value of the whole). The
+  whole part is read on the canonical form too: in a sum or a product that is not fully numeric,
+  its fully numeric members are one part, their sum or their product, and a product raised to a
+  fully numeric exponent raises its part with it, so a step on one member is admitted for that
+  part, and where a member would fold alone the part folds whole
+  (`x*(sin(np.pi)/sin(np.pi))` is `x`, float64's 1, never `x*0/0`; `1/(x*sin(np.pi))` keeps
+  float64's reciprocal 8.2e15, never `inf/x`). `permissive`'s own simplifications never act on a
+  fully numeric operand (`asin(sin(4))` keeps its value, $\pi - 4$).
 
   *A literal on the recognition list.* A decimal literal that float64 reads as exactly the
   double of a short symbolic number is read as that number, its sign outside it: the list is
@@ -760,9 +771,10 @@ shipped row satisfies $J \in L_m$ in its file spelling and in every entry $m$ se
   the constants as for any family). The interval layer reads a positive base under a
   non-integer exponent by its four corner powers, so `acosh(1/pi^(1/6))` classifies as `nan`.
   No constructor folds a transcendental in any mode. The pass reaches an enclosing node before
-  its children, so `rootn(exp(19.11787581094798), 2)` is `14170.787488305119` in `strict` and
-  `14170.787488305128` in `permissive` (the root of e^19.11787581094798, the decimal read
-  exactly, is 14170.7874883051273...); `asin(1e-8)` is `1e-8` in both;
+  its children, and a whole part is read as written, so `rootn(exp(19.11787581094798), 2)` is
+  `14170.787488305117` in `strict` (float64's root of its exp) and `14170.787488305128` in
+  `permissive` (the root of e^19.11787581094798, the decimal read exactly, is
+  14170.7874883051273...); `asin(1e-8)` is `1e-8` in both;
   `sin(91618929858.17857)` is `-0.9807991153359534` in `strict` and `-0.9807984116169761` in
   `permissive`, whose argument is the decimal itself and not its nearest double; `sin(1)`
   stays in both (its float costs more). `atanh(tanh(30))` is `30` in `permissive`, the table's
@@ -915,15 +927,28 @@ literal as it is written, and the 1,100-bit cap keeps the literals finite (L5).
 the 34-digit exact product `0.0900000000000000240000000000000016` costs its 34 digits. A mode
 that may write a cheaper value of the same number writes it, once, where the literal lands (a
 sum's constant term, a coefficient, a power's literal operand beside a non-literal one, a
-function's argument in `permissive`, the root of a state). `strict` writes float64's own value:
-a literal at the double float64 reads it as (`0.1234567890123456789` is
-`0.12345678901234568`), and a number the constructors make from literals at the double nearest
-that operation on their doubles, computed exactly and rounded once, which for two literals is
-float64's own value of it (`x*0.30000000000000004*0.30000000000000004` is
-`0.09000000000000002*x`, `x*0.7234567890123457*1.3821548250604163` is `0.9999292916561291*x`),
-each where that decimal is cheaper than the exact value (`0.1 + 0.2` is `0.3`). `permissive`
+function's argument in `permissive`, the root of a state). `strict`'s arithmetic between numbers
+has one reading (ruling 24's text, the owner's R3 decision of 2026-11-27): a fully numeric part as
+written is valued whole (the fold, above), float64's double of the part or its exact value, the
+cheaper, and never the exact value rounded once (`0.7234567890123457*1.3821548250604163` alone,
+or as an addend, is float64's `0.9999292916561291`; the exact product's nearest double,
+`0.9999292916561292`, is neither); a literal lands at the double float64 reads it as
+(`0.1234567890123456789` is `0.12345678901234568`); and a coefficient or constant term the
+constructors combine from literals that are no part as written is a rule step with a variable
+(ruling 23), written as float64's value of the operation, for more than two literals that
+operation on their doubles computed exactly, where that decimal is cheaper than the exact value
+(`x*0.30000000000000004*0.30000000000000004` is `0.09000000000000002*x`,
+`x*0.7234567890123457*1.3821548250604163` is `0.9999292916561291*x`, `0.1 + 0.2` is `0.3`).
+`permissive`
 writes whichever of the two doubles around the exact value prints shorter
-(`0.9999292916561292*x`). An integer keeps its exact spelling in both. The float64 domain admits a number
+(`0.9999292916561292*x`), a fully numeric part's value too (`5.103636245534446*cos(1)` is
+`2.757506431774477`, not the nearest `2.7575064317744764`), and a coefficient that is a quotient
+by a decimal as the reciprocal of one of the two doubles around its reciprocal where that prints
+shorter, as `strict` writes a quotient by a rounded divisor (`x/(4*3.1415926535897*8.854e-12)` is
+`x/1.112626454195328e-10` in both). An integer keeps its exact spelling in both, the integer of a
+reciprocal too (`x/89875517873681764`). A piece whose
+exact value is zero and which float64 reads as -0 keeps its sign bit (`(-0.0)^3` prices as
+`-0.0`). The float64 domain admits a number
 only where its numerator and denominator are at most $2^{1022}$ and holds any other value in
 *pieces* -- a numeric string as written, or a sum, product or integer power of numbers that
 would leave the domain. Pieces whose exact value is a number within the 1,100-bit cap price as

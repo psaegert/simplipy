@@ -1040,13 +1040,19 @@ class SimpliPyEngine(_Evaluation):
         floats ``tanh`` saturates to ``1``; past an overflow the true value is accepted as
         well, so ``exp(x)/exp(x)`` is ``1``), and ``permissive`` real numbers
         (``atanh(tanh(x))`` is ``x``) and also what holds only up to sign or domain
-        (``(x^2)^(1/2)`` is ``x``, where ``strict`` gives ``abs(x)``). A ground
-        constant is read as written in every mode: folding it to its float is a step of
+        (``(x^2)^(1/2)`` is ``x``, where ``strict`` gives ``abs(x)``). A fully numeric
+        part is read whole, by the ground evaluator :meth:`simplify` reads it with: a part
+        whose only value is NaN or an infinity is that atom (``0*cot(np.pi)`` is NaN in
+        ``permissive``, ``0*exp(1e30)`` NaN in ``strict``, whose reals do not reach that
+        far), and a part whose constructed form is not the part to the evaluator is the
+        value the evaluator admits for it (``log(sin(1e-20 + np.pi))`` is float64's
+        -36.6387 in ``strict``, not ``log(-sin(1e-20))``). Otherwise a ground constant is
+        read as written in every mode: folding it to its float is a step of
         :meth:`simplify`'s walk in ``strict`` and ``permissive``, not part of the reading.
         This prices that form, on the
-        CERTIFIED canonical state (the same certificate-carrying canonicalization the
-        simplify chain runs on), with the one codebook (the unified measure mu). It is the
-        measure :meth:`simplify` descends in that mode, so for every mode
+        CERTIFIED canonical state (the same parse and certificate-carrying canonicalization
+        the simplify chain starts from), with the one codebook (the unified measure mu). It
+        is the measure :meth:`simplify` descends in that mode, so for every mode
         ``complexity(simplify(e, mode=m), mode=m) <= complexity(e, mode=m)``. Prices in
         different modes price different readings and are not comparable across modes;
         :func:`simplipy.mining.cross_mode_complexity` prices answers of every mode on one
