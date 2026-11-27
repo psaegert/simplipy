@@ -161,12 +161,13 @@ def test_a_change_of_kind_on_a_run_is_refused_in_strict(lhs, rhs) -> None:
     assert ops.pow(ops.erfc(x), math.inf) == 1.0 and ops.pow(ops.exp(x), -math.inf) == math.inf
 
 
-#: Held in `core` by the range standard (F5, F6: "at a range event, when one is the true value"),
-#: though the answer overflows where the input is finite and far from float64's limits: the left
-#: side's double is the true value, and the right side's operation underflows or overflows. Pinned
-#: as they stand: the semantics accepts them in either direction (pre-audit review, a question
-#: for the owner).
-RANGE_STANDARD_EITHER_WAY = [
+#: J-5 (owner, 2026-11-27, "No"; the wording the coordinator's): "An answer's own range event excuses
+#: nothing. Where only the answer over- or underflows (to +-inf, to 0, or to NaN through an overflow
+#: inside it) and its float64 value then differs from the true value at that point, the rule is
+#: refused. The input's range events keep their excuse." Held in `core` by the range standard
+#: before (F5, F6: "at a range event, when one is the true value"); refused in strict now
+#: (`_contract.answer_left_range`, `answer_misread`), held in permissive by its own criterion.
+ANSWER_LEAVES_THE_RANGE = [
     # strict length-4 file: exp(-0.1 x) is finite for x > -7097; exp(x) underflows below -745, so
     # the right side is +inf there (5.5e34 against +inf at x = -800). The engine's strict answer
     # for exp(-0.1*x0) is 1/exp(x0)^(0.1).
@@ -176,12 +177,59 @@ RANGE_STANDARD_EITHER_WAY = [
 ]
 
 
-@pytest.mark.parametrize('lhs, rhs', RANGE_STANDARD_EITHER_WAY)
-def test_the_range_standard_admits_an_answer_that_overflows(lhs, rhs) -> None:
+@pytest.mark.parametrize('lhs, rhs', ANSWER_LEAVES_THE_RANGE)
+def test_an_answers_own_range_event_excuses_nothing(lhs, rhs) -> None:
+    """J-5: only the answer overflows, to +inf against the true 5.5e34 (7.378 at x = 800)."""
     r = _judge(lhs, rhs)
-    assert r['tier'] == 'core', r
+    assert r['tier'] == 'permissive' and r['realised'] is False, r
+    assert 'ANSWER-RANGE' in (r.get('f64_kinds') or ()) or r.get('f64_bar', {}).get('ok') is False, r
     assert ops.exp(-0.1 * -800.0) == pytest.approx(5.54062238439351e+34)
     assert ops.rootn(ops.exp(-800.0), -10.0) == math.inf
+
+
+#: J-5 where the ruling's first sentence left it open (coordinator, 2026-11-27): a NaN made by an
+#: overflow inside the answer counts as +-inf (`sin(2*x0)` is NaN at the largest double, 2*x0
+#: overflowing, against the true -0.0099; `sinh(x0)/cosh(x0)` NaN past 710 against the true 1); a
+#: subnormal input counts as nonzero (`floor(x0/2)` is -0.0 at x0 = -5e-324, x0/2 underflowing,
+#: against the true -1).
+ANSWER_LEAVES_THE_RANGE_OPEN_CASES = [
+    ('* * 2 sin _0 cos _0', 'sin * 2 _0'),
+    ('tanh ?0', '/ sinh ?0 cosh ?0'),
+    ('floor / floor _0 2', 'floor / _0 2'),
+]
+
+
+@pytest.mark.parametrize('lhs, rhs', ANSWER_LEAVES_THE_RANGE_OPEN_CASES)
+def test_an_answers_nan_or_zero_from_its_own_range_event_is_refused(lhs, rhs) -> None:
+    r = _judge(lhs, rhs)
+    assert r['tier'] == 'permissive', r
+    assert 'ANSWER-RANGE' in (r.get('f64_kinds') or ()) or r.get('f64_bar', {}).get('ok') is False, r
+    assert math.isnan(ops.sin(2 * 1.7976931348623157e+308))
+    assert ops.floor(ops.floor(-5e-324) / 2) == -1.0 and ops.floor(-5e-324 / 2) == 0.0
+
+
+def test_an_answers_zero_that_is_its_true_value_is_kept() -> None:
+    """J-5 refuses where the answer's double differs from its true value, so the answer is never
+    worse than the input: `floor(erfc(cosh(x0)))` is 0 at x0 = 6 (erfc underflows), its true value,
+    while only the input's float64 is wrong there (`floor(erfc(erfc(6)))` reads 1, the true value
+    0). Length-4 strict, core."""
+    r = _judge('floor erfc erfc ?0', 'floor erfc cosh ?0')
+    assert r['tier'] == 'core', r
+    assert ops.floor(ops.erfc(ops.erfc(6.0))) == 1.0 and ops.floor(ops.erfc(ops.cosh(6.0))) == 0.0
+
+
+#: The reverse stays admitted: the input overflows or underflows, the answer stays in range with the
+#: true value (the range standard).
+INPUT_LEAVES_THE_RANGE = [
+    ('rootn exp _0 (-10)', 'exp * -0.1 _0'),      # +inf at -800 against the true 5.5e34
+    ('* exp ?0 exp neg ?0', '1'),                 # inf*0 is NaN past 710 against the true 1
+]
+
+
+@pytest.mark.parametrize('lhs, rhs', INPUT_LEAVES_THE_RANGE)
+def test_an_input_that_leaves_the_range_keeps_the_range_standard(lhs, rhs) -> None:
+    r = _judge(lhs, rhs)
+    assert r['realised'] is not False or 'ANSWER-RANGE' not in (r.get('f64_kinds') or ()), r
 
 
 def test_the_counterexamples_are_real() -> None:

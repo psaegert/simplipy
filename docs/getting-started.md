@@ -43,8 +43,10 @@ it takes is either reproduced by float64 itself (within 8 units in the last plac
 the real numbers with float64 giving both sides the same kind of value (both finite, the same
 infinity, or both undefined). That promise is made per step, not for the whole answer: where
 float64 rounds badly (near a pole, a jump or a saturation) the answer can differ from float64's
-evaluation of your input by more than rounding. The training-only `Mode.permissive` reads the
-reals' values and trades soundness for recall: `atanh(tanh(t)) → t` is true for every real `t`
+evaluation of your input by more than rounding. Where only a step's answer overflows or
+underflows, to an infinity, 0 or NaN that is not its true value, strict refuses the step. The
+training-only `Mode.permissive` reads the reals' values and trades soundness for recall:
+`atanh(tanh(t)) → t` is true for every real `t`
 yet returns `inf` in float64 once `tanh` saturates to exactly `1.0` at large `|t|`, so strict
 does not serve it and permissive does. The `real` mode is retired: naming it raises. The
 [simplification guide](guides/simplify.md) covers the modes, the search

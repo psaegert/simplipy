@@ -931,6 +931,47 @@ pub fn kind_holds(
     a.is_finite() && b.is_finite() && valued() == Some(true) && agrees() == Some(true)
 }
 
+/// J-5 (owner, 2026-11-27): AN ANSWER'S OWN RANGE EVENT EXCUSES NOTHING. At a probe where float64's
+/// left side (the input) stayed in range (`l_in`) and an operation of the right side (the answer)
+/// overflowed or underflowed (`r_in` false, `numeric::RangeKind`), making the answer `r` +-inf, 0
+/// or NaN (the events do not tell an overflow from an underflow), the rule is refused in strict
+/// where the answer's double also differs from its true value there (`answer_misread`):
+/// `exp(-0.1*x) -> rootn(exp(x), -10)` is +inf at x = -800, where the true value is 5.5e34. The
+/// input's range events keep the range standard's excuse. The judge's lane reads the same
+/// (`_contract.answer_left_range`).
+pub fn answer_left_range(r: f64, l_in: bool, r_in: bool) -> bool {
+    l_in && !r_in && (r.is_infinite() || r == 0.0 || r.is_nan())
+}
+
+/// J-5: does the answer's double `r` differ from the answer's true value at the probe `row`, read
+/// at float resolution (`interval::float_resolution` against a name bound to `r`)? `false` where
+/// they agree, where the reals give the answer no value, and where nothing was read, as the
+/// judge's lane reads it (`_contract.answer_misread`).
+fn answer_misread(
+    rhs: &[String],
+    r: f64,
+    var_names: &[String],
+    row: &[f64],
+    ops: &Operators,
+) -> bool {
+    use crate::interval::FloatReading;
+    const ANSWER: &str = "<answer>";
+    let mut names = var_names.to_vec();
+    names.push(ANSWER.to_string());
+    let env: Vec<(String, String, String)> = row
+        .iter()
+        .chain(std::iter::once(&r))
+        .map(|&x| crate::table::val_spec(&crate::table::val_of_f64(x)))
+        .collect();
+    match crate::interval::float_resolution(rhs, &[ANSWER.to_string()], &names, &env, ops) {
+        FloatReading::Differ => true,
+        FloatReading::Doubles(a, b) => {
+            !a.is_nan() && crate::table::f64_agree(a, b) != crate::table::Cmp::Eq
+        }
+        FloatReading::Agree | FloatReading::Unread => false,
+    }
+}
+
 /// THE READING AT FLOAT RESOLUTION AT A PROBE'S DOUBLES (P3, `interval::float_resolution`): both
 /// sides at `row`, each name of `var_names` bound to its double exactly, as the judge reads a
 /// point (`_contract._float_reading`): a rigorous enclosure first, else the table at the precision
@@ -1335,21 +1376,21 @@ pub fn f64_magnitudes_mint(
             .collect();
         let (yl, el) = tl.eval_columns_events(&cols, &[], n);
         let (yr, er) = tr.eval_columns_events(&cols, &[], n);
-        (
-            yl,
-            yr,
-            el.iter()
-                .zip(&er)
-                .map(|(a, b)| *a || *b)
-                .collect::<Vec<bool>>(),
-        )
+        (yl, yr, el, er)
     };
-    let (yl, yr, events) = eval(&rows);
+    let (yl, yr, el, er) = eval(&rows);
+    let events: Vec<bool> = el.iter().zip(&er).map(|(a, b)| *a || *b).collect();
     let valued = |row: &[f64]| {
         let cols1: Vec<Vec<f64>> = row.iter().map(|&x| vec![x]).collect();
         crate::hiprec::reals_both_valued(lhs, &[], rhs, &[], ops, var_names, &cols1, 0)
     };
     for (i, row) in rows.iter().enumerate() {
+        if crate::table::f64_agree(yl[i], yr[i]) != crate::table::Cmp::Eq
+            && answer_left_range(yr[i], !el[i], !er[i])
+            && answer_misread(rhs, yr[i], var_names, row, ops)
+        {
+            return false; // J-5: the answer's own range event excuses nothing
+        }
         if crate::table::f64_agree(yl[i], yr[i]) == crate::table::Cmp::Eq
             || kind_holds(yl[i], yr[i], || valued(row), || Some(true))
         {
@@ -1660,6 +1701,27 @@ fn deployed_exact_over(
             !(in_l && in_r)
         })
     };
+    // J-5: each side's range events at a probe, read whether or not the caller defers the range
+    // standard's rows (`answer_left_range`, `answer_misread`)
+    let side_reader = (!ground)
+        .then(|| {
+            let arity: std::collections::HashMap<String, u8> = lhs
+                .iter()
+                .chain(rhs)
+                .filter_map(|t| ops.arity_of(t).map(|a| (t.clone(), a)))
+                .collect();
+            let l = crate::table::Expr::compile(lhs, var_names, &arity).ok()?;
+            let r = crate::table::Expr::compile(rhs, var_names, &arity).ok()?;
+            Some((l, r))
+        })
+        .flatten();
+    let answer_alone_left = |b: f64, row: &[f64]| {
+        side_reader.as_ref().is_some_and(|(l, r)| {
+            let in_l = l.eval_f64(row).is_none_or(|(_, ok)| ok);
+            let in_r = r.eval_f64(row).is_none_or(|(_, ok)| ok);
+            answer_left_range(b, in_l, in_r) && answer_misread(rhs, b, var_names, row, ops)
+        })
+    };
     // a pole's sign at an isolated point is not promised (`pole_sign_reading`): along a data
     // variable or a fitted constant, or at a sort's isolated value, whose null set it is
     let pole_reader = (!ground)
@@ -1692,6 +1754,16 @@ fn deployed_exact_over(
     for i in 0..n {
         if same(yl[i], yr[i]) {
             continue;
+        }
+        if answer_alone_left(yr[i], &rows[i]) {
+            // J-5: the answer's own range event excuses nothing, refused in both readings
+            return DeployedExact {
+                ok: false,
+                probes: n,
+                first: Some(used.iter().map(|&v| rows[i][v]).collect()),
+                range_rows,
+                kind_rows,
+            };
         }
         match kind_reading(yl[i], yr[i], &rows[i]) {
             Some(true) => continue,

@@ -191,7 +191,10 @@ largest, where no operation of either side overflows or underflows; its second, 
 true in the reals and both sides have one kind at all those points (`sinh(asinh(x0)) → x0` is 66
 ULP off at 1e100 and holds by the second). At a point
 where one does, the rewrite may give the true value instead, as the canonical constructors do,
-so `rootn(exp(x0), 2) → exp(x0/2)` is `core` although `exp` overflows past 709.78. Where no
+so `rootn(exp(x0), 2) → exp(x0/2)` is `core` although `exp` overflows past 709.78. Only the
+input's range events excuse: where only the answer overflows or underflows, to ±inf, to 0 or to
+NaN, and its value then differs from its true value, `strict` refuses the rule
+(`exp(-0.1*x0) → rootn(exp(x0), -10)` is +inf at x0 = -800, where the true value is 5.5e34). Where no
 rung of the precision ladder reads the true values there, they are read at float resolution, as
 `permissive` reads a point, and where that reads nothing and one side alone left the range, that
 side's true value is read against the other side's double: `besselk(1, x0) - besselk(-1, x0) →

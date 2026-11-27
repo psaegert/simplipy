@@ -2942,6 +2942,27 @@ def kind_holds(dv, valued, agrees=None):
     return agrees()
 
 
+def answer_left_range(left, right, left_in, right_in):
+    """J-5 (owner, 2026-11-27) at float64's point: did only the answer `right` leave float64's
+    range (`left_in`, `right_in`: no operation of the side overflowed or underflowed,
+    `numeric::RangeKind`), to +-inf, to 0 or to NaN? The core's range events do not tell an
+    overflow from an underflow, so a NaN counts whichever made it. Whether that refuses is
+    `answer_misread`'s (the core's `battery::answer_left_range`)."""
+    right = float(right)
+    return left_in and not right_in and (math.isinf(right) or right == 0 or math.isnan(right))
+
+
+def answer_misread(tr, right, env):
+    """J-5: does the answer's double `right` differ from the answer's true value at float64's point
+    `env` (each name bound to its double), read at float resolution (`_float_reading`)? False where
+    they agree, where the reals give the answer no value there, and where nothing was read (the
+    range standard then reads the point as before). The core's `battery::answer_misread`."""
+    def exact():
+        return {k: mpf(float(x)) for k, x in env.items()}
+
+    return _float_reading(tr, _double_leaf(right), exact) == 'differ'
+
+
 def _double_leaf(x):
     """A double as a literal leaf of the exact value it is (an infinity or NaN as itself)."""
     x = float(x)
@@ -5416,9 +5437,10 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                 return True
             return None if reading is None else reading == 'agree'
         try:
-            in_range = [True]
+            l_in, r_in = [True], [True]
             with np.errstate(all='ignore'):
-                _dl, _dr = d_eval(tl, tl_env, in_range), d_eval(tr, tl_env, in_range)
+                _dl, _dr = d_eval(tl, tl_env, l_in), d_eval(tr, tl_env, r_in)
+            in_range = [l_in[0] and r_in[0]]
             out['seen'] = True
             out['finite_f64'] = out['finite_f64'] or bool(np.isfinite(_dl))
             _dcl, _dcr = cls_np(_dl), cls_np(_dr)
@@ -5471,6 +5493,21 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                     out['kinds'].add('POLE-SIGN')
                     out['read'] += 1
                     return
+            if not exact_point and dv != 'eq' and answer_left_range(_dl, _dr, l_in[0], r_in[0]) \
+                    and answer_misread(tr, _dr, tl_env):
+                # J-5 (owner, 2026-11-27): AN ANSWER'S OWN RANGE EVENT EXCUSES NOTHING. Where only
+                # the answer over- or underflows (to +-inf, to 0, or to NaN) and its double then
+                # differs from its true value here, both of strict's readings refuse: `exp(-0.1*x0)
+                # -> rootn(exp(x0), -10)` is +inf at x0 = -800 (the true value 5.5e34),
+                # `2*sin(x0)*cos(x0) -> sin(2*x0)` NaN at the largest double. The input's range
+                # events keep their excuse (the range standard below), and so does an answer whose
+                # 0 is its true value (`floor(erfc(cosh(x0)))` at 6, where only the input's
+                # float64 is wrong)
+                out['read'] += 1
+                out['kinds'].add('ANSWER-RANGE')
+                out['bad'].append((dv, point))
+                out['kind_bad'].append((dv, point))
+                return
             if not exact_point and not in_range[0] and not snapped and v == 'eq':
                 # THE f64 STANDARD: an operation of either side overflowed or underflowed,
                 # and the rewrite gives the true value -- an agreeing observation
