@@ -14,6 +14,7 @@ import math
 import random
 from fractions import Fraction
 
+import numpy as np
 import pytest
 import yaml
 
@@ -46,7 +47,7 @@ def bare():
 
 class TestF64FoldReadsTheNearestDouble:
     """`f64_fold` evaluates a ground function at the f64 nearest to its literal, with the
-    system libm the deployed evaluator uses."""
+    system libm the deployed evaluator uses; a fully numeric part is float64's double of it."""
 
     def test_a_large_argument_folds_to_the_evaluators_value(self, bare) -> None:
         # sin amplifies the double rounding of 9161892985817857 / 10^5 into a 3e-6 error:
@@ -57,9 +58,16 @@ class TestF64FoldReadsTheNearestDouble:
     # (the last fraction is left out: its fold is not cheaper than the fraction, so it stays)
     @pytest.mark.parametrize('p, q', FRACTIONS[:4])
     @pytest.mark.parametrize('fn', ['log', 'sin', 'atan'])
-    def test_every_fold_reads_the_correctly_rounded_argument(self, bare, fn, p, q) -> None:
-        (folded,) = bare.simplify([fn, '/', str(p), str(q)], mode=Mode.strict)
-        assert float(folded) == getattr(math, fn)(float(Fraction(p, q)))
+    def test_every_fold_reads_float64s_double_of_the_part(self, bare, fn, p, q) -> None:
+        # `fn(p/q)` spelled with a quotient of two literals is one fully numeric part, valued
+        # whole: float64's double of it in the written order (ruling 24's text, R3), the
+        # function of float(p)/float(q), as the deployed evaluator computes it. (Until the fix
+        # round the fold read the correctly rounded p/q, which the deployed evaluator does not.)
+        tokens = [fn, '/', str(p), str(q)]
+        (folded,) = bare.simplify(tokens, mode=Mode.strict)
+        assert float(folded) == getattr(math, fn)(float(p) / float(q))
+        deployed = bare.as_callable(tokens, variables=['x0'])
+        assert float(folded) == float(np.asarray(deployed(np.array([1.0]))).ravel()[0])
 
     @pytest.mark.parametrize('fn', ['sin', 'atan'])
     def test_small_arguments_fold_to_the_evaluators_value(self, bare, fn) -> None:

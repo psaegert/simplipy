@@ -218,11 +218,6 @@ class TestTheComplexityDocstring:
 # Counterexamples to `complexity(simplify(e, mode=m), mode=m) <= complexity(e, mode=m)`, found by the
 # pre-audit review against 3a6ed3a (input price -> answer price, milli-bits, permissive):
 _DESCENT_COUNTEREXAMPLES = [
-    # P-1: the reading takes the absorbing element (0*u = 0, 1^u = 1, u^0 = 1) over a ground
-    # subtree it reads as written, while the walk folds that subtree to an undefined value first
-    ('0*cot(np.pi)', 'nan'),                       # 2000 -> 8000
-    ('pow(1, sqrt(log(6.674e-11)))', 'nan'),       # 2000 -> 8000
-    ('pow(pow(-2, np.pi), 0)', 'nan'),             # 2000 -> 8000
     # P-2: the walk joins the reciprocals of a product holding floor/ceil into one reciprocal and
     # the joined product reads distributed (x0*(x0 - 1) as x0^2 - x0): a costlier state
     ('1/(x0*(x0 - 1)*floor(x2))', '1/(floor(x2)*(x0^2 - x0))'),            # 44000 -> 44585
@@ -231,25 +226,34 @@ _DESCENT_COUNTEREXAMPLES = [
 ]
 # ... and in strict, the default mode (input price -> answer price):
 _STRICT_DESCENT_COUNTEREXAMPLES = [
-    # S-1: the reading takes the true value past an overflow (0*u = 0, a finite addend beside an
-    # infinity), while the walk folds the overflowing ground part to float64's infinity first
-    ('0*pow(3, 123456789012345678901234567890)', 'nan'),                      # 2000 -> 8000
-    ('exp(123456789012345678901234567890)*0', 'nan'),                         # 2000 -> 8000
-    ('pow(10, 123456789012345678901234567890) + x0/-0.0', '(-inf)*x0 + inf'),  # 17000 -> 28000
-    # S-2: the reading drops `abs` over a power of a ground base it takes as nonnegative (rootn,
-    # asin of a positive), while the walk folds that base to NaN first and keeps the abs
-    ('abs(pow(pow(-2, 0.5), x1))', 'abs(nan^(x1))'),                          # 21170 -> 23000
-    ('abs(pow(asin(1.5), x2))', 'abs(nan^(x2))'),                             # 21585 -> 23000
     # S-3: the print of the state re-reads one sign dearer (inside max, beside a sibling)
     ('max(x1, -(max(x1, x2)*tanh(3) + x2))', 'max(x1, max(x1, x2)*tanh(-3) - x2)'),  # 58000 -> 59000
     # S-4: the reading groups a shared number while a named constant is used twice; the walk drops
     # one use (C^0 = 1) and distributes the number, paying it twice
     ('(pow(<constant_g>, x2) + x0)*6.674e-11 + pow(<constant_g>, 0)',
      '6.674e-11*x0 + 6.674e-11*<constant_g>^(x2) + 1'),                       # 110612 -> 128224
-    # S-5: the reading lands the reciprocal of an integer coefficient on a double, the walk keeps
+]
+# The counterexamples the fix round closed: complexity's reading parses every fully numeric part as
+# the walk does, whole, so the walk starts at the reading (input price -> answer price at 3a6ed3a).
+_CLOSED_DESCENT_COUNTEREXAMPLES = [
+    # P-1: the reading took the absorbing element (0*u = 0, 1^u = 1, u^0 = 1) over a ground
+    # subtree it read as written, while the walk folded that subtree to an undefined value first
+    ('permissive', '0*cot(np.pi)'),                                          # 2000 -> 8000
+    ('permissive', 'pow(1, sqrt(log(6.674e-11)))'),                          # 2000 -> 8000
+    ('permissive', 'pow(pow(-2, np.pi), 0)'),                                # 2000 -> 8000
+    # S-1: the reading took the true value past an overflow the reals cannot read (0*u = 0, a
+    # finite addend beside an infinity), while the walk folded the overflowing ground part to
+    # float64's infinity first; both read float64's value now
+    ('strict', '0*pow(3, 123456789012345678901234567890)'),                  # 2000 -> 8000
+    ('strict', 'exp(123456789012345678901234567890)*0'),                     # 2000 -> 8000
+    ('strict', 'pow(10, 123456789012345678901234567890) + x0/-0.0'),         # 17000 -> 28000
+    # S-2: the reading dropped `abs` over a power of a ground base it took as nonnegative (rootn,
+    # asin of a positive), while the walk folded that base to NaN first and kept the abs
+    ('strict', 'abs(pow(pow(-2, 0.5), x1))'),                                # 21170 -> 23000
+    ('strict', 'abs(pow(asin(1.5), x2))'),                                   # 21585 -> 23000
+    # S-5: the reading landed the reciprocal of an integer coefficient on a double, the walk kept
     # the exact integer
-    ('1/(pow(log(-1e400), x1)/123456789012345678901234567890)',
-     '123456789012345678901234567890/nan^(x1)'),                              # 75242 -> 118318
+    ('strict', '1/(pow(log(-1e400), x1)/123456789012345678901234567890)'),   # 75242 -> 118318
 ]
 
 
@@ -268,7 +272,13 @@ class TestTheDescentBound:
         answer = engine.simplify(expression, mode=mode)
         assert engine.complexity(answer, mode=mode) <= engine.complexity(expression, mode=mode)
 
-    @pytest.mark.xfail(strict=True, reason='pre-audit P-1/P-2: permissive answers priced above their '
+    @pytest.mark.parametrize('mode, expression', _CLOSED_DESCENT_COUNTEREXAMPLES)
+    def test_the_closed_counterexamples(self, engine: SimpliPyEngine, mode: str, expression: str) -> None:
+        got = engine.simplify(expression, mode=mode)
+        assert engine.complexity(got, mode=mode) <= engine.complexity(expression, mode=mode)
+        assert engine.simplify(got, mode=mode) == got
+
+    @pytest.mark.xfail(strict=True, reason='pre-audit P-2: permissive answers priced above their '
                                            'input; the owner decides re-mine or after 0.15')
     @pytest.mark.parametrize('expression, answer', _DESCENT_COUNTEREXAMPLES)
     def test_the_counterexamples(self, engine: SimpliPyEngine, expression: str, answer: str) -> None:
@@ -276,7 +286,7 @@ class TestTheDescentBound:
         got = engine.simplify(expression, mode='permissive')
         assert engine.complexity(got, mode='permissive') <= engine.complexity(expression, mode='permissive')
 
-    @pytest.mark.xfail(strict=True, reason='pre-audit S-1..S-5: strict answers priced above their '
+    @pytest.mark.xfail(strict=True, reason='pre-audit S-3, S-4: strict answers priced above their '
                                            'input; the owner decides re-mine or after 0.15')
     @pytest.mark.parametrize('expression, answer', _STRICT_DESCENT_COUNTEREXAMPLES)
     def test_the_strict_counterexamples(self, engine: SimpliPyEngine, expression: str, answer: str) -> None:

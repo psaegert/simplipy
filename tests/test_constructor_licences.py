@@ -1012,12 +1012,15 @@ class TestPermissiveTakesTheBestOfBoth:
         the `exp` a 9-digit literal first and left its root (66,912 milli-bits)."""
         from simplipy import Mode
         source = ['rootn', 'exp', '19.11787581094798', '2']
-        assert bare.simplify(list(source), mode=Mode.strict) == ['14170.787488305119']
+        # strict writes float64's double of the whole part, the root of float64's exp
+        # (14170.787488305117; until the fix round 14170.787488305119, the double of the
+        # constructors' exp(9.55893790547399), which the ground evaluator refuses for the part)
+        assert bare.simplify(list(source), mode=Mode.strict) == ['14170.787488305117']
         # permissive writes the table's value as a float: the root of e^19.11787581094798, the
-        # decimal read exactly, is 14170.7874883051273..., where float64's reading of the
-        # literal gives 14170.787488305119
+        # decimal read exactly, is 14170.7874883051273...
         assert bare.simplify(list(source), mode=Mode.permissive) == ['14170.787488305128']
-        assert bare.complexity(['14170.787488305119'], mode=Mode.strict) == 58354
+        assert bare.complexity(['14170.787488305117'], mode=Mode.strict) == \
+            bare.complexity(['14170.787488305119'], mode=Mode.strict) == 58354
         # the reading complexity prices keeps a ground constant as written in every mode
         assert bare.complexity(['asin', '1e-08'], mode=Mode.strict) == \
             bare.complexity(['asin', '1e-08'], mode=Mode.permissive)

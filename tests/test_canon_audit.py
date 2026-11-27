@@ -14,13 +14,14 @@ no rules), so they are fast and need no staged asset:
   nested sums and products: every strict answer keeps float64's kind at random points of the input
   space, every answer is a fixpoint, and no answer prices above its input in strict.
 * Known defects found by the audit are pinned as strict ``xfail`` tests, so a fix flips them
-  (canon-1 to canon-8 in the audit report): strict reads the members of a product one by one, so a
-  fully numeric factor loses the value strict gives it alone; permissive's complexity reads a fully
-  numeric part as written while simplify reads its value first; (-0.0)^3 stays unfolded; a negative
-  power of a zero product re-reads to another state; a negative half power of a sum that is -0 on a
-  region turns +inf into -inf; the infix printer writes pow(-0.0, t) as -0.0^t; an infinity a fold
-  makes absorbs a numeric factor only on a second call; a negated sum inside max prices one sign
-  above its input.
+  (canon-1 to canon-10 in the audit report): a negative power of a zero product re-reads to
+  another state; a negative half power of a sum that is -0 on a region turns +inf into -inf; the
+  infix printer writes pow(-0.0, t) as -0.0^t; a negated sum inside max prices one sign above its
+  input. Fixed by the fix round's ground-evaluation stream (the tests stay, as plain tests):
+  canon-1, strict read the members of a product one by one, so a fully numeric factor lost the
+  value strict gives it alone; canon-2, permissive's complexity read a fully numeric part as
+  written while simplify read its value first; canon-3, (-0.0)^3 stayed unfolded; canon-7, an
+  infinity a fold makes absorbed a numeric factor only on a second call.
 """
 import os
 import random
@@ -248,11 +249,8 @@ def test_fuzz_permissive_is_a_fixpoint_and_never_dearer(engine, seed) -> None:
             engine.complexity(expression, mode='permissive'), expression
 
 
-# ---------------------------------------------------------------- known defects (xfail strict)
+# ---------------------------------------------------------------- fixed in the fix round
 
-@pytest.mark.xfail(strict=True, reason='audit canon-1: strict folds the members of a product one by '
-                   'one, so a fully numeric part loses the value strict itself gives it '
-                   '(sin(np.pi)/sin(np.pi) is 1, x1*(sin(np.pi)/sin(np.pi)) is 0)')
 @pytest.mark.parametrize('expression, answer', [
     ('x1*(sin(np.pi)/sin(np.pi))', 'x1'),
     ('2*x1 + x1*(sin(np.pi)/sin(np.pi))', '3*x1'),
@@ -260,10 +258,48 @@ def test_fuzz_permissive_is_a_fixpoint_and_never_dearer(engine, seed) -> None:
 ])
 def test_a_fully_numeric_factor_keeps_its_strict_value_inside_a_product(
         engine, expression, answer) -> None:
+    # canon-1 (0 at 3a6ed3a): a product's fully numeric members are one part, read whole
     assert engine.simplify('sin(np.pi)/sin(np.pi)', mode='strict') == '1'
     assert engine.simplify('floor(tanh(100))/floor(tanh(100))', mode='strict') == '1'
     assert engine.simplify(expression, mode='strict') == answer
 
+
+@pytest.mark.parametrize('expression', ['1/(x1*sin(np.pi))', 'x2/(x1*sin(np.pi)*x3)',
+                                        'x1*tan(asin(1))*sin(np.pi)'])
+def test_a_product_keeps_float64s_kind_of_its_fully_numeric_part(engine, expression) -> None:
+    # canon-1b (inf/x1 at 3a6ed3a): the reciprocal of a product reads the reciprocal of its fully
+    # numeric part, 1/sin(np.pi) = 8.2e15 in float64, no 1/0; and a part float64 reads as 2 is no 0
+    answer = engine.simplify(expression, mode='strict')
+    assert 'inf' not in answer and answer != '0', answer
+    assert_strict_keeps_kinds(engine, expression, answer, grid(6))
+    assert engine.simplify(answer, mode='strict') == answer
+
+
+@pytest.mark.parametrize('mode', ['strict', 'permissive'])
+def test_an_infinity_absorbs_its_numeric_factors_in_one_call(engine, mode) -> None:
+    # canon-7 (a second call moved it at 3a6ed3a): log(0) and pi are one part of the product
+    answer = engine.simplify('x1*log(0)*np.pi', mode=mode)
+    assert engine.simplify(answer, mode=mode) == answer
+
+
+@pytest.mark.parametrize('expression', ['(-0.0)^3', '(0*(-2))^3'])
+def test_a_fully_numeric_odd_power_of_a_negative_zero_folds(engine, expression) -> None:
+    # canon-3 (unfolded at 3a6ed3a): pow(-0.0, 3) is priced as the -0 it is, its sign bit kept
+    answer = engine.simplify(expression, mode='strict')
+    assert answer == '-0.0'
+    assert engine.simplify(answer, mode='strict') == answer
+    assert engine.complexity(answer, mode='strict') <= engine.complexity(expression, mode='strict')
+
+
+@pytest.mark.parametrize('expression', ['x1 + 0*tan(asin(1))', 'x1*tan(asin(1))/tan(asin(1))',
+                                        'x1 + 0/sin(np.pi)'])
+def test_permissive_answer_never_prices_above_a_fully_numeric_input(engine, expression) -> None:
+    # canon-2 (dearer at 3a6ed3a): complexity reads a fully numeric part whole, as simplify does
+    answer = engine.simplify(expression, mode='permissive')
+    assert engine.complexity(answer, mode='permissive') <= engine.complexity(expression, mode='permissive')
+
+
+# ---------------------------------------------------------------- known defects (xfail strict)
 
 @pytest.mark.xfail(strict=True, reason='audit canon-5: a negative fractional power of a sum that is -0 '
                    'on a region is written 1/(sum)^(1/2), and float64 reads pow(-0, 0.5) as -0, so the '
@@ -288,30 +324,12 @@ def test_an_infix_answer_reads_back_to_its_own_value(engine, expression) -> None
     assert np.array_equal(kinds(vi), kinds(vo))
 
 
-@pytest.mark.xfail(strict=True, reason='audit canon-7: an infinity a fold makes (log(0)) absorbs a '
-                   'positive fully numeric factor (pi) only on a second call')
-@pytest.mark.parametrize('mode', ['strict', 'permissive'])
-def test_an_infinity_absorbs_its_numeric_factors_in_one_call(engine, mode) -> None:
-    answer = engine.simplify('x1*log(0)*np.pi', mode=mode)
-    assert engine.simplify(answer, mode=mode) == answer
-
-
 @pytest.mark.xfail(strict=True, reason='audit canon-8: strict answers a negated sum inside max one sign '
                    'dearer than its input (the infix spelling -a - b re-reads to another state)')
 def test_a_negated_sum_inside_a_lattice_head_never_prices_above_its_input(engine) -> None:
     expression = 'max(x1, -(min(x1, -0.5) + 1))'
     answer = engine.simplify(expression, mode='strict')
     assert engine.complexity(answer, mode='strict') <= engine.complexity(expression, mode='strict')
-
-
-@pytest.mark.xfail(strict=True, reason='audit canon-3: the pass folds a ground node only where the '
-                   'fold descends, and pow(-0.0, 3) prices as -0.0, so the fully numeric (-0.0)^3 '
-                   'is answered unfolded (dearer than its input, and -0.0 on a second call)')
-@pytest.mark.parametrize('expression', ['(-0.0)^3', '(0*(-2))^3'])
-def test_a_fully_numeric_odd_power_of_a_negative_zero_folds(engine, expression) -> None:
-    answer = engine.simplify(expression, mode='strict')
-    assert answer == '-0.0'
-    assert engine.simplify(answer, mode='strict') == answer
 
 
 @pytest.mark.xfail(strict=True, reason='audit canon-4: a negative fractional power of a zero product is '
@@ -321,16 +339,6 @@ def test_a_fully_numeric_odd_power_of_a_negative_zero_folds(engine, expression) 
 def test_a_negative_power_of_a_zero_product_is_a_fixpoint(engine, expression) -> None:
     answer = engine.simplify(expression, mode='strict')
     assert engine.simplify(answer, mode='strict') == answer
-
-
-@pytest.mark.xfail(strict=True, reason='audit canon-2: permissive complexity reads a fully numeric '
-                   'part as written (0*tan(asin(1)) absorbs to 0) while simplify reads its value '
-                   'first (NaN), so complexity(simplify(e)) > complexity(e)')
-@pytest.mark.parametrize('expression', ['x1 + 0*tan(asin(1))', 'x1*tan(asin(1))/tan(asin(1))',
-                                        'x1 + 0/sin(np.pi)'])
-def test_permissive_answer_never_prices_above_a_fully_numeric_input(engine, expression) -> None:
-    answer = engine.simplify(expression, mode='permissive')
-    assert engine.complexity(answer, mode='permissive') <= engine.complexity(expression, mode='permissive')
 
 
 @pytest.mark.xfail(strict=True, reason='audit canon-9: an odd root and a fractional power of one base '

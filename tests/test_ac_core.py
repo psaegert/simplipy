@@ -16,6 +16,7 @@ These are the PRODUCT gates for the AC core:
 
 from fractions import Fraction
 
+import numpy as np
 import pytest
 
 from simplipy import Mode, SimpliPyEngine
@@ -965,21 +966,24 @@ class TestTranscendentalAtomEnclosures:
 
     def test_zero_times_cofactor_is_the_positive_pole(self, engine: SimpliPyEngine) -> None:
         # These rest on `sin(np.pi) = 0`, exactly true, which float64 computes as
-        # 1.2246467991473532e-16. Each mode reads the fully numeric part first: permissive from
-        # the table, and strict as the reals' value where float64's kind agrees (both finite).
-        # The pole is reached in both: `permissive`, where 1/0 has no value, gives NaN, and
-        # strict gives float64's inverse of the zero `0*x1`, which carries x1's sign: `inf/x1`,
-        # a change of kind inside a further operation that strict's per-step guarantee allows
-        # (float64's own sign, 8.2e15/x1 for sin and abs).
+        # 1.2246467991473532e-16. Each mode reads the fully numeric part whole: permissive from
+        # the table, where the pole is reached and 1/0 has no value (NaN); strict reads the
+        # reciprocal of the product as the reciprocal of its fully numeric part (the fix round's
+        # canon-1b), float64's 8.2e15 there, where 1/0 is no value of the part: the answer keeps
+        # float64's finite value (until the fix round it was `inf/x1`).
         from conftest import require_mode_sets
         require_mode_sets()
         from simplipy import Mode
+        x = np.array([-2.5, -0.3, 0.7, 4.0])
         for tokens in (['inv', '*', 'sin', 'np.pi', 'x1'],
                        ['inv', '*', 'abs', 'sin', 'np.pi', 'x1'],
                        ['inv', '*', 'tan', 'np.pi', 'x1']):
             assert engine.simplify(list(tokens), mode=Mode.permissive) == ['float("nan")'], tokens
-            assert engine.simplify(list(tokens), mode=Mode.strict) == ['/', 'float("inf")', 'x1'], \
-                tokens
+            answer = engine.simplify(list(tokens), mode=Mode.strict)
+            assert 'float("inf")' not in answer, (tokens, answer)
+            with np.errstate(all='ignore'):
+                values = np.asarray(engine.as_callable(answer, variables=['x1'])(x), dtype=float)
+            assert np.all(np.isfinite(values)), (tokens, answer, values)
 
     def test_fuzz_row_172346(self, engine: SimpliPyEngine) -> None:
         # inv( abs(sin(np.pi)) / inv(x4 - x1 + 2*x2) ): the reciprocal cofactor

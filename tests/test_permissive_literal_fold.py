@@ -14,6 +14,7 @@ import math
 import re
 from fractions import Fraction
 
+import numpy as np
 import pytest
 import yaml
 
@@ -64,12 +65,15 @@ def test_permissive_folds_the_monster_to_its_float(engine):
     assert repr(float(exact_value(MONSTER))) == "0.46867105279529636"
 
 
-def test_f64_writes_the_double_of_the_exact_value(engine):
-    # f64 builds the EXACT value, 2e29/426738538271436458205631863649, and writes float64's
-    # double of that one number, cheaper than the 60-digit fraction: the double nearest it,
-    # where permissive takes the shorter-spelled of the two floats around it.
+def test_strict_writes_float64s_double_of_the_fully_numeric_part(engine):
+    # The whole expression is one fully numeric part, valued whole (ruling 24's text,
+    # R3): float64's double of it in the written order, 0.4686710527952964, or its exact value
+    # 2e29/426738538271436458205631863649, the cheaper. The double nearest the exact value,
+    # 0.46867105279529636 (written until the fix round), is neither, and the ground evaluator
+    # refuses it.
     out = prefix(engine, MONSTER, Mode.strict)
-    assert out == [repr(float(exact_value(MONSTER)))] == ["0.46867105279529636"], out
+    numpy_double = repr(float(4 / (np.float64("2.7167019109484434") * np.float64("3.1415926535897"))))
+    assert out == [numpy_double] == ["0.4686710527952964"], out
 
 
 @pytest.mark.parametrize("expr,expected", [
@@ -198,11 +202,12 @@ def test_stream_constant_draw_folds_to_one_literal_and_is_idempotent(engine):
     assert len(once) == 1 and "/" not in once[0] and len(once[0].replace("-", "").replace(".", "").lstrip("0")) <= 17, once
     assert list(engine.simplify(once, mode=Mode.permissive)) == once
     strict = list(engine.simplify(STREAM_DRAW, mode=Mode.strict))
-    # Phase 2c: the exact product fits the 1,100-bit cap, so the strict tier folds the subtree
-    # too (the cosine in float64, as f64 mode folds functions; the subtraction exactly). The two
-    # modes' floats differ: permissive values the whole ground subtree by the table and rounds it
-    # once (P3), the double nearest to the true value 14.817389436549068...; f64 folds in float64,
-    # and the cosine of a 9,121-radian argument carries the rounding of its argument
-    # (14.817389436549087).
-    assert len(strict) == 1 and float(strict[0]) == 14.817389436549087, strict
+    # The draw is one fully numeric part, valued whole. The two modes' floats differ: permissive
+    # values it by the table and rounds once (P3), the double nearest the true value
+    # 14.817389436549068...; strict writes float64's double of the part in the written order
+    # (ruling 24's text, R3), where the cosine of a 9,121-radian argument carries the
+    # rounding of float64's step-rounded product: 14.817389436545449. (Until the fix round strict
+    # wrote 14.817389436549087, the cosine of the exact product's double: neither float64's double
+    # of the part nor its real value, a value the ground evaluator refuses.)
+    assert len(strict) == 1 and float(strict[0]) == 14.817389436545449, strict
     assert once == ['14.81738943654907'], once

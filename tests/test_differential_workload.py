@@ -579,6 +579,17 @@ def _class(x) -> str:
     return repr(abs(x)) if x == 0 else repr(x)
 
 
+def _around(folded, real) -> bool:
+    """Is `folded` one of the two doubles around the finite real value `real` (an mpf)?"""
+    y = float(real)
+    if not (math.isfinite(y) and math.isfinite(float(folded))):
+        return False
+    with mp.workdps(60):
+        side = mp.mpf(real) - mp.mpf(y)
+    other = math.nextafter(y, math.inf if side > 0 else -math.inf) if side != 0 else y
+    return float(folded) in (y, other)
+
+
 def _bits(x: float) -> str:
     return 'nan' if x != x else repr(x)
 
@@ -711,7 +722,9 @@ def disagreements() -> tuple:
         if real is None:
             continue
         folded = _literal(probe_engine().simplify(list(tokens), mode='permissive'))
-        if folded is not None and _class(folded) != _class(real):
+        # permissive lands a fully numeric part on the shorter of the two doubles around the
+        # table's value (FX-78 L1a, P3's float resolution), as it lands a literal
+        if folded is not None and _class(folded) != _class(real) and not _around(folded, real):
             out.append(('permissive fold', tokens, folded, _class(real)))
         box = _core.table_value_set(list(tokens), arity, False)
         if not _contains(box, real):

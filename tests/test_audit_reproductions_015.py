@@ -233,15 +233,13 @@ def test_F42_a_certificate_carries_its_mode_and_is_licensed_there(engine, mode) 
         assert licensed(list(p[0]), list(p[1]), mode, engine)['licensed'], p
 
 
-# ------------------------------------------------------------------ witnesses that still reproduce
+# ------------------------------------------------------------------ the F08 witnesses, fixed
 
-@pytest.mark.xfail(strict=True, reason=(
-    'F08 (log witness), reproduces at 3a6ed3a: strict answers NaN for log(sin(1e-20 + np.pi)). '
-    "numpy gives -36.6387 and the reals' value with np.pi as the double is -36.6388; with np.pi as "
-    "pi it has no value, a kind numpy's does not share, so ruling 24 admits neither NaN nor the "
-    "reals' reading. The ground evaluator refuses the answer; formal.md: a step inside a fully "
-    'numeric part is admitted for the whole part (sin(x + pi) -> -sin(x) is taken first).'))
 def test_F08_a_shift_below_pis_resolution_keeps_float64s_finite_log(engine) -> None:
+    # (R1, reproduced at 3a6ed3a: NaN.) numpy gives -36.6387 and the reals' value with np.pi as the
+    # double is -36.6388; with np.pi as pi it has no value, a kind numpy's does not share, so
+    # ruling 24 admits neither NaN nor the reals' reading. formal.md: a step inside a fully numeric
+    # part is admitted for the whole part (sin(x + pi) -> -sin(x) was taken first).
     expr = 'log sin + 1e-20 np.pi'
     with np.errstate(all='ignore'):
         f64 = float(np.log(np.sin(np.float64(1e-20) + np.pi)))
@@ -253,13 +251,10 @@ def test_F08_a_shift_below_pis_resolution_keeps_float64s_finite_log(engine) -> N
     assert verdict is None or verdict[0] or verdict[1], (out, verdict)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    'F08 (ceil witness), reproduces at 3a6ed3a: strict answers 1 for ceil(1/0.9999999999999999). '
-    'numpy gives ceil(1.0000000000000002) = 2 and the reals ceil(10^16/(10^16 - 1)) = 2: strict '
-    'rounds the exact reciprocal to the double 1.0 before ceil reads it, a value its own ground '
-    'evaluator refuses for `inv 0.9999999999999999` (neither the same double nor the same real '
-    'value).'))
 def test_F08_ceil_of_a_reciprocal_reads_the_reciprocals_own_value(engine) -> None:
+    # (R2, reproduced at 3a6ed3a: 1.) numpy gives ceil(1.0000000000000002) = 2 and the reals
+    # ceil(10^16/(10^16 - 1)) = 2: strict rounded the exact reciprocal to the double 1.0 before ceil
+    # read it, a value its own ground evaluator refuses for the whole part.
     expr = 'ceil inv 0.9999999999999999'
     f64 = float(np.ceil(np.divide(1.0, np.float64('0.9999999999999999'))))
     with mpmath.workdps(60):
@@ -269,14 +264,13 @@ def test_F08_ceil_of_a_reciprocal_reads_the_reciprocals_own_value(engine) -> Non
     assert simplified(engine, expr, 'strict') == '2'
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "F08 (ground arithmetic), reproduces at 3a6ed3a: strict folds a fully numeric product of two "
-    "literals to the double nearest their exact product (0.9999292916561292), which the judge holds "
-    "in permissive only and the ground evaluator refuses in strict (neither numpy's double "
-    "0.9999292916561291 nor the exact value); the same product as a coefficient of x0 folds to "
-    "numpy's double, as an addend to the exact one. About a fifth of random two-literal products "
-    "and quotients."))
 def test_F08_strict_folds_a_product_of_literals_to_a_value_its_evaluator_admits(engine) -> None:
+    # (R3, reproduced at 3a6ed3a.) Strict folded a fully numeric product of two literals to the
+    # double nearest their exact product (0.9999292916561292), which the judge holds in permissive
+    # only and the ground evaluator refused in strict (neither numpy's double 0.9999292916561291
+    # nor the exact value); the same product as a coefficient of x0 folded to numpy's double, as an
+    # addend to the exact one. Pins the one reading of strict's arithmetic (ruling 24's text, the
+    # owner's R3 decision): numpy's double everywhere.
     a, b = '0.7234567890123457', '1.3821548250604163'
     expr = f'* {a} {b}'.split()
     numpy_double = repr(float(np.float64(a) * np.float64(b)))
