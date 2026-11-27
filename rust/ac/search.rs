@@ -143,14 +143,21 @@ pub(crate) enum Groups {
 /// The search of [`explore`]. Returns the best state.
 fn search(fix: Ex, pass: &PassCtx, max_passes: usize, budget: usize) -> Ex {
     let view = pass.cx.view;
+    // `best` is the state the moves start from and are compared against; `answer` the cheapest
+    // state any accepted one reads back as ([`read_back`]), which the search returns. Where the
+    // search ends at a state that is not its own answer, it goes on from the answer, once per
+    // answer (answers only fall, so the restarts end), so the answer is a valley a second call
+    // finds nothing below.
+    let mut answer = read_back(&fix, pass, max_passes);
     let mut best = fix;
     let mut spent = 0usize;
+    let mut restarted: rustc_hash::FxHashSet<Ex> = rustc_hash::FxHashSet::default();
     loop {
         // The whole states, cheapest first; a state two moves rebuild alike is tried once, and
         // a move that rebuilds the best itself not at all. A round's pairs of terms come in its
         // second phase, after every other move found nothing ([`Groups`]).
         let mut seen: rustc_hash::FxHashSet<Ex> = rustc_hash::FxHashSet::default();
-        let mut accepted: Option<Ex> = None;
+        let mut accepted: Option<(Ex, Ex)> = None;
         for groups in [Groups::Whole, Groups::Pairs] {
             let mut sites: Vec<Site> = Vec::new();
             // Nothing reads the zero of the answer itself (`expr::land_root`).
@@ -188,25 +195,10 @@ fn search(fix: Ex, pass: &PassCtx, max_passes: usize, budget: usize) -> Ex {
             for (_, rebuilt) in round {
                 if spent >= budget {
                     super::rules::note_cap(super::rules::CAP_EFFORT);
-                    return best;
+                    return answer;
                 }
                 spent += 1;
                 let cur = descend(rebuilt, pass, max_passes);
-                // A candidate that nests a quantity's own powers (a factoring written as it writes
-                // it, `expr::mul_keeping_sums`) is compared as its print reads back (canon-10): the
-                // product constructor multiplies such a product out where the distributive law's
-                // premises allow (ruling 38, R1), so `x1*(x1 + x2*S)` is the state
-                // `x1^2 + x1*x2*S` builds, in one call.
-                let cur = if crate::ac::expr::own_power_nestings(&cur, pass.cx) > 0 {
-                    let read = crate::ac::expr::canon(cur.clone(), pass.cx);
-                    if read == cur {
-                        cur
-                    } else {
-                        descend(read, pass, max_passes)
-                    }
-                } else {
-                    cur
-                };
                 // A candidate is compared as the root's landing reads it (`confine.sibling`): a
                 // move that multiplies out `rootn(x1, 2)*(rootn(x1, 2) + 1)` reaches
                 // `x1 + rootn(x1, 2)` only there.
@@ -217,7 +209,8 @@ fn search(fix: Ex, pass: &PassCtx, max_passes: usize, budget: usize) -> Ex {
                     descend(confined, pass, max_passes)
                 };
                 if ordered_below(&cur, &best, view) {
-                    accepted = Some(cur);
+                    let read = read_back(&cur, pass, max_passes);
+                    accepted = Some((cur, read));
                     break;
                 }
             }
@@ -226,9 +219,39 @@ fn search(fix: Ex, pass: &PassCtx, max_passes: usize, budget: usize) -> Ex {
             }
         }
         match accepted {
-            Some(cur) => best = cur,
-            None => return best,
+            Some((cur, read)) => {
+                best = cur;
+                if ordered_below(&read, &answer, view) {
+                    answer = read;
+                }
+            }
+            None if answer != best && restarted.insert(answer.clone()) => best = answer.clone(),
+            None => return answer,
         }
+    }
+}
+
+/// A STATE AS ITS PRINT READS BACK (canon-10). A state that nests a quantity's own powers (a
+/// factoring written as it writes it, `expr::mul_keeping_sums`) is not the state its print reads
+/// back as: the product constructor multiplies such a product out where the distributive law's
+/// premises allow (ruling 38, R1), so `x1*(x1 + x2*S)` reads back as `x1^2 + x1*x2*S`. The search
+/// moves through such states as before (a factoring through `x1*((x1 + a)^2 + x1 + a)` reaches
+/// `x1*(x1 + a)*(x1 + a + 1)`), and returns the cheapest state its accepted states read back as,
+/// so the answer is what its print reads back to, in one call.
+fn read_back(cur: &Ex, pass: &PassCtx, max_passes: usize) -> Ex {
+    if crate::ac::expr::own_power_nestings(cur, pass.cx) == 0 {
+        return cur.clone();
+    }
+    let read = crate::ac::expr::canon(cur.clone(), pass.cx);
+    if read == *cur {
+        return read;
+    }
+    let read = descend(read, pass, max_passes);
+    let confined = crate::ac::expr::release_confined(read.clone(), pass.cx);
+    if confined == read {
+        read
+    } else {
+        descend(confined, pass, max_passes)
     }
 }
 
