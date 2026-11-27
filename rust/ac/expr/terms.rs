@@ -771,7 +771,7 @@ pub(super) fn term_join(c: Coef, key: Ex, cx: &Cx) -> Ex {
     let c = if matches!(key, Ex::Num(_)) || in_ground([&key], cx) {
         c
     } else {
-        land(c, cx)
+        land_coefficient(c, cx)
     };
     // An ODD function of a LITERAL argument owns any adjacent SIGN:
     // `-1 * sin(2)` joins as `sin(-2)`, and `-5 * sin(2)` as

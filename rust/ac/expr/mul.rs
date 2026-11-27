@@ -904,7 +904,7 @@ pub(super) fn finish_product(mut coeff: Rat, mut out: Vec<Ex>, cx: &Cx) -> Ex {
     // The coefficient LANDS beside the other factors here (permissive's ρ, [`land`]); a
     // product of literals alone stays exact, and a product of ground factors.
     if !out.is_empty() && !in_ground(&out, cx) {
-        coeff = land(coeff, cx);
+        coeff = land_coefficient(coeff, cx);
     }
     // CANONICAL SIGN ORIENTATION for `Mul[-1, Add[S]]`:
     // the orientation of a sum class {S, -S} is owned by `flipped_orientation_wins`, but

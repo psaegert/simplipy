@@ -43,6 +43,57 @@ pub fn lossy_literal(r: &Rat) -> Option<Rat> {
     (mu_rat_exact(&snapped) < mu_rat_exact(r)).then_some(snapped)
 }
 
+/// [`lossy_literal`] for A COEFFICIENT (a product's, or a term's in a sum): a quotient by a decimal
+/// (a value whose reciprocal terminates and is no integer, and which does not terminate itself)
+/// may also land as the reciprocal of one of the two floats around its reciprocal, where that is
+/// cheaper, as strict writes a coefficient that is a quotient by a rounded divisor (FX-78 L2):
+/// the value moves by less than a unit in the last place of that float, inside the same licence,
+/// and `x1/(4*3.1415926535897*8.854e-12)` is `x1/1.112626454195328e-10` in both modes (it was
+/// `8987742437.988483*x1` in permissive, dearer by a tenth of a bit). A decimal lands on a float,
+/// and the reciprocal of an integer keeps the integer's exact spelling (`x/89875517873681764`).
+pub fn lossy_coefficient(r: &Rat) -> Option<Rat> {
+    let (y, other) = r.float_bracket()?;
+    let snapped = Rat::parse_decimal(&format!("{y:?}"))?;
+    if snapped == *r {
+        return None;
+    }
+    let mut best = snapped;
+    let mut consider = |s: Rat| {
+        if mu_rat_exact(&s) < mu_rat_exact(&best) {
+            best = s;
+        }
+    };
+    if let Some(s) = other.and_then(|o| Rat::parse_decimal(&format!("{o:?}"))) {
+        consider(s);
+    }
+    // a quotient by a decimal: its reciprocal terminates (the numerator has no prime factor but 2
+    // and 5) and it does not (the denominator has another)
+    use num_traits::{One, Signed, Zero};
+    let only_two_five = |n: &BigInt| {
+        let mut m = n.abs();
+        for f in [2u32, 5] {
+            while !m.is_zero() && (&m % f).is_zero() {
+                m /= f;
+            }
+        }
+        m.is_one()
+    };
+    let (p, q) = r.big_parts();
+    let quotient = !p.is_zero() && !p.abs().is_one() && only_two_five(&p) && !only_two_five(&q);
+    if let Some((iy, io)) = r
+        .checked_inv()
+        .filter(|_| quotient)
+        .and_then(|inv| inv.float_bracket())
+    {
+        for d in std::iter::once(iy).chain(io) {
+            if let Some(s) = Rat::parse_decimal(&format!("{d:?}")).and_then(|d| d.checked_inv()) {
+                consider(s);
+            }
+        }
+    }
+    (mu_rat_exact(&best) < mu_rat_exact(r)).then_some(best)
+}
+
 /// ρ, A LITERAL'S ONE ROUNDING: a literal is rounded once, when it becomes part of the
 /// expression, not at every operation. Arithmetic BETWEEN
 /// literals stays exact -- an all-literal node folds exactly, as in every mode -- and a literal
@@ -74,10 +125,22 @@ pub fn lossy_literal(r: &Rat) -> Option<Rat> {
 /// The laws applied here (`ac::laws::Law`): `num.literal_to_float`.
 #[inline]
 pub fn land(r: Rat, cx: &Cx) -> Rat {
+    land_with(r, cx, lossy_literal)
+}
+
+/// [`land`] for a coefficient (a product's, `finish_product`, or a term's, `term_join`), which in
+/// permissive may also land as the reciprocal of a float ([`lossy_coefficient`], FX-78 L2).
+#[inline]
+pub(super) fn land_coefficient(r: Rat, cx: &Cx) -> Rat {
+    land_with(r, cx, lossy_coefficient)
+}
+
+#[inline]
+fn land_with(r: Rat, cx: &Cx, lossy: fn(&Rat) -> Option<Rat>) -> Rat {
     if !cx.permits(Permissive::LiteralToFloat) {
         return strict_literal(r, cx);
     }
-    match lossy_literal(&r) {
+    match lossy(&r) {
         Some(s) => {
             if crate::ac::rules::folds_logged() {
                 crate::ac::rules::log_fold("literal", vec![Ex::Num(r)], Ex::Num(s.clone()));

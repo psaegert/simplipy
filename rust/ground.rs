@@ -323,6 +323,28 @@ pub fn nearest_double(v: &Val, dps: i32) -> Option<f64> {
     table::nearest_f64(v, &mut ctx)
 }
 
+/// THE TWO DOUBLES AROUND a finite real value, where permissive lands it (P3, as a literal lands,
+/// `ac::expr::lossy_literal`): the nearest, and its neighbour on the value's side, `None` where
+/// the value is that double, the reading cannot tell the side, or the neighbour leaves the
+/// doubles.
+pub fn float_bracket(v: &Val, dps: i32) -> Option<(f64, Option<f64>)> {
+    if let Val::Exact(Exact::Rat(r)) = v {
+        let _exact = crate::ac::rat::number_domain(false);
+        return r.float_bracket();
+    }
+    let mut ctx = table::Ctx::new(dps.max(table::BASE_DPS))?;
+    let y = table::nearest_f64(v, &mut ctx)?;
+    if !y.is_finite() {
+        return None;
+    }
+    let other = match table::cmp_with_f64(v, y, &mut ctx) {
+        Some(std::cmp::Ordering::Greater) => Some(y.next_up()),
+        Some(std::cmp::Ordering::Less) => Some(y.next_down()),
+        _ => None,
+    };
+    Some((y, other.filter(|o| o.is_finite())))
+}
+
 // ------------------------------------------------------------------- the recognition list
 
 /// THE RECOGNITION BOUNDS: `k*pi/m` and `k*e/m` for coprime `1 <= k, m <= RECOGNISED_K`;

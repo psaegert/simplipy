@@ -1039,15 +1039,32 @@ impl Engine {
             } else if let Some(up) = inf {
                 cands.push((if up { Ex::PosInf } else { Ex::NegInf }, true));
             } else {
-                let y = crate::ground::nearest_double(&v, dps).filter(|y| {
+                let faithful = |y: &f64| {
                     y.is_finite()
                         && (y.is_normal() || (*y == 0.0 && crate::table::is_exact_zero(&v)))
-                });
+                };
+                let bracket = crate::ground::float_bracket(&v, dps);
+                let y = bracket.map(|(y, _)| y).filter(faithful);
                 // A value with no faithful float (below the normal doubles, or past them) is
                 // written by nothing but its exact value: float resolution there is coarser than
                 // the value itself (`5e-324*5e-324` is no `5e-324`, one unit from its zero).
                 if let Some(y) = y {
-                    cands.extend(Self::float_literal(y, false, view).map(|l| (l, true)));
+                    let nearest = Self::float_literal(y, false, view);
+                    // ... on the shorter of the two doubles around the value, as a literal lands
+                    // (`literals::lossy_literal`), the nearest on a tie:
+                    // `5.103636245534446*cos(1)` is `2.757506431774477`, not the nearest
+                    // `2.7575064317744764`
+                    let shorter = bracket
+                        .and_then(|(_, o)| o)
+                        .filter(|o| o.is_normal())
+                        .and_then(|o| Self::float_literal(o, false, view))
+                        .filter(|o| {
+                            nearest
+                                .as_ref()
+                                .is_some_and(|n| complexity(o, view) < complexity(n, view))
+                        });
+                    cands.extend(nearest.map(|l| (l, true)));
+                    cands.extend(shorter.map(|l| (l, true)));
                     cands.extend(recognised(y).map(|r| (r, true)));
                     cands.extend(Self::members(e).into_iter().map(|m| (m.clone(), true)));
                 }

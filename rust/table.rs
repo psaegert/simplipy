@@ -2530,6 +2530,33 @@ pub fn f64_enclosure(v: &Val, ctx: &mut Ctx) -> Option<(f64, f64, bool, bool)> {
     })
 }
 
+/// The side of a FINITE value against a double: above, below or at it, exactly for a rational,
+/// else as far as the working precision tells; `None` where the reading cannot separate the two
+/// (`indistinct`) or a side is no finite value.
+pub fn cmp_with_f64(v: &Val, y: f64, ctx: &mut Ctx) -> Option<std::cmp::Ordering> {
+    let _exact = number_domain(false);
+    if !y.is_finite() || is_undef(v) || inf_sign(v).is_some() {
+        return None;
+    }
+    let yv = val_of_f64(y);
+    if let (Val::Exact(Exact::Rat(a)), Val::Exact(Exact::Rat(b))) = (v, &yv) {
+        return Some(a.cmp_exact(b));
+    }
+    if indistinct(v, &yv, ctx) {
+        return None;
+    }
+    let (a, b) = (ctx.bf(v), ctx.bf(&yv));
+    let d = a.sub(&b, ctx.p, RM);
+    if d.is_nan() || d.is_zero() {
+        return None;
+    }
+    Some(if d.is_negative() {
+        std::cmp::Ordering::Less
+    } else {
+        std::cmp::Ordering::Greater
+    })
+}
+
 /// The double nearest to a FINITE value (a value beyond the doubles' range reads as an
 /// infinity, which the caller refuses): exact for a rational with a certified rounding, else
 /// the working float's top 128 mantissa bits rounded once to 53. `None` for an infinity or an

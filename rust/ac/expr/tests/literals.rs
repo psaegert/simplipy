@@ -22,6 +22,43 @@ fn a_landed_literal_takes_the_shorter_of_its_two_floats() {
     );
 }
 
+/// A quotient by a decimal lands as the reciprocal of a float around its reciprocal where that
+/// prints shorter than both floats around itself (FX-78 L2: strict's `x/c`); a decimal, however
+/// long, lands on a float, and a landed reciprocal never moves again.
+#[test]
+fn a_quotient_by_a_decimal_coefficient_may_land_as_the_reciprocal_of_a_float() {
+    let d = |t: &str| {
+        let _exact = crate::ac::rat::number_domain(false);
+        Rat::parse_decimal(t).unwrap()
+    };
+    // 1/(4*3.1415926535897*8.854e-12), the exact quotient
+    let divisor = d("4")
+        .checked_mul(&d("3.1415926535897"))
+        .and_then(|x| x.checked_mul(&d("8.854e-12")))
+        .unwrap();
+    let r = divisor.checked_inv().unwrap();
+    let landed = lossy_coefficient(&r).unwrap();
+    assert_eq!(landed, d("1.112626454195328e-10").checked_inv().unwrap());
+    assert_eq!(lossy_coefficient(&landed), None);
+    // anywhere else (a sum's constant term, an argument) it lands on a float
+    let elsewhere = lossy_literal(&r).unwrap();
+    assert_eq!(
+        Some(elsewhere.clone()),
+        Rat::shortest_reading_as(elsewhere.to_f64_nearest())
+    );
+    // a long decimal is no quotient: it lands on a float
+    let probe = d("0.0766541268471677307861497420516056347394916180597539647375669841");
+    assert_eq!(lossy_coefficient(&probe), Some(d("0.07665412684716773")));
+    // a product of decimals is none either
+    let product = d("2.103167585911208")
+        .checked_mul(&d("3.4284727269423514"))
+        .unwrap();
+    assert_eq!(lossy_coefficient(&product), Some(d("7.210652708485761")));
+    // the reciprocal of an integer keeps the integer's exact spelling (c^2 stays c^2)
+    let c2 = d("89875517873681764").checked_inv().unwrap();
+    assert_eq!(lossy_coefficient(&c2), None);
+}
+
 /// Strict writes a number two literals make as the cheaper of its exact value and float64's
 /// value of the operation, the exact one at an equal price.
 #[test]
