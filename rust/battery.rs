@@ -904,6 +904,10 @@ pub fn holds_new_head(tokens: &[String], ops: &Operators) -> bool {
 pub enum Agreement {
     F6,
     Kind,
+    /// `Kind` as the mint's pre-filter reads it: the reals' agreement at a probe is the judge's to
+    /// read (its own bar reads `Kind`), so a pre-filter refuses only where the judge refuses too and
+    /// the scan reads no reals' value beyond `valued`
+    KindPrefilter,
 }
 
 /// STRICT'S SECOND READING AT ONE PROBE of float64's two sides `a` and `b`, the core's one
@@ -912,11 +916,12 @@ pub enum Agreement {
 /// (`agrees()`, `Some(true)`), where their difference is rounding. At any other point they agree
 /// only as F6 asks (`tanh(1/(abs(x) - x))` is 1 against `tanh(-1/(x - abs(x)))`'s -1 on x > 0,
 /// where the reals give neither side a value). `agrees` is the reals' reading at float resolution
-/// at a probe the reals read nowhere else (the f64 bar's, `reals_agree_at`; a probe it leaves
-/// unread is a kind row, the judge's to read by its precision ladder, `DeployedExact::kind_rows`),
-/// the special points' own reading (`rows_consistent`), or `Some(true)` where the caller's
-/// agreement is read elsewhere: a mine row's by the judge, which reads every row of its own where
-/// float64 differs (`_contract`'s `mint_rows`).
+/// at a probe the reals read nowhere else (the judge's f64 bar's, `reals_agree_at`; a probe it
+/// leaves unread is a kind row, the judge's to read by its precision ladder,
+/// `DeployedExact::kind_rows`), the special points' own reading (`rows_consistent`), or
+/// `Some(true)` where the caller's agreement is read elsewhere: a mine row's by the judge, which
+/// reads every row of its own where float64 differs (`_contract`'s `mint_rows`), and the mint's
+/// pre-filters' (`Agreement::KindPrefilter`, `f64_magnitudes_mint`) by the judge's bar and lane.
 pub fn kind_holds(
     a: f64,
     b: f64,
@@ -1226,9 +1231,10 @@ pub fn zero_sign_bar_sorted(
 /// (the range standard), which the table decides (`range_row_true`). `true` where no 0.15 head
 /// asks the bar. `ceil(1/cosh(x)) -> 1` passes: x = +-inf is no data, and past |x| = 710.48
 /// `cosh` overflows and the true value is 1. A pre-filter of strict's judgment, it reads the
-/// probes in kind (`Agreement::Kind`): a change of kind refuses the rule in both of strict's
-/// readings, while a finite difference is the judge's to decide (strict's (b) admits it where the
-/// rule is true in the reals). Every pick of strict answers to the zero-sign bar too
+/// probes in kind (`Agreement::KindPrefilter`): a change of kind refuses the rule in both of
+/// strict's readings, while a finite difference, and whether the reals agree at it, is the judge's
+/// to decide (strict's (b) admits it where the rule is true in the reals; the judge's own bar reads
+/// `Agreement::Kind`, and a fitted constant as its witness, `f64_magnitudes_mint`). Every pick of strict answers to the zero-sign bar too
 /// (`zero_sign_bar_sorted`), whose refusal refuses strict: `ceil(mod(x, -1)) -> 0` is -0 against
 /// +0 wherever x is no integer. A mode that includes f64 reads it with the two zeros one value
 /// (`f64_bar_mint_one_zero`).
@@ -1251,7 +1257,15 @@ pub fn f64_bar_mint_one_zero(
     ops: &Operators,
 ) -> bool {
     let sorts = vec!['?'; var_names.len()];
-    let Some(bar) = f64_bar_sorted(lhs, rhs, var_names, &sorts, true, Agreement::Kind, ops) else {
+    let Some(bar) = f64_bar_sorted(
+        lhs,
+        rhs,
+        var_names,
+        &sorts,
+        true,
+        Agreement::KindPrefilter,
+        ops,
+    ) else {
         return true;
     };
     bar.ok
@@ -1266,12 +1280,15 @@ pub fn f64_bar_mint_one_zero(
 /// same way (`_contract`'s `magnitudes`): along each variable either side uses, every magnitude of
 /// the ladder in both signs, the other variables at 1.7 and then at -1.3. A pre-filter of strict's
 /// judgment, it reads a probe by strict's two readings: a probe where float64's two sides agree
-/// (F6), or agree in kind where the reals give both a value and do not differ at float resolution
-/// (`kind_holds`, `reals_agree_at`: a probe the reals leave unread passes, as the judge refuses
-/// there by its own reading of the rung), passes (`sinh(asinh(x)) -> x`, 66 units in the last
-/// place apart at 1e100, is the judge's to decide; `tanh(min(1e5*|x|, 1)) -> tanh(min(1e300*|x|,
-/// 1))` is refused, tanh(1e-3) against tanh(1) at 1e-8 in float64 and in the reals);
-/// one where an operation of either side overflowed or underflowed passes
+/// (F6), or agree in kind where the reals give both a value (`kind_holds`), passes. Whether the
+/// reals' two values agree there is the judge's to read, at every rung of its own lane: a
+/// pre-filter that refuses less than the judge loses no rule, and the mint's pair is no rule to
+/// read the reals of where it holds a fitted constant as the double of its fit (`exp(log(x)/3)
+/// -> pow(x, c)` with c the double 0.3333333333333333 is 66 units in the last place from the left
+/// side at 1e300, and the judge reads c as its polished witness 1/3). So `sinh(asinh(x)) -> x`,
+/// 66 units apart at 1e100, and `tanh(min(1e5*|x|, 1)) -> tanh(min(1e300*|x|, 1))`, tanh(1e-3)
+/// against tanh(1) at 1e-8 in float64 and in the reals, both reach the judge, which holds the
+/// first and refuses the second; one where an operation of either side overflowed or underflowed passes
 /// where the rewrite gives the true value (`range_row_true`, the table; an unreadable one passes,
 /// as the judge skips it); one where the left side alone has no value passes where that is
 /// isolated along a variable (`isolated_extension`, the judge's `isolated_f64`); any other change
@@ -1334,12 +1351,7 @@ pub fn f64_magnitudes_mint(
     };
     for (i, row) in rows.iter().enumerate() {
         if crate::table::f64_agree(yl[i], yr[i]) == crate::table::Cmp::Eq
-            || kind_holds(
-                yl[i],
-                yr[i],
-                || valued(row),
-                || Some(reals_agree_at(lhs, rhs, var_names, row, ops) != Some(false)),
-            )
+            || kind_holds(yl[i], yr[i], || valued(row), || Some(true))
         {
             continue;
         }
@@ -1576,7 +1588,7 @@ fn deployed_exact_over(
     // reading in kind is the same real value with float64's kinds kept
     let ground = used.is_empty();
     let ground_kind = ground
-        && agreement == Agreement::Kind
+        && agreement != Agreement::F6
         && crate::ground::rule_verdict(lhs, rhs, ops).is_some_and(|v| v.same_real_in_kind);
     // do the reals give both sides a value at a probe's doubles, and agree there (`kind_holds`)?
     // The bar's probes are read in the reals nowhere else, so a disagreement of the reals is no
@@ -1595,8 +1607,11 @@ fn deployed_exact_over(
     // strict's second reading at a probe (`kind_holds`): `Some(true)` where it holds, `None` where
     // the reals' reading at float resolution reads nothing there (a kind row, the caller's)
     let kind_reading = |a: f64, b: f64, row: &[f64]| -> Option<bool> {
-        if ground || agreement != Agreement::Kind {
+        if ground || agreement == Agreement::F6 {
             return Some(false);
+        }
+        if agreement == Agreement::KindPrefilter {
+            return Some(kind_holds(a, b, || valued(row), || Some(true)));
         }
         let mut unread = false;
         let held = kind_holds(
@@ -1845,9 +1860,9 @@ mod deployed_bar_tests {
 
     /// Permissive's magnitude ladder reads the reals: float64 reads floor(atan(atan(x))) ->
     /// floor(erf(x)) backwards (erf is -1.0 from -5.9, and float64's two sides differ there by a
-    /// finite step), while the reals give -2 against -1 at every magnitude past 74.69 below zero,
-    /// which f64's ladder reads too, as strict's second reading asks the reals' agreement
-    /// (`kind_holds`); the laws of the reals pass, and so does a left side alone without a value.
+    /// finite step, the judge's to decide), while the reals give -2 against -1 at every magnitude
+    /// past 74.69 below zero; the laws of the reals pass, and so does a left side alone without a
+    /// value.
     #[test]
     fn the_permissive_ladder_reads_the_reals() {
         let e = crate::engine::Engine::from_strs(
@@ -1858,7 +1873,7 @@ mod deployed_bar_tests {
         let ops = e.operators_ref();
         let v = s("x0 x1");
         let (l, r) = (s("floor atan atan x0"), s("floor erf x0"));
-        assert!(!f64_magnitudes_mint(&l, &r, &v, ops));
+        assert!(f64_magnitudes_mint(&l, &r, &v, ops));
         assert!(!permissive_magnitudes_mint(&l, &r, &v, ops));
         for (l, r) in [
             ("log exp x0", "x0"),
