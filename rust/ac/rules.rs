@@ -936,13 +936,161 @@ fn oriented_mu(next: &Ex, node_mu: u64, node: &Ex, p: &PassCtx) -> bool {
 /// subject with a variable or a constant is no ground step.
 fn ground_step_admitted(node: &Ex, next: &Ex, p: &PassCtx) -> bool {
     match p.ground_step {
-        Some(admits)
-            if !node.has_measure_space(p.cx.view) && !node.contains_wildcard(p.cx.view) =>
-        {
+        Some(admits) if is_ground_node(node, p) => {
             admits(node, next)
+                && PART_GATE.with(|g| g.borrow().as_ref().is_none_or(|g| g.admits(next, p)))
         }
         _ => true,
     }
+}
+
+/// Is `e` fully numeric: no variable, no `<constant>`, no wildcard?
+fn is_ground_node(e: &Ex, p: &PassCtx) -> bool {
+    !e.has_measure_space(p.cx.view) && !e.contains_wildcard(p.cx.view)
+}
+
+thread_local! {
+    /// The fully numeric part the node at the fire site stands in ([`PartGate`]), while its rules
+    /// are tried ([`visit`]): `ground_step_admitted` reads it.
+    static PART_GATE: RefCell<Option<PartGate>> = const { RefCell::new(None) };
+}
+
+/// THE FULLY NUMERIC PART A GROUND NODE STANDS IN, where that is more than the node: ruling 24
+/// reads a maximal fully numeric part whole, never member by member, so a step inside the part is
+/// admitted only where the ground evaluator admits its result for the whole part. In a bag that
+/// is not fully numeric, the bag's fully numeric members are one part, their sum or their
+/// product (`x1*sin(np.pi)/sin(np.pi)` holds the part `sin(np.pi)/sin(np.pi)`, which float64
+/// reads as 1: `sin(np.pi)` alone is 0, but `0/0` is no value of the whole); and a product
+/// raised to a fully numeric exponent raises its part with it (`1/(x1*sin(np.pi))` holds the part
+/// `1/sin(np.pi)`, float64's 8.2e15, whose `sin(np.pi)` is no 0: `1/0` is no value of it). A
+/// node that is its own maximal part has no gate: a step on it is read on it, and a step below
+/// it on the ground node above, as that node is rebuilt.
+#[derive(Clone)]
+struct PartGate {
+    /// the bag's fully numeric members, in its order
+    members: Vec<Ex>,
+    /// the node's place among them
+    pos: usize,
+    /// a sum's part (else a product's)
+    sum: bool,
+    /// the fully numeric exponent the product is raised to
+    exponent: Option<Ex>,
+}
+
+impl PartGate {
+    /// The gate of the ground node at `up`, where it stands in a part larger than itself.
+    fn of(up: Option<&Up>, p: &PassCtx) -> Option<PartGate> {
+        let u = up?;
+        let (v, sum) = match u.node {
+            Ex::Add(v) => (v, true),
+            Ex::Mul(v) => (v, false),
+            _ => return None,
+        };
+        if p.ground_step.is_none()
+            || u.idx >= v.len()
+            || is_ground_node(u.node, p)
+            || !is_ground_node(&v[u.idx], p)
+        {
+            return None;
+        }
+        let exponent = if sum {
+            None
+        } else {
+            u.up.and_then(|w| match w.node {
+                Ex::Pow(_, k) if w.idx == 0 && is_ground_node(k, p) => Some((**k).clone()),
+                _ => None,
+            })
+        };
+        let mut members = Vec::new();
+        let mut pos = 0;
+        for (i, m) in v.iter().enumerate() {
+            if is_ground_node(m, p) {
+                if i == u.idx {
+                    pos = members.len();
+                }
+                members.push(m.clone());
+            }
+        }
+        (members.len() >= 2 || exponent.is_some()).then_some(PartGate {
+            members,
+            pos,
+            sum,
+            exponent,
+        })
+    }
+
+    /// The part, with the node replaced by `with` (`None`: as the bag holds it).
+    fn part(&self, with: Option<&Ex>) -> Ex {
+        let mut ms = self.members.clone();
+        if let Some(w) = with {
+            ms[self.pos] = w.clone();
+        }
+        let part = match ms.len() {
+            1 => ms.pop().expect("one member"),
+            _ if self.sum => Ex::Add(ms),
+            _ => Ex::Mul(ms),
+        };
+        match &self.exponent {
+            Some(k) => Ex::Pow(Box::new(part), Box::new(k.clone())),
+            None => part,
+        }
+    }
+
+    /// Does the ground evaluator admit the part with the node replaced by `next` for the part?
+    fn admits(&self, next: &Ex, p: &PassCtx) -> bool {
+        match p.ground_step {
+            Some(admits) => admits(&self.part(None), &self.part(Some(next))),
+            None => true,
+        }
+    }
+}
+
+/// THE FULLY NUMERIC PART OF A BAG, read whole: a sum or a product that is not fully numeric, with
+/// two fully numeric members or more one of which the fold would write alone (or which is an
+/// infinity or NaN), is rebuilt with
+/// those members written as the value the fold admits for their sum or their product
+/// (`ac::laws::Law::NumGroundFloatFold`), where the member alone may not be ([`PartGate`]):
+/// `x1*(sin(np.pi)/sin(np.pi))` is `x1`, float64's 1 (the reals give `0/0` no value), and
+/// `x1*log(0)*np.pi` is `-inf*x1` in one step. A part none of whose members the fold moves stays
+/// as the constructors keep it (`x1*0.638550856814101*np.pi`). `(part, value, rebuilt bag)`;
+/// `None` where the bag has no such part or the fold leaves it.
+fn ground_part_fold(node: &Ex, p: &PassCtx) -> Option<(Ex, Ex, Ex)> {
+    let (v, sum) = match node {
+        Ex::Add(v) => (v, true),
+        Ex::Mul(v) => (v, false),
+        _ => return None,
+    };
+    if p.ground_step.is_none() || is_ground_node(node, p) {
+        return None;
+    }
+    let (ground, mut rest): (Vec<Ex>, Vec<Ex>) =
+        v.iter().cloned().partition(|m| is_ground_node(m, p));
+    if ground.len() < 2 {
+        return None;
+    }
+    // only where a member would be folded alone (the part is then folded whole instead) or a
+    // member is an infinity or NaN (which absorbs the finite members beside it where the part's
+    // value is that atom); a part none of whose members moves stays as the constructors keep it
+    let member_moves = ground.iter().any(|m| {
+        matches!(m, Ex::NaN | Ex::PosInf | Ex::NegInf)
+            || (!matches!(m, Ex::Num(_)) && (p.fold)(m).is_some_and(|f| oriented(&f, m, p)))
+    });
+    if !member_moves {
+        return None;
+    }
+    let part = if sum {
+        Ex::Add(ground)
+    } else {
+        Ex::Mul(ground)
+    };
+    let value = (p.fold)(&part)?;
+    rest.push(value.clone());
+    let rebuilt = if sum {
+        add(rest, p.cx)
+    } else {
+        mul(rest, p.cx)
+    };
+    Some((part, value, rebuilt))
 }
 
 thread_local! {
@@ -1611,6 +1759,14 @@ fn visit(node: &Ex, p: &PassCtx, up: Option<&Up>) -> Visit {
         return Visit::Normal;
     }
     let depth = up.map_or(0, |u| u.depth + 1);
+    // The fully numeric part the node stands in, where that is more than the node: every step
+    // on the node is admitted for the whole part. Its verdicts read the node's place, so a node
+    // with a gate is normal there only as it stands (`PassCtx::normal_at`).
+    let gate = PartGate::of(up, p);
+    if gate.is_some() {
+        p.contextual.set(p.contextual.get() + 1);
+    }
+    let gated = |next: &Ex| gate.as_ref().is_none_or(|g| g.admits(next, p));
     // The refusals by the whole expression's price so far: one below this node keeps it unmarked.
     let contextual = p.contextual.get();
 
@@ -1620,7 +1776,10 @@ fn visit(node: &Ex, p: &PassCtx, up: Option<&Up>) -> Visit {
     // price falls.
     if step_allowed(p) {
         REFUSED_FIRES.with(|r| r.borrow_mut().clear());
-        if let Some(next) = try_rules_at(node, p) {
+        PART_GATE.with(|g| *g.borrow_mut() = gate.clone());
+        let fired = try_rules_at(node, p);
+        if let Some(next) = fired {
+            PART_GATE.with(|g| *g.borrow_mut() = None);
             p.fires.set(p.fires.get() + 1);
             return Visit::Step(next);
         }
@@ -1637,6 +1796,7 @@ fn visit(node: &Ex, p: &PassCtx, up: Option<&Up>) -> Visit {
             }
             if let Some(t) = whole_falls(next.clone(), up, p) {
                 if step_allowed(p) {
+                    PART_GATE.with(|g| *g.borrow_mut() = None);
                     p.fires.set(p.fires.get() + 1);
                     if trace_fires() {
                         eprintln!("AC fire carried to depth {t}:\n  node={node:?}\n  ->={next:?}");
@@ -1645,12 +1805,13 @@ fn visit(node: &Ex, p: &PassCtx, up: Option<&Up>) -> Visit {
                 }
             }
         }
+        PART_GATE.with(|g| *g.borrow_mut() = None);
     }
     // Fold fallback, GOVERNED BY THE MEASURE: the
     // fold fires exactly when its result descends the reduction ordering (literal bits are
     // priced, so `exp 1` refuses its ~105-unit decimal while exact small arithmetic folds).
     if let Some(folded) = (p.fold)(node) {
-        if oriented(&folded, node, p) {
+        if oriented(&folded, node, p) && gated(&folded) {
             if folds_logged() {
                 let op = if matches!(node, Ex::Leaf(_)) {
                     "literal"
@@ -1664,6 +1825,16 @@ fn visit(node: &Ex, p: &PassCtx, up: Option<&Up>) -> Visit {
             } else {
                 Visit::Folded(folded)
             };
+        }
+    }
+    // ... and a bag's fully numeric part, read whole (`ground_part_fold`), where that descends.
+    if let Some((part, value, rebuilt)) = ground_part_fold(node, p) {
+        if rebuilt != *node && oriented(&rebuilt, node, p) && step_allowed(p) {
+            if folds_logged() {
+                log_fold("ground", vec![part], value);
+            }
+            p.fires.set(p.fires.get() + 1);
+            return Visit::Step(rebuilt);
         }
     }
 
@@ -1788,7 +1959,7 @@ fn visit(node: &Ex, p: &PassCtx, up: Option<&Up>) -> Visit {
         // above this node, or where the whole expression's price falls, else REFUSED and
         // proposed to the search as the state it builds (`PassCtx::refused`).
         Some(rebuilt) if rebuilt != *node => {
-            let admitted = ground_step_admitted(node, &rebuilt, p);
+            let admitted = ground_step_admitted(node, &rebuilt, p) && gated(&rebuilt);
             if oriented(&rebuilt, node, p) && admitted && step_allowed(p) {
                 p.fires.set(p.fires.get() + 1);
                 return Visit::Step(rebuilt);

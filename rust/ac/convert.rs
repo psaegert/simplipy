@@ -24,7 +24,8 @@ use crate::tokens::{Tok, TokenView};
 
 use super::expr::{
     add, atan2_of, canon, fun, inverts_a_signed_zero, lattice_head, mul, mul_undecided, pow,
-    pow_member, pow_spelled, raised_members, signed_zero_product, Cx, Ex, FlipScope, NEG_ZERO,
+    pow_member, pow_spelled, raised_members, signed_zero_product, Cx, Ex, FlipScope, GroundAsk,
+    NEG_ZERO,
 };
 use super::rat::Rat;
 use num_bigint::BigInt;
@@ -188,11 +189,41 @@ fn ground_parts(tokens: &[Tok], view: &TokenView) -> Vec<u32> {
 /// `None` to build the part as written.
 fn ground_part_atom(tokens: &[Tok], idx: usize, cx: &Cx) -> Option<(Ex, usize)> {
     let value = cx.ground_first?;
+    let end = ground_part_end(idx)?;
+    value(&tokens[idx..end], GroundAsk::Atom).map(|atom| (atom, end))
+}
+
+/// The index after the maximal fully numeric part starting at `idx`, where one does
+/// (`ground_parts`).
+fn ground_part_end(idx: usize) -> Option<usize> {
     let end = GROUND_PARTS.with(|g| g.borrow().get(idx).copied())? as usize;
-    if end <= idx + 1 {
+    (end > idx + 1).then_some(end)
+}
+
+thread_local! {
+    /// The token index of the member a product spelling's parse reads next (`parse_members`):
+    /// a fully numeric part there is a member of the product around it, whose members the
+    /// product's own walk decides together (`GroundAsk::Built`'s `false`).
+    static PRODUCT_MEMBER_AT: std::cell::Cell<usize> = const { std::cell::Cell::new(usize::MAX) };
+}
+
+/// THE WHOLE PART'S VALUE, after the constructors built the maximal fully numeric part spelled
+/// at `tokens[idx..at]` as `built`: the expression the ground evaluator writes in its place
+/// (`GroundAsk::Built`), or `None` to keep what was built. `alone`: no product spelling around
+/// the part reads its members.
+fn ground_part_built(
+    tokens: &[Tok],
+    idx: usize,
+    at: usize,
+    built: &Ex,
+    alone: bool,
+    cx: &Cx,
+) -> Option<Ex> {
+    let value = cx.ground_first?;
+    if ground_part_end(idx)? != at {
         return None;
     }
-    value(&tokens[idx..end]).map(|atom| (atom, end))
+    value(&tokens[idx..at], GroundAsk::Built(built, alone))
 }
 
 /// THE RECOGNITION LIST AT THE INPUT: a decimal literal that float64 reads as exactly the double
@@ -260,12 +291,18 @@ pub(crate) fn recognised_number(
 /// that the constructors build fully numeric (`atanh(x1/x1)` is `atanh(1)`: the quotient
 /// cancels) is read by the ground evaluator as a written part is (`ground_part_atom`), from its
 /// print, so the parse is the state its print reads back to (`atanh(1)` is `inf` in `f64`). A
-/// part written fully numeric is read as written, whole.
+/// part written fully numeric is read as written, whole: the built part stands where the ground
+/// evaluator reads it as the part, else the value it admits for the whole part
+/// (`ground_part_built`).
 fn parse_one(tokens: &[Tok], idx: usize, cx: &Cx) -> Option<(Ex, usize)> {
+    let member = PRODUCT_MEMBER_AT.with(|m| m.replace(usize::MAX)) == idx;
     let (e, at) = parse_node(tokens, idx, cx)?;
     let Some(value) = cx.ground_first else {
         return Some((e, at));
     };
+    if let Some(whole) = ground_part_built(tokens, idx, at, &e, !member, cx) {
+        return Some((whole, at));
+    }
     let view = cx.view;
     let built_ground = matches!(e, Ex::Add(_) | Ex::Mul(_) | Ex::Fun(..) | Ex::Pow(..))
         && !e.has_measure_space(view)
@@ -279,7 +316,7 @@ fn parse_one(tokens: &[Tok], idx: usize, cx: &Cx) -> Option<(Ex, usize)> {
         })
     };
     if built_ground && !written_ground() {
-        if let Some(atom) = value(&to_prefix(&e, &Cx::bare(view))) {
+        if let Some(atom) = value(&to_prefix(&e, &Cx::bare(view)), GroundAsk::Atom) {
             return Some((atom, at));
         }
     }
@@ -299,7 +336,7 @@ fn parse_node(tokens: &[Tok], idx: usize, cx: &Cx) -> Option<(Ex, usize)> {
     // bracketing.
     if product_head(&s, view.arity(t)) {
         let mut members = Vec::new();
-        let at = parse_members(tokens, idx, cx, &mut members)?;
+        let at = parse_members_spelled(tokens, idx, cx, &mut members)?;
         // A written product of numbers that is zero takes float64's sign in `f64` (`-1*0`).
         if let Some(zero) = signed_zero_product(&members, cx) {
             return Some((zero, at));
@@ -414,11 +451,13 @@ fn parse_node(tokens: &[Tok], idx: usize, cx: &Cx) -> Option<(Ex, usize)> {
             };
             Some((Ex::Leaf(leaf), idx + 1))
         }
-        // the simplify walk's parse (the one the ground evaluator reads) reads a literal on the
-        // recognition list as its entry; a conversion keeps every literal as written
+        // the simplify walk's parse reads a literal on the recognition list as its entry
+        // (`Cx::recognise_literals`); a conversion and `complexity`'s reading keep every literal
+        // as written
         None => Some((
-            cx.ground_first
-                .and_then(|_| recognised_literal(&s, cx))
+            cx.recognise_literals
+                .then(|| recognised_literal(&s, cx))
+                .flatten()
                 .unwrap_or_else(|| parse_leaf_token(t, &s, view)),
             idx + 1,
         )),
@@ -463,6 +502,10 @@ fn product_head(s: &str, arity: Option<u8>) -> bool {
 /// where `pow` would distribute the inverse (`powered_members`), else it is one member, built on
 /// its own. Every other spelling is one member. A `<mul>` bag still needs two children and its
 /// closer.
+///
+/// A maximal fully numeric part spelled here is a member, or the members, of the product around
+/// it: what it contributes stands where the ground evaluator reads it as the part, else the
+/// value the evaluator admits for the part, as one member (`ground_part_built`).
 fn parse_members(tokens: &[Tok], idx: usize, cx: &Cx, out: &mut Vec<Ex>) -> Option<usize> {
     if let Some((atom, at)) = ground_part_atom(tokens, idx, cx) {
         out.push(atom);
@@ -472,14 +515,52 @@ fn parse_members(tokens: &[Tok], idx: usize, cx: &Cx, out: &mut Vec<Ex>) -> Opti
     let t = *tokens.get(idx)?;
     let s = view.resolve_owned(t);
     if !product_head(&s, view.arity(t)) {
+        let before = out.len();
         if let Some((members, at)) = product_power(tokens, idx, cx) {
             out.extend(members);
+            contributed_part(tokens, idx, at, before, cx, out);
             return Some(at);
         }
+        PRODUCT_MEMBER_AT.with(|m| m.set(idx));
         let (e, at) = parse_one(tokens, idx, cx)?;
         out.push(e);
         return Some(at);
     }
+    let before = out.len();
+    let at = parse_members_spelled(tokens, idx, cx, out)?;
+    contributed_part(tokens, idx, at, before, cx, out);
+    Some(at)
+}
+
+/// The members `out[before..]` a maximal fully numeric part spelled at `tokens[idx..at]`
+/// contributed to the product around it, replaced by the one value the ground evaluator admits
+/// for the part where they do not stand for it (`ground_part_built`).
+fn contributed_part(
+    tokens: &[Tok],
+    idx: usize,
+    at: usize,
+    before: usize,
+    cx: &Cx,
+    out: &mut Vec<Ex>,
+) {
+    if cx.ground_first.is_none() || out.len() <= before || ground_part_end(idx) != Some(at) {
+        return;
+    }
+    let built = match &out[before..] {
+        [one] => one.clone(),
+        many => Ex::Mul(many.to_vec()),
+    };
+    if let Some(whole) = ground_part_built(tokens, idx, at, &built, false, cx) {
+        out.truncate(before);
+        out.push(whole);
+    }
+}
+
+/// [`parse_members`] for a product spelling (`*`, `/`, `neg`, a `<mul>` bag) at `idx`.
+fn parse_members_spelled(tokens: &[Tok], idx: usize, cx: &Cx, out: &mut Vec<Ex>) -> Option<usize> {
+    let view = cx.view;
+    let t = *tokens.get(idx)?;
+    let s = view.resolve_owned(t);
     match s.as_str() {
         "*" => {
             let at = parse_members(tokens, idx + 1, cx, out)?;

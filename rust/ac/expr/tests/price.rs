@@ -433,3 +433,24 @@ fn a_literal_held_in_pieces_costs_at_most_its_value() {
         );
     });
 }
+
+/// A piece whose exact value is zero and which float64 reads as -0 keeps its sign bit (canon-3):
+/// `(-0.0)^3` and `(-0.0)*2` price as the written `-0.0`, `(-0.0)^2` as `0`, so the fold of the
+/// first to `-0.0` never rises.
+#[test]
+fn a_negative_zero_piece_keeps_its_sign_bit() {
+    with_view(|view| {
+        let nz = Ex::Leaf(view.intern(NEG_ZERO));
+        let written = complexity(&nz, view);
+        assert_eq!(written, mu_rat(&Rat::ZERO) + MU_SIGN);
+        let cube = Ex::Pow(Box::new(nz.clone()), Box::new(Ex::int(3)));
+        assert_eq!(complexity(&cube, view), written);
+        let square = Ex::Pow(Box::new(nz.clone()), Box::new(Ex::int(2)));
+        assert_eq!(
+            complexity(&square, view),
+            mu_rat(&Rat::ZERO).max(2 * MU_MILLI)
+        );
+        let twice = Ex::Mul(vec![Ex::int(2), nz]);
+        assert_eq!(complexity(&twice, view), written);
+    });
+}

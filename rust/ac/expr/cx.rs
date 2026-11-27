@@ -6,9 +6,23 @@ use super::*;
 /// The enclosure certificate's type ([`Cx::cert_encl`]): a ground composite's closed float64 box.
 pub type EnclosureCert<'a> = &'a dyn Fn(&Ex) -> Option<(f64, f64)>;
 
-/// The parse's ground evaluator (`Cx::ground_first`): a fully numeric part's token span to the
-/// atom it is, or `None` to build it as written.
-pub type GroundFirst<'a> = &'a dyn Fn(&[Tok]) -> Option<Ex>;
+/// What the parse asks the ground evaluator about a fully numeric part as written
+/// (`Cx::ground_first`).
+#[derive(Clone, Copy)]
+pub enum GroundAsk<'b> {
+    /// Before the part is built: the atom it is, where that atom is its only value.
+    Atom,
+    /// After the constructors built it: the built form (the part's node, or the product of the
+    /// members a product spelling contributes to the product around it), which must stand for the
+    /// part as written. `true` where the part stands alone (no product spelling around it reads its
+    /// members): only there may a cheaper value of the whole part replace a form that stands.
+    Built(&'b Ex, bool),
+}
+
+/// The parse's ground evaluator (`Cx::ground_first`): a fully numeric part's token span and the
+/// question asked ([`GroundAsk`]) to the expression the parse takes in its place, or `None` to
+/// keep the part as the constructors build it.
+pub type GroundFirst<'a> = &'a dyn Fn(&[Tok], GroundAsk<'_>) -> Option<Ex>;
 
 /// The canonicalization context: the token view (leaf classification, string order) plus the two
 /// OPTIONAL soundness certificates. With a certificate absent the corresponding gated collection
@@ -57,14 +71,25 @@ pub struct Cx<'a> {
     /// only where it descends; `permissive` always folds so (its lossy reading).
     pub fold_f64: bool,
     /// GROUND FIRST, at the parse: the ground evaluator's verdict on a fully numeric part as
-    /// written (its token span), before any constructor builds it. `Some(atom)` where the part's
-    /// value is only that atom (NaN or an infinity: a part the reals give no value, or one whose
-    /// float64 value is the only one admitted), which the parse takes in place of the part, so no
-    /// law ever reaches it; `None` keeps the part, which is then built as written: exact
-    /// arithmetic between its numbers keeps its value in the reals, and the fold reads the built
-    /// node's value. Absent (no evaluator): the parse builds every part (conversions, patterns,
-    /// the measure's canon).
+    /// written (its token span), the part valued WHOLE ([`GroundAsk`]). Before the part is built,
+    /// `Some(atom)` where the part's value is only that atom (NaN or an infinity: a part the reals
+    /// give no value, or one whose float64 value is the only one admitted), which the parse takes
+    /// in place of the part, so no law ever reaches it. After the constructors built it, the
+    /// built form stands where it is the part to the evaluator (in `strict`: float64 gives it the
+    /// part's double); elsewhere -- a law or exact arithmetic inside the part moved float64's
+    /// value -- the cheapest expression the evaluator admits for the whole part, the built form
+    /// among the candidates where it is admitted (`log(sin(1e-20 + np.pi))` keeps float64's
+    /// -36.6, not the NaN of `log(-sin(1e-20))`; `ceil(1/0.9999999999999999)` is 2, not the
+    /// ceiling of the exact quotient's nearest double). Absent (no evaluator): the parse builds
+    /// every part (conversions, patterns, the miner's canon). The simplify walk and
+    /// `complexity`'s reading parse with the same evaluator, so the reading is the walk's start
+    /// (but for `recognise_literals`).
     pub ground_first: Option<GroundFirst<'a>>,
+    /// Whether the parse reads a decimal literal on the recognition list as its entry
+    /// (`convert::recognised_literal`: `0.3333333333333333` is `1/3`): the simplify walk's parse
+    /// alone. `complexity`'s reading prices every number as it is written, so its price of such a
+    /// literal is no lower than the walk's start.
+    pub recognise_literals: bool,
     /// The construction stands where nothing reads the sign of its zero (`zero_read_below`): a
     /// sum's sign moves there whatever its zero set (no sum holds its sign,
     /// `sum_holds_its_sign`). Set by [`release_unread`] alone, for the nodes it rebuilds.
@@ -279,6 +304,7 @@ impl<'a> Cx<'a> {
             mode: RuleMode::Strict,
             fold_f64: false,
             ground_first: None,
+            recognise_literals: false,
             zero_sign_unread: false,
             flat_unread: false,
             sign_held: None,

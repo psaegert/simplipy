@@ -243,12 +243,15 @@ pub(super) fn unfactors(r: &Coef, inner: &[Ex], cx: &Cx) -> bool {
     !r.is_zero() && Law::AddUnfactor.holds(&Ex::Add(inner.to_vec()), cx)
 }
 
-/// STRICT'S NUMBERS, written as the cheapest value strict admits for them: a number the
-/// constructors make from literals is either its exact value (the reals' value, which float64's
-/// kind keeps: both finite) or the double nearest the same operation on the literals' doubles,
-/// computed exactly and rounded once (`rat::rounded_once`; for two literals float64's own value of
-/// the operation), written as its shortest decimal (float64 reads it as that double), whichever
-/// is cheaper, and the exact value at an equal price.
+/// STRICT'S NUMBERS, written as the cheapest value strict admits for them. Strict's arithmetic
+/// between numbers has one reading (ruling 24's text, R3): a fully numeric part as written is
+/// float64's double of the part or its exact value, the cheaper, decided by the parse's whole-part
+/// reading (`Engine::ground_part_whole`). A coefficient or a constant term the constructors
+/// combine from literals that are no part as written (`x0*a*b*c`) is a rule step with a variable
+/// (ruling 23): its exact value or float64's value of the operation, for two literals float64's
+/// own and for more the same operation on the literals' doubles computed exactly
+/// (`rat::rounded_once`), whichever is cheaper. Either is written as its shortest decimal
+/// (float64 reads it as that double), the exact value at an equal price.
 /// `x0*0.30000000000000004*0.30000000000000004` is
 /// `0.09000000000000002*x0` (the exact product has 34 digits), `0.1 + 0.2` is `0.3` (the exact
 /// sum is cheaper than float64's `0.30000000000000004`). Float64's value is taken only where it

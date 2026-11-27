@@ -423,6 +423,7 @@ impl Engine {
             mode,
             fold_f64,
             ground_first: None,
+            recognise_literals: false,
             zero_sign_unread: false,
             flat_unread: false,
             sign_held: None,
@@ -794,6 +795,111 @@ impl Engine {
                 }
             }
         }
+    }
+
+    /// THE PARSE'S GROUND EVALUATOR (`Cx::ground_first`): the atom a fully numeric part as
+    /// written is ([`Engine::ground_first_atom`]), or, once the constructors built it, what
+    /// stands for the whole part ([`Engine::ground_part_whole`]). The simplify walk and
+    /// `complexity`'s reading parse with it alike.
+    fn ground_first_answer(
+        &self,
+        span: &[crate::tokens::Tok],
+        ask: crate::ac::expr::GroundAsk<'_>,
+        ctx: &SimplifyCtx,
+        mode: RuleMode,
+        fold_tr: bool,
+    ) -> Option<Ex> {
+        match ask {
+            crate::ac::expr::GroundAsk::Atom => self.ground_first_atom(span, ctx, mode),
+            crate::ac::expr::GroundAsk::Built(built, alone) => {
+                self.ground_part_whole(span, built, alone, ctx, mode, fold_tr)
+            }
+        }
+    }
+
+    /// THE WHOLE PART, once built (`GroundAsk::Built`): ruling 24 reads a maximal fully numeric
+    /// part whole, never member by member, so what the constructors built stands for the part
+    /// as written only where the ground evaluator reads it as the part.
+    ///
+    /// In `strict` the built form is the part where float64 gives it the part's double, as it
+    /// does wherever the constructors only regroup: its real value is the part's (every law and
+    /// every exact operation keeps the reals' value), so every later step read on it is read on
+    /// the part. Where a law or the exact arithmetic between numbers moved float64's value
+    /// (`sin(t + pi) -> -sin(t)` on a ground `t`, `1/0.9999999999999999` read exactly before
+    /// `ceil` reads its nearest double), the part is written as the cheapest expression the
+    /// evaluator admits for it (`ground::admits`, the candidates of the ground fold), the built
+    /// form among them where it stands -- admitted, and no value of its own double the walk would
+    /// fold it to that the part lacks: `log(sin(1e-20 + np.pi))` is float64's
+    /// -36.63870901270898 (the built `log(-sin(1e-20))` is NaN), `ceil(1/0.9999999999999999)` is
+    /// 2, `0.7234567890123457*1.3821548250604163` is float64's 0.9999292916561291 (the exact
+    /// product has 32 digits; its nearest double, 0.9999292916561292, is neither value, and strict's
+    /// arithmetic has no such reading: R3, ruling 24's text). A number so written is one the walk
+    /// keeps: a value the landing would round to another double than float64's is written as
+    /// float64's.
+    ///
+    /// A part that is a member of a product spelling (`alone` false) is replaced only where its
+    /// built form does not stand for it: its value beside the product's other members is the
+    /// product's walk's to decide (`1/(x1*sin(np.pi))`: the inverse of the product reads the
+    /// reciprocal of `sin(np.pi)`). `permissive`'s constructors keep the table's value, so its
+    /// built form is the part.
+    fn ground_part_whole(
+        &self,
+        span: &[crate::tokens::Tok],
+        built: &Ex,
+        alone: bool,
+        ctx: &SimplifyCtx,
+        mode: RuleMode,
+        fold_tr: bool,
+    ) -> Option<Ex> {
+        if !matches!(mode, RuleMode::Strict) || !fold_tr {
+            return None;
+        }
+        let ops = &self.operators;
+        let part = crate::ground::read(&self.resolve_seq(span, ctx), ops)?;
+        let view = self.view(ctx);
+        let b = self.ground_reading(built, ctx, &view)?;
+        let (Some(p), Some(c)) = (part.float, b.float) else {
+            return None;
+        };
+        if p.to_bits() == c.to_bits() || (p.is_nan() && c.is_nan()) {
+            return None;
+        }
+        // The built form stands where the evaluator admits it for the part and the walk's own
+        // fold of it, which reads its double and not the part's, would not write a value the
+        // part does not have (`ceil(1.0000000000000001)`, built from `ceil(1/0.9999999999999999)`,
+        // folds alone to the ceiling of its nearest double, 1; the part is 2).
+        let stands = crate::ground::admits(crate::ground::Mode::Strict, &part, &b, ops)
+            && !self
+                .ground_value_fold_of(&b, built, ctx, &view, false, true, false)
+                .is_some_and(|r| {
+                    complexity(&r, &view) < complexity(built, &view)
+                        && !self.ground_reading(&r, ctx, &view).is_some_and(|rr| {
+                            crate::ground::admits(crate::ground::Mode::Strict, &part, &rr, ops)
+                        })
+                });
+        if stands && !alone {
+            return None;
+        }
+        let best = self.ground_value_fold_of(&part, built, ctx, &view, false, true, false);
+        let chosen = match best {
+            Some(r) if !stands || complexity(&r, &view) < complexity(built, &view) => r,
+            _ if stands => built.clone(),
+            _ => return None,
+        };
+        // a number the walk lands on another double than float64's is written as float64's
+        let lands_elsewhere = match &chosen {
+            Ex::Num(q) => {
+                let w = crate::ac::expr::strict_number(q.clone(), q.to_f64_nearest());
+                w != *q && w.to_f64_nearest().to_bits() != p.to_bits()
+            }
+            _ => false,
+        };
+        let chosen = if lands_elsewhere {
+            Self::float_literal(p, true, &view).unwrap_or(chosen)
+        } else {
+            chosen
+        };
+        (chosen != *built).then_some(chosen)
     }
 
     /// A RULE STEP ON A GROUND SUBJECT (`PassCtx::ground_step`): may `next` stand for `node` in
@@ -1534,6 +1640,13 @@ impl Engine {
         let mut pbare = Cx::bare(&view);
         pbare.mode = mode;
         pbare.fold_f64 = Cx::folds_for(mode);
+        // ... and the chain's ground evaluator: a fully numeric part is read whole, as the walk
+        // reads it (`Cx::ground_first`).
+        let fold_tr = pbare.fold_f64;
+        let ground_first = |span: &[crate::tokens::Tok], ask: crate::ac::expr::GroundAsk<'_>| {
+            self.ground_first_answer(span, ask, &ctx, mode, fold_tr)
+        };
+        pbare.ground_first = Some(&ground_first);
         let mut bare = Cx::bare(&view);
         bare.mode = canon_mode;
         let e = from_prefix(&toks, &pbare)?;
@@ -1854,6 +1967,7 @@ impl Engine {
             mode: canon_mode,
             fold_f64: Cx::folds_for(canon_mode),
             ground_first: None,
+            recognise_literals: false,
             zero_sign_unread: false,
             flat_unread: false,
             sign_held: None,
@@ -1870,6 +1984,14 @@ impl Engine {
         if cx.f64_semantics() {
             pbare.cert_region = Some(&czn);
         }
+        // ... and every fully numeric part whole, with the chain's ground evaluator
+        // (`Cx::ground_first`): an atom where that is the part's only value, the value the
+        // evaluator admits where the built form does not stand for the part.
+        let fold_tr = pbare.fold_f64;
+        let ground_first = |span: &[crate::tokens::Tok], ask: crate::ac::expr::GroundAsk<'_>| {
+            self.ground_first_answer(span, ask, ctx, mode, fold_tr)
+        };
+        pbare.ground_first = Some(&ground_first);
         let e = land_root(canon(from_prefix(&toks, &pbare)?, &cx), &cx);
         let mu = complexity(&e, &view);
         Some((e, mu))
@@ -2068,6 +2190,7 @@ impl Engine {
             mode,
             fold_f64: fold_tr,
             ground_first: None,
+            recognise_literals: false,
             zero_sign_unread: false,
             flat_unread: false,
             sign_held: None,
@@ -2087,11 +2210,14 @@ impl Engine {
         pbare.mode = mode;
         pbare.fold_f64 = fold_tr;
         // GROUND FIRST: the parse reads every fully numeric part, as written, by the ground
-        // evaluator before any constructor builds it (`Cx::ground_first`), and a rule step on a
-        // ground subject is taken only where the evaluator admits its result (`ground_step`).
-        let ground_first = |span: &[crate::tokens::Tok]| self.ground_first_atom(span, &ctx, mode);
+        // evaluator, whole (`Cx::ground_first`), and a rule step on a ground subject is taken
+        // only where the evaluator admits its result (`ground_step`).
+        let ground_first = |span: &[crate::tokens::Tok], ask: crate::ac::expr::GroundAsk<'_>| {
+            self.ground_first_answer(span, ask, &ctx, mode, fold_tr)
+        };
         let ground_step = |node: &Ex, next: &Ex| self.ground_step_admits(node, next, &ctx, mode);
         pbare.ground_first = Some(&ground_first);
+        pbare.recognise_literals = true;
         // Except the region certificate in f64 (`Cx::cert_region`): where a sum whose zero set may
         // hold a region is inverted, f64 distributes the inverse at the parse
         // (`inverts_a_signed_zero`), a decision the canon cannot undo, so the parse reads that

@@ -70,6 +70,7 @@ fn add_sign_cancel_gate() {
             mode: RuleMode::Strict,
             fold_f64: Cx::folds_for(RuleMode::Strict),
             ground_first: None,
+            recognise_literals: false,
             zero_sign_unread: false,
             flat_unread: false,
             sign_held: None,

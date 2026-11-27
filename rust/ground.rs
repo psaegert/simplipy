@@ -37,6 +37,14 @@ use crate::operators::Operators;
 use crate::table::{self, Exact, Val};
 
 /// The two modes' readings. `Strict` is the engine's `RuleMode::Strict`.
+///
+/// STRICT'S ARITHMETIC BETWEEN NUMBERS HAS ONE READING (ruling 24's text; the owner's R3 decision
+/// of 2026-11-27): a fully numeric part is float64's double of the part (numpy's value, in the
+/// written order) or its exact value, the cheaper, and nothing else -- not the exact value rounded
+/// once: `0.7234567890123457*1.3821548250604163` is float64's 0.9999292916561291 alone, as an
+/// addend and as a coefficient (the exact product's nearest double, 0.9999292916561292, is neither).
+/// A product or a sum of literals that is no fully numeric part as written (the coefficient of
+/// `x0*a*b*c`) is a rule step with a variable, ruling 23's, not a part's value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     Strict,

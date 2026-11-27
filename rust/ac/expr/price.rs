@@ -1031,6 +1031,61 @@ fn piece_price(structural: u64, value: Option<&Rat>, nodes: u64) -> u64 {
     }
 }
 
+/// [`piece_price`] of a whole piece `e`, whose zero, where float64 gives it a negative one, keeps
+/// its sign bit: `(-0.0)^3` and `0*(-2)` are -0, priced as the written `-0.0` (the zero and one
+/// sign bit, `mu_numeric_leaf`), not as the unsigned exact zero they denote.
+fn whole_piece_price(
+    structural: u64,
+    value: Option<&Rat>,
+    nodes: u64,
+    e: &Ex,
+    view: &TokenView,
+) -> u64 {
+    match value {
+        Some(v) if v.is_zero() && zero_piece_negative(e, view) == Some(true) => structural.min(
+            mu_rat(v)
+                .saturating_add(MU_SIGN)
+                .max(nodes.saturating_mul(MU_MILLI)),
+        ),
+        _ => piece_price(structural, value, nodes),
+    }
+}
+
+/// The sign of the zero float64 gives a piece ([`is_piece`]) whose exact value is zero: `Some(true)`
+/// for -0, `Some(false)` for +0, `None` where the piece is no zero or its sign is not read here.
+/// A product's zero carries the product of its members' signs, an odd power its base's, a sum
+/// -0 only where every term is -0.
+fn zero_piece_negative(e: &Ex, view: &TokenView) -> Option<bool> {
+    let negative = |f: &Ex| -> Option<bool> {
+        match f {
+            Ex::Num(r) if !r.is_zero() => Some(r.is_negative()),
+            _ => zero_piece_negative(f, view),
+        }
+    };
+    match e {
+        Ex::Num(r) => r.is_zero().then_some(false),
+        Ex::Leaf(_) if is_neg_zero(e, view) => Some(true),
+        Ex::Pow(b, k) => match &**k {
+            Ex::Num(k) if k.is_integer() && k.signum() > 0 => {
+                zero_piece_negative(b, view).map(|n| n && k.is_odd_integer())
+            }
+            _ => None,
+        },
+        Ex::Mul(v) => {
+            if !v.iter().any(|f| zero_piece_negative(f, view).is_some()) {
+                return None;
+            }
+            v.iter()
+                .try_fold(false, |acc, f| negative(f).map(|n| acc ^ n))
+        }
+        Ex::Add(v) => {
+            let signs: Option<Vec<bool>> = v.iter().map(|t| zero_piece_negative(t, view)).collect();
+            signs.map(|s| s.iter().all(|&n| n))
+        }
+        _ => None,
+    }
+}
+
 /// The price of a NUMERIC-STRING leaf: the price of its print ([`mu_numeric_str`]), at most what
 /// the exact domain prices its value ([`piece_price`]): a literal not admissible in the f64
 /// domain costs what the same value costs as a `Num`; one beyond the 1,100-bit cap keeps its
@@ -1107,7 +1162,10 @@ fn priced(e: &Ex, view: &TokenView) -> (u64, bool) {
                 .flatten();
             let total = total.saturating_add(piece_price(lit, value.as_ref(), lit_nodes));
             if pieces == v.len() {
-                (piece_price(total, value.as_ref(), lit_nodes + 1), true)
+                (
+                    whole_piece_price(total, value.as_ref(), lit_nodes + 1, e, view),
+                    true,
+                )
             } else {
                 (total, false)
             }
@@ -1160,7 +1218,10 @@ fn priced(e: &Ex, view: &TokenView) -> (u64, bool) {
                 total
             };
             if pieces == v.len() {
-                (piece_price(structural, value.as_ref(), lit_nodes + 1), true)
+                (
+                    whole_piece_price(structural, value.as_ref(), lit_nodes + 1, e, view),
+                    true,
+                )
             } else {
                 (structural, false)
             }
@@ -1185,7 +1246,7 @@ fn priced(e: &Ex, view: &TokenView) -> (u64, bool) {
                         piece_value(e, view)
                     };
                     return (
-                        piece_price(structural, value.as_ref(), piece_nodes(e)),
+                        whole_piece_price(structural, value.as_ref(), piece_nodes(e), e, view),
                         true,
                     );
                 }
