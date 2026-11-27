@@ -645,6 +645,11 @@ pub(crate) fn pow_member(base: Ex, exp: Ex, cx: &Cx) -> Ex {
             return folded;
         }
     }
+    // The written negative zero is a zero exponent too (float64's `pow(x, -0)` is 1 as `pow(x, +0)`
+    // is), so `x3^(0*(-2))` is 1 in the call that folds its exponent, as its print `x3^(-0.0)` reads.
+    if is_neg_zero(&exp, cx.view) && Law::PowZero.holds(&base, cx) {
+        return Ex::Num(Rat::ONE);
+    }
     if let Ex::Num(e) = &exp {
         if e.is_zero() && Law::PowZero.holds(&base, cx) {
             return Ex::Num(Rat::ONE);

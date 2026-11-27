@@ -231,17 +231,17 @@ fn search(fix: Ex, pass: &PassCtx, max_passes: usize, budget: usize) -> Ex {
     }
 }
 
-/// A STATE AS ITS PRINT READS BACK (canon-10). A state that nests a quantity's own powers (a
-/// factoring written as it writes it, `expr::mul_keeping_sums`) is not the state its print reads
-/// back as: the product constructor multiplies such a product out where the distributive law's
-/// premises allow (ruling 38, R1), so `x1*(x1 + x2*S)` reads back as `x1^2 + x1*x2*S`. The search
-/// moves through such states as before (a factoring through `x1*((x1 + a)^2 + x1 + a)` reaches
+/// A STATE AS ITS PRINT READS BACK (canon-10): the state re-walked by the constructors (`canon`),
+/// descended and landed. A move builds its state with the pieces as it writes them, and that is
+/// not always the state its print reads back as: a factoring written as it writes it
+/// (`expr::mul_keeping_sums`) nests a quantity's own powers, which the product constructor
+/// multiplies out where the distributive law's premises allow (ruling 38, R1: `x1*(x1 + x2*S)`
+/// reads back as `x1^2 + x1*x2*S`), and a distributed zero leaves a term's sign beside it
+/// (`cosh(0*log(x3) - (-0.0)*x1)` reads back as `cosh(0*x1 + 0*log(x3))`). The search moves
+/// through the states as they are built (a factoring through `x1*((x1 + a)^2 + x1 + a)` reaches
 /// `x1*(x1 + a)*(x1 + a + 1)`), and returns the cheapest state its accepted states read back as,
-/// so the answer is what its print reads back to, in one call.
+/// so the answer is what its print reads back to, in one call. Read once per accepted state.
 fn read_back(cur: &Ex, pass: &PassCtx, max_passes: usize) -> Ex {
-    if crate::ac::expr::own_power_nestings(cur, pass.cx) == 0 {
-        return cur.clone();
-    }
     let read = crate::ac::expr::canon(cur.clone(), pass.cx);
     if read == *cur {
         return read;
