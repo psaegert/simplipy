@@ -192,6 +192,21 @@ fn search(fix: Ex, pass: &PassCtx, max_passes: usize, budget: usize) -> Ex {
                 }
                 spent += 1;
                 let cur = descend(rebuilt, pass, max_passes);
+                // A candidate that nests a quantity's own powers (a factoring written as it writes
+                // it, `expr::mul_keeping_sums`) is compared as its print reads back (canon-10): the
+                // product constructor multiplies such a product out where the distributive law's
+                // premises allow (ruling 38, R1), so `x1*(x1 + x2*S)` is the state
+                // `x1^2 + x1*x2*S` builds, in one call.
+                let cur = if crate::ac::expr::own_power_nestings(&cur, pass.cx) > 0 {
+                    let read = crate::ac::expr::canon(cur.clone(), pass.cx);
+                    if read == cur {
+                        cur
+                    } else {
+                        descend(read, pass, max_passes)
+                    }
+                } else {
+                    cur
+                };
                 // A candidate is compared as the root's landing reads it (`confine.sibling`): a
                 // move that multiplies out `rootn(x1, 2)*(rootn(x1, 2) + 1)` reaches
                 // `x1 + rootn(x1, 2)` only there.

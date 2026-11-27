@@ -469,6 +469,10 @@ fn mul_assembled(items: Vec<Ex>, cx: &Cx, decide: bool) -> Ex {
         // (the sign is on `coeff`): each is absorbed like the coefficient.
         coeff_overflow.clear();
         inf_sign = Some(sign);
+        // `pi` and `e` are positive finite numbers too, absorbed as the coefficient is (canon-7,
+        // OOA-1): `x1*log(0)*pi` is `(-inf)*x1` and `e/(0*x1)` is `inf/x1` however the product
+        // is built, as the all-numeric `pi*(-inf)` already was.
+        factors.retain(|f| !matches!(f, Ex::Pi | Ex::E));
         if has_const {
             // inf * c: c = 0 is reachable (0 * inf = nan), so the constant does NOT absorb the
             // infinity; keep both factors.
@@ -695,11 +699,11 @@ pub(super) fn collect_like_bases(factors: Vec<Ex>, cx: &Cx) -> (Vec<Ex>, bool) {
         } else {
             target.is_some_and(|t| buckets[t].exps.iter().any(|r| !r.is_integer()))
         };
-        let scaled: Option<Vec<Rat>> = buckets[i]
-            .exps
-            .iter()
-            .map(|m| m.checked_mul(&scale))
-            .collect();
+        // The root's own powers fold first, as its bucket alone folds them (canon-9): the pool it
+        // joins then holds what a second call reads, `rootn(t, 3)*rootn(t, 3)^-2` as
+        // `rootn(t, 3)^-1`, so `t^(-3/4)*rootn(t, 3)*rootn(t, 3)^-2` is `t^(-13/12)` in one call.
+        let root_exps = fold_exponents(&buckets[i].base, None, buckets[i].exps.clone(), cx);
+        let scaled: Option<Vec<Rat>> = root_exps.iter().map(|m| m.checked_mul(&scale)).collect();
         let (true, Some(scaled)) = (composes, scaled) else {
             i += 1;
             continue;
@@ -707,7 +711,7 @@ pub(super) fn collect_like_bases(factors: Vec<Ex>, cx: &Cx) -> (Vec<Ex>, bool) {
         // Only where its powers merge: the radicand's pool folds into fewer factors with the
         // root's exponents than the two buckets give apart (`t^(2/3)*rootn(t, 3)` keeps the root
         // in `f64`, where `t^(2/3 + 1/3)` would give `t` a value on t < 0).
-        let apart = fold_exponents(&buckets[i].base, None, buckets[i].exps.clone(), cx).len()
+        let apart = root_exps.len()
             + target.map_or(0, |t| {
                 fold_exponents(&rad, None, buckets[t].exps.clone(), cx).len()
             });

@@ -283,11 +283,16 @@ fn rejoin_reciprocals(settled: Ex, signed: bool, cx: &Cx) -> Ex {
         }
         mul(parts, cx)
     };
+    // The ANSWER IS READ AS ITS IMAGE: `complexity` reads the joined spelling back through `pow`'s
+    // distribution, so a join ships only where its image is no dearer than the working state
+    // (P-2): `1/(x0*(x0 - 1)*floor(x2))` joins to `(floor(x2)*(x0^2 - x0))^-1`, whose base the
+    // product multiplies out (ruling 38, R1) and whose image `floor(x2)^-1*(x0^2 - x0)^-1` prices
+    // above the working `x0^-1*(x0 - 1)^-1*floor(x2)^-1`.
     let mu_best = complexity(&best, cx.view);
     let mu_settled = complexity(&settled, cx.view);
     let image = resettle(&best);
     let mu_image = complexity(&image, cx.view);
-    if mu_best < mu_settled && mu_best < mu_image {
+    if mu_best < mu_settled && mu_best < mu_image && mu_image <= mu_settled {
         best
     } else if base_sign
         && mu_image < mu_settled
@@ -677,6 +682,34 @@ pub(crate) fn pow_member(base: Ex, exp: Ex, cx: &Cx) -> Ex {
             }
             let root = fun(cx.view.intern("rootn"), vec![base, Ex::int(2)], cx);
             return pow_member(root, Ex::int(-1), cx);
+        }
+    }
+    // A NEGATIVE FRACTIONAL POWER IS THE RECIPROCAL OF THE POSITIVE ONE, the route its print
+    // `1/b^s` re-reads by (canon-4, canon-9): float64's `pow(b, -s)` is `1/pow(b, s)` for every
+    // non-integer `s` up to rounding, at `b = +-0` too (both `+inf`: the positive power is `+0`
+    // or NaN whatever the zero's sign, or at `s = 1/2` the zero itself where the base is no
+    // signed zero, a signed one having taken the root above). So a positive power that becomes
+    // another expression becomes it under the reciprocal in the same call: `(0*acosh(x1))^(-1/2)`
+    // is `inf/acosh(x1)` (a zero product's root is the zero), `(0*x3)^(-3/2)` is `inf`, and
+    // `rootn(m, 2)^(-1/4)` is `m^(-1/8)` (the even roots compose). A positive power that still
+    // reads as a power of the base (`as_rational_power`: a `Pow` or an even root of it) keeps the
+    // negative power as it is: its reciprocal composes back to it, so no route differs, and none
+    // recurses. A number, an infinity and a ground part keep their own folds.
+    if let Ex::Num(e) = &exp {
+        if e.is_negative()
+            && !e.is_integer()
+            && !matches!(
+                base,
+                Ex::Num(_) | Ex::Pi | Ex::E | Ex::PosInf | Ex::NegInf | Ex::NaN | Ex::Const(_)
+            )
+            && !in_ground([&base], cx)
+        {
+            if let Some(s) = e.checked_neg() {
+                let positive = pow_member(base.clone(), Ex::Num(s), cx);
+                if !as_rational_power(&positive, cx).is_some_and(|(b, _)| *b == base) {
+                    return pow_member(positive, Ex::int(-1), cx);
+                }
+            }
         }
     }
     // rational^rational exact folds.

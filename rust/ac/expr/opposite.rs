@@ -178,6 +178,21 @@ fn decide_opposite_sums(host: SignHost, raw: Vec<Ex>, out: Vec<Ex>, cx: &Cx) -> 
         }
     }
     classes.sort_by(|a, b| cmp_ex(&a.base(0, cx.view), &b.base(0, cx.view), cx.view));
+    // A class `mul()`'s collection leaves no member of, in a collected bag that holds no opposite
+    // sums, has nothing to decide: its members merged into a base outside every class (an odd
+    // root's powers into its radicand's, `pow.odd_root_compose`: `x2^(-3/4)*rootn(x2, 3)*
+    // rootn(x2, 3)^-2` is `x2^(-13/12)`), which the classes, collected apart from the rest,
+    // would undo. The collected bag stands, as a second call builds it (canon-9).
+    if !holds_opposite_sums(&out, cx)
+        && classes.iter().any(|c| {
+            !out.iter()
+                .any(|f| class_read(f, cx).is_some_and(|r| c.side_of(&r).is_some()))
+        })
+    {
+        return host
+            .build(false, out, cx)
+            .expect("the unflipped bag moves no sign");
+    }
     // The rest of the bag: the factors outside every class, collected as `mul()` collects them.
     // It is read from the factors as they arrived, not from `mul()`'s collection, where a class's
     // members can merge into a factor outside it (an odd root's cube is its radicand) that the
