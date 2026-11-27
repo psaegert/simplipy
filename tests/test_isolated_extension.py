@@ -13,8 +13,8 @@ LHS, RHS = '/ atan2 x0 x1 atan2 neg x0 x1'.split(), ['-1']
 def test_the_bar_excuses_an_extension_isolated_by_an_underflow() -> None:
     arity = dict(_contract.ARITY)
     for kinds in (False, True):
-        ok, probes, first, _ = _core.f64_bar_sorted(LHS, RHS, ['x0', 'x1'], '??', arity,
-                                                    kinds=kinds)
+        ok, probes, first, *_ = _core.f64_bar_sorted(LHS, RHS, ['x0', 'x1'], '??', arity,
+                                                     kinds=kinds)
         assert ok, (kinds, first)
 
 

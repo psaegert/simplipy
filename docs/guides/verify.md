@@ -118,13 +118,20 @@ the slot's certificate leaves it, a value the left side has is read, and its hav
 zero's sign, is not: `tan(atan(!0)) -> !0` (1.633123935319537e16 against +inf at +inf) is
 refused in `strict` and holds at `?`, while `erf(!0) - 1 -> -erfc(!0)` (+0 against -0 at +inf) and
 `!0 - !0 -> 0` hold. The grid, the rows of the shipped mines' matrix (one matrix, the
-same for every caller, so a verdict is the rule's), the preimages of jumps, the slots'
-magnitude ladder and the constants' span and saturation magnitudes (`|c|` from 0.001 to 0.1
-and from 10 to 1e4, and 19 to 1e17) are samples: a point among them that cannot be read counts neither way. The
-slots' magnitude ladder runs each slot from the smallest normal double to the largest, both signs;
-float64's lane reads every rung, and past the grid's 1e4 the reals read the rungs as they read the
-grid: `min(10, log(x0)) -> log(x0)`, false past e^10 = 22,026, is refused in both modes (10
-against 11.5 at 1e5). A rule with
+same for every caller, so a verdict is the rule's; every row where float64's two sides differ is
+read), the preimages of jumps, the approaches to a head's singular point (`atanh`, `asin` and
+`acos` at +-1, `acosh` at 1, `log` and a divisor at 0, `tan` at +-pi/2), the edges of a head's
+rounding plateaus (where float64 rounds `exp`, `erfc`, `erf`, `cos`, `cosh`, `tanh` or `sin` to a
+constant on a run of doubles), the slots' magnitude ladder and the constants' span and saturation
+magnitudes (`|c|` from 0.001 to 0.1 and from 10 to 1e4, and 19 to 1e17) are samples: a point among
+them that cannot be read counts neither way. `acos(cos(atanh(x0))) -> abs(atanh(x0))`, false on
+tanh(pi) < |x0| < 1, is refused at 0.999. The slots' magnitude ladder runs each slot from the
+smallest normal double to the largest, both signs; float64's lane reads every rung, and so do the
+reals: past the grid's 1e4 as they read the grid, at and below 1e-8 at float resolution alone (the
+precision ladder's decay test is unreliable there): `min(10, log(x0)) -> log(x0)`, false past
+e^10 = 22,026, is refused in both modes (10 against 11.5 at 1e5). Where float64's two sides differ
+at a point the reals read nowhere else, `strict`'s second reading asks the reals' agreement there
+too. A rule with
 constants and no slots reads one point per constant value, and at least a quarter of them must
 be read.
 `strict` reads float64's values: `x^2 + 1 + 1e-3000 -> x^2 + 1` holds in

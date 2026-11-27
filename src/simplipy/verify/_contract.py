@@ -557,19 +557,39 @@ def c_eval(tree, env):
     return _from_spec(spec)
 
 
+#: A reading at float resolution not taken yet (`_float_reading` gives None where it reads nothing).
+_UNASKED = object()
+
+
 def _float_resolution(tl, tr, env, extends=False):
     """PERMISSIVE'S READING AT FLOAT RESOLUTION (P3) of `tl` against `tr` at the point `env()`
-    builds (`_core.table_float_resolution`), the two sides' values as the doubles nearest to
-    them: True where they agree (F6), or, with `extends`, where the left side has no value there
-    (permissive may give one); False where they disagree; None where nothing was read.
+    builds (`_float_reading`), the two sides' values as the doubles nearest to them: True where
+    they agree (F6), or, with `extends`, where the left side has no value there (permissive may
+    give one); False where they disagree; None where nothing was read."""
+    reading = _float_reading(tl, tr, env)
+    if reading is None:
+        return None
+    return reading == 'agree' or (extends and reading == 'extends')
+
+
+def _float_reading(tl, tr, env, enclosure_only=False):
+    """THE READING AT FLOAT RESOLUTION (P3) of `tl` against `tr` at the point `env()` builds
+    (`_core.table_float_resolution`), the two sides' values as the doubles nearest to them:
+    'agree' where they agree (F6), 'extends' where the left side has no value there and the right
+    side has one, 'differ' where they disagree otherwise, None where nothing was read. Permissive's
+    own criterion reads a point so, and so does strict's second reading at a point the reals read
+    nowhere else (`kind_holds`).
 
     Running out of precision never reads as equality. The reading is decided by a rigorous
     bound first, the interval layer's enclosure of both sides at the point (`x^2 + 1 + 1e-3000`
     agrees with `x^2 + 1` at every point, whose reals' readings would demand 6,050 digits), else
     by the table's readings at the precision the point's magnitudes demand and at twice that (a
-    saturation inside the boundary band reads as the working float's value, `tanh(cosh(-10))` as
-    1); a point that demands more than the ceiling is unread (`((x + 1e-3000) - x) * 1e3000`, 1
-    in the reals and 0 at any affordable precision)."""
+    bounded function inside its boundary band reads as the working float's value at the root,
+    `tanh(cosh(-10))` as 1, and below another head at the precision its distance to the bound
+    demands, `ceil(erf(-10))` as 0 at 140 digits, never as `ceil(-1)`); a point that demands more
+    than the ceiling is unread (`((x + 1e-3000) - x) * 1e3000`, 1 in the reals and 0 at any
+    affordable precision). With `enclosure_only`, the enclosure alone: 'agree', 'differ', or None
+    where it cannot tell."""
     def exact(v):
         # a binding that holds a double is that double exactly, a point of the enclosure
         if hasattr(v, '_mpf_') and not (misnan(v) or misinf(v)) and mpf(float(v)) == v:
@@ -579,18 +599,27 @@ def _float_resolution(tl, tr, env, extends=False):
     names, extra = {}, {}
     tokens = [_tree_tokens(t, names, extra) for t in (tl, tr)]
     order = list(names)
-    e = env()
-    try:
-        specs = [_spec(exact(extra[n] if n in extra else e[n])) for n in order]
-    except KeyError:
-        return None
-    reading = _table.table_float_resolution(tokens[0], tokens[1], order, specs, dict(ARITY))
+    # the bindings at the ordinary working precision at least: a fitted witness re-rounded at a
+    # caller's float precision (15 digits) is off by its last place, which a cancellation in the
+    # rule magnifies past float resolution (`c - acos(x) -> d + asin(x)` at c = 0.01, x = 1)
+    with mp.workdps(max(mp.dps, BASE_DPS)):
+        e = env()
+        # read inside: a lazy constant (`mp.pi`, a battery constant) takes its value at the
+        # precision it is read at
+        try:
+            specs = [_spec(exact(extra[n] if n in extra else e[n])) for n in order]
+        except KeyError:
+            return None
+    reading = _table.table_float_resolution(tokens[0], tokens[1], order, specs, dict(ARITY),
+                                            enclosure_only=enclosure_only)
     if reading is None:
         return None
     kind, a, b = reading
     if kind in ('agree', 'differ'):
-        return kind == 'agree'
-    return (extends and a != a) or _table.table_f64_agree(a, b) == 'eq'
+        return kind
+    if _table.table_f64_agree(a, b) == 'eq':
+        return 'agree'
+    return 'extends' if a != a else 'differ'
 
 
 def _required_dps(mag, small=None):
@@ -992,6 +1021,12 @@ GRID = list(dict.fromkeys(GRID))
 
 #: The grid's widest point: past it, the reals read the slots' magnitude ladder (`magnitudes`).
 GRID_REACH = max(abs(float(g)) for g in GRID)
+
+#: The slot magnitude at and below which the reals read a sampled point at float resolution alone
+#: (`_float_reading`), never by the precision ladder's decay test, which is measured unreliable there
+#: for true identities (FX-75: `acos(cos(sin(x0))) -> abs(sin(x0))` read apart at 1e-200): the
+#: magnitude ladder's rungs from 1e-8 down, and the approach and plateau probes that land there.
+TINY_REALS = 1e-8
 
 #: THE SLOTS' MAGNITUDE LADDER (`table::F64_MAGNITUDES`, one ladder, which the mint reads too, in
 #: float64 for strict and in the reals for permissive): the judge reads each slot here, from the
@@ -2217,6 +2252,168 @@ def _negative_literal(v):
     return None if math.isnan(f) else f < 0
 
 
+#: THE HEADS WITH A FINITE SINGULAR POINT, each with the kind of point an argument approaches:
+#: `atanh`, `asin` and `acos` at +-1 from inside, `acosh` at 1 from above, `log` at 0 from above,
+#: `tan` at +-pi/2 from both sides, and a divisor (`/`'s second argument, `inv`'s operand, the base
+#: of `pow` or `rootn` at a negative literal exponent, `_approach_probes`) at 0 from both sides.
+#: Beside such a point the head's value or its derivative leaves every bound, and a rule true at
+#: the battery's moderate magnitudes can fail on a band there that no battery point, grid point,
+#: row or rung holds: `acos(cos(atanh(x0))) -> abs(atanh(x0))` is false on tanh(pi) < |x0| < 1,
+#: where atanh passes pi (2.48 against 3.80 at 0.999), and `acos(cos(atanh(x0)/2)) ->
+#: abs(atanh(x0)/2)` on tanh(2 pi) < |x0| < 1, 7e-6 wide.
+_APPROACH_HEADS = {'atanh': 'unit', 'asin': 'unit', 'acos': 'unit', 'acosh': 'one',
+                   'log': 'zero+', 'tan': 'tan'}
+
+#: Each kind's singular points and the side the argument approaches from (+1 from above, -1 from
+#: below).
+_APPROACH_SIDES = {
+    'unit': ((1, -1), (-1, 1)),
+    'one': ((1, 1),),
+    'zero+': ((0, 1),),
+    'zero': ((0, -1), (0, 1)),
+    'tan': (('pi/2', -1), ('pi/2', 1), ('-pi/2', -1), ('-pi/2', 1)),
+}
+
+#: The approach's distances from a singular point, relative to max(1, |point|), down to the double
+#: beside it (0).
+APPROACH_OFFSETS = (1e-1, 1e-2, 1e-3, 1e-5, 1e-8, 1e-12, 0)
+
+#: At most this many approach points per rule.
+MAX_APPROACHES = 48
+
+
+def _approach_probes(tree, out=None):
+    """The singular points of `tree`'s heads an argument holding a slot can approach,
+    `(kind, chain)`: `chain` the argument, `kind` one of `_APPROACH_SIDES`'s (`_APPROACH_HEADS`;
+    'zero' for a divisor)."""
+    out = [] if out is None else out
+    head = tree[0]
+    if head in ('slot', 'lit'):
+        return out
+    args = tree[1:]
+    found = []
+    if head in _APPROACH_HEADS:
+        found.append((_APPROACH_HEADS[head], args[0]))
+    if head == '/':
+        found.append(('zero', args[1]))
+    elif head == 'inv':
+        found.append(('zero', args[0]))
+    elif head in ('pow', 'rootn') and args[1][0] == 'lit' and _negative_literal(args[1][1]):
+        found.append(('zero', args[0]))
+    for item in found:
+        if _has_slot(item[1]) and item not in out:
+            out.append(item)
+    for a in args:
+        _approach_probes(a, out)
+    return out
+
+
+def _approach_level(point, side, offset):
+    """The double an argument takes at `offset` (relative to max(1, |point|)) from the singular
+    `point` on `side`, or, at offset 0, the double beside it there."""
+    s = {'pi/2': math.pi / 2, '-pi/2': -math.pi / 2}.get(point, point)
+    if offset:
+        return float(s) + side * offset * max(1.0, abs(float(s)))
+    with mp.workdps(BASE_DPS):
+        exact = mp.pi / 2 if point == 'pi/2' else -mp.pi / 2 if point == '-pi/2' else mpf(point)
+        d = float(s)
+        if side < 0 and mpf(d) >= exact:
+            d = math.nextafter(d, -math.inf)
+        if side > 0 and mpf(d) <= exact:
+            d = math.nextafter(d, math.inf)
+    return d
+
+
+#: THE HEADS FLOAT64 ROUNDS TO A CONSTANT ON A RUN OF DOUBLES around a finite argument, a
+#: rounding plateau (a region by ruling 33, where the reals have no zero): `exp` and `erfc` to 1
+#: around 0, `cos` and `cosh` to 1 around 0 and `cos` to -1 around +-pi, `sin` to +-1 around
+#: +-pi/2, `erfc` to 2 and `erf` and `tanh` to +-1 past their saturation. A change of kind on a part
+#: of one side's plateau lies between the plateaus' edges, which no battery point, grid point or
+#: rung holds: `pow(erfc(x0), inf) -> pow(exp(x0), -inf)` is 1.0 against +inf on -9.84e-17 < x0 <
+#: -5.55e-17, where erfc rounds to 1.0 and exp to 1 - 2^-53 (both +inf in the reals).
+_PLATEAU_HEADS = frozenset({'exp', 'erfc', 'erf', 'cos', 'cosh', 'tanh', 'sin'})
+
+#: At most this many plateau edges per rule.
+MAX_PLATEAU_EDGES = 24
+
+#: The relative offsets of the doubles read about a plateau's edge, each way (0: the edge's
+#: nearest double).
+PLATEAU_OFFSETS = (0.0, 2.0 ** -3, 2.0 ** -10, 2.0 ** -30, 2.0 ** -52)
+
+
+def _plateau_probes(tree, out=None):
+    """The rounding plateaus of `tree`'s heads an argument holding a slot can reach,
+    `(head, chain)` (`_PLATEAU_HEADS`)."""
+    out = [] if out is None else out
+    head = tree[0]
+    if head in ('slot', 'lit'):
+        return out
+    args = tree[1:]
+    if head in _PLATEAU_HEADS and _has_slot(args[0]) and (head, args[0]) not in out:
+        out.append((head, args[0]))
+    for a in args:
+        _plateau_probes(a, out)
+    return out
+
+
+@functools.lru_cache(maxsize=None)
+def _plateau_edges(head):
+    """The arguments, as doubles, where `head`'s real value crosses the halfway points beside a
+    value float64 rounds a run to: 1 - 2^-54 and 1 + 2^-53 beside 1 (ties to even keep both on the
+    plateau), 2 - 2^-53 beside 2, -1 + 2^-54 beside -1."""
+    with mp.workdps(60):
+        below, above = 1 - mpf(2) ** -54, 1 + mpf(2) ** -53
+        if head == 'exp':
+            edges = [mp.log(below), mp.log(above)]
+        elif head == 'erfc':
+            edges = [mp.erfinv(1 - above), mp.erfinv(1 - below),
+                     mp.erfinv(1 - (2 - mpf(2) ** -53))]
+        elif head in ('erf', 'tanh'):
+            u = mp.erfinv(below) if head == 'erf' else mp.atanh(below)
+            edges = [u, -u]
+        elif head == 'cosh':
+            u = mp.acosh(above)
+            edges = [u, -u]
+        elif head == 'cos':
+            u = mp.acos(below)
+            edges = [u, -u, mp.pi - u, mp.pi + u, -mp.pi - u, -mp.pi + u]
+        elif head == 'sin':
+            u, h = mp.acos(below), mp.pi / 2
+            edges = [h - u, h + u, -h - u, -h + u]
+        else:
+            edges = []
+        return tuple(float(e) for e in edges)
+
+
+def _float_preimage(f, lo, hi, level):
+    """A double where the float64 function `f` crosses `level` between the doubles `lo` and `hi`
+    (`f(lo) - level` and `f(hi) - level` of opposite signs), by bisection down to adjacent doubles
+    (a level near 1e-16 is found to its own last place), or None: a probe's place, read exactly at
+    that double afterwards."""
+    def g(x):
+        try:
+            return float(f(x)) - level
+        except Exception:  # noqa: BLE001  (a point float64 cannot read stops the search)
+            return math.nan
+    glo, ghi = g(lo), g(hi)
+    if not glo * ghi < 0:
+        return None
+    for _ in range(256):
+        mid = lo / 2 + hi / 2
+        if not lo < mid < hi:
+            break
+        gm = g(mid)
+        if gm != gm:
+            return None
+        if gm == 0:
+            return mid
+        if (gm < 0) == (glo < 0):
+            lo, glo = mid, gm
+        else:
+            hi, ghi = mid, gm
+    return lo if abs(glo) <= abs(ghi) else hi
+
+
 def _levels(kind, u, w):
     """The levels of `kind` strictly between the sampled values `u` and `w`: at most the two
     nearest each end, and 0 where it lies between."""
@@ -2674,7 +2871,9 @@ def reals_valued_at(tl, tr, env, valued=(False, False)):
     and at the precision its operands' magnitudes demand, which alone decides that a side has none.
     True, False, or None where a side reads no answer. Read at the doubles float64 reads, each the exact rational it is (so `floor` at an
     integer double reads it), not at the battery's exact atoms: at pi/2's double the reals' `sin`
-    is below 1, so `pow(sin(x), inf)` has the value 0 there."""
+    is below 1, so `pow(sin(x), inf)` has the value 0 there. A side left inside the band of a
+    bounded function's bound at every rung is read once more at the precision its distance to the
+    bound demands, where affordable: `erfc(-25.63)` is 2 - 1.1e-287, read at 624 digits."""
     old = mp.dps
     mags = [abs(_log10(abs(float(v)))) for v in env.values()
             if math.isfinite(float(v)) and float(v) != 0]
@@ -2685,14 +2884,28 @@ def reals_valued_at(tl, tr, env, valued=(False, False)):
         sides = [True if valued[0] else None, True if valued[1] else None]
         if None not in sides:
             return True
-        for dps in sorted({*GAP_RUNGS, demanded, min(MAX_DPS, 2 * demanded)}):
+        band = [mpf(0)]
+        rungs = sorted({*GAP_RUNGS, demanded, min(MAX_DPS, 2 * demanded)})
+        for dps in rungs + [None]:
+            if dps is None:
+                # a side left inside the band of a bound: the precision its distance demands
+                need = _demanded_dps(None, band[0]) if band[0] else MAX_DPS + 1
+                if need > MAX_DPS or need <= rungs[-1]:
+                    break
+                dps = need
             mp.dps = dps
             for i, t in enumerate((tl, tr)):
                 if sides[i] is None:
+                    _LOCAL.mag_sink.append([mpf(0), mpf(0), mpf(0)])
                     try:
                         has = cls_mp(c_eval(t, e))[0] != 'nan'
                     except Unresolved:
+                        bd = _LOCAL.mag_sink[-1][2]
+                        if bd and (not band[0] or bd < band[0]):
+                            band[0] = bd
                         continue
+                    finally:
+                        _LOCAL.mag_sink.pop()
                     # below the digits the operands demand, no value may be a rounding's:
                     # `sin(x0 + 2*pi)` at x0 = 1e-300 reads zero at 50 digits, 1e-300 at 380
                     if has or dps >= demanded:
@@ -2706,20 +2919,27 @@ def reals_valued_at(tl, tr, env, valued=(False, False)):
         mp.dps = old
 
 
-def kind_holds(dv, valued):
+def kind_holds(dv, valued, agrees=None):
     """STRICT'S SECOND READING AT ONE POINT, its one definition: float64's two sides that disagree
     there (`dv`, `compare_deployed_realised`) agree in kind -- both finite, `KIND_AGREEMENTS` --
-    at a point where the reals give both sides a value (`valued()`, `reals_valued_at`), where
-    their difference is rounding; at any other point they agree only as F6 asks.
-    -> True, False, or None where the reals' reading of the point reached no answer.
+    at a point where the reals give both sides a value (`valued()`, `reals_valued_at`) and agree
+    (`agrees()`), where their difference is rounding; at any other point they agree only as F6
+    asks. -> True, False, or None where the reals' reading of the point reached no answer.
 
-    It reads whether the reals give both sides a value at the point, not whether their values
-    agree there: that is the reals' reading of the rule (`reals_valued_holds`), taken at the points
-    the reals read. At a point float64 reads alone a real difference passes here as rounding
-    (`strict_reading`)."""
+    `agrees()` is the reals' reading of the two values at the point: the precision ladder's where
+    it read the point, else the reading at float resolution (`_float_reading`), True, False, or
+    None where neither read it. So a real difference is no rounding at a point float64 reads alone
+    (the slots' magnitude rungs at and below 1e-8, the mint's rows past `ROWS_JUDGED`, the
+    approach and plateau probes, the f64 bar's probes: `battery::kind_holds`): `- tanh min * abs ?0
+    1e16 1 tanh min * abs ?0 100000 1 -> 0` is 0.7606 against 0 at x0 = 1e-8 in float64 and in the
+    reals, and refused. Without `agrees`, the agreement is read elsewhere (the reals' reading of
+    the rule, `reals_valued_holds`)."""
     if dv not in KIND_AGREEMENTS:
         return False
-    return valued()
+    held = valued()
+    if held is not True or agrees is None:
+        return held
+    return agrees()
 
 
 def _double_leaf(x):
@@ -2728,7 +2948,7 @@ def _double_leaf(x):
     return ('lit', Fraction(x) if math.isfinite(x) else x)
 
 
-def range_reading(tl, tr, env):
+def range_reading(tl, tr, env, first=_UNASKED, enclosure_only=False):
     """THE RANGE STANDARD AT A POINT THE PRECISION LADDER LEFT UNREAD (F5, F6): float64's two sides
     differ at float64's point `env` (each name bound to its double), an operation of a side
     overflowed or underflowed there, and the reals' ladder reached no answer for the true values.
@@ -2741,10 +2961,20 @@ def range_reading(tl, tr, env):
     exp 10 x` at x = 1e5: the left side is 0 and its two Bessel functions underflow; the right
     side, read by no rung, stays in range at -0.0022, which is neither 0 nor the left side's true
     value 0. -> True (an agreement), False (a disagreement), or None (unread: counts neither
-    way at a sampled point)."""
+    way at a sampled point). `first`: the reading at float resolution at these doubles, where the
+    caller took it already (`_float_reading`); with `enclosure_only`, every reading is the
+    enclosure's alone."""
     def exact():
         return {k: mpf(float(x)) for k, x in env.items()}
-    held = _float_resolution(tl, tr, exact)
+
+    def reads(sl, sr):
+        reading = _float_reading(sl, sr, exact, enclosure_only)
+        return None if reading is None else reading == 'agree'
+
+    if first is _UNASKED:
+        held = reads(tl, tr)
+    else:
+        held = None if first is None else first == 'agree'
     if held is not None:
         return held
     sides = []
@@ -2755,8 +2985,7 @@ def range_reading(tl, tr, env):
     (dl, l_in), (dr, r_in) = sides
     if l_in == r_in:
         return None
-    return (_float_resolution(tl, _double_leaf(dr), exact) if r_in
-            else _float_resolution(_double_leaf(dl), tr, exact))
+    return reads(tl, _double_leaf(dr)) if r_in else reads(_double_leaf(dl), tr)
 
 
 _PAIRS: dict = {}
@@ -3478,12 +3707,12 @@ def strict_reading(f6, kinds, reals):
     give neither side a value), nor any rule the reals refute at a point they read.
 
     (b) is no proof that the rule is true in the reals: `reals` is their reading at the points
-    they read, and at a point float64 reads alone (the slots' magnitude rungs at and below 1e-8,
-    the mint's rows past the first `ROWS_JUDGED` where float64 differs, the f64 bar's probes)
-    `kind_holds` asks only that the reals give both sides a value, so a finite float64 difference
-    there counts as rounding whether or not the reals agree. `- tanh min * abs ?0 1e16 1 tanh min
-    * abs ?0 100000 1 -> 0` holds in strict, though it is 0.7606 against 0 at x0 = 1e-8 in both
-    readings (`tests/test_judge_adversarial_pins.py`).
+    they read. At a point float64 reads alone where its two sides differ (the slots' magnitude
+    rungs at and below 1e-8, the mint's rows past the first `ROWS_JUDGED`, the approach and plateau
+    probes, the f64 bar's probes) `kind_holds` asks the reals' agreement there too, at float
+    resolution: a real difference refuses (b), and a point they leave unread leaves it without an
+    answer. `- tanh min * abs ?0 1e16 1 tanh min * abs ?0 100000 1 -> 0`, 0.7606 against 0 at
+    x0 = 1e-8 in both readings, is refused (`tests/test_judge_adversarial_pins.py`).
 
     `f6` and `kinds` are float64's two readings, and `reals` the reals' at the points where they
     give both sides a value (`reals_valued_holds`), each True, False or None (no answer reached).
@@ -3891,7 +4120,11 @@ def _ground_settled(r, ex, deployed_check=True):
 def _with_f64_bar(lhs, rhs, r):
     """The judged rule `r` with the core's f64 bar for a rule spelled with a 0.15 head ANDed into
     strict's two readings (`judge_rule`), each read its way: F6's agreement into `realised_f6`, the
-    agreement in kind into `realised_kinds` (`strict_reading`)."""
+    agreement in kind into `realised_kinds` (`strict_reading`). Read in kind, the bar asks the reals'
+    agreement at a probe where float64's two finite sides differ (`battery::kind_holds`); a probe
+    whose reading at float resolution reads nothing is read here by the precision ladder (a kind
+    row): an agreement holds, a disagreement refuses, and a probe neither reads leaves the reading
+    without an answer (4.10)."""
     from simplipy._core import f64_bar_sorted  # type: ignore[attr-defined]
     slot = {}
     for t in list(lhs) + list(rhs):
@@ -3903,11 +4136,17 @@ def _with_f64_bar(lhs, rhs, r):
     spell = lambda ts: [names.get(slot_key(t) or t, t) for t in ts]  # noqa: E731
     readings = {}
     for kinds in (False, True):
+        if kinds and (r.get('realised_kinds') is False or r.get('reals_valued_holds') is False):
+            # strict's second reading is refused already (a change of kind, or the reals refute
+            # the rule where they give both sides a value): the bar's reading in kind, which can
+            # only refuse it too, is not taken (`kinds_ok` None: not read)
+            readings[True] = (None, 0, None, 0)
+            continue
         bar = f64_bar_sorted(spell(lhs), spell(rhs), list(names.values()),
                              ''.join(k[0] for k in keys), ARITY, kinds=kinds)
         if bar is None:
             return r
-        ok, probes, first, range_rows = bar
+        ok, probes, first, range_rows, kind_rows = bar
         range_ok = True
         if ok and range_rows:
             # the range standard: the rewrite gives the true value where an operation overflowed
@@ -3934,12 +4173,39 @@ def _with_f64_bar(lhs, rhs, r):
                     break
             if len(range_rows) > RANGE_ROWS_CAP:
                 range_ok = False          # more than the judge reads: undecided, fail closed
-        readings[kinds] = (ok and range_ok, probes, first, len(range_rows))
+        held = ok and range_ok
+        if held and kind_rows:
+            # the kind rows: strict's second reading by the precision ladder where the reading at
+            # float resolution read nothing (never at a slot at or below `TINY_REALS`, FX-75)
+            tl = parse(lhs, '<C_L>', number=True)
+            tr = parse(rhs, '<C_R>', number=True)
+            lnames = _constant_names(lhs, '<C_L>', True)
+            for row in kind_rows[:RANGE_ROWS_CAP]:
+                v = None
+                if not any(0 < abs(x) <= TINY_REALS for x in row[:len(keys)]):
+                    env = {k: mpf(x) for k, x in zip(keys + lnames, row)}
+                    v, snapped = _point_verdict(
+                        tl, tr, lambda env=env: {k: +x for k, x in env.items()})
+                    if snapped and v == 'eq':
+                        v = None
+                if v in VALUED_DISAGREEMENTS:
+                    held, first = False, list(row)
+                    break
+                if v != 'eq':
+                    held = None
+            if held and len(kind_rows) > RANGE_ROWS_CAP:
+                held = None               # more than the judge reads: no answer, fail closed
+        readings[kinds] = (held, probes, first, len(range_rows))
     (f6_ok, probes, first, n_range), (kinds_ok, _, kind_first, _) = readings[False], readings[True]
     # the readings ANDed: the bar refuses where it fails, and a reading that reached no answer
     # stays without one (4.10)
+    kinds_now = r.get('realised_kinds')
+    if kinds_ok is False:
+        kinds_now = False
+    elif kinds_ok is None and kinds_now is True and r.get('reals_valued_holds') is not False:
+        kinds_now = None
     r = dict(r, realised_f6=False if not f6_ok else r.get('realised_f6'),
-             realised_kinds=False if not kinds_ok else r.get('realised_kinds'),
+             realised_kinds=kinds_now,
              f64_bar={'ok': f6_ok, 'kinds_ok': kinds_ok, 'probes': probes,
                       'range_probes': n_range,
                       'first': None if first is None else dict(zip(keys, first)),
@@ -5029,6 +5295,34 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
         reading = pole_sign(tl, tr, env, zero_sign_guards)
         return reading is not None and (reading or at_null)
 
+    def witness_band(env):
+        """With a fitted target constant, do the reals' two values at the point `env()` builds agree
+        within the witness's own precision (`witness_dps`, the polish's): the witness is known to
+        that many digits, so a residue below them is no disagreement, and neither the precision
+        ladder nor the reading at float resolution, which compare to the last place, can tell it
+        from one (`sin(x + C) -> cos(D + x)` at x = -C: 0 against cos(D - C), a residue of D's
+        last digits). Read at the witness's precision; a difference within its band (absolute
+        below 1, relative above) agrees."""
+        # the narrowest band of the witnesses (the point's own key is not known here): a band
+        # never wider than its witness's precision
+        digits = max((d for d in witness_dps.values() if d), default=None)
+        if not digits:
+            return False
+        old = mp.dps
+        try:
+            mp.dps = max(BASE_DPS, digits - 10)
+            try:
+                a, b = c_eval(tl, env()), c_eval(tr, env())
+            except Unresolved:
+                return False
+            if cls_mp(a)[0] != 'fin' or cls_mp(b)[0] != 'fin':
+                return False
+            return abs(a - b) <= mpf(10) ** (-(mp.dps - 20)) * max(1, abs(a), abs(b))
+        except Exception:  # noqa: BLE001  (a point it cannot read is no agreement)
+            return False
+        finally:
+            mp.dps = old
+
     limit_cache = {}
     # a slot that matches any subexpression guards no point: a rule with one gets no latitude
     limit_names = None if any(nvars[n] in ('_', '!') for n in names) else frozenset(q_names)
@@ -5060,20 +5354,67 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                 run_cache[key] = None
         return run_cache[key]
 
-    def deployed(tl_env, v, point, all_real, snapped, out, owed=False, isolated=False):
+    def deployed(tl_env, v, point, all_real, snapped, out, owed=False, isolated=False,
+                 env_mp=None, fr=_UNASKED, at_doubles=True, enclosure_only=False):
         """The f64 lane at one point, on float64's own values: append `(kind, point)` to
         `out['bad']` / `out['div']`; an extension on a lower-dimensional cell is clause (b)'s,
-        and is counted apart. The reals' reading `v` (and whether a snap read it) is asked only
-        at a range event, where the true value is accepted (F5): where an operation of either
+        and is counted apart. The reals' reading `v` (and whether a snap read it) is asked at a
+        range event, where the true value is accepted (F5): where an operation of either
         side overflowed or underflowed and float64's sides differ, a true value the reals
         resolved decides; where their ladder resolved none, the true values read at F6's
         resolution, or by F6's letter where one side alone left the range, decide
         (`range_reading`), and a point none of them reads stays unread (`out['unread']`; an
         `owed` point so left is recorded, `out['owed_unread']`). At a slot's `isolated` value
         (`battery_for`) a value is read as anywhere, while an extension is the sort's null
-        set's and a zero's sign there is no event (a difference at an isolated point)."""
+        set's and a zero's sign there is no event (a difference at an isolated point).
+
+        Strict's second reading at a point where float64's sides differ in range asks the reals
+        whether they agree at the doubles float64 reads (`kind_holds`): `v` where the precision
+        ladder read the point there, else the reading at float resolution, `fr` where the caller
+        read it there already (`_float_reading`), else read here at `env_mp()`, else, where that
+        reads nothing, the precision ladder there. A battery point's own readings are at the atoms
+        the doubles round (`at_doubles` False), and its `env_mp()` builds the doubles: at pi/2's
+        double the reals give `pow(sin(x), inf)` the value 0, at pi/2 none. With `enclosure_only`
+        the readings at float resolution are the enclosure's alone (a mint row past the judged ones
+        at a range event, `mint_rows`)."""
         if not deployed_check:
             return
+
+        def agrees():
+            # the reals' reading of the two values at this point (`kind_holds`), at the doubles
+            # float64 reads: `v` and `fr` where the caller read them there, else read here
+            reading = _UNASKED
+            if at_doubles:
+                if v == 'eq' and not snapped:
+                    return True
+                if v in VALUED_DISAGREEMENTS:
+                    return False
+                reading = fr
+            if reading is _UNASKED or (reading is None and enclosure_only):
+                # a range-event row's enclosure, which read nothing: the full reading, asked only
+                # where the range standard did not excuse the point
+                if env_mp is None:
+                    return None
+                try:
+                    reading = _float_reading(tl, tr, env_mp)
+                except Exception:  # noqa: BLE001  (a point it cannot read stays unread)
+                    reading = None
+            if reading is None and (v is None or not at_doubles) and env_mp is not None and not any(
+                    0 < abs(float(tl_env[n])) <= TINY_REALS for n in names if n in tl_env):
+                # unread at float resolution (a residue no affordable reading pins, a value
+                # cancelled to an exact zero): the precision ladder reads it where it never read
+                # the point, never at a slot at or below `TINY_REALS` (FX-75)
+                try:
+                    v2, sn2 = _point_verdict(tl, tr, env_mp)
+                except Exception:  # noqa: BLE001  (a point it cannot read stays unread)
+                    v2, sn2 = None, False
+                if v2 == 'eq' and not sn2:
+                    return True
+                if v2 in VALUED_DISAGREEMENTS:
+                    return False
+            if reading != 'agree' and has_cr and env_mp is not None and witness_band(env_mp):
+                return True
+            return None if reading is None else reading == 'agree'
         try:
             in_range = [True]
             with np.errstate(all='ignore'):
@@ -5140,7 +5481,10 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                 # the ladder left the true values unread: read them at F6's resolution, or by
                 # F6's letter where one side alone left the range (`range_reading`)
                 try:
-                    held = range_reading(tl, tr, tl_env)
+                    # a constant-free rule's point reads the same doubles in both lanes, so a
+                    # reading at float resolution already taken there serves
+                    held = range_reading(tl, tr, tl_env, first=fr if at_doubles and not (
+                        has_cl or has_cr) else _UNASKED, enclosure_only=enclosure_only)
                 except Exception:  # noqa: BLE001  (a point it cannot read stays unread)
                     held = None
                 if held:
@@ -5160,7 +5504,8 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                     return
                 out['bad'].append((dv, point))
                 # strict's second reading at this point (`kind_holds`)
-                held = kind_holds(dv, lambda: reals_valued_at(tl, tr, tl_env, always_valued))
+                held = kind_holds(dv, lambda: reals_valued_at(tl, tr, tl_env, always_valued),
+                                  agrees)
                 if held and not exact_point and not isolated:
                     # a difference (b) admits as rounding, unless a side's value turns on a
                     # zero's sign there and the other's does not: strict's reading of a zero's
@@ -5242,7 +5587,7 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
             return False
         return None if None in out else True
 
-    def unread_at_float_resolution(acc, v, point, where, env, count):
+    def unread_at_float_resolution(acc, v, point, where, env, count, enclosure_only=False):
         """A point the reals' ladder left unread (`v` None, precision run out): permissive's
         float-resolution reading needs no exact equality (P3), and a rigorous bound or the
         precision the point demands may decide it (`_float_resolution`). A disagreement is
@@ -5250,18 +5595,21 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
         reads no answer), one of the reals that strict's second reading reads
         (`ceil(atan(atan(x))) -> ceil(erf(x))` at x = 100, 2 against 1, where no affordable rung
         reads erf(100) beside 1); an agreement, with `count`, a point permissive read. A ground
-        rule's one point owes its value (3.3): no extension there. Returns whether permissive's
-        reading read the point."""
+        rule's one point owes its value (3.3): no extension there. Returns the reading at float
+        resolution (`_float_reading`, None where it read nothing; with `enclosure_only` the
+        enclosure's alone), or `_UNASKED` where the precision ladder read the point (`v`)."""
         if v is not None:
-            return True
-        agreed = _float_resolution(tl, tr, env, extends=not (ground and not has_cl))
+            return _UNASKED
+        reading = _float_reading(tl, tr, env, enclosure_only)
+        agreed = None if reading is None else (
+            reading == 'agree' or (reading == 'extends' and not (ground and not has_cl)))
         if agreed is False:
             acc['perm'].append(('REAL-CHANGE', point, where))
             if valued_at(env) is not False:
                 acc['float_kills'].append(point)
         elif agreed and count:
             acc['fr'] += 1
-        return agreed is not None
+        return reading
 
     def judge_point(acc, v, point, kind, real_valued, where):
         """File one resolved comparison: `kind` is 'real' (every binding a real number), 'atom'
@@ -5319,8 +5667,8 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
     # reading at each such point. One that its reading leaves unread refuses the rule in that
     # mode, with uncertainty, and is named in the verdict (`unread_owed`). The constants' span
     # and saturation magnitudes (`MAGNITUDE_CONSTS`), the grid, the diagonal, the mine's rows,
-    # the jump preimages and the slots' magnitude ladder are sampled, and a constant-only rule's
-    # points keep the quota.
+    # the jump preimages, the approaches to the singular points, the plateaus' edges and the slots'
+    # magnitude ladder are sampled, and a constant-only rule's points keep the quota.
     owed_point = bool(names) or not has_cl
     unread_owed = {'strict': [], 'permissive': []}
 
@@ -5386,8 +5734,9 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
             point = {n: float(x) for n, x in values.items()}
             point.update(dict(zip(lnames, key)))
             point.update({n: float(w) for n, w in cr_mp.items()})
-            if real_valued and not unread_at_float_resolution(
-                    acc, v, point, (key, values), env_mp, count=True) and owed_here:
+            fr = (unread_at_float_resolution(acc, v, point, (key, values), env_mp, count=True)
+                  if real_valued else _UNASKED)
+            if fr is None and owed_here:
                 acc['perm_unread'].append(point)
             # a `!` or `$` slot at its isolated value (`battery_for`): its value is read, its
             # extension and its zero's sign are the sort's null set's
@@ -5407,33 +5756,56 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
             ed = {n: F(float(x)) for n, x in values.items()}
             ed.update({n: F(c) for n, c in zip(lnames, key)})
             ed.update({n: F(w) for n, w in cr_f64.items()})   # each algebra its OWN constant
-            deployed(ed, v, point, kind == 'real', snapped, acc, owed=owed_here,
-                     isolated=kind == 'isolated')
+            def is_double(x):
+                # an atom that is the double float64 reads: a dyadic rational, an infinity, NaN
+                k, a, b = x.spec if isinstance(x, TV) else ('', '', '')
+                return k in ('inf', 'nan') or (
+                    k == 'q' and Fraction(int(a), int(b)) == Fraction(float(x)))
+
+            if all(is_double(x) for x in values.values()):
+                # the atoms are float64's doubles: the point's own readings are at them
+                deployed(ed, v, point, kind == 'real', snapped, acc, owed=owed_here,
+                         isolated=kind == 'isolated', env_mp=env_mp, fr=fr)
+            else:
+                def env_doubles(values=values, key=key, builders=builders):
+                    # the slots at the doubles float64 reads, the constants as the battery's
+                    e = {n: mpf(float(x)) if math.isfinite(float(x)) else x
+                         for n, x in values.items()}
+                    e.update({n: b() for n, b in builders.items()})
+                    e.update(fitted(key))
+                    return e
+                deployed(ed, v, point, kind == 'real', snapped, acc, owed=owed_here,
+                         isolated=kind == 'isolated', env_mp=env_doubles, at_doubles=False)
         merge(acc, key, builders)
 
     def magnitudes(acc, lanes, cr_f64):
         """THE SLOTS' MAGNITUDE LADDER (`F64_MAGNITUDES`), at the generic constants: along each
         lane, and on the diagonal where the rule has two slots or more, the slot at every
-        magnitude of the ladder, from the smallest normal double to the largest, both signs.
-        Past the grid's widest point (`GRID_REACH`, 1e4) the reals read every rung as they read
-        the grid's points, by the precision ladder and, where it runs out, at float resolution:
-        a slot's span is the real line, and a counterexample of the reals there refutes their
-        reading, strict's second reading and permissive's own criterion alike.
-        `min(10, log(x0)) -> log(x0)` is false past e^10 = 22,026, 10 against 11.5 at 1e5. The
-        rungs at and below 1e-8 probe float64's rounding near zero, where the battery reads the exact
-        zero and the grid and the rows read the reals down to 1e-4; the precision ladder's reading
-        there is measured unreliable for true identities: its decay test reads
-        `acos(cos(sin(x0))) -> abs(sin(x0))` apart at 1e-200 (105 decades of decay from 452 to
-        904 digits, against a bar of 226). float64's sides are compared
-        at every rung: where they agree there is nothing more to read; where they disagree and no
-        operation left the range, F6 fails there, whatever the reals say; where an operation
-        overflowed or underflowed, the true value stands (`deployed`, `range_reading`), and a
-        point nothing reads counts neither way."""
+        magnitude of the ladder, from the smallest normal double to the largest, both signs. The
+        reals read every rung: a slot's span is the real line, and a counterexample of the reals
+        there refutes their reading, strict's second reading and permissive's own criterion alike.
+        `min(10, log(x0)) -> log(x0)` is false past e^10 = 22,026, 10 against 11.5 at 1e5.
+
+        - Past the grid's widest point (`GRID_REACH`, 1e4) they read a rung as they read the
+          grid's points, by the precision ladder and, where it runs out, at float resolution.
+        - At the rungs at and below `TINY_REALS` (1e-8), which probe the rounding near zero where
+          the battery reads the exact zero and the grid and the rows read the reals down to
+          1e-4, they read at float resolution alone (`_float_reading`: the rigorous point
+          enclosure, else the table at the precision the point demands, twice), as the
+          permissive mint reads them (`battery::permissive_magnitudes_mint`). The precision
+          ladder's decay test is measured unreliable there for true identities (FX-75): it reads
+          `acos(cos(sin(x0))) -> abs(sin(x0))` apart at 1e-200 (105 decades of decay from 452
+          to 904 digits, against a bar of 226). `tanh(1e10*abs(x0)) -> ceil(tanh(abs(x0)))` is
+          false on 0 < |x0| < 1.9e-9, tanh(1e-6) against 1 at 1e-16.
+
+        float64's sides are compared at every rung on the lanes: where they agree there is
+        nothing more to read; where they disagree and no operation left the range, F6 fails
+        there, and strict's second reading asks the reals' agreement at the rung
+        (`kind_holds`); where an operation overflowed or underflowed, the true value stands
+        (`deployed`, `range_reading`), and a point nothing reads counts neither way."""
         for cfg, n in lanes + ([(None, None)] if len(names) >= 2 else []):
             for m in F64_MAGNITUDES:
                 reals = m > GRID_REACH
-                if n is None and not reals:
-                    continue
                 for x in (m, -m):
                     if n is None:
                         # THE DIAGONAL, as the grid's: every slot at the one magnitude
@@ -5450,43 +5822,51 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
 
                     point = dict(vals)
                     point.update(dict(zip(lnames, grid_key)))
+                    where = (grid_key, {k: mpf(y) for k, y in vals.items()})
                     v, snapped = None, False
                     if reals:
                         v, snapped = _point_verdict(tl, tr, env_mp)
-                        where = (grid_key, {k: mpf(y) for k, y in vals.items()})
                         judge_point(acc, v, point, 'real', True, where)
-                        unread_at_float_resolution(acc, v, point, where, env_mp, count=False)
+                    fr = unread_at_float_resolution(acc, v, point, where, env_mp, count=False)
                     if n is None or not deployed_check:
                         continue
                     ed = {k: F(y) for k, y in vals.items()}
                     ed.update({k: F(c) for k, c in zip(lnames, grid_key)})
                     ed.update({k: F(w) for k, w in cr_f64.items()})
-                    in_range = [True]
                     with np.errstate(all='ignore'):
-                        dl, dr = d_eval(tl, ed, in_range), d_eval(tr, ed, in_range)
+                        dl, dr = d_eval(tl, ed), d_eval(tr, ed)
                     acc['seen'] = True
                     acc['finite_f64'] = acc['finite_f64'] or bool(np.isfinite(dl))
                     if compare_deployed_realised(cls_np(dl), cls_np(dr)) == 'eq' and \
                             not opposite_zeros(dl, dr):
                         continue
-                    if not reals and not in_range[0]:
-                        v, snapped = _point_verdict(tl, tr, env_mp)
-                    deployed(ed, v, point, True, snapped, acc)
+                    deployed(ed, v, point, True, snapped, acc, env_mp=env_mp, fr=fr)
 
     def mint_rows(acc, cr_f64):
         """THE MINT'S ROWS (`judge_rows`, the shipped artifacts' mine's), at the generic
         constants: the deployed sides at every row such a mine's mint reads, slot k reading column
-        k (a slot past the columns the grid's
-        1.7). Where float64's sides disagree (F6), the row is judged as a grid point, in the
-        reals and in float64, the first `ROWS_JUDGED` of them; a `$` slot's 0, its sort's
-        isolated value, is read by the battery (`battery_for`).
+        k (a slot past the columns the grid's 1.7). Every row where float64's sides disagree (F6)
+        is read, each point once; a `$` slot's 0, its sort's isolated value, is read by the
+        battery (`battery_for`).
 
-        The first in row order, whatever their difference: a row past them is read neither in the
-        reals nor by float64's lane, and counts neither way. Rows where only the left side has no
-        value (the special values +-1 under atanh, an extension) can fill them:
-        `ceil sin atanh ?0 -> ceil sin asin ?0` differs at 44 rows, the first eight at x0 = +-1, and
-        its one counterexample, row 2611 (x0 = -0.9997006899413192, 1 against -0), is not read
-        (`tests/test_judge_adversarial_pins.py`)."""
+        - The first `ROWS_JUDGED` such points are judged as grid points: in the reals by the
+          precision ladder and, where it runs out, at float resolution, and in float64.
+        - Every other such point where float64 stays in range is read in the reals at float
+          resolution (`_float_reading`: the rigorous point enclosure, else the table at the
+          precision the point demands, twice) and in float64, where strict's second reading asks
+          the same reading's agreement (`kind_holds`). `acos(cos(atanh(x0))) ->
+          abs(atanh(x0))` differs in float64 at 454 rows, nearly all by acos's rounding near 1,
+          and is refuted at row 2611 (x0 = -0.9997006899413192, 1.88 against 4.40, in float64
+          and in the reals), its 390th.
+        - Past the first, a point where float64's two values are zeros of opposite sign (F6's
+          one value) is read by float64's lane alone, which reads their signs.
+        - Past the first, a point where an operation of either side overflowed or underflowed is
+          read by the enclosure alone (`_float_reading`'s first step), in both lanes: there the
+          true value stands (F5), the range standard's reading, which the judged points, the
+          magnitude ladder and the f64 bar's range probes read at full precision; at the rows the
+          table's reading costs about 46 ms a point (measured on the strict length-4 file: 732 s
+          for 15,760 points, against 129 s for the 115,516 in range) and found no counterexample
+          there."""
         X = judge_rows()
         cols = {}
         for m in names:
@@ -5499,30 +5879,36 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
         env = {m: cols[m] for m in names}
         env.update({k: np.full(X.shape[0], c) for k, c in zip(lnames, grid_key)})
         env.update({k: np.full(X.shape[0], float(w)) for k, w in cr_f64.items()})
-        sides = []
+        sides, ranges = [], []
         for tree in (tl, tr):
             expr, enames, extra = _compiled(tree)
             try:
                 if not enames:
-                    sides.append(np.full(X.shape[0], expr.eval_f64([])[0]))
+                    y, ok = expr.eval_f64([])
+                    sides.append(np.full(X.shape[0], y))
+                    ranges.append(np.full(X.shape[0], bool(ok)))
                     continue
-                sides.append(np.array(expr.eval_f64_rows(
+                y, ok = expr.eval_f64_rows(
                     [np.full(X.shape[0], float(extra[n])).tolist() if n in extra
-                     else np.asarray(env[n], dtype=float).tolist() for n in enames])[0]))
+                     else np.asarray(env[n], dtype=float).tolist() for n in enames])
+                sides.append(np.array(y))
+                ranges.append(np.array(ok, dtype=bool))
             except (ValueError, KeyError):
                 return
         dl, dr = sides
+        in_range = ranges[0] & ranges[1]
         # zeros of opposite sign are equal to numpy and one value to F6: strict reads their signs
         opposite = (dl == 0) & (dr == 0) & (np.signbit(dl) != np.signbit(dr))
         differ = keep & (~((dl == dr) | (np.isnan(dl) & np.isnan(dr))) | opposite)
-        judged = 0
+        judged, seen = 0, set()
         for r in np.flatnonzero(differ):
-            if judged >= ROWS_JUDGED:
-                break
             if _table.table_f64_agree(float(dl[r]), float(dr[r])) == 'eq' and not opposite[r]:
                 continue
-            judged += 1
             vals = {m: float(cols[m][r]) for m in names}
+            key = tuple(vals.values())
+            if key in seen:
+                continue
+            seen.add(key)
 
             def env_mp(vals=vals):
                 # each double read exactly, as the grid reads its points (an mpf, which the
@@ -5532,15 +5918,28 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                 e.update(fitted(grid_key))
                 return e
 
-            v, snapped = _point_verdict(tl, tr, env_mp)
             point = dict(vals)
             point.update(dict(zip(lnames, grid_key)))
-            judge_point(acc, v, point, 'real', True,
-                        (grid_key, {m: mpf(x) for m, x in vals.items()}))
+            where = (grid_key, {m: mpf(x) for m, x in vals.items()})
             ed = {m: F(x) for m, x in vals.items()}
             ed.update({k: F(c) for k, c in zip(lnames, grid_key)})
             ed.update({k: F(w) for k, w in cr_f64.items()})
-            deployed(ed, v, point, True, snapped, acc)
+            if judged < ROWS_JUDGED:
+                judged += 1
+                v, snapped = _point_verdict(tl, tr, env_mp)
+                judge_point(acc, v, point, 'real', True, where)
+                fr = unread_at_float_resolution(acc, v, point, where, env_mp, count=False)
+                deployed(ed, v, point, True, snapped, acc, env_mp=env_mp, fr=fr)
+                continue
+            if _table.table_f64_agree(float(dl[r]), float(dr[r])) == 'eq':
+                # zeros of opposite sign, F6's one value: float64's lane reads their signs
+                deployed(ed, None, point, True, False, acc, env_mp=env_mp)
+                continue
+            enclosed = not in_range[r]
+            fr = unread_at_float_resolution(acc, None, point, where, env_mp, count=False,
+                                            enclosure_only=enclosed)
+            deployed(ed, None, point, True, False, acc, env_mp=env_mp, fr=fr,
+                     enclosure_only=enclosed)
 
     def preimages(acc, lanes, cr_f64):
         """THE JUMP PREIMAGES (`_jump_probes`), at the generic constants: along each lane, where
@@ -5665,11 +6064,16 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                 continue
             exact = dict(values)
             exact[n] = mpf(dv)
-            v2, sn2 = _point_verdict(tl, tr, lambda exact=exact: {
-                **{m: +y for m, y in exact.items()},
-                **{k: bb() for k, bb in gbuilders.items()}, **fitted(grid_key)})
+
+            def env_dv(exact=exact):
+                return {**{m: +y for m, y in exact.items()},
+                        **{k: bb() for k, bb in gbuilders.items()}, **fitted(grid_key)}
+            # never the precision ladder's decay test at a slot at or below `TINY_REALS` (FX-75)
+            v2, sn2 = (None, False) if any(0 < abs(float(y)) <= TINY_REALS
+                                          for y in exact.values()) else \
+                _point_verdict(tl, tr, env_dv)
             unread = acc['unread']
-            deployed(ed, v2, dict(point, **{n: dv}), True, sn2, acc)
+            deployed(ed, v2, dict(point, **{n: dv}), True, sn2, acc, env_mp=env_dv)
             if acc['unread'] == unread:
                 break
         return True
@@ -5752,15 +6156,158 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                                 continue
                             exact = {m: mpf(cfg) for m in names}
                             exact[n] = mpf(dv)
-                            v2, sn2 = _point_verdict(tl, tr, lambda exact=exact: {
-                                **{m: +y for m, y in exact.items()},
-                                **{k: bb() for k, bb in gbuilders.items()}, **fitted(grid_key)})
+
+                            def env_dv(exact=exact):
+                                return {**{m: +y for m, y in exact.items()},
+                                        **{k: bb() for k, bb in gbuilders.items()},
+                                        **fitted(grid_key)}
+                            # never the precision ladder's decay test at a slot at or below
+                            # `TINY_REALS` (FX-75): the doubles beside a divisor's zero at 0
+                            # are subnormal (`(cosh(x) - 1)/sinh(x) -> tanh(x/2)` read apart
+                            # at -1e-323 by it, -5e-324 in both readings)
+                            v2, sn2 = (None, False) if any(0 < abs(float(y)) <= TINY_REALS
+                                                          for y in exact.values()) else \
+                                _point_verdict(tl, tr, env_dv)
                             point = {m: cfg for m in names}
                             point[n] = dv
                             point.update(dict(zip(lnames, grid_key)))
-                            deployed(ed, v2, point, True, sn2, acc)
+                            deployed(ed, v2, point, True, sn2, acc, env_mp=env_dv)
         finally:
             mp.dps = old_dps
+
+    def read_probe(acc, vals, cr_f64, every):
+        """One probe point `vals` (each slot bound to a double), at the generic constants: with
+        `every`, or where float64's two sides disagree there (F6, or zeros of opposite sign),
+        judged as a grid point, in the reals (by the precision ladder and, where it runs out, at
+        float resolution; at float resolution alone where a slot lies at or below `TINY_REALS` in
+        magnitude, FX-75) and in float64. A sampled point: unread, it counts neither way."""
+        ed = {m: F(x) for m, x in vals.items()}
+        ed.update({k: F(c) for k, c in zip(lnames, grid_key)})
+        ed.update({k: F(w) for k, w in cr_f64.items()})
+        if not every:
+            try:
+                with np.errstate(all='ignore'):
+                    dl, dr = d_eval(tl, ed), d_eval(tr, ed)
+            except Exception:  # noqa: BLE001  (a point float64 cannot read is no probe)
+                return
+            if compare_deployed_realised(cls_np(dl), cls_np(dr)) == 'eq' and \
+                    not opposite_zeros(dl, dr):
+                return
+
+        def env_mp(vals=vals):
+            e = {m: mpf(x) for m, x in vals.items()}
+            e.update({k: b() for k, b in gbuilders.items()})
+            e.update(fitted(grid_key))
+            return e
+
+        point = dict(vals)
+        point.update(dict(zip(lnames, grid_key)))
+        where = (grid_key, {m: mpf(x) for m, x in vals.items()})
+        v, snapped = None, False
+        if not any(0 < abs(x) <= TINY_REALS for x in vals.values()):
+            v, snapped = _point_verdict(tl, tr, env_mp)
+            judge_point(acc, v, point, 'real', True, where)
+        fr = unread_at_float_resolution(acc, v, point, where, env_mp, count=False)
+        deployed(ed, v, point, True, snapped, acc, env_mp=env_mp, fr=fr)
+
+    def lane_function(chain, cfg, n, cr_f64):
+        """`chain` in float64 along the lane of slot `n` (the others at `cfg`), at the generic
+        constants."""
+        def f(x):
+            e = {m: F(cfg) for m in names}
+            e[n] = F(x)
+            e.update({k: F(c) for k, c in zip(lnames, grid_key)})
+            e.update({k: F(w) for k, w in cr_f64.items()})
+            with np.errstate(all='ignore'):
+                return float(d_eval(chain, e))
+        return f
+
+    def crossings(f, level, xs, us):
+        """The doubles where `f` (sampled `us` at the grid `xs`) crosses `level`, the crossing
+        nearest the origin first: at most one, solved in float64 (`_float_preimage`)."""
+        order = sorted(range(len(xs) - 1), key=lambda i: min(abs(xs[i]), abs(xs[i + 1])))
+        for i in order:
+            a, b = us[i] - level, us[i + 1] - level
+            if a * b < 0:
+                x = _float_preimage(f, float(xs[i]), float(xs[i + 1]), level)
+                if x is not None:
+                    return [x]
+        return []
+
+    def approaches(acc, lanes, cr_f64):
+        """THE APPROACHES TO A HEAD'S SINGULAR POINT (`_approach_probes`), at the generic
+        constants: along each lane, the argument at each of `APPROACH_OFFSETS` from each singular
+        point it approaches (`_APPROACH_SIDES`), the slot at the double where it takes that value
+        (the value itself for a bare slot, else the crossing of the grid nearest the origin,
+        solved in float64), each judged as a grid point (`read_probe`), at most `MAX_APPROACHES`.
+        `acos(cos(atanh(x0))) -> abs(atanh(x0))` is refuted at 1 - 1e-3, 2.48 against 3.80."""
+        probes = list(dict.fromkeys(_approach_probes(tl) + _approach_probes(tr)))
+        if not probes:
+            return
+        xs = sorted(float(g) for g in GRID)
+        done = set()
+        for cfg, n in lanes:
+            for kind, chain in probes:
+                if ('slot', n) not in _subtree_set(chain):
+                    continue
+                f = lane_function(chain, cfg, n, cr_f64)
+                bare = chain == ('slot', n)
+                us = None if bare else [f(x) for x in xs]
+                for point, side in _APPROACH_SIDES[kind]:
+                    for offset in APPROACH_OFFSETS:
+                        if len(done) >= MAX_APPROACHES:
+                            return
+                        level = _approach_level(point, side, offset)
+                        if bare:
+                            found = [level]
+                        elif offset == 0:
+                            continue      # the double beside the point is a bare slot's alone
+                        else:
+                            found = crossings(f, level, xs, us)
+                        for x in found:
+                            vals = {m: cfg for m in names}
+                            vals[n] = x
+                            key = tuple(vals.values())
+                            if key in done or not math.isfinite(x):
+                                continue
+                            done.add(key)
+                            read_probe(acc, vals, cr_f64, every=True)
+
+    def plateaus(acc, lanes, cr_f64):
+        """THE EDGES OF A HEAD'S ROUNDING PLATEAUS (`_plateau_probes`, `_plateau_edges`), at the
+        generic constants: along each lane, the slot where the argument crosses each edge (the
+        edge itself for a bare slot, else the crossing of the grid nearest the origin, solved in
+        float64), and the doubles about it at `PLATEAU_OFFSETS`, each way; where float64's sides
+        disagree there, the point is judged as a grid point (`read_probe`), at most
+        `MAX_PLATEAU_EDGES` edges. `pow(erfc(x0), inf) -> pow(exp(x0), -inf)` is 1.0 against +inf
+        at -8.6e-17, an eighth inside erfc's edge."""
+        probes = list(dict.fromkeys(_plateau_probes(tl) + _plateau_probes(tr)))
+        if not probes:
+            return
+        xs = sorted(float(g) for g in GRID)
+        edges, done = 0, set()
+        for cfg, n in lanes:
+            for head, chain in probes:
+                if ('slot', n) not in _subtree_set(chain):
+                    continue
+                f = lane_function(chain, cfg, n, cr_f64)
+                bare = chain == ('slot', n)
+                us = None if bare else [f(x) for x in xs]
+                for edge in _plateau_edges(head):
+                    if edges >= MAX_PLATEAU_EDGES:
+                        return
+                    found = [edge] if bare else crossings(f, edge, xs, us)
+                    for x0 in found:
+                        edges += 1
+                        for offset in PLATEAU_OFFSETS:
+                            for x in {x0 * (1 + offset), x0 * (1 - offset)}:
+                                vals = {m: cfg for m in names}
+                                vals[n] = x
+                                key = tuple(vals.values())
+                                if key in done or not math.isfinite(x):
+                                    continue
+                                done.add(key)
+                                read_probe(acc, vals, cr_f64, every=False)
 
     # the GENERIC GRID: more points of clause (a) past the battery's magnitudes, and the
     # deployed lane where float64 parts from the reals (tanh saturates at 19.06, exp overflows
@@ -5799,14 +6346,14 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                     point.update(dict(zip(lnames, grid_key)))
                     where = (grid_key, {m: mpf(x) for m, x in vals.items()})
                     judge_point(acc, v, point, 'real', True, where)
-                    unread_at_float_resolution(acc, v, point, where, env_mp, count=False)
+                    fr = unread_at_float_resolution(acc, v, point, where, env_mp, count=False)
                     if n is None:
                         # the diagonal is f64's in the coincidences, judged as their own rules
                         continue
                     ed = {m: F(x) for m, x in vals.items()}
                     ed.update({k: F(c) for k, c in zip(lnames, grid_key)})
                     ed.update({k: F(w) for k, w in cr_f64.items()})
-                    deployed(ed, v, point, True, snapped, acc)
+                    deployed(ed, v, point, True, snapped, acc, env_mp=env_mp, fr=fr)
             grid_ext = bool(acc['ext'])
             if deployed_check:
                 # -0, a value a slot matching any subexpression takes on a region (`ceil(x1)` on
@@ -5832,6 +6379,9 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
             preimages(acc, lanes, cr_f64)
             if deployed_check:
                 poles(acc, lanes, cr_f64)
+            approaches(acc, lanes, cr_f64)
+            if deployed_check:
+                plateaus(acc, lanes, cr_f64)
             mint_rows(acc, cr_f64)
             magnitudes(acc, lanes, cr_f64)
             # the grid's points count toward nothing in coverage (that is the battery's)
@@ -6079,6 +6629,13 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
         base['unrealised_coincidence'] = correlated_f64
     if dep_bad:
         base['unrealised'] = dep_bad[:3]
+    if dep_kind_bad:
+        # where strict's second reading refused (`kind_holds`): a change of kind, or a difference
+        # the reals do not share
+        base['kind_refused'] = dep_kind_bad[:3]
+    if dep_kind_unread:
+        # where float64's sides differ and the reals' reading of the point reached no answer
+        base['kind_unread'] = dep_kind_unread[:3]
     if zero_sign_answer:
         # a whole answer's reading of a zero's sign in its context (`answer_zero_sign`), where
         # float64's kinds differ: the points

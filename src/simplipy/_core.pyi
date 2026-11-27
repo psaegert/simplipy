@@ -395,11 +395,13 @@ def f64_bar(lhs: list[str], rhs: list[str], var_names: list[str],
             arity: dict[str, int]) -> tuple[bool, int, list[float] | None] | None: ...
 #: The f64 bar as the contract judge reads it: each variable probed over its slot sort's values
 #: (`sorts[i]` one of `?!$_`), and the probes that differ where an operation overflowed or
-#: underflowed returned for the judge: (agree, probes, first differing probe, range probes). With
-#: `kinds`, a probe's two sides are read in kind (strict's (b)), else by F6.
+#: underflowed returned for the judge: (agree, probes, first differing probe, range probes, kind
+#: probes). With `kinds`, a probe's two sides are read in kind (strict's (b)), else by F6; the kind
+#: probes are those where the reals' reading at float resolution read nothing, for the judge.
 def f64_bar_sorted(lhs: list[str], rhs: list[str], var_names: list[str], sorts: str,
                    arity: dict[str, int], *, kinds: bool = False
-                   ) -> tuple[bool, int, list[float] | None, list[list[float]]] | None: ...
+                   ) -> tuple[bool, int, list[float] | None, list[list[float]],
+                              list[list[float]]] | None: ...
 #: The zero-sign bar (`rust/battery.rs`): strict's reading of a zero's sign at the deployed bar's
 #: probes, each variable over its slot sort's values: (holds, probes, first refusing probe, its
 #: event, first probe where a value that turns on a zero's sign refuses it), or None for a fully

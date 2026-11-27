@@ -6,22 +6,28 @@ The candidates hunt false admissions in the families most likely to slip: thresh
 beyond the sampled magnitudes, underflow and overflow that fake a constant, cancellation, several
 variables, constant slots, and domain extensions. Each list says what its rules have in common.
 
-Three lists pin rules the judge HOLDS THOUGH THEY ARE FALSE. They are strict xfails that assert
-the verdict the semantics asks for (`SIMPLIPY_015_SEMANTICS.md` 3.1: wherever the left side has a
-value, the right side agrees; 3.4: a mode's file holds the rules that hold in the mode), so a fix
-turns them into failures to be moved to the refused lists, and a regression elsewhere is not
-hidden by them:
+Three lists pinned rules the judge HELD THOUGH THEY ARE FALSE (the review's J-1 to J-4), as strict
+xfails asserting the verdict the semantics asks for (`SIMPLIPY_015_SEMANTICS.md` 3.1: wherever the
+left side has a value, the right side agrees; 3.4: a mode's file holds the rules that hold in the
+mode). The judge-sampling round of the bug-fix round refuses each of them now, and they assert it:
 
-- `FALSE_IN_BOTH_READINGS_HELD`: false in float64 AND in the reals on a set of positive measure,
-  held in `core`; three of them are mined rules, refuted at a row of the judge's own that it does
-  not read (`_contract.ROWS_JUDGED`). Not known limits; defects of the judge.
-- `FALSE_IN_THE_REALS_HELD_IN_PERMISSIVE`: false in the reals beyond float resolution where
-  float64 is false too, held by permissive's own criterion: two mined rules refuted at the same
-  unread row, and two below the mine's rows' 1e-4, where permissive reads the reals nowhere but
-  at the sorts' atoms.
-- `EVIDENCE_LIMITS`: false only between the points the battery reads, or where the precision
-  ceiling leaves every point of the false region unread, which `evidence` does not claim to
-  exclude (`SIMPLIPY_015_ALGORITHM.md` 5.1: "no counterexample in the stated battery").
+- `FALSE_IN_BOTH_READINGS`: false in float64 AND in the reals on a set of positive measure, held
+  in `core` before; three are mined rules refuted at row 2611 of the judge's own rows, which the
+  8-row cap left unread. Refused now by the rows (`_contract`'s `mint_rows` reads every row where
+  float64 differs, at float resolution past the first `ROWS_JUDGED`), by the approaches to atanh's
+  singular point (`_approach_probes`: x0 = 1 - 1e-3 and 1 - 1e-8, in the band), and, for the two
+  tiny bands, by strict's second reading asking the reals' agreement at the rungs float64 reads
+  alone (`kind_holds`) and by the reals reading those rungs at float resolution.
+- `FALSE_IN_THE_REALS_IN_PERMISSIVE`: false in the reals beyond float resolution where float64 is
+  false too, held by permissive's own criterion before: the two mined rules at the same row and the
+  approaches, the two below the rows' 1e-4 by the reals reading the rungs at and below 1e-8 at float
+  resolution, as the permissive mint does.
+- `FALSE_IN_F64_IN_STRICT`: a change of kind on a rounding plateau no point read, held in `core`
+  before; refused in strict now by the plateau edges' probes (`_plateau_probes`).
+
+`EVIDENCE_LIMITS` stay strict xfails: false only between the points the battery reads, or where the
+precision ceiling leaves every point of the false region unread, which `evidence` does not claim to
+exclude (`SIMPLIPY_015_ALGORITHM.md` 5.1: "no counterexample in the stated battery").
 
 Every value quoted is SimpliPy's own evaluator (`simplipy.operators`) and mpmath at 60 digits.
 """
@@ -39,15 +45,16 @@ def _judge(lhs: str, rhs: str) -> dict:
 
 # ------------------------------------------------------------------ held though false (defects)
 
-#: False in float64 and in the reals on a set of positive measure, held in tier `core`.
-FALSE_IN_BOTH_READINGS_HELD = [
+#: False in float64 and in the reals on a set of positive measure: refused (held in `core` before the
+#: judge-sampling round).
+FALSE_IN_BOTH_READINGS = [
     # In the reduced reference mine (a0e8269, strict) and in the strict length-4 file of
     # acj-4-llm_0.15: acos(cos(y)) = |y| only for |y| <= pi, and atanh(x) passes pi on
     # tanh(pi) = 0.99627 < |x| < 1. At x = 0.999: 2.482984139929387 against 3.8002011672501994
     # (float64 and mpmath alike). The judge's own row 2611 (x0 = -0.9997006899413192) refutes it,
     # but the rows are read in the reals only at the first ROWS_JUDGED = 8 where float64 differs
     # (454 rows differ, nearly all by acos's rounding near 1), and no atom, grid point or rung of
-    # the ladder lies in the band.
+    # the ladder lies in the band. Now refused at that row and at the approach to atanh's 1.
     ('acos cos atanh ?0', 'abs atanh ?0'),
     # In the strict length-4 file: sin(atanh(x)) changes sign where atanh(x) passes pi, so both are
     # false on the same band (x = 0.999: -1 against 0, and -0 against 1). Row 2611 refutes both
@@ -55,30 +62,32 @@ FALSE_IN_BOTH_READINGS_HELD = [
     # eight are the special values x0 = +-1, where the left side alone has no value.
     ('floor sin atanh ?0', 'floor cos acos ?0'),
     ('ceil sin atanh ?0', 'ceil sin asin ?0'),
-    # The same with the band at tanh(2 pi) = 0.99999303 < |x| < 1 (7e-6 wide).
+    # The same with the band at tanh(2 pi) = 0.99999303 < |x| < 1 (7e-6 wide): no row lies there;
+    # refused at the approach x0 = 1 - 1e-8.
     ('acos cos * 0.5 atanh ?0', 'abs * 0.5 atanh ?0'),
     # False on 0 < |x| < 1e-5: at x = 1e-8, tanh(1) - tanh(1e-3) = 0.7606 in float64 and in the
     # reals. The judge lists x = +-1e-16 and 1e-8 among its float64 disagreements (`points`) and
-    # holds the rule by strict's second reading (`strict_reading`, `kind_holds`): at a point the
-    # reals do not read (the rungs at and below 1e-8 are read in float64 only) a finite float64
-    # difference counts as rounding wherever the reals give both sides a value, whether or not
-    # the reals agree there.
+    # held the rule by strict's second reading (`strict_reading`, `kind_holds`): at a point the
+    # reals did not read (the rungs at and below 1e-8 were read in float64 only) a finite float64
+    # difference counted as rounding wherever the reals gave both sides a value, whether or not
+    # they agreed there. Now `kind_holds` asks their agreement at float resolution there, and the
+    # reals read those rungs.
     ('- tanh min * abs ?0 10000000000000000 1 tanh min * abs ?0 100000 1', '0'),
     ('tanh min * abs ?0 100000 1', 'tanh min * abs ?0 1e300 1'),
 ]
 
-#: False in the reals beyond float resolution at real bindings, held in tier `permissive` by
-#: permissive's own criterion (no named step of 4.9 applies).
-FALSE_IN_THE_REALS_HELD_IN_PERMISSIVE = [
+#: False in the reals beyond float resolution at real bindings: refused (held in tier `permissive`
+#: by permissive's own criterion before the judge-sampling round; no named step of 4.9 applies).
+FALSE_IN_THE_REALS_IN_PERMISSIVE = [
     # In the reduced reference mine (a0e8269, permissive): x = 0.999 gives -1 against 0 and -0
     # against 1 (float64 and mpmath alike). Row 2611 refutes both, at rank 1974 of the 2328 rows
     # where float64 differs (the first are the extensions at |x0| > 1, where the left side alone
     # has no value).
     ('floor sin atanh _0', 'floor _0'),
     ('ceil sin atanh _0', 'ceil _0'),
-    # False on 0 < |x| < b with b below the mine's rows' 1e-4: permissive's own criterion does not
-    # read the reals at the rungs at and below 1e-8. Spelled in the 0.15 alphabet (`pow 10 10`,
-    # `exp exp 3`), longer than the mines.
+    # False on 0 < |x| < b with b below the mine's rows' 1e-4: permissive's own criterion did not
+    # read the reals at the rungs at and below 1e-8; it reads them at float resolution now.
+    # Spelled in the 0.15 alphabet (`pow 10 10`, `exp exp 3`), longer than the mines.
     # b = 1.9e-9: at x = 1e-10, tanh(1) = 0.7616 against 1
     ('tanh * pow 10 10 abs ?0', 'ceil tanh abs ?0'),
     # b = 3.6e-8: at x = 1e-8, tanh(5.28) = 0.99995 against 1
@@ -107,33 +116,20 @@ EVIDENCE_LIMITS = [
 ]
 
 
-@pytest.mark.xfail(strict=True, reason='judge defect (pre-audit review J-1, J-2): held though false '
-                                       'in float64 and in the reals')
-@pytest.mark.parametrize('lhs, rhs', FALSE_IN_BOTH_READINGS_HELD)
+@pytest.mark.parametrize('lhs, rhs', FALSE_IN_BOTH_READINGS)
 def test_false_in_both_readings_is_refused(lhs, rhs) -> None:
+    """Pre-audit review J-1, J-2: refused in both of strict's readings and in permissive's own."""
     r = _judge(lhs, rhs)
     assert r['tier'] == 'reject', r
+    assert r['realised'] is not True and r['permissive_own'] is not True, r
 
 
-@pytest.mark.parametrize('lhs, rhs', FALSE_IN_BOTH_READINGS_HELD)
-def test_false_in_both_readings_is_held_today(lhs, rhs) -> None:
-    """The defect as it stands, so a change of the verdict is seen either way."""
-    r = _judge(lhs, rhs)
-    assert r['tier'] == 'core' and r['realised'] is True, r
-
-
-@pytest.mark.xfail(strict=True, reason='judge defect (pre-audit review J-1, J-3): held in permissive '
-                                       'though false in the reals')
-@pytest.mark.parametrize('lhs, rhs', FALSE_IN_THE_REALS_HELD_IN_PERMISSIVE)
+@pytest.mark.parametrize('lhs, rhs', FALSE_IN_THE_REALS_IN_PERMISSIVE)
 def test_false_in_the_reals_is_refused_in_permissive(lhs, rhs) -> None:
+    """Pre-audit review J-1, J-3: refused by permissive's own criterion, and so in every mode."""
     r = _judge(lhs, rhs)
     assert r['tier'] == 'reject', r
-
-
-@pytest.mark.parametrize('lhs, rhs', FALSE_IN_THE_REALS_HELD_IN_PERMISSIVE)
-def test_false_in_the_reals_is_held_in_permissive_today(lhs, rhs) -> None:
-    r = _judge(lhs, rhs)
-    assert r['tier'] == 'permissive' and r['permissive_own'] is True, r
+    assert r['permissive_own'] is False, r
 
 
 @pytest.mark.xfail(strict=True, reason='evidence limit: no point of the battery in the false region')
@@ -143,29 +139,24 @@ def test_false_between_the_points_read_is_refused(rule, tier) -> None:
     assert r['tier'] == tier, r
 
 
-#: False in float64 by a change of kind on a run of doubles no point reads, true in the reals: held
-#: in `core`. Strict should refuse it; permissive holds it by its own criterion.
-FALSE_IN_F64_HELD_IN_STRICT = [
+#: False in float64 by a change of kind on a run of doubles no point read, true in the reals: held in
+#: `core` before the judge-sampling round. Strict refuses it now; permissive holds it by its own
+#: criterion.
+FALSE_IN_F64_IN_STRICT = [
     # In the strict length-4 file. On -9.84e-17 < x < -5.55e-17 (about 3.5e15 doubles) erfc(x)
     # rounds to 1.0 and exp(x) to 0.9999999999999999: 1.0 against +inf, a change of kind with no
     # range event (a saturation plateau, a region by ruling 33). The ladder's rung 1e-16 lies just
-    # outside the run, where both sides are +inf; the reals give both sides +inf throughout.
+    # outside the run, where both sides are +inf; the reals give both sides +inf throughout. The
+    # plateau edges' probes read x0 = -8.6e-17, an eighth inside erfc's edge.
     ('pow erfc _0 float("inf")', 'pow exp _0 float("-inf")'),
 ]
 
 
-@pytest.mark.xfail(strict=True, reason='judge defect (pre-audit review J-4): a change of kind on a '
-                                       'run of doubles no point reads')
-@pytest.mark.parametrize('lhs, rhs', FALSE_IN_F64_HELD_IN_STRICT)
+@pytest.mark.parametrize('lhs, rhs', FALSE_IN_F64_IN_STRICT)
 def test_a_change_of_kind_on_a_run_is_refused_in_strict(lhs, rhs) -> None:
+    """Pre-audit review J-4: strict refuses the change of kind on the plateau; permissive holds."""
     r = _judge(lhs, rhs)
     assert r['tier'] == 'permissive', r
-
-
-@pytest.mark.parametrize('lhs, rhs', FALSE_IN_F64_HELD_IN_STRICT)
-def test_a_change_of_kind_on_a_run_is_held_today(lhs, rhs) -> None:
-    r = _judge(lhs, rhs)
-    assert r['tier'] == 'core', r
     x = -7e-17
     assert ops.pow(ops.erfc(x), math.inf) == 1.0 and ops.pow(ops.exp(x), -math.inf) == math.inf
 

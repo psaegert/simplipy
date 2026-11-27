@@ -478,12 +478,18 @@ fn dirac_refutes_literal(
         // f64's second reading (`battery::kind_holds`) passes two finite values where the reals
         // give the source a value at the witness (the target is a literal) and agree there.
         let second = || {
+            let real = std::cell::OnceCell::new();
+            let real = || {
+                *real
+                    .get_or_init(|| constant_value(&toks, ops, crate::engine::RuleMode::Permissive))
+            };
             matches!(mode, crate::engine::RuleMode::Strict)
-                && crate::battery::kind_holds(got, want, || {
-                    constant_value(&toks, ops, crate::engine::RuleMode::Permissive).map(|r| {
-                        !r.is_nan() && crate::table::f64_agree(r, want) == crate::table::Cmp::Eq
-                    })
-                })
+                && crate::battery::kind_holds(
+                    got,
+                    want,
+                    || real().map(|r| !r.is_nan()),
+                    || real().map(|r| crate::table::f64_agree(r, want) == crate::table::Cmp::Eq),
+                )
         };
         if got.is_finite()
             && crate::table::f64_agree(got, want) != crate::table::Cmp::Eq

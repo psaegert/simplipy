@@ -75,7 +75,7 @@ def test_a_bounded_function_inside_its_band_tells_the_ladder_its_distance(lhs) -
 def unread_at(monkeypatch, value) -> None:
     """Leave the reals' ladder and permissive's float-resolution reading unread wherever a slot is
     bound to `value`."""
-    point_verdict, float_resolution = _contract._point_verdict, _contract._float_resolution
+    point_verdict, float_reading = _contract._point_verdict, _contract._float_reading
 
     def hit(env) -> bool:
         return any(float(v) == value for v in env().values())
@@ -83,9 +83,10 @@ def unread_at(monkeypatch, value) -> None:
     monkeypatch.setattr(_contract, '_point_verdict',
                         lambda tl, tr, env, owed=False: (None, False) if hit(env)
                         else point_verdict(tl, tr, env, owed))
-    monkeypatch.setattr(_contract, '_float_resolution',
-                        lambda tl, tr, env, extends=False: None if hit(env)
-                        else float_resolution(tl, tr, env, extends))
+    # the reading at float resolution every caller takes (`_float_resolution` reads through it)
+    monkeypatch.setattr(_contract, '_float_reading',
+                        lambda tl, tr, env, enclosure_only=False: None if hit(env)
+                        else float_reading(tl, tr, env, enclosure_only))
 
 
 def test_an_owed_point_left_unread_refuses_permissives_own_reading(monkeypatch) -> None:
@@ -154,7 +155,7 @@ def test_the_f64_bar_keeps_a_reading_without_an_answer(monkeypatch) -> None:
     """The bar is ANDed into each of strict's readings (F6's and the agreement in kind): it
     refuses where it fails, and a reading that reached no answer stays without one (it read as a
     pass)."""
-    monkeypatch.setattr(_core, 'f64_bar_sorted', lambda *a, **k: (True, 10, None, []))
+    monkeypatch.setattr(_core, 'f64_bar_sorted', lambda *a, **k: (True, 10, None, [], []))
     lhs, rhs = 'erfc _0'.split(), 'erfc _0'.split()
 
     def judged(before) -> dict:
@@ -164,6 +165,6 @@ def test_the_f64_bar_keeps_a_reading_without_an_answer(monkeypatch) -> None:
     for before, after in ((None, None), (True, True), (False, False)):
         r = _contract._with_f64_bar(lhs, rhs, judged(before))
         assert r['realised'] is after, (before, r)
-    monkeypatch.setattr(_core, 'f64_bar_sorted', lambda *a, **k: (False, 10, [0.5], []))
+    monkeypatch.setattr(_core, 'f64_bar_sorted', lambda *a, **k: (False, 10, [0.5], [], []))
     r = _contract._with_f64_bar(lhs, rhs, judged(None))
     assert r['realised'] is False, r

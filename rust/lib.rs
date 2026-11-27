@@ -2246,7 +2246,7 @@ fn f64_bar(
 }
 
 /// What `f64_bar_sorted` returns: `(agree, probes, first differing probe, range probes)`.
-type SortedBar = (bool, usize, Option<Vec<f64>>, Vec<Vec<f64>>);
+type SortedBar = (bool, usize, Option<Vec<f64>>, Vec<Vec<f64>>, Vec<Vec<f64>>);
 
 /// The f64 bar as the contract judge reads it (`battery::f64_bar_sorted`): each variable probed
 /// over its slot sort's values (`sorts[i]` one of `?!$_`), and the probes that differ where an
@@ -2276,7 +2276,7 @@ fn f64_bar_sorted(
             crate::battery::f64_bar_sorted(&lhs, &rhs, &var_names, &sorts, true, agreement, &ops)
         })
     })
-    .map(|d| (d.ok, d.probes, d.first, d.range_rows))
+    .map(|d| (d.ok, d.probes, d.first, d.range_rows, d.kind_rows))
 }
 
 /// What `zero_sign_bar_sorted` returns: `(holds, probes, first refusing probe, its event, first
