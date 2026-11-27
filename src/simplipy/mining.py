@@ -4217,6 +4217,13 @@ def assert_permissive_dominates(engine: Any, expressions: Any) -> list:
     permissive answer without a value (NaN: the expression has no value in the reals, such as
     a division by zero however it is written) is not priced: strict's answer then holds
     float64's value (`1/(0*x)` is `inf/x` to float64), which permissive does not share.
+    Nor is a literal strict writes as float64's step-rounded double (FX-78 L1b, the owner's
+    decision of 2026-11-27): where the two answers are one tree and every literal they differ in
+    is, on strict's side, neither of the two doubles around the exact value permissive lands
+    (:func:`_strict_literals_outside_the_bracket`), strict holds numpy's rounding of the
+    operations, which permissive does not share (`1/2*8.854e-12*2.99792458e8*8*3.1415926535897/3`
+    is exactly 0.0111185673179680612935...; strict writes numpy's 0.01111856731796806, 1.2 units in
+    the last place below it, permissive 0.011118567317968061).
     Returns the violations, empty when the property holds, each with the three prices
     (``strict``, ``permissive`` and ``strict_as_permissive``). A row on which a mode raises or
     an answer cannot be priced is a violation too, reported with its error: a crash never
@@ -4238,5 +4245,62 @@ def assert_permissive_dominates(engine: Any, expressions: Any) -> list:
         # in the reals, and strict's answer holds float64's value (an infinity from a division
         # by zero), which permissive does not share.
         if permissive != ['float("nan")'] and mu['permissive'] > mu['strict_as_permissive']:
-            bad.append({'expression': list(expr), 'mu': mu})
+            try:
+                exempt = _strict_literals_outside_the_bracket(engine, expr, strict, permissive)
+            except Exception:  # an unreadable row is no exemption: the violation stands
+                exempt = False
+            if not exempt:
+                bad.append({'expression': list(expr), 'mu': mu})
     return bad
+
+
+_FLOAT_LITERAL = re.compile(r'^[-+]?(\d+\.\d*|\.\d+|\d+\.?\d*[eE][-+]?\d+)$')
+
+
+def _strict_literals_outside_the_bracket(engine: Any, expr: Any, strict: Any, permissive: Any) -> bool:
+    """FX-78 L1b, the dominance exemption: are strict's and permissive's answers one tree whose
+    differing literals are, on strict's side, each neither of the two doubles around the exact
+    value permissive landed (its fold log, `_core.ac_simplify_trace`: a literal landed from its
+    exact value, or a fully numeric part valued by the table at 60 digits)? Permissive writes one
+    of those two doubles (P3); a strict double outside them is float64's rounding of the
+    operations one at a time, which permissive does not share. `False` wherever this cannot be
+    told (another tree, a literal no fold of permissive's landed, a value the table cannot read).
+    """
+    import math
+    import mpmath
+    from . import _core
+    from .verify import _contract
+    strict, permissive = list(strict), list(permissive)
+    if len(strict) != len(permissive):
+        return False
+    pairs = [(s, p) for s, p in zip(strict, permissive) if s != p]
+    if not pairs or not all(_FLOAT_LITERAL.match(s) and _FLOAT_LITERAL.match(p) for s, p in pairs):
+        return False
+    _answer, _fires, folds = engine._core.ac_simplify_trace(list(expr), rule_mode='permissive')
+    arity = dict(_contract.ARITY)
+    exact: dict[float, list] = {}
+    with mpmath.workdps(60):
+        for op, operands, written in folds:
+            if op not in ('literal', 'ground') or len(operands) != 1 or len(written) != 1:
+                continue
+            if not _FLOAT_LITERAL.match(written[0]):
+                continue
+            spec, unresolved, *_rest = _core.TableExpr(list(operands[0]), [], arity).eval_real([], 60)
+            if unresolved or spec[0] in ('nan', 'inf'):
+                continue
+            exact.setdefault(abs(float(written[0])), []).append(abs(_contract._from_spec(spec)))
+        for s, p in pairs:
+            values = exact.get(abs(float(p)))
+            if not values:
+                return False
+            ds = abs(float(s))
+            for value in values:
+                y = float(value)
+                around = {y}
+                if value > y:
+                    around.add(math.nextafter(y, math.inf))
+                elif value < y:
+                    around.add(math.nextafter(y, -math.inf))
+                if ds in around:
+                    return False
+    return True

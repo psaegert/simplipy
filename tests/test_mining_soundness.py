@@ -2514,6 +2514,50 @@ class TestPermissiveDominanceReplacesTheSetInvariant:
         assert unpriced['expression'] == ['nosuchop', 'x1']
         assert unpriced['error'].startswith('ValueError'), unpriced
 
+    def test_a_strict_literal_outside_the_bracket_is_exempt(self) -> None:
+        """FX-78 L1b (owner, 2026-11-27): a literal strict writes as float64's step-rounded double,
+        neither of the two doubles around the exact value, is no capability permissive lacks. The
+        constant of 1/2*8.854e-12*2.99792458e8*8*3.1415926535897/3 is exactly
+        0.0111185673179680612935...; strict writes 0.01111856731796806 (outside the bracket,
+        cheaper), permissive 0.011118567317968061."""
+        from simplipy import Mode
+        from conftest import acj_config_path
+        from simplipy.mining import (assert_permissive_dominates, cross_mode_complexity,
+                                     _strict_literals_outside_the_bracket)
+        engine = SimpliPyEngine(operators=yaml.safe_load(open(acj_config_path()))['operators'],
+                                rules=[], rules_permissive=[])
+        row = ('* * * * * / 1 2 8.854e-12 2.99792458e8 pow x1 2 / * * 8 3.1415926535897 pow x2 2 3 '
+               'x3').split()
+        strict = engine.simplify(row, mode=Mode.strict)
+        permissive = engine.simplify(row, mode=Mode.permissive)
+        assert '0.01111856731796806' in strict and '0.011118567317968061' in permissive
+        assert cross_mode_complexity(engine, permissive, Mode.permissive) > \
+            cross_mode_complexity(engine, strict, Mode.permissive)
+        assert _strict_literals_outside_the_bracket(engine, row, strict, permissive)
+        assert assert_permissive_dominates(engine, [row]) == []
+
+    def test_a_strict_literal_inside_the_bracket_is_no_exemption(self) -> None:
+        """The exemption can fail: a permissive that writes the dearer of the two doubles around
+        the exact value (FX-78 L1a, fixed) is still reported."""
+        from simplipy import Mode
+        from conftest import acj_config_path
+        from simplipy.mining import assert_permissive_dominates
+        engine = SimpliPyEngine(operators=yaml.safe_load(open(acj_config_path()))['operators'],
+                                rules=[], rules_permissive=[])
+        row = '- x1 * 5.103636245534446 cos 1'.split()
+        assert engine.simplify(row, mode=Mode.strict) == ['-', 'x1', '2.757506431774477']
+
+        class NearestDouble:
+            def __init__(self, e):
+                self._e, self._core = e, e._core
+
+            def simplify(self, expr, mode=None):
+                if mode is Mode.permissive:
+                    return ['-', 'x1', '2.7575064317744764']
+                return self._e.simplify(expr, mode=mode)
+
+        assert [v['expression'] for v in assert_permissive_dominates(NearestDouble(engine), [row])] == [row]
+
     def test_the_yardstick_is_f64s_certified_canon(self) -> None:
         """One declared cross-mode scale: each answer parsed by its own mode and priced,
         certified, in f64's canon. The parse is the mode's own: f64 reads `atanh(tanh(x1))`
