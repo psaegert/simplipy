@@ -2519,8 +2519,10 @@ fn table_mode_evidence(
 /// `("agree", nan, nan)` or `("differ", nan, nan)` from a rigorous enclosure of both sides at the
 /// point, `("doubles", a, b)` the doubles nearest to the two sides read at the precision the
 /// point demands, or `None` where nothing was read. Running out of precision never reads as
-/// equality.
+/// equality. With `enclosure_only`, the enclosure's verdict alone
+/// (`interval::float_resolution_enclosed`), `None` where it cannot tell.
 #[pyfunction]
+#[pyo3(signature = (lhs, rhs, names, values, arity, *, enclosure_only = false))]
 fn table_float_resolution(
     py: Python<'_>,
     lhs: Vec<String>,
@@ -2528,11 +2530,17 @@ fn table_float_resolution(
     names: Vec<String>,
     values: Vec<TableSpec>,
     arity: std::collections::BTreeMap<String, u8>,
+    enclosure_only: bool,
 ) -> Option<(String, f64, f64)> {
     let ops = arity_table(arity);
     let reading = py.detach(|| {
         crate::interval::with_default_budget(|| {
-            crate::interval::float_resolution(&lhs, &rhs, &names, &values, &ops)
+            if enclosure_only {
+                crate::interval::float_resolution_enclosed(&lhs, &rhs, &names, &values, &ops)
+                    .unwrap_or(crate::interval::FloatReading::Unread)
+            } else {
+                crate::interval::float_resolution(&lhs, &rhs, &names, &values, &ops)
+            }
         })
     });
     match reading {

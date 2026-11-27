@@ -455,10 +455,12 @@ def table_evidence(tokens: list[str], arity: dict[str, int], f64: bool) -> bool 
 def table_mode_evidence(tokens: list[str], arity: dict[str, int], mode: str) -> bool | None: ...
 #: Permissive's reading at float resolution of `lhs` against `rhs` at one point (each of `names`
 #: bound to its table spec in `values`): ('agree' | 'differ', nan, nan) from a rigorous enclosure,
-#: ('doubles', a, b) read at the precision the point demands, or None (nothing read).
+#: ('doubles', a, b) read at the precision the point demands, or None (nothing read); with
+#: `enclosure_only`, the enclosure's verdict alone.
 def table_float_resolution(lhs: list[str], rhs: list[str], names: list[str],
                            values: list[tuple[str, str, str]],
-                           arity: dict[str, int]) -> tuple[str, float, float] | None: ...
+                           arity: dict[str, int], *,
+                           enclosure_only: bool = ...) -> tuple[str, float, float] | None: ...
 #: The interval enclosure over the whole domain (every variable and constant over the finite
 #: reals) in float64's values (`f64`) or the reals': (has_fin, pinf, ninf, nan, lo, hi).
 def table_value_set(tokens: list[str], arity: dict[str, int],

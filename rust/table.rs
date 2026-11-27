@@ -205,6 +205,15 @@ pub struct Ctx {
     /// tell the value from the limit). For a double's worth of digits only, never for an exact
     /// comparison.
     pub saturate: bool,
+    /// With `saturate`, a value inside the band reads as the band's inner edge instead (its bound
+    /// moved by the band's width toward the function's range), the other end of where the true
+    /// value lies (`Expr::eval_float_resolution_edge`): a reading that gives one double at both
+    /// ends is the true value's double, one that does not was magnified past float resolution
+    /// below another head (`ceil(erf(-1e10))` reads -1 at the bound and 0 at the edge;
+    /// `asinh(erf(-1e10))` -0.881... at both).
+    pub saturate_edge: bool,
+    /// A value inside the band was read (`saturate`).
+    pub saturated: bool,
     /// How far an Unresolved reading reaches (`unread_through`): every precision up to this many
     /// digits leaves the expression Unresolved at its point; 0 where that is not known.
     pub unread_through: i32,
@@ -313,6 +322,8 @@ impl Ctx {
             min_mag: small_int(0, p),
             band: small_int(0, p),
             saturate: false,
+            saturate_edge: false,
+            saturated: false,
             unread_through: 0,
             unread_above: i32::MAX,
             root_unnoted: false,
@@ -444,6 +455,38 @@ impl Ctx {
             let d = special::erfc_bound(&x.abs(), 64, &mut self.cc);
             self.note_distance(&d);
         }
+    }
+
+    /// THE FLOAT-RESOLUTION READING OF A VALUE INSIDE THE BAND of its bound (`saturate`): `v`, the
+    /// value as read, or with `saturate_edge` the band's inner edge, `bound` moved by the band's
+    /// width toward the function's range (the true value lies between them). Noted (`saturated`),
+    /// with its distance `d` to the bound where known (`band`, recorded in this reading too), so
+    /// the reading can be sized to resolve it (`interval::float_resolution`).
+    fn saturated_value(&mut self, v: BigFloat, bound: &BigFloat, d: Option<BigFloat>) -> Val {
+        self.saturated = true;
+        if let Some(d) = d {
+            if !(d.is_zero() || d.is_nan() || d.is_inf()) {
+                let a = d.abs();
+                if self.band.is_zero() || cmp_lt(&a, &self.band) {
+                    self.band = a;
+                }
+            }
+        }
+        if !self.saturate_edge {
+            return approx(v);
+        }
+        approx(if bound.is_negative() {
+            bound.add(&self.floor, self.p, RM)
+        } else {
+            bound.sub(&self.floor, self.p, RM)
+        })
+    }
+
+    /// `saturated_value` of `erf(x)` (or `erfc(x)` near 2) read inside the band: its distance to
+    /// the bound is `erfc(|x|)`.
+    fn saturated_erf(&mut self, v: BigFloat, bound: &BigFloat, x: &BigFloat) -> Val {
+        let d = special::erfc_bound(&x.abs(), 64, &mut self.cc);
+        self.saturated_value(v, bound, Some(d))
     }
 
     /// The symbolic-cancellation snap of a trig output, relative to what its argument predicts
@@ -1105,10 +1148,17 @@ fn unary(name: &str, a: &Val, ctx: &mut Ctx) -> Option<Out> {
                 let x = ctx.bf(a);
                 let v = x.atan(p, RM, &mut ctx.cc);
                 let half_pi = ctx.pi().div(&small_int(2, p), p, RM);
-                if in_band(&v.abs(), &half_pi, ctx) && !ctx.saturate {
-                    None
-                } else {
+                if !in_band(&v.abs(), &half_pi, ctx) {
                     Some(approx(v))
+                } else if ctx.saturate {
+                    let bound = if v.is_negative() {
+                        half_pi.neg()
+                    } else {
+                        half_pi
+                    };
+                    Some(ctx.saturated_value(v, &bound, None))
+                } else {
+                    None
                 }
             }
         },
@@ -1132,13 +1182,19 @@ fn unary(name: &str, a: &Val, ctx: &mut Ctx) -> Option<Out> {
             None => {
                 let x = ctx.bf(a);
                 let t = x.tanh(p, RM, &mut ctx.cc);
-                if in_band(&t.abs(), &one(p), ctx) && !ctx.saturate {
+                if in_band(&t.abs(), &one(p), ctx) {
                     // 1 - |tanh x| = 2 / (e^(2|x|) + 1)
                     let w = 64;
                     let e = x.abs().mul(&small_int(2, w), w, RM).exp(w, RM, &mut ctx.cc);
                     let d = small_int(2, w).div(&e.add(&one(w), w, RM), w, RM);
-                    ctx.note_distance(&d);
-                    None
+                    if ctx.saturate {
+                        let l = one(p);
+                        let bound = if t.is_negative() { l.neg() } else { l };
+                        Some(ctx.saturated_value(t, &bound, Some(d)))
+                    } else {
+                        ctx.note_distance(&d);
+                        None
+                    }
                 } else {
                     Some(approx(t))
                 }
@@ -1213,12 +1269,16 @@ fn unary(name: &str, a: &Val, ctx: &mut Ctx) -> Option<Out> {
                     ctx.note_erfc_distance(&x);
                     ctx.saturate.then(|| {
                         let l = one(p);
-                        approx(if x.is_negative() { l.neg() } else { l })
+                        let bound = if x.is_negative() { l.neg() } else { l };
+                        ctx.saturated_erf(bound.clone(), &bound, &x)
                     })
                 } else {
                     match special::erf(&x, p, &mut ctx.cc) {
-                        Some(v) if !in_band(&v.abs(), &one(p), ctx) || ctx.saturate => {
-                            Some(approx(v))
+                        Some(v) if !in_band(&v.abs(), &one(p), ctx) => Some(approx(v)),
+                        Some(v) if ctx.saturate => {
+                            let l = one(p);
+                            let bound = if x.is_negative() { l.neg() } else { l };
+                            Some(ctx.saturated_erf(v, &bound, &x))
                         }
                         Some(_) => {
                             ctx.note_erfc_distance(&x);
@@ -1244,10 +1304,12 @@ fn unary(name: &str, a: &Val, ctx: &mut Ctx) -> Option<Out> {
                 {
                     // its distance to 2 is erfc(|x|)
                     ctx.note_erfc_distance(&x);
-                    ctx.saturate.then(|| approx(two))
+                    ctx.saturate
+                        .then(|| ctx.saturated_erf(two.clone(), &two, &x))
                 } else {
                     match special::erfc(&x, p, &mut ctx.cc) {
-                        Some(v) if !in_band(&v, &two, ctx) || ctx.saturate => Some(approx(v)),
+                        Some(v) if !in_band(&v, &two, ctx) => Some(approx(v)),
+                        Some(v) if ctx.saturate => Some(ctx.saturated_erf(v, &two, &x)),
                         Some(_) => {
                             ctx.note_erfc_distance(&x);
                             None
@@ -1906,6 +1968,8 @@ pub struct RealOutcome {
     /// every precision of at least this many digits leaves the point Unresolved, whatever this
     /// reading gave; `i32::MAX` where that is not known (`erf_unread_above`)
     pub unread_above: i32,
+    /// the float-resolution reading read a value inside the band of its bound (`Ctx::saturated`)
+    pub saturated: bool,
 }
 
 impl Expr {
@@ -1978,6 +2042,15 @@ impl Expr {
         self.eval_real_reading(env, dps, true)
     }
 
+    /// `eval_float_resolution` with every value inside the band of its bound read at the band's
+    /// inner edge (`Ctx::saturate_edge`): the other end of where the true value lies.
+    pub fn eval_float_resolution_edge(&self, env: &[Val], dps: i32) -> Option<RealOutcome> {
+        let mut ctx = Ctx::new(dps)?;
+        ctx.saturate = true;
+        ctx.saturate_edge = true;
+        self.eval_real_with(env, ctx)
+    }
+
     /// `eval_real` of a ground expression's own value: the magnitudes it reports are its
     /// intermediates' (`Ctx::root_unnoted`).
     pub fn eval_real_ground(&self, dps: i32) -> Option<RealOutcome> {
@@ -2008,6 +2081,7 @@ impl Expr {
             max_mag: ctx.max_mag,
             min_mag: ctx.min_mag,
             band: ctx.band,
+            saturated: ctx.saturated,
         })
     }
 

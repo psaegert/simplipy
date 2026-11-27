@@ -713,18 +713,26 @@ fn u_abs(v: &Vs) -> Vs {
     r.pinf = v.pinf || v.ninf;
     if v.has_fin {
         r.has_fin = true;
+        // each end keeps its openness: `abs` of (-1, -0.99] is [0.99, 1), whose `floor` is 0
+        let (a, b) = (v.lo.abs(), v.hi.abs());
         if v.lo <= 0.0 && 0.0 <= v.hi {
             r.lo = 0.0;
-            r.lo_open = false;
-            r.hi = v.lo.abs().max(v.hi.abs());
-            r.hi_open = r.hi.is_infinite();
+            r.lo_open = (v.lo == 0.0 && v.lo_open && v.hi > 0.0)
+                || (v.hi == 0.0 && v.hi_open && v.lo < 0.0);
+            (r.hi, r.hi_open) = if a > b {
+                (a, v.lo_open)
+            } else if b > a {
+                (b, v.hi_open)
+            } else {
+                (a, v.lo_open && v.hi_open)
+            };
+        } else if v.hi < 0.0 {
+            (r.lo, r.lo_open, r.hi, r.hi_open) = (b, v.hi_open, a, v.lo_open);
         } else {
-            let (a, b) = (v.lo.abs(), v.hi.abs());
-            r.lo = a.min(b);
-            r.hi = a.max(b);
-            r.lo_open = r.lo.is_infinite();
-            r.hi_open = r.hi.is_infinite();
+            (r.lo, r.lo_open, r.hi, r.hi_open) = (a, v.lo_open, b, v.hi_open);
         }
+        r.lo_open |= r.lo.is_infinite();
+        r.hi_open |= r.hi.is_infinite();
         r.fin_null = v.fin_null;
     }
     r
@@ -1364,29 +1372,37 @@ fn u_trig(v: &Vs, is_sin: bool) -> Vs {
             };
             let (a, b) = (f(v.lo), f(v.hi));
             // Exact libm hits at 0 (sin 0 = 0, cos 0 = 1) never widen; everything else
-            // steps outward and clamps back into the exact [-1, 1] range.
+            // steps outward and clamps back into the exact [-1, 1] range. Each endpoint's
+            // image is bounded on its own and the hull takes the outer bound of the two: the
+            // libm values cannot tell which endpoint holds the extreme when they round alike.
+            // `cos` on (0, 8.9e-308] (the table's enclosure of atan(2.2e-308)) is 1.0 at both
+            // ends in float64, exactly at the open 0 and rounded at the other, whose true value
+            // is below 1: taking the exact end alone read the image [1, 1], and
+            // `floor(cos(atan(x)))` 1 where it is 0.
             let exact = |x: f64, y: f64| x == 0.0 && (y == 0.0 || y == 1.0);
+            let upper = |x: f64, y: f64| {
+                if exact(x, y) {
+                    y
+                } else {
+                    out_hi(y, ULP_LIBM).min(1.0)
+                }
+            };
+            let lower = |x: f64, y: f64| {
+                if exact(x, y) {
+                    y
+                } else {
+                    out_lo(y, ULP_LIBM).max(-1.0)
+                }
+            };
             r.hi = if contains(crit_max) {
                 1.0
             } else {
-                let m = a.max(b);
-                let src = if m == a { v.lo } else { v.hi };
-                if exact(src, m) {
-                    m
-                } else {
-                    out_hi(m, ULP_LIBM).min(1.0)
-                }
+                upper(v.lo, a).max(upper(v.hi, b))
             };
             r.lo = if contains(crit_min) {
                 -1.0
             } else {
-                let m = a.min(b);
-                let src = if m == a { v.lo } else { v.hi };
-                if exact(src, m) {
-                    m
-                } else {
-                    out_lo(m, ULP_LIBM).max(-1.0)
-                }
+                lower(v.lo, a).min(lower(v.hi, b))
             };
         }
     }
@@ -1533,14 +1549,30 @@ fn with_plateau(mut r: Vs, lo: f64, hi: f64, fin_null: bool) -> Vs {
     r
 }
 
-/// `floor` / `ceil`: monotone, exact, finite on finite values; +-inf and NaN pass through.
+/// `floor` / `ceil`: monotone, exact, finite on finite values; +-inf and NaN pass through. An open
+/// bound at an integer is no value: `ceil` of (-1, -0.99] is 0 (the reals' `erf(-100)` lies there,
+/// above -1, which only float64 attains), `floor` of [0.99, 1) is 0.
 fn u_step(v: &Vs, f: fn(f64) -> f64) -> Vs {
     let mut r = Vs::empty();
     r.nan = v.nan;
     r.pinf = v.pinf;
     r.ninf = v.ninf;
     if v.has_fin {
-        r = with_plateau(r, f(v.lo), f(v.hi), v.fin_null);
+        let ceil = f(0.5) == 1.0;
+        let mut lo = f(v.lo);
+        let mut hi = f(v.hi);
+        if ceil && v.lo_open && v.lo.is_finite() && v.lo == v.lo.floor() {
+            lo += 1.0;
+        }
+        if !ceil && v.hi_open && v.hi.is_finite() && v.hi == v.hi.floor() {
+            hi -= 1.0;
+        }
+        if lo > hi {
+            // an open bound at an integer on both sides of a hull within one unit: no integer
+            // crossed, the one value either end gives
+            (lo, hi) = if ceil { (lo, lo) } else { (hi, hi) };
+        }
+        r = with_plateau(r, lo, hi, v.fin_null);
     }
     r
 }
@@ -2119,15 +2151,31 @@ fn every_value() -> Vs {
 
 /// A scipy Bessel kernel's value at a POINT of both operands: float64's own value exactly; in the
 /// real reading (reached only where the table leaves the point Unresolved) the kernel's finite
-/// value past `SCIPY_TINY` widened by `SCIPY_KERNEL_MARGIN`, else every value.
-fn bessel_point(f: fn(f64, f64) -> f64, nu: f64, x: f64) -> Vs {
+/// value past `SCIPY_TINY`, widened by `SCIPY_KERNEL_MARGIN` of the function's `scale` there, else
+/// every value. The kernels' error is relative to that scale, not to the value: the value itself
+/// where the function has no zero (K; I at an order >= 0 or a negative integer), the Nicholson
+/// modulus sqrt(J^2 + Y^2) for Y, and I_|nu| + (2/pi)|sin(nu pi)| K_|nu| for I at a negative
+/// non-integer order (the reflection the value is a difference of). At Y's and that I's zeros the
+/// kernel keeps no relative digit (`bessely(2, 3.3842417671495935)` is 3.5e-17, the true value
+/// -4.8e-18; `besseli(-1.25, 0.9321309848066273)` 0, the true value 2.4e-17), and a relative margin
+/// excluded the true value. Every value past the arms' order bound (`SCIPY_BESSEL_NU`), beyond which
+/// the margin was never measured.
+fn bessel_point(f: fn(f64, f64) -> f64, nu: f64, x: f64, scale: impl FnOnce(f64) -> f64) -> Vs {
     let y = f(nu, x);
     if !real_reading() {
         return Vs::constant(y);
     }
-    if y.is_finite() && y.abs() >= SCIPY_TINY && (nu == 0.0 || nu.abs() >= BESSEL_NU_FLOOR) {
-        let (lo, hi) = widen_relative(y, y);
-        return Vs::interval(lo, hi, false, false);
+    if y.is_finite()
+        && y.abs() >= SCIPY_TINY
+        && nu.abs() <= SCIPY_BESSEL_NU
+        && (nu == 0.0 || nu.abs() >= BESSEL_NU_FLOOR)
+    {
+        let s = scale(y).abs();
+        if s.is_finite() {
+            // the scale is the kernels' own, within their relative error of the true one
+            let w = s * (SCIPY_KERNEL_MARGIN * (1.0 + 2.0 * SCIPY_KERNEL_MARGIN));
+            return Vs::interval(out_lo(y - w, 2), out_hi(y + w, 2), false, false);
+        }
     }
     every_value()
 }
@@ -2213,7 +2261,7 @@ fn b_besselk(nu: &Vs, x: &Vs) -> Option<Vs> {
     use crate::numeric::kernels::besselk;
     let real = real_reading();
     if nu.is_const() && x.is_const() {
-        return Some(bessel_point(besselk, nu.lo, x.lo));
+        return Some(bessel_point(besselk, nu.lo, x.lo, |y| y));
     }
     let mut r = Vs::empty();
     r.nan = nu.nan || x.nan || x.ninf || (x.has_fin && x.lo < 0.0);
@@ -2280,10 +2328,20 @@ fn b_besselk(nu: &Vs, x: &Vs) -> Option<Vs> {
 /// x = +-inf and 0 at an infinite order; the reals +inf at x = +inf, `(-1)^n inf` at -inf under an
 /// integer point order (NaN otherwise), 0 at order +inf, and at order -inf no value.
 fn b_besseli(nu: &Vs, x: &Vs) -> Option<Vs> {
-    use crate::numeric::kernels::besseli;
+    use crate::numeric::kernels::{besseli, besselk};
     let real = real_reading();
     if nu.is_const() && x.is_const() {
-        return Some(bessel_point(besseli, nu.lo, x.lo));
+        let (n, z) = (nu.lo, x.lo);
+        return Some(bessel_point(besseli, n, z, |y| {
+            if n < 0.0 && n.fract() != 0.0 {
+                besseli(-n, z).abs()
+                    + std::f64::consts::FRAC_2_PI
+                        * (std::f64::consts::PI * n).sin().abs()
+                        * besselk(-n, z).abs()
+            } else {
+                y
+            }
+        }));
     }
     let mut r = Vs::empty();
     r.nan = nu.nan || x.nan;
@@ -2407,7 +2465,8 @@ fn b_bessely(nu: &Vs, x: &Vs) -> Option<Vs> {
     use crate::numeric::kernels::{besselj, bessely};
     let real = real_reading();
     if nu.is_const() && x.is_const() {
-        return Some(bessel_point(bessely, nu.lo, x.lo));
+        let (n, z) = (nu.lo, x.lo);
+        return Some(bessel_point(bessely, n, z, |y| besselj(n, z).hypot(y)));
     }
     let mut r = Vs::empty();
     r.nan = nu.nan || x.nan || x.ninf || (x.has_fin && x.lo < 0.0);
@@ -4405,6 +4464,18 @@ pub enum FloatReading {
 fn resolution_verdict(l: &Vs, r: &Vs) -> Option<FloatReading> {
     let finite =
         |v: &Vs| v.has_fin && !v.nan && !v.pinf && !v.ninf && v.lo.is_finite() && v.hi.is_finite();
+    // a side whose enclosure holds no value is certainly undefined there: two such sides agree
+    // (F6), and one beside a finite side reads as its NaN against that side's value
+    // (`acosh(erf(10))`: erf lies in (-1, 1), where acosh has none)
+    let undefined = |v: &Vs| v.nan && !v.has_fin && !v.pinf && !v.ninf;
+    match (undefined(l), undefined(r)) {
+        (true, true) => return Some(FloatReading::Agree),
+        (true, false) if finite(&Vs { nan: false, ..*r }) && !r.nan => {
+            return Some(FloatReading::Doubles(f64::NAN, r.lo))
+        }
+        (false, true) if finite(l) => return Some(FloatReading::Doubles(l.lo, f64::NAN)),
+        _ => {}
+    }
     if !(finite(l) && finite(r)) {
         return None;
     }
@@ -4421,6 +4492,52 @@ fn resolution_verdict(l: &Vs, r: &Vs) -> Option<FloatReading> {
         0
     };
     (nearest > bound).then_some(FloatReading::Differ)
+}
+
+/// The first step of `float_resolution`, the interval layer's rigorous enclosure of both sides at
+/// the point (`point_value_set`): `Some(Agree)` or `Some(Differ)` where it decides, `None` where it
+/// cannot tell. The judge reads a mine row past the ones it judges at a range event by it alone
+/// (`_contract`'s `mint_rows`): the table's reading there costs about 46 ms a point.
+pub fn float_resolution_enclosed(
+    lhs: &[String],
+    rhs: &[String],
+    names: &[String],
+    env: &[(String, String, String)],
+    ops: &Operators,
+) -> Option<FloatReading> {
+    let (lv, rv) = point_enclosures(lhs, rhs, names, env, ops)?;
+    resolution_verdict(&lv, &rv)
+}
+
+/// The interval layer's rigorous enclosures of both sides at one point (`point_value_set`).
+fn point_enclosures(
+    lhs: &[String],
+    rhs: &[String],
+    names: &[String],
+    env: &[(String, String, String)],
+    ops: &Operators,
+) -> Option<(Vs, Vs)> {
+    let mut ctx = crate::table::Ctx::new(POINT_DPS)?;
+    let vals = env
+        .iter()
+        .map(|(k, a, b)| crate::table::val_from_spec(k, a, b, &mut ctx))
+        .collect::<Option<Vec<_>>>()?;
+    let renamed = |tokens: &[String]| -> Vec<String> {
+        tokens
+            .iter()
+            .map(|t| match names.iter().position(|n| n == t) {
+                Some(i) => format!("x{i}"),
+                None => t.clone(),
+            })
+            .collect()
+    };
+    let (l, r) = (renamed(lhs), renamed(rhs));
+    with_real_reading(|| {
+        Some((
+            point_value_set(&l, ops, &vals)?,
+            point_value_set(&r, ops, &vals)?,
+        ))
+    })
 }
 
 /// PERMISSIVE'S READING AT FLOAT RESOLUTION (P3) of `lhs` against `rhs` at one point: each name
@@ -4448,6 +4565,13 @@ pub fn float_resolution(
     ops: &Operators,
 ) -> FloatReading {
     use crate::table::{class_of, nearest_f64, val_from_spec, Ctx, Expr};
+    let enclosed = point_enclosures(lhs, rhs, names, env, ops);
+    if let Some(verdict) = enclosed
+        .as_ref()
+        .and_then(|(lv, rv)| resolution_verdict(lv, rv))
+    {
+        return verdict;
+    }
     let vals_at = |dps: i32| -> Option<(Ctx, Vec<crate::table::Val>)> {
         let mut ctx = Ctx::new(dps)?;
         let vals = env
@@ -4456,27 +4580,6 @@ pub fn float_resolution(
             .collect::<Option<Vec<_>>>()?;
         Some((ctx, vals))
     };
-    let renamed = |tokens: &[String]| -> Vec<String> {
-        tokens
-            .iter()
-            .map(|t| match names.iter().position(|n| n == t) {
-                Some(i) => format!("x{i}"),
-                None => t.clone(),
-            })
-            .collect()
-    };
-    if let Some((_, vals)) = vals_at(POINT_DPS) {
-        let (l, r) = (renamed(lhs), renamed(rhs));
-        let enclosed = with_real_reading(|| {
-            Some((
-                point_value_set(&l, ops, &vals)?,
-                point_value_set(&r, ops, &vals)?,
-            ))
-        });
-        if let Some(verdict) = enclosed.and_then(|(lv, rv)| resolution_verdict(&lv, &rv)) {
-            return verdict;
-        }
-    }
     let arity: std::collections::HashMap<String, u8> = lhs
         .iter()
         .chain(rhs)
@@ -4498,13 +4601,6 @@ pub fn float_resolution(
     ) else {
         return FloatReading::Unread;
     };
-    let larger = |a: &astro_float::BigFloat, b: &astro_float::BigFloat| {
-        if crate::hiprec::cmp_gt(b, a) {
-            b.clone()
-        } else {
-            a.clone()
-        }
-    };
     let smaller = |a: &astro_float::BigFloat, b: &astro_float::BigFloat| {
         if a.is_zero() || (!b.is_zero() && crate::hiprec::cmp_lt(b, a)) {
             b.clone()
@@ -4512,41 +4608,117 @@ pub fn float_resolution(
             a.clone()
         }
     };
-    let demand = crate::table::demanded_dps(
-        &larger(&lo.max_mag, &ro.max_mag),
-        &smaller(&lo.min_mag, &ro.min_mag),
-    );
-    if demand > i64::from(crate::table::MAX_DPS) {
+    let same = |a: f64, b: f64| a.to_bits() == b.to_bits() || (a.is_nan() && b.is_nan());
+    // EACH SIDE AT THE PRECISION ITS OWN MAGNITUDES DEMAND, read at that precision and at twice
+    // that, where both give it one double. A side's double is its own value's: the other side's
+    // magnitudes ask nothing of it, and a side whose demand is past the ceiling is read against the
+    // other's double by its enclosure alone (`floor(erfc(erfc(x))) -> floor(erfc(cosh(x)))` at
+    // x = 6.01: erfc(cosh(x)) is 1e-18100, no affordable reading, and its enclosure reads `floor`
+    // of it as 0, against the left side's 0 read at 50 places). A bounded function read inside the
+    // band of its bound is read at the precision its distance to the bound demands, where
+    // affordable (`ceil(erf(-10))` is 0, erf being 2e-45 from -1, read at 140 places).
+    let read_side = |e: &Expr, o: &crate::table::RealOutcome| -> Option<f64> {
+        let demand = crate::table::demanded_dps(&o.max_mag, &o.min_mag);
+        if demand > i64::from(crate::table::MAX_DPS) {
+            return None;
+        }
+        let banded = crate::table::demanded_dps(&o.max_mag, &smaller(&o.min_mag, &o.band));
+        let mut demands = vec![demand];
+        if banded > demand && banded <= i64::from(crate::table::MAX_DPS) {
+            demands.push(banded);
+        }
+        for demand in demands {
+            let first = (demand as i32).max(crate::table::BASE_DPS);
+            let mut seen: Vec<Option<f64>> = Vec::new();
+            for dps in [first, (2 * first).max(120)] {
+                let (mut ctx, vals) = vals_at(dps)?;
+                let mut nearest = |v: &crate::table::Val| -> Option<f64> {
+                    Some(match class_of(v) {
+                        (true, _) => f64::NAN,
+                        (_, Some(up)) => {
+                            if up {
+                                f64::INFINITY
+                            } else {
+                                f64::NEG_INFINITY
+                            }
+                        }
+                        _ => nearest_f64(v, &mut ctx)?,
+                    })
+                };
+                // A value read inside the band of its bound (`Ctx::saturate`) lies between the
+                // bound and the band's inner edge: the reading is the true value's double only
+                // where it is one double at both ends (`Expr::eval_float_resolution_edge`). Below
+                // another head a bound can be magnified past float resolution: `ceil(erf(-1e10))`
+                // is -1 at the bound and 0 at the edge, unread; `asinh(erf(-1e10))` is
+                // -0.8813735870195430 at both.
+                let mut double = || -> Option<f64> {
+                    let o = e.eval_float_resolution(&vals, dps)?;
+                    let d = nearest(o.value.as_ref()?)?;
+                    if o.saturated {
+                        let edge = e.eval_float_resolution_edge(&vals, dps)?;
+                        if !same(nearest(edge.value.as_ref()?)?, d) {
+                            return None;
+                        }
+                    }
+                    Some(d)
+                };
+                seen.push(double());
+            }
+            if let [Some(a), Some(b)] = seen[..] {
+                if same(a, b) {
+                    return Some(b);
+                }
+            }
+        }
+        None
+    };
+    let sides = [read_side(&le, &lo), read_side(&re, &ro)];
+    match (sides, &enclosed) {
+        ([Some(a), Some(b)], _) => FloatReading::Doubles(a, b),
+        // one side read by the table, the other by its enclosure alone (`erfc(cosh(8))` is no
+        // affordable reading, and its enclosure (0, 1e-290] reads `floor` of it as 0)
+        ([Some(a), None], Some((_, rv))) => against_enclosure(rv, a, false),
+        ([None, Some(b)], Some((lv, _))) => against_enclosure(lv, b, true),
+        _ => FloatReading::Unread,
+    }
+}
+
+/// One side's double `d` (the left side's where `left`) against the other side's enclosure `enc`
+/// at float resolution: agreement where every double of the enclosure lies within
+/// `table::REALISED_ULP` of `d`, disagreement where none does, the other side's NaN where its
+/// enclosure holds no value; unread otherwise.
+fn against_enclosure(enc: &Vs, d: f64, left: bool) -> FloatReading {
+    let pair = |e: f64| {
+        if left {
+            FloatReading::Doubles(d, e)
+        } else {
+            FloatReading::Doubles(e, d)
+        }
+    };
+    if enc.nan && !enc.has_fin && !enc.pinf && !enc.ninf {
+        return pair(f64::NAN);
+    }
+    if !enc.has_fin || enc.nan || enc.pinf || enc.ninf || !enc.lo.is_finite() || !enc.hi.is_finite()
+    {
         return FloatReading::Unread;
     }
-    let first = (demand as i32).max(crate::table::BASE_DPS);
-    let mut seen: Vec<(f64, f64)> = Vec::with_capacity(2);
-    for dps in [first, (2 * first).max(120)] {
-        let Some((mut ctx, vals)) = vals_at(dps) else {
-            return FloatReading::Unread;
-        };
-        let mut double = |e: &Expr| -> Option<f64> {
-            let v = e.eval_float_resolution(&vals, dps)?.value?;
-            Some(match class_of(&v) {
-                (true, _) => f64::NAN,
-                (_, Some(up)) => {
-                    if up {
-                        f64::INFINITY
-                    } else {
-                        f64::NEG_INFINITY
-                    }
-                }
-                _ => nearest_f64(&v, &mut ctx)?,
-            })
-        };
-        let (Some(a), Some(b)) = (double(&le), double(&re)) else {
-            return FloatReading::Unread;
-        };
-        seen.push((a, b));
+    if !d.is_finite() {
+        return FloatReading::Differ;
     }
-    let same = |a: f64, b: f64| a.to_bits() == b.to_bits() || (a.is_nan() && b.is_nan());
-    if same(seen[0].0, seen[1].0) && same(seen[0].1, seen[1].1) {
-        FloatReading::Doubles(seen[1].0, seen[1].1)
+    let gap = crate::table::ulp_gap;
+    let bound = crate::table::REALISED_ULP;
+    if gap(enc.lo, d).max(gap(enc.hi, d)) <= bound {
+        return FloatReading::Agree;
+    }
+    let nearest = if d < enc.lo {
+        gap(d, enc.lo)
+    } else if d > enc.hi {
+        gap(enc.hi, d)
+    } else {
+        0
+    };
+    if nearest > bound {
+        FloatReading::Differ
     } else {
         FloatReading::Unread
     }
@@ -8202,6 +8374,84 @@ mod tests {
 
     fn s(v: &[&str]) -> Vec<String> {
         v.iter().map(|x| x.to_string()).collect()
+    }
+
+    /// `cos` over an interval whose two ends both read 1.0 in float64, exactly at the open 0 and
+    /// rounded at the other end: each end is bounded on its own, so the image is no point
+    /// (`floor(cos(atan(x)))` at the smallest normal read 1, where it is 0).
+    #[test]
+    fn a_trig_image_bounds_each_end_on_its_own() {
+        let v = Vs::interval(0.0, 4.0 * f64::MIN_POSITIVE, true, false);
+        let r = u_trig(&v, false);
+        assert!(r.lo < 1.0 && r.hi == 1.0, "{r:?}");
+        // an exact end that does hold the extreme keeps it
+        let r = u_trig(&Vs::interval(0.0, 0.1, false, false), true);
+        assert_eq!(r.lo, 0.0);
+    }
+
+    /// `floor` and `ceil` read an open bound at an integer as no value there: the reals' `erf`
+    /// at -100 lies in (-1, -1 + 4 ulp], whose `ceil` is 0.
+    #[test]
+    fn a_step_reads_an_open_integer_bound_as_no_value() {
+        let r = u_step(
+            &Vs::interval(-1.0, -0.9999999999999996, true, false),
+            f64::ceil,
+        );
+        assert_eq!((r.lo, r.hi), (0.0, 0.0));
+        let r = u_step(&Vs::interval(0.99, 1.0, false, true), f64::floor);
+        assert_eq!((r.lo, r.hi), (0.0, 0.0));
+        // closed, the integer is a value
+        let r = u_step(&Vs::interval(-1.0, -0.5, false, false), f64::ceil);
+        assert!(r.lo < 0.0 && r.hi >= 0.0, "{r:?}");
+        let r = with_real_reading(|| u_step(&u_erf(&Vs::constant(-100.0)), f64::ceil));
+        assert_eq!((r.lo, r.hi), (0.0, 0.0));
+    }
+
+    /// `abs` keeps each end's openness, and a side whose enclosure holds no value reads as
+    /// undefined at float resolution: two such sides agree.
+    #[test]
+    fn abs_keeps_open_ends_and_an_empty_enclosure_is_undefined() {
+        let r = u_abs(&Vs::interval(-1.0, -0.99, true, false));
+        assert_eq!((r.lo, r.hi, r.lo_open, r.hi_open), (0.99, 1.0, false, true));
+        let r = u_step(&u_abs(&Vs::interval(-1.0, -0.99, true, false)), f64::floor);
+        assert_eq!((r.lo, r.hi), (0.0, 0.0));
+        let mut undefined = Vs::empty();
+        undefined.nan = true;
+        assert_eq!(
+            resolution_verdict(&undefined, &undefined),
+            Some(FloatReading::Agree)
+        );
+        let one = Vs::constant(1.0);
+        assert!(matches!(
+            resolution_verdict(&undefined, &one),
+            Some(FloatReading::Doubles(a, b)) if a.is_nan() && b == 1.0
+        ));
+    }
+
+    /// A scipy Bessel kernel's point reading in the real reading holds the true value at the
+    /// function's zeros, its margin taken of the function's scale (K15r), and reads nothing past
+    /// the arms' order bound.
+    #[test]
+    fn a_bessel_point_holds_the_true_value_at_a_zero() {
+        use crate::numeric::kernels::{besseli, besselj, besselk, bessely};
+        let y = with_real_reading(|| {
+            bessel_point(bessely, 2.0, 3.3842417671495935, |y| {
+                besselj(2.0, 3.3842417671495935).hypot(y)
+            })
+        });
+        assert!(y.lo <= -4.8417457e-18 && -4.8417457e-18 <= y.hi, "{y:?}");
+        let (n, z) = (-1.5, 1.1996786402577342);
+        let i = with_real_reading(|| {
+            bessel_point(besseli, n, z, |_| {
+                besseli(-n, z).abs()
+                    + std::f64::consts::FRAC_2_PI
+                        * (std::f64::consts::PI * n).sin().abs()
+                        * besselk(-n, z).abs()
+            })
+        });
+        assert!(!i.has_fin || (i.lo < 0.0 && i.hi > 0.0), "{i:?}");
+        let far = with_real_reading(|| bessel_point(besselk, 2e3, 5.0, |y| y));
+        assert!(far.nan && far.pinf && far.ninf, "{far:?}");
     }
 
     /// A root's computed exponent `fl(1/k)` is off by up to `2^-53/k`, which `x^fl(1/k)` magnifies
