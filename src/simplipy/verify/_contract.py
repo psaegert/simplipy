@@ -2963,6 +2963,18 @@ def answer_misread(tr, right, env):
     return _float_reading(tr, _double_leaf(right), exact) == 'differ'
 
 
+def _tv_of_double(x):
+    """A double as the exact value the table carries for it (`TV`): the rational it is, an
+    infinity, or undefined."""
+    x = float(x)
+    if math.isnan(x):
+        return TV(('nan', '', ''))
+    if math.isinf(x):
+        return TV(('inf', '+' if x > 0 else '-', ''))
+    f = Fraction(x)
+    return TV(('q', str(f.numerator), str(f.denominator)))
+
+
 def _double_leaf(x):
     """A double as a literal leaf of the exact value it is (an infinity or NaN as itself)."""
     x = float(x)
@@ -6288,7 +6300,12 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                 return
 
         def env_mp(vals=vals):
-            e = {m: mpf(x) for m, x in vals.items()}
+            # each probe double bound as the exact rational it is (`TV`), as the battery binds its
+            # atoms: a probe can land where an argument's true value is a head's singular point
+            # itself (the approach probes' crossing of acos's argument atanh(tanh(x0)) at x0 = 1,
+            # exactly 1 in the reals), where a working-precision value of it straddles the
+            # domain's edge and the ladder read acos(atanh(tanh(1))) as undefined
+            e = {m: _tv_of_double(x) for m, x in vals.items()}
             e.update({k: b() for k, b in gbuilders.items()})
             e.update(fitted(grid_key))
             return e
@@ -6332,7 +6349,8 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
         constants: along each lane, the argument at each of `APPROACH_OFFSETS` from each singular
         point it approaches (`_APPROACH_SIDES`), the slot at the double where it takes that value
         (the value itself for a bare slot, else the crossing of the grid nearest the origin,
-        solved in float64), each judged as a grid point (`read_probe`), at most `MAX_APPROACHES`.
+        solved in float64, the double beside the point included), each judged as a grid point
+        (`read_probe`), at most `MAX_APPROACHES`.
         `acos(cos(atanh(x0))) -> abs(atanh(x0))` is refuted at 1 - 1e-3, 2.48 against 3.80."""
         probes = list(dict.fromkeys(_approach_probes(tl) + _approach_probes(tr)))
         if not probes:
@@ -6351,12 +6369,10 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                         if len(done) >= MAX_APPROACHES:
                             return
                         level = _approach_level(point, side, offset)
-                        if bare:
-                            found = [level]
-                        elif offset == 0:
-                            continue      # the double beside the point is a bare slot's alone
-                        else:
-                            found = crossings(f, level, xs, us)
+                        # a composite argument at the double beside the point too, where the
+                        # crossing solves to it: `atanh(acosh(cosh(x0))) -> atanh(abs(x0))` is
+                        # +inf against 18.71 at x0 = 1 - 2^-53, where abs(x0) is the double beside 1
+                        found = [level] if bare else crossings(f, level, xs, us)
                         for x in found:
                             vals = {m: cfg for m in names}
                             vals[n] = x

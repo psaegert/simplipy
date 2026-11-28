@@ -163,6 +163,25 @@ def test_the_accepted_permissive_loss_is_pinned() -> None:
     assert {'_0': 1.0} in r['unread_owed']['permissive'], r
 
 
+def test_the_accepted_losss_twin_is_read_at_the_double_beside_1() -> None:
+    """`atanh(acosh(cosh(x0))) -> atanh(abs(x0))`, which the reduced length-4 mine picked once the
+    accepted loss was refused: abs(x0) is a composite argument of atanh, read at the double beside 1
+    by the approach probes' crossing (x0 = 1 - 2^-53, where float64 gives +inf against 18.71 on
+    glibc 2.39), and refused in strict as the twin is (on a math library whose acosh(cosh(1)) is
+    below 1, at x0 = +-1 instead)."""
+    r = verify_rule('atanh acosh cosh _0'.split(), 'atanh abs _0'.split())
+    assert r['realised'] is False, r
+
+
+def test_a_probe_where_an_argument_is_exactly_the_singular_point_is_read_exactly() -> None:
+    """The crossing of acos's argument atanh(tanh(x0)) at the double beside 1 lands on x0 = 1, where
+    the argument is exactly 1 in the reals: bound as the exact rational 1 (as the battery binds
+    its atoms), the ladder reads acos(1) = 0 on both sides; at working precision it straddled the
+    domain's edge and read the true rule as false (length-4 strict, core)."""
+    r = verify_rule('acos atanh tanh _0'.split(), 'acos tan atan _0'.split())
+    assert r['tier'] == 'core' and r['reals_valued_holds'] is True, r
+
+
 @pytest.mark.xfail(strict=True, reason='owed points +-1 unread in the reals (acosh(cosh(1)) is not '
                                        'placed at 1): permissive refuses a true rule with uncertainty')
 def test_the_accepted_permissive_loss_should_hold_in_permissive() -> None:

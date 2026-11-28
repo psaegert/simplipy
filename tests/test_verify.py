@@ -986,11 +986,16 @@ class TestCleanlinessIsPerMode:
         # (+3, `* k log _0 -> log pow _0 k` for k = 5, 7, 9, -inf against -3722.2 and kin at
         # 5e-324, where x^k underflows to 0 in the answer alone); permissive unchanged, J-5
         # being strict's alone.
+        # A composite argument read at the double beside its singular point: f64 126 (+4,
+        # `sinh(atanh(u)) -> tan(asin(u))` for u = asin(_0), asinh(_0), sinh(_0) and
+        # `atanh(sinh(atanh(_0))) -> atanh(tan(asin(_0)))`: at the double where atanh's argument
+        # rounds to +-1 (_0 = sin(1), sinh(1), asinh(1), 1/sqrt(2)), float64 gives the left side
+        # +-inf against a finite right side, a change of kind).
         tier = {m: {o['idx'] for o in r['offenders'] if (o['tier'] or 'reject') not in v.MODE_TIERS[m]}
                 for m, r in report['modes'].items()}
         policy_only = {m: {o['idx'] for o in r['offenders']} - tier[m]
                        for m, r in report['modes'].items()}
-        assert len(tier['strict'] - {126}) == 122 and len(policy_only['strict']) == 25
+        assert len(tier['strict'] - {126}) == 126 and len(policy_only['strict']) == 25
         assert len(tier['permissive']) == 46 and len(policy_only['permissive']) == 41
         # the package ships the corpus, so the sweep runs in any install. Exactly the known
         # violations (conftest).
