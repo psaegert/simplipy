@@ -543,6 +543,12 @@ engine.simplify('x0*exp(1000)/exp(1000)')  # -> 'x0'   (exp(1000)/exp(1000) is 1
 
 A fully numeric part is valued whole, and its value is the cheapest the mode admits: float64's
 `inf` for `rootn(exp(800.5), 2)` (its true value, `exp(1601/4)`, is admitted too, and dearer).
+The test reads the maximal fully numeric part alone, and a part written as its real value keeps that
+value where a further operation reads it across a region: `sin(np.pi)` is 0, so `x1*sin(np.pi)` is
+0, `log(x1*sin(np.pi))` is `-inf`, `rootn(x1*sin(np.pi), 2)` and `floor(x1*sin(np.pi))` are 0 and
+`x1 + sin(np.pi)` is `x1`, though float64 reads `x1*sin(np.pi)` as a tiny number of `x1`'s sign.
+Where the maximal part itself holds the further operation, float64's value decides:
+`log(sin(np.pi))` is `-36.63870901270898` in `strict`.
 
 A pole is not an overflow (`atanh(1)` and `log(0)` are infinite exactly), and saturation is
 not one either: `tanh(20)` is exactly `1.0` in float64 without leaving the range, so

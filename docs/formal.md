@@ -751,8 +751,15 @@ shipped row satisfies $J \in L_m$ in its file spelling and in every entry $m$ se
   fully numeric exponent raises its part with it, so a step on one member is admitted for that
   part, and where a member would fold alone the part folds whole
   (`x*(sin(np.pi)/sin(np.pi))` is `x`, float64's 1, never `x*0/0`; `1/(x*sin(np.pi))` keeps
-  float64's reciprocal 8.2e15, never `inf/x`). `permissive`'s own simplifications never act on a
-  fully numeric operand (`asin(sin(4))` keeps its value, $\pi - 4$).
+  float64's reciprocal 8.2e15, never `inf/x`). Ruling 24 reads the maximal fully numeric part
+  alone (canon-1b, owner 2026-11-28): a part that (b) writes as its real value keeps that value
+  where a further operation reads it across a region, though float64 reads the product with a
+  variable as a tiny number of the variable's sign: `x*sin(np.pi)` is 0, so `log(x*sin(np.pi))` is
+  -inf, `rootn(x*sin(np.pi), 2)`, `acosh(x*sin(np.pi) + 1)` and `floor(x*sin(np.pi))` are 0, and
+  `x + sin(np.pi)` is `x` (`atan2(x*sin(np.pi), -1)` is `atan2(0*x, -1)`, the zero keeping `x`'s
+  sign as in float64). Where the maximal part itself holds the further operation, (a) decides as
+  before: `log(sin(np.pi))` keeps float64's -36.63870901270898. `permissive`'s own simplifications
+  never act on a fully numeric operand (`asin(sin(4))` keeps its value, $\pi - 4$).
 
   *A literal on the recognition list.* A decimal literal that float64 reads as exactly the
   double of a short symbolic number is read as that number, its sign outside it: the list is

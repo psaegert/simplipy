@@ -363,6 +363,61 @@ def test_a_written_literal_keeps_its_spelling(engine, expression) -> None:
     assert '6.286223954398879' in engine.simplify(expression, mode='permissive')
 
 
+# canon-1b (owner, 2026-11-28: admit): ruling 24 reads the maximal fully numeric part alone, and a part
+# (b) writes as its real value keeps that value where a further operation reads it across a region;
+# where the maximal part itself holds the further operation, (a) decides as before
+PER_STEP_ZERO_ROWS = [
+    ('log(x1*sin(np.pi))', lambda x: -math.inf),
+    ('(x1*sin(np.pi))^0.5', lambda x: 0.0),
+    ('rootn(x1*sin(np.pi), 2)', lambda x: 0.0),
+    ('acosh(x1*sin(np.pi) + 1)', lambda x: 0.0),
+    ('floor(x1*sin(np.pi))', lambda x: 0.0),
+    ('x1*sin(np.pi)', lambda x: 0.0),
+    ('x1 + sin(np.pi)', lambda x: x),
+]
+
+
+def _values(engine, answer, xs):
+    f = engine.as_callable(answer, variables=['x1'])
+    with np.errstate(all='ignore'):
+        v = np.asarray(f(np.asarray(xs, dtype=float)), dtype=float)
+    return np.broadcast_to(v, (len(xs),))
+
+
+@pytest.mark.parametrize('mode', ['strict', 'permissive'])
+@pytest.mark.parametrize('expression, real', PER_STEP_ZERO_ROWS)
+def test_a_per_step_zero_keeps_its_real_value_across_a_region(engine, mode, expression, real) -> None:
+    xs = [-2.0, -0.5, 0.5, 2.0]
+    answer = engine.simplify(expression, mode=mode)
+    for x, v in zip(xs, _values(engine, answer, xs)):
+        assert v == real(x), (expression, mode, answer, x, v)
+    assert engine.simplify(answer, mode=mode) == answer
+
+
+@pytest.mark.parametrize('mode', ['strict', 'permissive'])
+def test_a_per_step_zero_under_atan2_keeps_its_sign_in_strict(engine, mode) -> None:
+    # atan2 reads the sign of a zero: the real atan2(0, -1) is pi, while float64 reads x1*sin(np.pi)
+    # with x1's sign; strict keeps that sign (atan2(0*x1, -1) is -pi for x1 < 0, as the input is in
+    # float64), permissive reads the real value
+    xs = [-2.0, -0.5, 0.5, 2.0]
+    expression = 'atan2(x1*sin(np.pi), -1)'
+    answer = engine.simplify(expression, mode=mode)
+    got = _values(engine, answer, xs)
+    if mode == 'strict':
+        assert list(got) == [math.atan2(x * math.sin(math.pi), -1) for x in xs], answer
+    else:
+        assert list(got) == [math.pi] * len(xs), answer
+    assert engine.simplify(answer, mode=mode) == answer
+
+
+def test_a_maximal_part_holding_the_further_operation_is_read_by_a(engine) -> None:
+    # the contrast row: log(sin(np.pi)) is one maximal part, whose real value -inf float64 does not
+    # share, so strict keeps float64's -36.63870901270898; permissive reads the real -inf
+    strict = engine.simplify('log(sin(np.pi))', mode='strict')
+    assert list(_values(engine, strict, [1.0])) == [-36.63870901270898], strict
+    assert engine.simplify('log(sin(np.pi))', mode='permissive') == '-inf'
+
+
 @pytest.mark.parametrize('expression', ['(-0.0)^3', '(0*(-2))^3'])
 def test_a_fully_numeric_odd_power_of_a_negative_zero_folds(engine, expression) -> None:
     # canon-3 (unfolded at 3a6ed3a): pow(-0.0, 3) is priced as the -0 it is, its sign bit kept
