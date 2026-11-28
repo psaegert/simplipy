@@ -2263,7 +2263,14 @@ impl Engine {
         };
         let class_memo: RefCell<FxHashMap<Vec<crate::tokens::Tok>, Option<Ex>>> =
             RefCell::new(FxHashMap::default());
-        let fold = |e: &Ex| self.ac_fold(e, &ctx, wildcard_all, fold_tr, &class_memo);
+        // a number the fold writes is settled, as a landed literal is (`expr::WrittenLiterals`)
+        let fold = |e: &Ex| {
+            let folded = self.ac_fold(e, &ctx, wildcard_all, fold_tr, &class_memo);
+            if let Some(Ex::Num(n)) = &folded {
+                crate::ac::expr::record_written(n);
+            }
+            folded
+        };
         let pass = PassCtx {
             // MODE SELECTION: the pass serves the mode's OWN complete set.
             rules: self.ac_rules_for(mode),

@@ -34,8 +34,9 @@ use super::*;
 /// or more) is such a part, so it takes the shorter float also where its exact value already
 /// spells its nearest one: `1.000602477555869 + 6.23278492333406` is exactly `7.233387400889929`
 /// and lands on `7.23338740088993`, float64's own sum. A lone written literal is not a computed
-/// part, and since #64 literals read exactly as written, so it keeps its spelling: a value is
-/// computed where the call's input writes no literal of its magnitude ([`WrittenLiterals`]).
+/// part, and since #64 literals read exactly as written, so it keeps its spelling; nor is a value
+/// already landed, which lands once (ρ stays idempotent): a value is computed where neither the
+/// call's input writes nor a landing wrote a literal of its magnitude ([`WrittenLiterals`]).
 pub fn lossy_literal(r: &Rat) -> Option<Rat> {
     lossy_literal_of(r, computed_value(r))
 }
@@ -46,15 +47,19 @@ pub fn lossy_computed(r: &Rat) -> Option<Rat> {
 }
 
 thread_local! {
-    /// The magnitudes of the literals the call's input writes, while the call runs
-    /// ([`WrittenLiterals`]); `None` outside a call, where every value keeps its spelling.
+    /// The magnitudes of the literals the call's input writes and of every value landed since,
+    /// while the call runs ([`WrittenLiterals`]); `None` outside a call, where every value that
+    /// spells its nearest float keeps its spelling.
     static WRITTEN: std::cell::RefCell<Option<rustc_hash::FxHashSet<Rat>>> =
         const { std::cell::RefCell::new(None) };
 }
 
-/// THE LITERALS A CALL'S INPUT WRITES: the parse records each decimal literal it reads
-/// ([`record_written`]) while the scope is open, and a value [`lossy_literal`] meets is computed
-/// where none of them has its magnitude. The engine opens one scope per call (simplify, and the
+/// THE LITERALS A CALL'S INPUT WRITES, AND THE VALUES IT LANDED: the parse records each decimal
+/// literal it reads, and every landing and every ground fold its result ([`record_written`]),
+/// while the scope is open; a value [`lossy_literal`] meets is computed where none of them has
+/// its magnitude. A landed value is so a shortest float spelling that moves no more: without
+/// it, a value landed once would land again on the neighbouring float, and again, each time a
+/// constructor met it. The engine opens one scope per call (simplify, and the
 /// complexity readings, which read the walk's start); a nested scope restores the outer one.
 pub struct WrittenLiterals {
     outer: Option<rustc_hash::FxHashSet<Rat>>,
@@ -74,7 +79,8 @@ impl Drop for WrittenLiterals {
     }
 }
 
-/// A decimal literal the input writes (the parse, `convert`).
+/// A decimal literal the input writes (the parse, `convert`), or a value a landing or a ground
+/// fold wrote.
 pub(crate) fn record_written(r: &Rat) {
     WRITTEN.with(|w| {
         if let Some(set) = w.borrow_mut().as_mut() {
@@ -218,6 +224,8 @@ fn land_with(r: Rat, cx: &Cx, lossy: fn(&Rat) -> Option<Rat>) -> Rat {
             if crate::ac::rules::folds_logged() {
                 crate::ac::rules::log_fold("literal", vec![Ex::Num(r)], Ex::Num(s.clone()));
             }
+            // a landed value is settled: it lands once, never again ([`WrittenLiterals`])
+            record_written(&s);
             s
         }
         None => r,

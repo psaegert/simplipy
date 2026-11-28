@@ -51,6 +51,17 @@ fn a_computed_value_lands_on_the_shorter_float_a_written_literal_stays() {
         assert_eq!(lossy_coefficient(&sum), None);
     }
     assert_eq!(lossy_literal(&sum), None);
+    // a landed value lands once: 1/15.945108046060103 lands on 0.06271515985412789, which spells
+    // its nearest float, and stays there though 0.0627151598541279 prints shorter
+    with_view(|view| {
+        let _written = WrittenLiterals::open();
+        let mut lossy = Cx::bare(view);
+        lossy.mode = RuleMode::Permissive;
+        let inv = d("15.945108046060103").checked_inv().unwrap();
+        let landed = land(inv, &lossy);
+        assert_eq!(landed, d("0.06271515985412789"));
+        assert_eq!(lossy_literal(&landed), None);
+    });
 }
 
 /// A quotient by a decimal lands as the reciprocal of a float around its reciprocal where that
