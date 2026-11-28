@@ -655,7 +655,10 @@ fn literal_quotient(p: &Ex, q: &Ex) -> Option<Ex> {
     let (Ex::Num(p), Ex::Num(q)) = (p, q) else {
         return None;
     };
-    p.checked_mul(&q.checked_inv()?).map(Ex::Num)
+    let r = p.checked_mul(&q.checked_inv()?)?;
+    // pure where both are (`expr::record_pure`)
+    super::expr::record_pure(&[p.clone(), q.clone()], &r);
+    Some(Ex::Num(r))
 }
 
 /// Is the numerator `n` of a literal fraction a zero the float64 modes read as a signed zero

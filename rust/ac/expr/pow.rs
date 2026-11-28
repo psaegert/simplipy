@@ -694,14 +694,17 @@ pub(crate) fn pow_member(base: Ex, exp: Ex, cx: &Cx) -> Ex {
         if b.is_zero() && e.is_negative() {
             return Ex::PosInf;
         }
+        // a power of numbers is pure where they are (`literals::record_pure`)
         if e.is_integer() {
             if let Some(r) = b.checked_pow_integer(e) {
+                record_pure(&[b.clone(), e.clone()], &r);
                 return Ex::Num(r);
             }
         } else if !b.is_negative() {
             // b^(p/q): exact iff the q-th root of b is rational.
             if let Some(root) = b.checked_root_integer(&e.denom()) {
                 if let Some(r) = root.checked_pow_integer(&e.numer()) {
+                    record_pure(&[b.clone(), e.clone()], &r);
                     return Ex::Num(r);
                 }
             }
@@ -1044,7 +1047,10 @@ pub(crate) fn pow_member(base: Ex, exp: Ex, cx: &Cx) -> Ex {
     let literal_reciprocal = |e: &Ex| -> Option<Ex> {
         match e {
             Ex::Num(b) if b.is_zero() => Some(Ex::PosInf),
-            Ex::Num(b) => b.checked_inv().map(Ex::Num),
+            Ex::Num(b) => b.checked_inv().map(|r| {
+                record_pure(&[b.clone(), Rat::NEG_ONE], &r);
+                Ex::Num(r)
+            }),
             _ => None,
         }
     };

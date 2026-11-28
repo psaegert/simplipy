@@ -30,30 +30,34 @@ use super::*;
 /// never fold.
 ///
 /// EVERY NUMBER THE INPUT WRITES KEEPS ITS SPELLING; EVERY PURE NUMBER LANDS ONCE ON ONE OF THE TWO
-/// DOUBLES AROUND ITS EXACT VALUE; A LANDED NUMBER NEVER LANDS AGAIN ([`CallNumbers`], FX-78 L1a).
+/// DOUBLES AROUND ITS EXACT VALUE; A LANDED NUMBER NEVER LANDS AGAIN ([`CallNumbers`], FX-78).
 ///
-/// - Written: since #64 literals read exactly as written; a written literal that is no shortest
-///   float spelling lands on one of the two doubles around its value, as it always did.
-/// - Pure: the exact result of arithmetic on written literals alone (a sum's constant, a
-///   product's or a term's coefficient, a quotient; integers and small fractions count as
-///   written). Its exact value is the true value of the input's fully numeric part. Where it
-///   lands as any literal lands (no float spelling), it lands on the cheaper of the two doubles
-///   around it, as base always did. Where its exact value already spells its nearest double, it
-///   keeps that exact value through the walk, so whatever the walk computes from it is computed
-///   from the true value, and it lands once, at the answer, on the cheaper of the two doubles
-///   around it ([`land_pure_numbers`]): `x1 + 1.000602477555869 + 6.23278492333406` is exactly
-///   `x1 + 7.233387400889929` and lands on `x1 + 7.23338740088993`, float64's own sum. Landing it
-///   earlier would make every number computed from it land off the input's true bracket.
-/// - Landed: a landing's result (and a ground fold's float) is settled, and so is the exact
-///   reciprocal of one: where the walk needs `1/c` for a landed `c = 1/d` (permissive's L2 lands
-///   a coefficient as the reciprocal of a float `d`), it writes `d`, the float that landing chose,
-///   exactly, and never the float beside it.
-/// - Any other number is derived from a landed one by further arithmetic (`3*c`, `c + 1`): it lands
-///   where every literal lands ([`land`]: a sum's constant, a coefficient, a function's argument, a
-///   power's operand, the root) by the rule base always had, on the cheaper of the two doubles
-///   around its own exact value where that value is no float spelling, and keeps a float
-///   spelling. Its exact value is already off the input's by the landings before it, which is
-///   base's own cascade; the census's true-bracket check (`tbracket.py`) counts it.
+/// - Written: a decimal literal of the input (integers and small fractions, which rules and the
+///   constructors write themselves, count as written). Since #64 literals read exactly as written;
+///   one that is no shortest float spelling lands as base always landed it.
+/// - Pure: the exact result of arithmetic on written or pure numbers alone (a sum's constant, a
+///   product's or a term's coefficient, a quotient). Its exact value is the true value of the
+///   input's fully numeric part.
+/// - INTERMEDIATES LAND BY BASE'S RULE, unchanged but for one thing: a number that is no float
+///   spelling lands on the cheaper of the two doubles around its exact value, a float spelling
+///   keeps its exact value, a fully numeric part folds to its nearest double; and a landed
+///   number (a landing's result, a float the ground fold writes) never lands again, nor does its
+///   exact reciprocal: where the walk needs `1/c` for a landed `c` it keeps the exact `1/c`
+///   (written as the division by `c`), never a float beside it.
+/// - A number derived from a landed one by further arithmetic (`3*c`, `c + 1`) is neither written
+///   nor pure, and lands by base's rule where any literal lands, around its own exact value,
+///   which the landings before it already moved off the input's: base's own cascade (FX-80),
+///   which the census's true-bracket check (`tbracket.py`) counts.
+/// - THE ANSWER'S CHOICES ([`land_answer_numbers`]): this round's landing choices are made once,
+///   at the answer, from the exact pure source each number has, so each is one of the two doubles
+///   around the input's true value by construction: a pure number that spells its nearest double
+///   takes the cheaper of the two (L1a: `x1 + 1.000602477555869 + 6.23278492333406` is exactly
+///   `x1 + 7.233387400889929` and lands on `x1 + 7.23338740088993`, float64's own sum); a float
+///   the ground fold wrote for a pure part takes the cheaper of the two around the part's value
+///   (L1a: `x1 - 5.103636245534446*cos(1)` is `x1 - 2.757506431774477`, not the nearest
+///   `2.7575064317744764`); a coefficient landed from a pure quotient by a decimal may take the
+///   reciprocal of a float around its reciprocal (L2: `x1/(4*3.1415926535897*8.854e-12)` is
+///   `x1/1.112626454195328e-10`).
 pub fn lossy_literal(r: &Rat) -> Option<Rat> {
     match standing(r) {
         Standing::Landed => None,
@@ -61,16 +65,19 @@ pub fn lossy_literal(r: &Rat) -> Option<Rat> {
     }
 }
 
-/// THE ANSWER'S PURE NUMBERS LAND, ONCE ([`lossy_literal`]): every pure number of the answer that
-/// is no operand of a fully numeric node (which the ground evaluator values whole) takes the
-/// cheaper of the two doubles around its exact value, which is the input's true value, and the
-/// state is built again. The walk's answer in `permissive`; elsewhere `e` unchanged.
-pub fn land_pure_numbers(e: Ex, cx: &Cx) -> Ex {
+/// THE ANSWER'S CHOICES ([`lossy_literal`]): every number of the answer that is no operand of a
+/// fully numeric node (which the ground evaluator values whole) and has an exact pure source
+/// takes this round's landing from that source: a pure number the cheaper of the two doubles
+/// around its exact value; a landed number the cheaper of the two around its source (and, as a
+/// product's coefficient, the reciprocal of a float around its reciprocal, L2), where that is
+/// cheaper than what it holds. The state is built again. The walk's answer in `permissive`;
+/// elsewhere `e` unchanged.
+pub fn land_answer_numbers(e: Ex, cx: &Cx) -> Ex {
     if !cx.permits(Permissive::LiteralToFloat) {
         return e;
     }
     let mut changed = false;
-    let out = land_pure_in(e, cx, false, &mut changed);
+    let out = land_answer_in(e, cx, false, false, &mut changed);
     if changed {
         canon(out, cx)
     } else {
@@ -78,13 +85,17 @@ pub fn land_pure_numbers(e: Ex, cx: &Cx) -> Ex {
     }
 }
 
-fn land_pure_in(e: Ex, cx: &Cx, in_ground: bool, changed: &mut bool) -> Ex {
+fn land_answer_in(e: Ex, cx: &Cx, in_ground: bool, coefficient: bool, changed: &mut bool) -> Ex {
     let ground = |n: &Ex| !n.has_measure_space(cx.view) && !n.contains_wildcard(cx.view);
     match e {
-        Ex::Num(r) if !in_ground && standing(&r) == Standing::Pure => match lossy_computed(&r) {
+        Ex::Num(r) if !in_ground => match answer_choice(&r, coefficient) {
             Some(s) => {
                 if crate::ac::rules::folds_logged() {
-                    crate::ac::rules::log_fold("literal", vec![Ex::Num(r)], Ex::Num(s.clone()));
+                    crate::ac::rules::log_fold(
+                        "literal",
+                        vec![Ex::Num(r.clone())],
+                        Ex::Num(s.clone()),
+                    );
                 }
                 record_landed(&s);
                 *changed = true;
@@ -96,7 +107,7 @@ fn land_pure_in(e: Ex, cx: &Cx, in_ground: bool, changed: &mut bool) -> Ex {
             let g = ground(&Ex::Add(v.clone()));
             Ex::Add(
                 v.into_iter()
-                    .map(|m| land_pure_in(m, cx, g, changed))
+                    .map(|m| land_answer_in(m, cx, g, false, changed))
                     .collect(),
             )
         }
@@ -104,7 +115,7 @@ fn land_pure_in(e: Ex, cx: &Cx, in_ground: bool, changed: &mut bool) -> Ex {
             let g = ground(&Ex::Mul(v.clone()));
             Ex::Mul(
                 v.into_iter()
-                    .map(|m| land_pure_in(m, cx, g, changed))
+                    .map(|m| land_answer_in(m, cx, g, true, changed))
                     .collect(),
             )
         }
@@ -113,22 +124,63 @@ fn land_pure_in(e: Ex, cx: &Cx, in_ground: bool, changed: &mut bool) -> Ex {
             Ex::Fun(
                 f,
                 v.into_iter()
-                    .map(|m| land_pure_in(m, cx, g, changed))
+                    .map(|m| land_answer_in(m, cx, g, false, changed))
                     .collect(),
             )
         }
         Ex::Pow(b, k) => {
             let g = ground(&b) && ground(&k);
             Ex::Pow(
-                Box::new(land_pure_in(*b, cx, g, changed)),
-                Box::new(land_pure_in(*k, cx, g, changed)),
+                Box::new(land_answer_in(*b, cx, g, false, changed)),
+                Box::new(land_answer_in(*k, cx, g, false, changed)),
             )
         }
         other => other,
     }
 }
 
+/// The answer's landing of `r` from its exact pure source ([`land_answer_numbers`]), or `None`.
+fn answer_choice(r: &Rat, coefficient: bool) -> Option<Rat> {
+    let a = r.abs();
+    let pick = |x: &Rat| {
+        if coefficient {
+            lossy_coefficient_of(x, true)
+        } else {
+            lossy_literal_of(x, true)
+        }
+    };
+    let cheaper = |s: Rat| (s != a && mu_rat_exact(&s) < mu_rat_exact(&a)).then_some(s);
+    let chosen = match source(&a) {
+        (Standing::Pure, _) => pick(&a),
+        (Standing::Landed, Some(Source::Exact(x))) => pick(&x).and_then(cheaper),
+        (Standing::Landed, Some(Source::Real(v, dps))) => real_choice(&v, dps).and_then(cheaper),
+        _ => None,
+    }?;
+    if r.is_negative() {
+        chosen.checked_neg()
+    } else {
+        Some(chosen)
+    }
+}
+
+/// The cheaper of the two doubles around a table value (L1a), spelled exactly; `None` where the
+/// value has no normal double.
+fn real_choice(v: &crate::table::Val, dps: i32) -> Option<Rat> {
+    let (y, other) = crate::ground::float_bracket(v, dps)?;
+    let spell = |d: f64| {
+        d.is_normal()
+            .then(|| Rat::parse_decimal(&format!("{:?}", d.abs())))
+            .flatten()
+    };
+    let nearest = spell(y)?;
+    match other.and_then(spell) {
+        Some(o) if mu_rat_exact(&o) < mu_rat_exact(&nearest) => Some(o),
+        _ => Some(nearest),
+    }
+}
+
 /// [`lossy_literal`] for a pure value, wherever it is read.
+#[cfg(test)]
 pub fn lossy_computed(r: &Rat) -> Option<Rat> {
     lossy_literal_of(r, true)
 }
@@ -142,12 +194,22 @@ pub(crate) enum Standing {
     Other,
 }
 
-/// The magnitudes of the numbers of the open call.
+/// The exact pure source a landed number came from ([`land_answer_numbers`]).
+#[derive(Clone)]
+pub(crate) enum Source {
+    /// a written or pure number, landed by a constructor
+    Exact(Rat),
+    /// a pure fully numeric part's table value, folded by the ground evaluator
+    Real(crate::table::Val, i32),
+}
+
+/// The magnitudes of the numbers of the open call; a landed number with its exact pure source,
+/// where it has one (one source: a number landed from two is held without).
 #[derive(Default)]
 struct Numbers {
     written: rustc_hash::FxHashSet<Rat>,
     pure: rustc_hash::FxHashSet<Rat>,
-    landed: rustc_hash::FxHashSet<Rat>,
+    landed: rustc_hash::FxHashMap<Rat, Option<Source>>,
 }
 
 thread_local! {
@@ -188,13 +250,67 @@ pub(crate) fn record_written(r: &Rat) {
     });
 }
 
-/// A float a landing or the walk's ground fold wrote.
+/// A float a landing or the walk's ground fold wrote, with no source of its own.
 pub(crate) fn record_landed(r: &Rat) {
     NUMBERS.with(|n| {
         if let Some(n) = n.borrow_mut().as_mut() {
-            n.landed.insert(r.abs());
+            n.landed.entry(r.abs()).or_insert(None);
         }
     });
+}
+
+/// A float landed from an exact pure source (the first source it has; a second clears it).
+pub(crate) fn record_landed_from(r: &Rat, from: Source) {
+    NUMBERS.with(|n| {
+        if let Some(n) = n.borrow_mut().as_mut() {
+            match n.landed.entry(r.abs()) {
+                std::collections::hash_map::Entry::Vacant(slot) => {
+                    slot.insert(Some(from));
+                }
+                std::collections::hash_map::Entry::Occupied(mut slot) => {
+                    let same = matches!((slot.get(), &from),
+                        (Some(Source::Exact(a)), Source::Exact(b)) if a == b);
+                    if !same {
+                        slot.insert(None);
+                    }
+                }
+            }
+        }
+    });
+}
+
+/// A ground part's table value folded to the float `r` ([`Source::Real`]), where every number in
+/// the part is written or pure; elsewhere `r` is landed with no source.
+pub(crate) fn record_landed_real(r: &Rat, v: &crate::table::Val, dps: i32, part: &Ex) {
+    if numbers_pure(part) {
+        record_landed_from(r, Source::Real(v.clone(), dps));
+    } else {
+        record_landed(r);
+    }
+}
+
+/// Is every number of `e` written or pure?
+pub(crate) fn numbers_pure(e: &Ex) -> bool {
+    match e {
+        Ex::Num(r) => matches!(standing(r), Standing::Written | Standing::Pure),
+        Ex::Add(v) | Ex::Mul(v) | Ex::Fun(_, v) => v.iter().all(numbers_pure),
+        Ex::Pow(b, k) => numbers_pure(b) && numbers_pure(k),
+        _ => true,
+    }
+}
+
+/// Where `r` stands, with its source where it is a landed number that has one.
+fn source(r: &Rat) -> (Standing, Option<Source>) {
+    NUMBERS.with(|n| match n.borrow().as_ref() {
+        Some(n) => {
+            let st = standing_in(n, r);
+            let src = (st == Standing::Landed)
+                .then(|| n.landed.get(&r.abs()).cloned().flatten())
+                .flatten();
+            (st, src)
+        }
+        None => (Standing::Other, None),
+    })
 }
 
 /// The exact result of arithmetic on `operands` (a sum, a product, a quotient of numbers): pure
@@ -225,12 +341,15 @@ pub(crate) fn standing(r: &Rat) -> Standing {
 
 fn standing_in(n: &Numbers, r: &Rat) -> Standing {
     let a = r.abs();
-    let landed = n.landed.contains(&a) || a.checked_inv().is_some_and(|i| n.landed.contains(&i));
+    let landed =
+        n.landed.contains_key(&a) || a.checked_inv().is_some_and(|i| n.landed.contains_key(&i));
     if landed {
         Standing::Landed
     } else if n.written.contains(&a) || exact_constant(&a) {
         Standing::Written
-    } else if n.pure.contains(&a) {
+    } else if n.pure.contains(&a) || n.landed.is_empty() {
+        // before the call's first landing every number is written or exact arithmetic on written
+        // numbers (an exact constant, a rule's number, an exact fold): pure
         Standing::Pure
     } else {
         Standing::Other
@@ -268,6 +387,7 @@ fn lossy_literal_of(r: &Rat, computed: bool) -> Option<Rat> {
 /// and `x1/(4*3.1415926535897*8.854e-12)` is `x1/1.112626454195328e-10` in both modes (it was
 /// `8987742437.988483*x1` in permissive, dearer by a tenth of a bit). A decimal lands on a float,
 /// and the reciprocal of an integer keeps the integer's exact spelling (`x/89875517873681764`).
+#[cfg(test)]
 pub fn lossy_coefficient(r: &Rat) -> Option<Rat> {
     match standing(r) {
         Standing::Landed => None,
@@ -276,6 +396,7 @@ pub fn lossy_coefficient(r: &Rat) -> Option<Rat> {
 }
 
 /// [`lossy_coefficient`] for a pure coefficient ([`lossy_literal`]).
+#[cfg(test)]
 pub fn lossy_coefficient_computed(r: &Rat) -> Option<Rat> {
     lossy_coefficient_of(r, true)
 }
@@ -357,11 +478,12 @@ pub fn land(r: Rat, cx: &Cx) -> Rat {
     land_with(r, cx, lossy_literal)
 }
 
-/// [`land`] for a coefficient (a product's, `finish_product`, or a term's, `term_join`), which in
-/// permissive may also land as the reciprocal of a float ([`lossy_coefficient`], FX-78 L2).
+/// [`land`] for a coefficient (a product's, `finish_product`, or a term's, `term_join`): at
+/// intermediates by base's rule ([`lossy_literal`]); L2's reciprocal choice is the answer's
+/// ([`land_answer_numbers`]).
 #[inline]
 pub(super) fn land_coefficient(r: Rat, cx: &Cx) -> Rat {
-    land_with(r, cx, lossy_coefficient)
+    land_with(r, cx, lossy_literal)
 }
 
 #[inline]
@@ -372,10 +494,16 @@ fn land_with(r: Rat, cx: &Cx, lossy: fn(&Rat) -> Option<Rat>) -> Rat {
     match lossy(&r) {
         Some(s) => {
             if crate::ac::rules::folds_logged() {
-                crate::ac::rules::log_fold("literal", vec![Ex::Num(r)], Ex::Num(s.clone()));
+                crate::ac::rules::log_fold("literal", vec![Ex::Num(r.clone())], Ex::Num(s.clone()));
             }
-            // a landed number never lands again ([`lossy_literal`])
-            record_landed(&s);
+            // a landed number never lands again ([`lossy_literal`]); a written or pure one keeps
+            // its exact value as the source of the answer's choice ([`land_answer_numbers`])
+            match standing(&r) {
+                Standing::Written | Standing::Pure => {
+                    record_landed_from(&s, Source::Exact(r.abs()))
+                }
+                _ => record_landed(&s),
+            }
             s
         }
         None => r,

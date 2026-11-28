@@ -53,7 +53,7 @@ fn a_pure_number_lands_once_a_written_one_keeps_its_spelling() {
         assert_eq!(standing(&sum), Standing::Pure);
         assert_eq!(lossy_literal(&sum), None);
         let e = add(vec![x(view), Ex::Num(sum.clone())], &lossy);
-        let landed = land_pure_numbers(e, &lossy);
+        let landed = land_answer_numbers(e, &lossy);
         assert_eq!(
             landed,
             add(vec![x(view), Ex::Num(d("7.23338740088993"))], &lossy)
@@ -66,7 +66,7 @@ fn a_pure_number_lands_once_a_written_one_keeps_its_spelling() {
         lossy.mode = RuleMode::Permissive;
         record_written(&sum);
         let e = add(vec![x(view), Ex::Num(sum.clone())], &lossy);
-        assert_eq!(land_pure_numbers(e.clone(), &lossy), e);
+        assert_eq!(land_answer_numbers(e.clone(), &lossy), e);
     });
     // a landed number never lands again, nor does its exact reciprocal; a number derived from it
     // otherwise stands as any other

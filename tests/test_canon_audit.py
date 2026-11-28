@@ -23,10 +23,12 @@ no rules), so they are fast and need no staged asset:
   written while simplify read its value first; canon-3, (-0.0)^3 stayed unfolded; canon-7, an
   infinity a fold makes absorbed a numeric factor only on a second call.
 """
+import math
 import os
 import random
 import warnings
 
+import mpmath
 import numpy as np
 import pytest
 import yaml
@@ -322,6 +324,35 @@ def test_a_part_a_step_builds_fully_numeric_reads_as_the_parse_reads_it(engine) 
 ])
 def test_a_computed_value_lands_on_the_shorter_float(engine, expression, answer) -> None:
     assert engine.simplify(expression, mode='permissive') == answer
+    assert engine.simplify(answer, mode='permissive') == answer
+
+
+@pytest.mark.parametrize('expression, literal, exact', [
+    # L1a, a pure sum that spells its nearest double
+    ('x1 + 1.000602477555869 + 6.23278492333406', '7.23338740088993',
+     lambda: mpmath.mpf('1.000602477555869') + mpmath.mpf('6.23278492333406')),
+    # L1a, a pure quotient
+    ('x1*28.827240536930458/2', '14.41362026846523', lambda: mpmath.mpf('28.827240536930458') / 2),
+    # L1a, a pure fully numeric part the ground evaluator folds
+    ('x1 - 5.103636245534446*cos(1)', '2.757506431774477',
+     lambda: mpmath.mpf('5.103636245534446') * mpmath.cos(1)),
+    # L2, a coefficient that is a quotient by a pure decimal, written as the division by a float
+    # around the divisor
+    ('x1/(4*3.1415926535897*8.854e-12)', '1.112626454195328e-10',
+     lambda: 4 * mpmath.mpf('3.1415926535897') * mpmath.mpf('8.854e-12')),
+])
+def test_this_rounds_landings_are_made_from_the_exact_source(engine, expression, literal, exact) -> None:
+    # every landing choice this round adds is made at the answer from the number's exact pure
+    # source, so its literal is one of the two doubles around the input's true value
+    answer = engine.simplify(expression, mode='permissive')
+    assert literal in answer, answer
+    with mpmath.workdps(60):
+        value = exact()
+        y = float(value)
+        around = {y}
+        if mpmath.mpf(y) != value:
+            around.add(math.nextafter(y, math.inf if value > mpmath.mpf(y) else -math.inf))
+    assert float(literal) in around, (literal, around)
     assert engine.simplify(answer, mode='permissive') == answer
 
 

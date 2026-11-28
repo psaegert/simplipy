@@ -1030,6 +1030,8 @@ impl Engine {
         };
         // (expression, read by the reals' value)
         let mut cands: Vec<(Ex, bool)> = Vec::new();
+        // the nearest double of a permissive part's value, with that value
+        let mut landed_from: Option<(crate::ac::rat::Rat, crate::table::Val, i32)> = None;
         let recognised = |d: f64| crate::ac::convert::recognised_double(d, &bare);
         if lossy {
             let (v, dps) = part.permissive_value(ops)?;
@@ -1049,22 +1051,15 @@ impl Engine {
                 // written by nothing but its exact value: float resolution there is coarser than
                 // the value itself (`5e-324*5e-324` is no `5e-324`, one unit from its zero).
                 if let Some(y) = y {
+                    // on the nearest double, as base folds it; the shorter of the two around the
+                    // value is the answer's choice, from this value as its source
+                    // (`expr::land_answer_numbers`: `5.103636245534446*cos(1)` is
+                    // `2.757506431774477` there, not the nearest `2.7575064317744764`)
                     let nearest = Self::float_literal(y, false, view);
-                    // ... on the shorter of the two doubles around the value, as a literal lands
-                    // (`literals::lossy_literal`), the nearest on a tie:
-                    // `5.103636245534446*cos(1)` is `2.757506431774477`, not the nearest
-                    // `2.7575064317744764`
-                    let shorter = bracket
-                        .and_then(|(_, o)| o)
-                        .filter(|o| o.is_normal())
-                        .and_then(|o| Self::float_literal(o, false, view))
-                        .filter(|o| {
-                            nearest
-                                .as_ref()
-                                .is_some_and(|n| complexity(o, view) < complexity(n, view))
-                        });
+                    if let Some(Ex::Num(n)) = &nearest {
+                        landed_from = Some((n.clone(), v.clone(), dps));
+                    }
                     cands.extend(nearest.map(|l| (l, true)));
-                    cands.extend(shorter.map(|l| (l, true)));
                     cands.extend(recognised(y).map(|r| (r, true)));
                     cands.extend(Self::members(e).into_iter().map(|m| (m.clone(), true)));
                 }
@@ -1104,7 +1099,7 @@ impl Engine {
                 }
             }
         }
-        cands
+        let chosen = cands
             .into_iter()
             .filter(|(c, _)| c != e)
             .filter(|(c, _)| {
@@ -1121,8 +1116,14 @@ impl Engine {
                     .cmp(&complexity(b, view))
                     .then_with(|| bb.cmp(ab))
                     .then_with(|| crate::ac::expr::cmp_ex(a, b, view))
-            })
-            .map(|(c, _)| c)
+            });
+        // a float the fold writes for a pure part keeps the part's value as its source
+        if let (Some((Ex::Num(c), _)), Some((n, v, dps))) = (&chosen, &landed_from) {
+            if c == n {
+                crate::ac::expr::record_landed_real(c, v, *dps, e);
+            }
+        }
+        chosen.map(|(c, _)| c)
     }
 
     /// The operands of a node: a function's arguments, a bag's members, a power's base and
@@ -2444,9 +2445,9 @@ impl Engine {
                 "explored endpoint is not serialization-stable: {current:?}"
             );
         }
-        // The answer's pure numbers land once, here, on the cheaper of the two doubles around
-        // their exact values (`expr::land_pure_numbers`, FX-78 L1a).
-        let current = crate::ac::expr::land_pure_numbers(current, &cx);
+        // The answer's landing choices, made from each number's exact pure source
+        // (`expr::land_answer_numbers`, FX-78 L1a, L2).
+        let current = crate::ac::expr::land_answer_numbers(current, &cx);
         // LOSSY OUTPUT PROJECTION: the returned endpoint gets the
         // mu-cheaper reciprocal spelling (`(a*b)^-1` vs `a^-1 * b^-1`) where the joined
         // form wins. Boundary-only by design: the chain above runs entirely in the
