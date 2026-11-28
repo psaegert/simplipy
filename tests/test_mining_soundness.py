@@ -2603,20 +2603,30 @@ class TestPermissiveDominanceReplacesTheSetInvariant:
         assert [v['expression'] for v in assert_permissive_dominates(ExactSum(engine), [row])] == [row]
 
     def test_another_tree_stays_a_violation(self) -> None:
-        """The widened exemption reads literal pairs only where the two answers are one tree:
-        Larmor's constant is a coefficient in strict and a divisor in permissive, and the row
-        stays a violation."""
+        """The widened exemption reads literal pairs only where the two answers are one tree: a
+        permissive answer that is another tree, and dearer, stays a violation (the stand-in keeps
+        `x1 + x1` where strict writes `2*x1`)."""
         from simplipy import Mode
         from conftest import acj_config_path
         from simplipy.mining import assert_permissive_dominates, _strict_literals_outside_the_bracket
         engine = SimpliPyEngine(operators=yaml.safe_load(open(acj_config_path()))['operators'],
                                 rules=[], rules_permissive=[])
-        row = '/ * pow x1 2 pow x2 2 * * * 6 3.1415926535897 8.854e-12 pow 2.99792458e8 3'.split()
+        row = '+ x1 x1'.split()
         strict = engine.simplify(row, mode=Mode.strict)
-        permissive = engine.simplify(row, mode=Mode.permissive)
-        assert len(strict) != len(permissive) or strict[0] != permissive[0], (strict, permissive)
-        assert not _strict_literals_outside_the_bracket(engine, row, strict, permissive)
-        assert [v['expression'] for v in assert_permissive_dominates(engine, [row])] == [row]
+        other = ['+', 'x1', 'x1']
+        assert strict != other
+
+        class AnotherTree:
+            def __init__(self, e):
+                self._e, self._core = e, e._core
+
+            def simplify(self, expr, mode=None):
+                if mode is Mode.permissive:
+                    return list(other)
+                return self._e.simplify(expr, mode=mode)
+
+        assert not _strict_literals_outside_the_bracket(engine, row, strict, other)
+        assert [v['expression'] for v in assert_permissive_dominates(AnotherTree(engine), [row])] == [row]
 
     def test_the_yardstick_is_f64s_certified_canon(self) -> None:
         """One declared cross-mode scale: each answer parsed by its own mode and priced,

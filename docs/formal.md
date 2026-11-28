@@ -949,15 +949,18 @@ operation on their doubles computed exactly, where that decimal is cheaper than 
 `permissive`
 writes whichever of the two doubles around the exact value prints shorter
 (`0.9999292916561292*x`), a fully numeric part's value too (`5.103636245534446*cos(1)` is
-`2.757506431774477`, not the nearest `2.7575064317744764`), and a coefficient that is a quotient
-by a decimal as the reciprocal of one of the two doubles around its reciprocal where that prints
-shorter, as `strict` writes a quotient by a rounded divisor (`x/(4*3.1415926535897*8.854e-12)` is
-`x/1.112626454195328e-10` in both). Every number the input writes keeps its spelling, literals
+`2.757506431774477`, not the nearest `2.7575064317744764`). It writes a coefficient that is a
+quotient by a decimal as a decimal too (`x/(4*3.1415926535897*8.854e-12)` is
+`8987742437.988483*x`, where `strict` writes `x/1.112626454195328e-10`): the reciprocal placement
+is no fixpoint, since a second call reads its divisor as a written literal and lands the
+coefficient again, and goes to 0.15.1 with a written-divisor clause. Every number the input writes
+keeps its spelling, literals
 reading exactly as written (`x + 6.286223954398879` stays); every pure number (the exact result of
 arithmetic on written numbers alone) lands once on one of the two doubles around its exact value;
 a landed number never lands again. The walk lands numbers as it builds them, a float spelling
-keeping its exact value, and the choices above (the shorter double, the reciprocal form) are made
-at the answer from each number's exact source, so a pure sum that already spells its nearest double
+keeping its exact value, and the choices above (the shorter double) are made at the answer from
+each number's exact source, so the answer is a fixpoint and a pure sum that already spells its
+nearest double
 lands too (`x + 1.000602477555869 + 6.23278492333406` is `x + 7.23338740088993`, the exact sum being
 `7.233387400889929`). The limit in 0.15: `permissive`'s numbers agree with the real value to within
 1e-9 (P3), but a number computed through several folds is not always the nearest double of the real

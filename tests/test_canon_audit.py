@@ -336,10 +336,10 @@ def test_a_computed_value_lands_on_the_shorter_float(engine, expression, answer)
     # L1a, a pure fully numeric part the ground evaluator folds
     ('x1 - 5.103636245534446*cos(1)', '2.757506431774477',
      lambda: mpmath.mpf('5.103636245534446') * mpmath.cos(1)),
-    # L2, a coefficient that is a quotient by a pure decimal, written as the division by a float
-    # around the divisor
-    ('x1/(4*3.1415926535897*8.854e-12)', '1.112626454195328e-10',
-     lambda: 4 * mpmath.mpf('3.1415926535897') * mpmath.mpf('8.854e-12')),
+    # a coefficient that is a quotient by a pure decimal, landed as a decimal (L2's reciprocal
+    # placement is reopened for 0.15.1: no fixpoint without a written-divisor clause)
+    ('x1/(4*3.1415926535897*8.854e-12)', '8987742437.988483',
+     lambda: 1 / (4 * mpmath.mpf('3.1415926535897') * mpmath.mpf('8.854e-12'))),
 ])
 def test_this_rounds_landings_are_made_from_the_exact_source(engine, expression, literal, exact) -> None:
     # every landing choice this round adds is made at the answer from the number's exact pure

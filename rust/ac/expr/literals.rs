@@ -55,9 +55,11 @@ use super::*;
 ///   `x1 + 7.233387400889929` and lands on `x1 + 7.23338740088993`, float64's own sum); a float
 ///   the ground fold wrote for a pure part takes the cheaper of the two around the part's value
 ///   (L1a: `x1 - 5.103636245534446*cos(1)` is `x1 - 2.757506431774477`, not the nearest
-///   `2.7575064317744764`); a coefficient landed from a pure quotient by a decimal may take the
-///   reciprocal of a float around its reciprocal (L2: `x1/(4*3.1415926535897*8.854e-12)` is
-///   `x1/1.112626454195328e-10`).
+///   `2.7575064317744764`). Each such number is a float spelling a second call reads as written,
+///   so the answer is a fixpoint. L2's reciprocal placement (`x/d` for a coefficient landed from
+///   a pure quotient) is reopened for 0.15.1 (FX-80): a second call reads its divisor as written
+///   and lands the coefficient as base does, so it is no fixpoint without a written-divisor
+///   clause.
 pub fn lossy_literal(r: &Rat) -> Option<Rat> {
     match standing(r) {
         Standing::Landed => None,
@@ -68,16 +70,15 @@ pub fn lossy_literal(r: &Rat) -> Option<Rat> {
 /// THE ANSWER'S CHOICES ([`lossy_literal`]): every number of the answer that is no operand of a
 /// fully numeric node (which the ground evaluator values whole) and has an exact pure source
 /// takes this round's landing from that source: a pure number the cheaper of the two doubles
-/// around its exact value; a landed number the cheaper of the two around its source (and, as a
-/// product's coefficient, the reciprocal of a float around its reciprocal, L2), where that is
-/// cheaper than what it holds. The state is built again. The walk's answer in `permissive`;
-/// elsewhere `e` unchanged.
+/// around its exact value; a landed number the cheaper of the two around its source, or the
+/// source itself, where that is cheaper than what it holds. The state is built again. The walk's
+/// answer in `permissive`; elsewhere `e` unchanged.
 pub fn land_answer_numbers(e: Ex, cx: &Cx) -> Ex {
     if !cx.permits(Permissive::LiteralToFloat) {
         return e;
     }
     let mut changed = false;
-    let out = land_answer_in(e, cx, false, false, &mut changed);
+    let out = land_answer_in(e, cx, false, &mut changed);
     if changed {
         canon(out, cx)
     } else {
@@ -85,10 +86,10 @@ pub fn land_answer_numbers(e: Ex, cx: &Cx) -> Ex {
     }
 }
 
-fn land_answer_in(e: Ex, cx: &Cx, in_ground: bool, coefficient: bool, changed: &mut bool) -> Ex {
+fn land_answer_in(e: Ex, cx: &Cx, in_ground: bool, changed: &mut bool) -> Ex {
     let ground = |n: &Ex| !n.has_measure_space(cx.view) && !n.contains_wildcard(cx.view);
     match e {
-        Ex::Num(r) if !in_ground => match answer_choice(&r, coefficient) {
+        Ex::Num(r) if !in_ground => match answer_choice(&r) {
             Some(s) => {
                 if crate::ac::rules::folds_logged() {
                     crate::ac::rules::log_fold(
@@ -107,7 +108,7 @@ fn land_answer_in(e: Ex, cx: &Cx, in_ground: bool, coefficient: bool, changed: &
             let g = ground(&Ex::Add(v.clone()));
             Ex::Add(
                 v.into_iter()
-                    .map(|m| land_answer_in(m, cx, g, false, changed))
+                    .map(|m| land_answer_in(m, cx, g, changed))
                     .collect(),
             )
         }
@@ -115,7 +116,7 @@ fn land_answer_in(e: Ex, cx: &Cx, in_ground: bool, coefficient: bool, changed: &
             let g = ground(&Ex::Mul(v.clone()));
             Ex::Mul(
                 v.into_iter()
-                    .map(|m| land_answer_in(m, cx, g, true, changed))
+                    .map(|m| land_answer_in(m, cx, g, changed))
                     .collect(),
             )
         }
@@ -124,15 +125,15 @@ fn land_answer_in(e: Ex, cx: &Cx, in_ground: bool, coefficient: bool, changed: &
             Ex::Fun(
                 f,
                 v.into_iter()
-                    .map(|m| land_answer_in(m, cx, g, false, changed))
+                    .map(|m| land_answer_in(m, cx, g, changed))
                     .collect(),
             )
         }
         Ex::Pow(b, k) => {
             let g = ground(&b) && ground(&k);
             Ex::Pow(
-                Box::new(land_answer_in(*b, cx, g, false, changed)),
-                Box::new(land_answer_in(*k, cx, g, false, changed)),
+                Box::new(land_answer_in(*b, cx, g, changed)),
+                Box::new(land_answer_in(*k, cx, g, changed)),
             )
         }
         other => other,
@@ -140,15 +141,9 @@ fn land_answer_in(e: Ex, cx: &Cx, in_ground: bool, coefficient: bool, changed: &
 }
 
 /// The answer's landing of `r` from its exact pure source ([`land_answer_numbers`]), or `None`.
-fn answer_choice(r: &Rat, coefficient: bool) -> Option<Rat> {
+fn answer_choice(r: &Rat) -> Option<Rat> {
     let a = r.abs();
-    let pick = |x: &Rat| {
-        if coefficient {
-            lossy_coefficient_of(x, true)
-        } else {
-            lossy_literal_of(x, true)
-        }
-    };
+    let pick = |x: &Rat| lossy_literal_of(x, true);
     let cheaper = |s: Rat| (s != a && mu_rat_exact(&s) < mu_rat_exact(&a)).then_some(s);
     let chosen = match source(&a) {
         (Standing::Pure, _) => pick(&a),
@@ -420,6 +415,7 @@ pub fn lossy_coefficient_computed(r: &Rat) -> Option<Rat> {
     lossy_coefficient_of(r, true)
 }
 
+#[cfg(test)]
 fn lossy_coefficient_of(r: &Rat, computed: bool) -> Option<Rat> {
     let (y, other) = r.float_bracket()?;
     let snapped = Rat::parse_decimal(&format!("{y:?}"))?;
