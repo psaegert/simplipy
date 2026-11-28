@@ -1202,6 +1202,11 @@ fn handle_pow(base: Ir, exponent: Ir, ops: &Operators) -> Result<Ir, String> {
                     else {
                         return Ok(pow_keep(base, exponent));
                     };
+                    // a quotient by zero is no exponent of this form: `x**(0/0)` reads as the
+                    // division it is (NaN in float64, no value in the reals), never as `x**0`
+                    if denominator == 0 {
+                        return Ok(pow_keep(base, exponent));
+                    }
                     if numerator == 0 {
                         return Ok(Ir::L(vec![Ir::S("1".into())])); // x**(0/N) -> 1
                     }
