@@ -3751,8 +3751,9 @@ def _settle(r):
     zeros one value (`strict_reading` of `realised_f6`, `realised_kinds` and the reals' reading at
     the points where they give both sides a value, `reals_valued_holds`, or, where the judgment
     has none, the reals' `verdict`, kept as `realised_one_zero`); strict's, which is that reading
-    refused where a zero's sign changes on a region (`zero_sign_refused`, `zero_sign_refusal`),
-    kept as `realised`; permissive's, which includes f64 as permissive reads it, with one zero
+    refused where a zero's sign changes on a region (`zero_sign_refused`, `zero_sign_refusal`) and
+    where only the answer leaves float64's range and is not its true value (J-5,
+    `answer_range_refused`), kept as `realised`; permissive's, which includes f64 as permissive reads it, with one zero
     (`mode_reading` of `realised_one_zero` and permissive's own criterion's reading
     `permissive_own`, kept as `permissive`): a zero's sign is strict's alone, so
     `0*asin(x0) -> 0*acos(x0)` holds in permissive, through f64, as before strict read it; and
@@ -3760,7 +3761,7 @@ def _settle(r):
     reals = r['reals_valued_holds'] if 'reals_valued_holds' in r else reals_hold(r.get('verdict'))
     one_zero = strict_reading(r.get('realised_f6'), r.get('realised_kinds'), reals)
     r['realised_one_zero'] = one_zero
-    r['realised'] = False if r.get('zero_sign_refused') else one_zero
+    r['realised'] = False if r.get('zero_sign_refused') or r.get('answer_range_refused') else one_zero
     r['permissive'] = mode_reading(one_zero, r.get('permissive_own'), 'permissive')
     r['tier'] = _tier(r['realised'], r['permissive'])
     return r
@@ -3849,6 +3850,8 @@ def judge_rule(lhs, rhs, deployed_check=True):
             r = _with_f64_bar(lhs, rhs, r)
         if 'tier' in r and deployed_check:
             r = _with_zero_sign_bar(lhs, rhs, r)
+        if 'tier' in r and deployed_check and NEW_HEADS & (set(lhs) | set(rhs)):
+            r = _with_answer_range_bar(lhs, rhs, r)
         if r.get('verdict') != 'UNSUPPORTED-SHAPE':
             r = _with_exact_routes(lhs, rhs, r, deployed_check)
     r = _with_named_steps(lhs, rhs, r, deployed_check)
@@ -4263,6 +4266,32 @@ def _with_zero_sign_bar(lhs, rhs, r):
     r = dict(r, zero_sign_refused=True, zero_sign_kinds=sorted(kinds),
              zero_sign_bar={'ok': False, 'probes': probes, 'event': event, 'first': at,
                             'turns': turns is not None})
+    return _settle(r)
+
+
+def _with_answer_range_bar(lhs, rhs, r):
+    """The judged rule `r` with J-5 read at the core's f64 bar's probes (`_core.answer_range_bar`,
+    each slot over its sort's values), strict's alone: where only the answer left float64's range,
+    to +-inf, 0 or NaN, and its double is not its true value, strict refuses (`answer_range_refused`),
+    and float64's readings with the two zeros one value, which permissive includes, are untouched.
+    The judge's lanes read the rest of its points themselves (`answer_left_range`)."""
+    from simplipy._core import answer_range_bar  # type: ignore[attr-defined]
+    slot = {}
+    for t in list(lhs) + list(rhs):
+        key = slot_key(t) or t
+        if SLOT_RE.match(key) and key not in slot:
+            slot[key] = None
+    keys = sorted(slot)
+    names = {key: f'x{i}' for i, key in enumerate(keys)}
+    spell = lambda ts: [names.get(slot_key(t) or t, t) for t in ts]  # noqa: E731
+    first = answer_range_bar(spell(lhs), spell(rhs), list(names.values()),
+                             ''.join(k[0] for k in keys), ARITY)
+    if first is None:
+        return r
+    used = [k for k in keys if names[k] in set(spell(lhs)) | set(spell(rhs))]
+    kinds = sorted(set(r.get('f64_kinds') or ()) | {'ANSWER-RANGE'})
+    r = dict(r, answer_range_refused=True, f64_kinds=kinds,
+             answer_range_bar={'first': dict(zip(used, first))})
     return _settle(r)
 
 
@@ -5518,16 +5547,17 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                     and answer_misread(tr, _dr, tl_env):
                 # J-5 (owner, 2026-11-27): AN ANSWER'S OWN RANGE EVENT EXCUSES NOTHING. Where only
                 # the answer over- or underflows (to +-inf, to 0, or to NaN) and its double then
-                # differs from its true value here, both of strict's readings refuse: `exp(-0.1*x0)
+                # differs from its true value here, strict refuses: `exp(-0.1*x0)
                 # -> rootn(exp(x0), -10)` is +inf at x0 = -800 (the true value 5.5e34),
                 # `2*sin(x0)*cos(x0) -> sin(2*x0)` NaN at the largest double. The input's range
                 # events keep their excuse (the range standard below), and so does an answer whose
                 # 0 is its true value (`floor(erfc(cosh(x0)))` at 6, where only the input's
-                # float64 is wrong)
+                # float64 is wrong). Strict's alone (`answer_range_refused`), as a zero's sign is:
+                # float64's readings with the two zeros one value, which permissive includes, keep
+                # the range standard's reading here
                 out['read'] += 1
                 out['kinds'].add('ANSWER-RANGE')
-                out['bad'].append((dv, point))
-                out['kind_bad'].append((dv, point))
+                out['answer_range'].append(point)
                 return
             if not exact_point and not in_range[0] and not snapped and v == 'eq':
                 # THE f64 STANDARD: an operation of either side overflowed or underflowed,
@@ -5625,7 +5655,7 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                 'kind_bad': [], 'kind_unread': [],
                 'kinds': set(), 'null': 0, 'read': 0, 'unread': 0,
                 'perm_unread': [], 'owed_unread': [], 'zero_sign': [], 'zero_sign_answer': [], 'pole_lost': [],
-                'float_kills': []}
+                'float_kills': [], 'answer_range': []}
 
     def valued_at(env):
         """Do the reals give both sides a value at the point `env()` builds? A side that has one
@@ -5716,7 +5746,7 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
         return owes_cache[key]
 
     vacuous, owed_keys = [], set()
-    zero_sign_events, zero_sign_answer, pole_lost = [], [], []
+    zero_sign_events, zero_sign_answer, pole_lost, answer_range = [], [], [], []
     # the float-resolution reading's counterexamples where the reals give both sides a value
     float_kills = []
     ext_where = []
@@ -5746,6 +5776,7 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
             zero_sign_events.extend(acc['zero_sign'])
             zero_sign_answer.extend(acc['zero_sign_answer'])
             pole_lost.extend(acc['pole_lost'])
+            answer_range.extend(acc['answer_range'])
             dep_bad.extend(acc['bad'])
             dep_kind_bad.extend(acc['kind_bad'])
             dep_kind_unread.extend(acc['kind_unread'])
@@ -6706,6 +6737,11 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
         # the points where the answer loses an infinity the left side has at a pole of the reals
         # (`answer_keeps_poles`)
         base['pole_lost'] = pole_lost[:3]
+    if answer_range:
+        # J-5, strict's alone: where only the answer left float64's range and its double is not
+        # its true value (`answer_left_range`, `answer_misread`)
+        base['answer_range'] = answer_range[:3]
+        base['answer_range_refused'] = True
     if zero_sign_events:
         # strict's reading of a zero's sign (`zero_sign_refusal`): where it refused, and why
         base['zero_sign'] = zero_sign_events[:3]

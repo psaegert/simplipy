@@ -218,6 +218,17 @@ def test_an_answers_zero_that_is_its_true_value_is_kept() -> None:
     assert ops.floor(ops.erfc(ops.erfc(6.0))) == 1.0 and ops.floor(ops.erfc(ops.cosh(6.0))) == 0.0
 
 
+def test_an_answers_own_range_event_is_strict_alone() -> None:
+    """J-5 is strict's alone (no permissive analogue, coordinator, 2026-11-27), as a zero's sign is:
+    `1/x0^x0 -> (1/x0)^x0` overflows in the answer alone at x0 = 5e-324 (1/x0 is +inf, the true
+    value about 1), refused in strict, and held in permissive through float64's reading with the two
+    zeros one value, which the reals' own criterion does not give it (the shipped acj-4-3's
+    permissive row 234, core at 3a6ed3a)."""
+    r = _judge('inv pow _0 _0', 'pow inv _0 _0')
+    assert r['tier'] == 'permissive' and r.get('answer_range_refused') is True, r
+    assert r['permissive_own'] is False and r['realised_one_zero'] is True, r
+
+
 #: The reverse stays admitted: the input overflows or underflows, the answer stays in range with the
 #: true value (the range standard).
 INPUT_LEAVES_THE_RANGE = [

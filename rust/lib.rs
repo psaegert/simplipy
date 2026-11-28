@@ -2316,6 +2316,31 @@ fn zero_sign_bar_sorted(
         })
 }
 
+/// J-5'S READING as the contract judge reads it (`battery::answer_range_bar`), strict's alone: the
+/// first of the f64 bar's probes (each variable over its slot sort's values, `sorts[i]` one of
+/// `?!$_`) and, with `ladder`, the magnitude ladder's, where only the answer left float64's range,
+/// to +-inf, 0 or NaN, and its double is not its true value (the used variables' values), or
+/// `None`.
+#[pyfunction]
+#[pyo3(signature = (lhs, rhs, var_names, sorts, arity, *, ladder = false))]
+fn answer_range_bar(
+    py: Python<'_>,
+    lhs: Vec<String>,
+    rhs: Vec<String>,
+    var_names: Vec<String>,
+    sorts: String,
+    arity: std::collections::BTreeMap<String, u8>,
+    ladder: bool,
+) -> Option<Vec<f64>> {
+    let ops = arity_table(arity);
+    let sorts: Vec<char> = sorts.chars().collect();
+    py.detach(|| {
+        crate::interval::with_default_budget(|| {
+            crate::battery::answer_range_bar(&lhs, &rhs, &var_names, &sorts, ladder, &ops)
+        })
+    })
+}
+
 /// STRICT'S READING OF A ZERO'S SIGN AT ONE POINT (`battery::zero_sign_refusal`): the event of
 /// the sides `lhs` and `rhs` (compiled over one name list) at `env` that refuses the rule, one not
 /// isolated along the names at the indices `along` (the data variables and fitted constants), or
@@ -2989,6 +3014,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyTableExpr>()?;
     m.add_function(wrap_pyfunction!(f64_bar_sorted, m)?)?;
     m.add_function(wrap_pyfunction!(zero_sign_bar_sorted, m)?)?;
+    m.add_function(wrap_pyfunction!(answer_range_bar, m)?)?;
     m.add_function(wrap_pyfunction!(table_zero_sign_refusal, m)?)?;
     m.add_function(wrap_pyfunction!(table_pole_sign, m)?)?;
     m.add_function(wrap_pyfunction!(table_two_signed_pole, m)?)?;

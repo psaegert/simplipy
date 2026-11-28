@@ -402,6 +402,11 @@ def f64_bar_sorted(lhs: list[str], rhs: list[str], var_names: list[str], sorts: 
                    arity: dict[str, int], *, kinds: bool = False
                    ) -> tuple[bool, int, list[float] | None, list[list[float]],
                               list[list[float]]] | None: ...
+#: J-5's reading, strict's alone (`rust/battery.rs` `answer_range_bar`): the first of the f64 bar's
+#: probes (and with `ladder` the magnitude ladder's) where only the answer left float64's range, to
+#: +-inf, 0 or NaN, and its double is not its true value (the used variables' values), or None.
+def answer_range_bar(lhs: list[str], rhs: list[str], var_names: list[str], sorts: str,
+                     arity: dict[str, int], *, ladder: bool = ...) -> list[float] | None: ...
 #: The zero-sign bar (`rust/battery.rs`): strict's reading of a zero's sign at the deployed bar's
 #: probes, each variable over its slot sort's values: (holds, probes, first refusing probe, its
 #: event, first probe where a value that turns on a zero's sign refuses it), or None for a fully

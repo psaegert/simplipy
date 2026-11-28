@@ -982,11 +982,15 @@ class TestCleanlinessIsPerMode:
         # A zero factor absorbs the product in permissive on every instance, so the load refuses
         # one more row of the permissive file as the engine's own, `/ 0 $0 -> 0`: permissive's
         # policy alone 41.
+        # An answer's own range event excuses nothing in strict (J-5, owner 2026-11-27): f64 122
+        # (+3, `* k log _0 -> log pow _0 k` for k = 5, 7, 9, -inf against -3722.2 and kin at
+        # 5e-324, where x^k underflows to 0 in the answer alone); permissive unchanged, J-5
+        # being strict's alone.
         tier = {m: {o['idx'] for o in r['offenders'] if (o['tier'] or 'reject') not in v.MODE_TIERS[m]}
                 for m, r in report['modes'].items()}
         policy_only = {m: {o['idx'] for o in r['offenders']} - tier[m]
                        for m, r in report['modes'].items()}
-        assert len(tier['strict'] - {126}) == 119 and len(policy_only['strict']) == 25
+        assert len(tier['strict'] - {126}) == 122 and len(policy_only['strict']) == 25
         assert len(tier['permissive']) == 46 and len(policy_only['permissive']) == 41
         # the package ships the corpus, so the sweep runs in any install. Exactly the known
         # violations (conftest).
@@ -1436,12 +1440,16 @@ class TestABoundedFunctionNeverAttainsItsLimit:
         # 8,700 digits), F6's per-side letter reads the left side's double against the right
         # side's true value, and they differ (FX-74, `range_reading`, the overseer's ruling: the
         # letter stays on). Ruling 23's (b) would excuse the difference where the reals give both
-        # sides one value, which no rung reads there: strict reaches no answer (4.10), and the rule
-        # keeps permissive's tier by permissive's own criterion
+        # sides one value, which no rung reads there: float64's reading with the two zeros one
+        # value reaches no answer (4.10). Strict refuses it besides (J-5, an answer's own range
+        # event excuses nothing): from 710.5 to 745.1 the answer is 0, cosh overflowing, against
+        # its true subnormal value (3.3e-309 at 711). The rule keeps permissive's tier by
+        # permissive's own criterion
         got = judge_rule(['cos', 'asin', 'tanh', '_0'], ['inv', 'cosh', '_0'])
         assert got.get('verdict') != 'KILL' and got['reals_valued_holds'] is True, got
-        assert (got['realised_f6'], got['realised'], got['permissive_own'], got['tier']) == \
-            (False, None, True, 'permissive'), got
+        assert (got['realised_f6'], got['realised_one_zero'], got['realised'],
+                got['permissive_own'], got['tier']) == (False, None, False, True, 'permissive'), got
+        assert got['answer_range_refused'] is True, got
 
 
 class TestTheQuantifierWidensWithoutConvictingTheTrue:

@@ -937,8 +937,9 @@ pub fn kind_holds(
 /// or NaN (the events do not tell an overflow from an underflow), the rule is refused in strict
 /// where the answer's double also differs from its true value there (`answer_misread`):
 /// `exp(-0.1*x) -> rootn(exp(x), -10)` is +inf at x = -800, where the true value is 5.5e34. The
-/// input's range events keep the range standard's excuse. The judge's lane reads the same
-/// (`_contract.answer_left_range`).
+/// input's range events keep the range standard's excuse. Strict's alone, its own reading
+/// (`answer_range_bar`), as a zero's sign is: permissive's f64 route reads float64 without it.
+/// The judge's lane reads the same (`_contract.answer_left_range`).
 pub fn answer_left_range(r: f64, l_in: bool, r_in: bool) -> bool {
     l_in && !r_in && (r.is_infinite() || r == 0.0 || r.is_nan())
 }
@@ -970,6 +971,72 @@ fn answer_misread(
         }
         FloatReading::Agree | FloatReading::Unread => false,
     }
+}
+
+/// J-5'S READING, STRICT'S ALONE (`answer_left_range`, `answer_misread`): the first probe, in the
+/// order of `used`'s variables, where float64's two sides differ (F6), only the answer left the
+/// range, to +-inf, 0 or NaN, and its double is not its true value; `None` where there is none.
+/// The probes are the f64 bar's (`bar_probes` over `sorts`) for a pair with a 0.15 head, and with
+/// `ladder` the magnitude ladder's (`f64_magnitudes_mint`'s rows), which the judge's lanes read
+/// themselves. A pair with a `<constant>` or without a variable reads nothing here (the judge's
+/// lanes read a fitted constant at its witness; a fully numeric rewrite is the ground
+/// evaluator's). Strict's mint bar refuses on it (`f64_bar_mint`), the judge's strict reading too
+/// (`_contract._with_answer_range_bar`); the one-zero bar (`f64_bar_mint_one_zero`), permissive's
+/// f64 route, does not.
+pub fn answer_range_bar(
+    lhs: &[String],
+    rhs: &[String],
+    var_names: &[String],
+    sorts: &[char],
+    ladder: bool,
+    ops: &Operators,
+) -> Option<Vec<f64>> {
+    if lhs.iter().chain(rhs).any(|t| t == "<constant>") {
+        return None;
+    }
+    let used: Vec<usize> = (0..var_names.len())
+        .filter(|&i| lhs.iter().chain(rhs).any(|t| *t == var_names[i]))
+        .collect();
+    if used.is_empty() {
+        return None;
+    }
+    let arity: std::collections::HashMap<String, u8> = lhs
+        .iter()
+        .chain(rhs)
+        .filter_map(|t| ops.arity_of(t).map(|a| (t.clone(), a)))
+        .collect();
+    let (Ok(le), Ok(re)) = (
+        crate::table::Expr::compile(lhs, var_names, &arity),
+        crate::table::Expr::compile(rhs, var_names, &arity),
+    ) else {
+        return None;
+    };
+    let width = var_names.len().max(1);
+    let mut rows: Vec<Vec<f64>> = Vec::new();
+    if holds_new_head(lhs, ops) || holds_new_head(rhs, ops) {
+        rows.extend(bar_probes(&used, width, var_names.len(), sorts, true));
+    }
+    if ladder {
+        for cfg in [1.7f64, -1.3] {
+            for &v in &used {
+                for &m in &crate::table::F64_MAGNITUDES {
+                    for x in [m, -m] {
+                        let mut row = vec![cfg; width];
+                        row[v] = x;
+                        rows.push(row);
+                    }
+                }
+            }
+        }
+    }
+    rows.into_iter().find_map(|row| {
+        let (a, l_in) = le.eval_f64(&row)?;
+        let (b, r_in) = re.eval_f64(&row)?;
+        (crate::table::f64_agree(a, b) != crate::table::Cmp::Eq
+            && answer_left_range(b, l_in, r_in)
+            && answer_misread(rhs, b, var_names, &row, ops))
+        .then(|| used.iter().map(|&v| row[v]).collect())
+    })
 }
 
 /// THE READING AT FLOAT RESOLUTION AT A PROBE'S DOUBLES (P3, `interval::float_resolution`): both
@@ -1284,6 +1351,9 @@ pub fn f64_bar_mint(lhs: &[String], rhs: &[String], var_names: &[String], ops: &
     if zero_sign_bar_sorted(lhs, rhs, var_names, &sorts, ops).is_some_and(|z| !z.ok) {
         return false;
     }
+    if answer_range_bar(lhs, rhs, var_names, &sorts, true, ops).is_some() {
+        return false; // J-5, strict's alone
+    }
     f64_bar_mint_one_zero(lhs, rhs, var_names, ops)
 }
 
@@ -1376,21 +1446,21 @@ pub fn f64_magnitudes_mint(
             .collect();
         let (yl, el) = tl.eval_columns_events(&cols, &[], n);
         let (yr, er) = tr.eval_columns_events(&cols, &[], n);
-        (yl, yr, el, er)
+        (
+            yl,
+            yr,
+            el.iter()
+                .zip(&er)
+                .map(|(a, b)| *a || *b)
+                .collect::<Vec<bool>>(),
+        )
     };
-    let (yl, yr, el, er) = eval(&rows);
-    let events: Vec<bool> = el.iter().zip(&er).map(|(a, b)| *a || *b).collect();
+    let (yl, yr, events) = eval(&rows);
     let valued = |row: &[f64]| {
         let cols1: Vec<Vec<f64>> = row.iter().map(|&x| vec![x]).collect();
         crate::hiprec::reals_both_valued(lhs, &[], rhs, &[], ops, var_names, &cols1, 0)
     };
     for (i, row) in rows.iter().enumerate() {
-        if crate::table::f64_agree(yl[i], yr[i]) != crate::table::Cmp::Eq
-            && answer_left_range(yr[i], !el[i], !er[i])
-            && answer_misread(rhs, yr[i], var_names, row, ops)
-        {
-            return false; // J-5: the answer's own range event excuses nothing
-        }
         if crate::table::f64_agree(yl[i], yr[i]) == crate::table::Cmp::Eq
             || kind_holds(yl[i], yr[i], || valued(row), || Some(true))
         {
@@ -1701,27 +1771,6 @@ fn deployed_exact_over(
             !(in_l && in_r)
         })
     };
-    // J-5: each side's range events at a probe, read whether or not the caller defers the range
-    // standard's rows (`answer_left_range`, `answer_misread`)
-    let side_reader = (!ground)
-        .then(|| {
-            let arity: std::collections::HashMap<String, u8> = lhs
-                .iter()
-                .chain(rhs)
-                .filter_map(|t| ops.arity_of(t).map(|a| (t.clone(), a)))
-                .collect();
-            let l = crate::table::Expr::compile(lhs, var_names, &arity).ok()?;
-            let r = crate::table::Expr::compile(rhs, var_names, &arity).ok()?;
-            Some((l, r))
-        })
-        .flatten();
-    let answer_alone_left = |b: f64, row: &[f64]| {
-        side_reader.as_ref().is_some_and(|(l, r)| {
-            let in_l = l.eval_f64(row).is_none_or(|(_, ok)| ok);
-            let in_r = r.eval_f64(row).is_none_or(|(_, ok)| ok);
-            answer_left_range(b, in_l, in_r) && answer_misread(rhs, b, var_names, row, ops)
-        })
-    };
     // a pole's sign at an isolated point is not promised (`pole_sign_reading`): along a data
     // variable or a fitted constant, or at a sort's isolated value, whose null set it is
     let pole_reader = (!ground)
@@ -1754,16 +1803,6 @@ fn deployed_exact_over(
     for i in 0..n {
         if same(yl[i], yr[i]) {
             continue;
-        }
-        if answer_alone_left(yr[i], &rows[i]) {
-            // J-5: the answer's own range event excuses nothing, refused in both readings
-            return DeployedExact {
-                ok: false,
-                probes: n,
-                first: Some(used.iter().map(|&v| rows[i][v]).collect()),
-                range_rows,
-                kind_rows,
-            };
         }
         match kind_reading(yl[i], yr[i], &rows[i]) {
             Some(true) => continue,
