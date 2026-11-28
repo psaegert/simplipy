@@ -2290,6 +2290,14 @@ class RuleMiner:
                       + (f'{len(gate["covers_strict"])} strict rules not covered, '
                          if 'covers_strict' in gate else '')
                       + f'{len(final)} rules')
+                # THE SOURCES THE JUDGE LOOP GAVE UP ON (`_JUDGE_ROUNDS_MAX`), the file's whole
+                # list in one place: each is a source the scan and the acceptance disagree about,
+                # and a true target ranked past the cap would be lost there
+                given = (prov or {}).get('given_up') or []
+                print(f'Given up ({file_mode}): {len(given)} sources at the cap of '
+                      f'{_JUDGE_ROUNDS_MAX} refusals'
+                      + ''.join(f'\n  {" ".join(g["source"])} (length {g["length"]}, {g["stage"]}, '
+                                f'{len(g["refused"])} refused)' for g in given))
             # FINALIZATION FAILS ON AN OFFENDER, naming it, and drops nothing: every rule was
             # decided where the mine first considered it, so a rule of the file that would fail a
             # gate is a defect of the mine. Nothing is written; the checkpoint stays. (A mine run
