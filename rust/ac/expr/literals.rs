@@ -41,13 +41,13 @@ use super::*;
 /// - INTERMEDIATES LAND BY BASE'S RULE, unchanged but for one thing: a number that is no float
 ///   spelling lands on the cheaper of the two doubles around its exact value, a float spelling
 ///   keeps its exact value, a fully numeric part folds to its nearest double; and a landed
-///   number (a landing's result, a float the ground fold writes) never lands again, nor does its
-///   exact reciprocal: where the walk needs `1/c` for a landed `c` it keeps the exact `1/c`
-///   (written as the division by `c`), never a float beside it.
-/// - A number derived from a landed one by further arithmetic (`3*c`, `c + 1`) is neither written
-///   nor pure, and lands by base's rule where any literal lands, around its own exact value,
-///   which the landings before it already moved off the input's: base's own cascade (FX-80),
-///   which the census's true-bracket check (`tbracket.py`) counts.
+///   number (a landing's result, a float the ground fold writes) never lands again.
+/// - A number derived from a landed one by further arithmetic (`3*c`, `c + 1`, `1/c`) is neither
+///   written nor pure, and lands by base's rule where any literal lands, around its own exact
+///   value, which the landings before it already moved off the input's: base's own cascade
+///   (FX-80), which the census's true-bracket check (`tbracket.py`) counts. (Keeping `1/c` exact
+///   instead would write it as a division by `c`, which a second call reads as a quotient by a
+///   written literal and lands: no fixpoint.)
 /// - THE ANSWER'S CHOICES ([`land_answer_numbers`]): this round's landing choices are made once,
 ///   at the answer, from the exact pure source each number has, so each is one of the two doubles
 ///   around the input's true value by construction: a pure number that spells its nearest double
@@ -152,7 +152,18 @@ fn answer_choice(r: &Rat, coefficient: bool) -> Option<Rat> {
     let cheaper = |s: Rat| (s != a && mu_rat_exact(&s) < mu_rat_exact(&a)).then_some(s);
     let chosen = match source(&a) {
         (Standing::Pure, _) => pick(&a),
-        (Standing::Landed, Some(Source::Exact(x))) => pick(&x).and_then(cheaper),
+        // a number landed from a written literal keeps base's landing: the written spelling is no
+        // choice of this round (a second call reads the answer's numbers as written)
+        (Standing::Landed, Some(Source::Exact(x))) if is_written(&x) => None,
+        // a pure source may stand exactly too, so the choice reads the same from the answer's
+        // spelling on a second call as from the source on the first
+        (Standing::Landed, Some(Source::Exact(x))) => {
+            let best = match pick(&x) {
+                Some(p) if mu_rat_exact(&p) <= mu_rat_exact(&x) => p,
+                _ => x.clone(),
+            };
+            cheaper(best)
+        }
         (Standing::Landed, Some(Source::Real(v, dps))) => real_choice(&v, dps).and_then(cheaper),
         _ => None,
     }?;
@@ -331,6 +342,15 @@ pub(crate) fn record_pure(operands: &[Rat], result: &Rat) {
     });
 }
 
+/// Does the open call's input write a literal of `r`'s magnitude?
+fn is_written(r: &Rat) -> bool {
+    NUMBERS.with(|n| {
+        n.borrow()
+            .as_ref()
+            .is_some_and(|n| n.written.contains(&r.abs()))
+    })
+}
+
 /// Where `r` stands in the open call.
 pub(crate) fn standing(r: &Rat) -> Standing {
     NUMBERS.with(|n| match n.borrow().as_ref() {
@@ -341,8 +361,7 @@ pub(crate) fn standing(r: &Rat) -> Standing {
 
 fn standing_in(n: &Numbers, r: &Rat) -> Standing {
     let a = r.abs();
-    let landed =
-        n.landed.contains_key(&a) || a.checked_inv().is_some_and(|i| n.landed.contains_key(&i));
+    let landed = n.landed.contains_key(&a);
     if landed {
         Standing::Landed
     } else if n.written.contains(&a) || exact_constant(&a) {
@@ -712,8 +731,36 @@ pub(crate) fn strict_number(exact: Rat, float: f64) -> Rat {
     };
     match decimal {
         Some(d) if mu_rat_exact(&d) < mu_rat_exact(&exact) => d,
+        // the exact value stands where float64 reads its spelling as the double the number has: a
+        // quotient spelled `1/c` reads as float64's `1/c`, which can be the other double beside the
+        // exact value's nearest (`1/4.834980760640676`), and a second call would read it so
+        Some(d)
+            if spelled_f64(&exact)
+                .is_some_and(|y| y.to_bits() != exact.to_f64_nearest().to_bits()) =>
+        {
+            d
+        }
         _ => exact,
     }
+}
+
+/// Float64's reading of the spelling an exact value prints as: a terminating decimal its nearest
+/// double, the reciprocal of a terminating decimal `1/c` float64's quotient, a fraction of small
+/// integers float64's quotient of the two; `None` for any other spelling.
+fn spelled_f64(exact: &Rat) -> Option<f64> {
+    if exact.exact_decimal().is_some() {
+        return Some(exact.to_f64_nearest());
+    }
+    if let Some(c) = exact
+        .abs()
+        .checked_inv()
+        .filter(|c| c.exact_decimal().is_some())
+    {
+        let y = 1.0 / c.to_f64_nearest();
+        return Some(if exact.is_negative() { -y } else { y });
+    }
+    let (p, q) = exact.small_parts()?;
+    Some(p as f64 / q as f64)
 }
 
 /// The literal partition of a sum (`Rat::partition_sum`), exact in every mode; in `strict`, where

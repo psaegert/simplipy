@@ -68,8 +68,7 @@ fn a_pure_number_lands_once_a_written_one_keeps_its_spelling() {
         let e = add(vec![x(view), Ex::Num(sum.clone())], &lossy);
         assert_eq!(land_answer_numbers(e.clone(), &lossy), e);
     });
-    // a landed number never lands again, nor does its exact reciprocal; a number derived from it
-    // otherwise stands as any other
+    // a landed number never lands again; a number derived from it stands as any other
     with_view(|view| {
         let _numbers = CallNumbers::open();
         let mut lossy = Cx::bare(view);
@@ -79,9 +78,10 @@ fn a_pure_number_lands_once_a_written_one_keeps_its_spelling() {
         assert_eq!(landed, d("0.06271515985412789"));
         assert_eq!(standing(&landed), Standing::Landed);
         assert_eq!(lossy_literal(&landed), None);
+        // a number derived from it (its reciprocal too) lands by base's rule
         let back = landed.checked_inv().unwrap();
-        assert_eq!(lossy_literal(&back), None);
-        assert_eq!(lossy_coefficient(&back), None);
+        assert_eq!(standing(&back), Standing::Other);
+        assert!(lossy_literal(&back).is_some());
         let thrice = landed.checked_mul(&Rat::int(3)).unwrap();
         assert_eq!(standing(&thrice), Standing::Other);
         record_pure(&[landed.clone(), Rat::int(3)], &thrice);
