@@ -945,12 +945,17 @@ writes whichever of the two doubles around the exact value prints shorter
 `2.757506431774477`, not the nearest `2.7575064317744764`), and a coefficient that is a quotient
 by a decimal as the reciprocal of one of the two doubles around its reciprocal where that prints
 shorter, as `strict` writes a quotient by a rounded divisor (`x/(4*3.1415926535897*8.854e-12)` is
-`x/1.112626454195328e-10` in both). A value computed from literals lands so even where its exact
-value already spells its nearest double (`x + 1.000602477555869 + 6.23278492333406` is
-`x + 7.23338740088993`, the exact sum being `7.233387400889929`), while a lone written literal is
-no computed part and keeps its spelling, literals reading exactly as written (`x + 6.286223954398879`
-stays). An integer keeps its exact spelling in both, the integer of a
-reciprocal too (`x/89875517873681764`). A piece whose
+`x/1.112626454195328e-10` in both). Every number the input writes keeps its spelling, literals
+reading exactly as written (`x + 6.286223954398879` stays); every pure number (the exact result of
+arithmetic on written numbers alone) lands once on one of the two doubles around its exact value;
+a landed number never lands again. The walk lands numbers as it builds them, a float spelling
+keeping its exact value, and the choices above (the shorter double, the reciprocal form) are made
+at the answer from each number's exact source, so a pure sum that already spells its nearest double
+lands too (`x + 1.000602477555869 + 6.23278492333406` is `x + 7.23338740088993`, the exact sum being
+`7.233387400889929`). The limit in 0.15: `permissive`'s numbers agree with the real value to within
+1e-9 (P3), but a number computed through several folds is not always the nearest double of the real
+value; 0.15.1 carries exact values through the walk. An integer keeps its exact spelling in both,
+the integer of a reciprocal too (`x/89875517873681764`). A piece whose
 exact value is zero and which float64 reads as -0 keeps its sign bit (`(-0.0)^3` prices as
 `-0.0`). The float64 domain admits a number
 only where its numerator and denominator are at most $2^{1022}$ and holds any other value in

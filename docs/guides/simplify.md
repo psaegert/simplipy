@@ -268,10 +268,12 @@ they land: a literal that becomes a constant term, a coefficient, a function's a
 power's operand beside a non-literal moves to whichever of the two floats around it prints
 shorter, when that spelling is cheaper (`3*(1/3 + 1e-20)` is `1`, `x1*0.0766…` with 64 digits is
 `0.07665412684716773*x1`, and `4/(2.7167019109484434*3.1415926535897)` is `0.4686710527952964`,
-not the nearest float's `0.46867105279529636`, which `strict` writes); a value computed from
-literals does so even where it already spells its nearest float, while a written literal keeps its
-spelling (`x1 + 1.000602477555869 + 6.23278492333406` is `x1 + 7.23338740088993`,
-`x1 + 6.286223954398879` stays). Its search has one move of its own, joining reciprocal sums
+not the nearest float's `0.46867105279529636`, which `strict` writes); a number computed from
+literals alone does so even where it already spells its nearest float, while a written literal keeps
+its spelling (`x1 + 1.000602477555869 + 6.23278492333406` is `x1 + 7.23338740088993`,
+`x1 + 6.286223954398879` stays). The limit in 0.15: its numbers agree with the real value to within
+1e-9 (P3), but a number computed through several folds is not always the nearest double of the real
+value; 0.15.1 carries exact values through the walk. Its search has one move of its own, joining reciprocal sums
 (`c/(A*B)` is held as `c * A^-1 * B^-1`, and the move proposes `(A*B)^-1` and `(A/c)^-1` with the
 inside distributed). So, as in every mode, its answer never prices above the input or above its
 answer at a smaller `effort`, and a second call returns it unchanged.
