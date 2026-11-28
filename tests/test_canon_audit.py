@@ -418,6 +418,50 @@ def test_a_maximal_part_holding_the_further_operation_is_read_by_a(engine) -> No
     assert engine.simplify('log(sin(np.pi))', mode='permissive') == '-inf'
 
 
+@pytest.mark.parametrize('expression, value', [
+    ('log(cos(np.pi/2))^3', -52028.1941997554),
+    ('log(tan(0.5*sin(np.pi)/2)) - 2', -40.025003373828866),
+])
+def test_at_a_real_pole_strict_keeps_float64s_value(engine, expression, value) -> None:
+    # ruling 24: where float64's kind of the part differs from the real one only (a) remains, and
+    # the part keeps float64's value; at 3a6ed3a (b) compared float64's kinds of the two sides only,
+    # and a member with the same real -inf stood for the part (the cube and the -2 dropped)
+    answer = engine.simplify(expression, mode='strict')
+    assert list(_values(engine, answer, [1.0])) == [value], answer
+    assert engine.simplify(answer, mode='strict') == answer
+
+
+def test_the_judges_ground_check_reads_the_real_kind_too() -> None:
+    # one definition: the judge's and verify-mine's ground check refuse the pole's member, and a
+    # per-step zero with a finite real value is still admitted, in the engine as in the check
+    from simplipy import _core
+    from simplipy.verify import _contract
+    arity = dict(_contract.ARITY)
+    pole = _core.ground_rule_verdict('pow log cos / np.pi 2 3'.split(), 'log cos / np.pi 2'.split(), arity)
+    assert not (pole[0] or pole[1]), pole
+    zero = _core.ground_rule_verdict('sin np.pi'.split(), ['0'], arity)
+    assert zero[1], zero
+
+
+def test_a_per_step_zero_beside_a_variable_is_still_admitted(engine) -> None:
+    assert engine.simplify('sin(np.pi)*x1', mode='strict') == '0'
+
+
+@pytest.mark.parametrize('expression', ['x1^(0/0)', '2^(0/0)', 'x1**(0/0)'])
+def test_a_zero_over_zero_exponent_is_no_zero_exponent(engine, expression) -> None:
+    # the infix reader read `x**(0/N)` as 1 without asking N: `x1^(0/0)` was 1 in both modes; 0/0
+    # is NaN in float64 (pow(x, nan) is NaN but at x = 1) and has no value in the reals (ruling 11)
+    xs = [-2.0, 0.5, 1.0, 2.0]
+    strict = engine.simplify(expression, mode='strict')
+    want = [float(np.power(2.0 if expression.startswith('2') else x, np.nan)) for x in xs]
+    got = list(_values(engine, strict, xs))
+    assert all((math.isnan(g) and math.isnan(w)) or g == w for g, w in zip(got, want)), (strict, got)
+    permissive = engine.simplify(expression, mode='permissive')
+    assert all(math.isnan(v) for v in _values(engine, permissive, xs)), permissive
+    for mode, answer in (('strict', strict), ('permissive', permissive)):
+        assert engine.simplify(answer, mode=mode) == answer
+
+
 @pytest.mark.parametrize('expression', ['(-0.0)^3', '(0*(-2))^3'])
 def test_a_fully_numeric_odd_power_of_a_negative_zero_folds(engine, expression) -> None:
     # canon-3 (unfolded at 3a6ed3a): pow(-0.0, 3) is priced as the -0 it is, its sign bit kept
