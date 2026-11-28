@@ -269,7 +269,8 @@ POLICY_EXAMPLES = [
     ('asin 1', 'acos 0', 'permissive', 'ground_composite'),
     ('exp tan asin 1', 'float("inf")', 'strict', 'evidence'),
     ('pow -1 <constant>', '<constant>', 'strict', 'evidence'),
-    ('abs x0', 'rootn pow x0 2 2', 'strict', 'ordering'),
+    # (`rootn(x0^2, 2)` overflows in the answer alone past 1.3e154, J-5: strict holds it no more)
+    ('abs x0', 'max x0 neg x0', 'strict', 'ordering'),
     ('exp * 2 _0', '* exp _0 exp _0', 'permissive', 'duplication'),
     ('+ * x0 x1 * x0 x2', '* x0 + x1 x2', 'permissive', 'engine_owned'),
     ('log -3', 'float("nan")', 'permissive', 'engine_owned'),
@@ -668,7 +669,9 @@ def test_the_overlap_gate_demands_only_what_the_mint_mints(monkeypatch, lhs, rhs
     # magnifies the rounding past the tolerances (3.80e-8 against 3.94e-8 at x0 = 17.8)
     (('abs atan sinh x0', 'acos inv cosh x0'), True),
     # licensed, and the agreement passes it: still demanded, and the gate fails without it
-    (('* 2 log abs x0', 'log pow x0 2'), False),
+    # (`2*log|x0| -> log(x0^2)` was the example: x0^2 overflows or underflows in the answer alone,
+    # J-5, and strict holds it no more)
+    (('tanh asinh x0', 'sin atan x0'), False),
 ])
 def test_the_overlap_gate_leaves_to_the_prefilter_only_what_it_refuses(monkeypatch, completion,
                                                                        left) -> None:
