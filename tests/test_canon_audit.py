@@ -575,3 +575,18 @@ def test_permissive_multiplies_out_in_one_call(engine, expression) -> None:
     answer = engine.simplify(expression, mode='permissive')
     assert engine.simplify(answer, mode='permissive') == answer
     assert answer == engine.simplify(expression, mode='strict')
+
+
+# The fresh 300k fuzz (the generator above, seeds 9101-9108), after the classes above closed: a power whose
+# exponent folds to the written negative zero is 1 in that call (float64's `pow(x, -0)` is 1), and a state
+# the search builds is answered as its print reads back (a distributed zero's term sign).
+@pytest.mark.parametrize('expression, answer', [
+    ('x3^(0*(-2))', '1'), ('(x1*x3)^(0*(-2))', '1'), ('x2^(-log(1))', '1'),
+    ('cosh(0*(2*x1 - log(x3)))', None),
+])
+def test_the_fuzz_classes_are_fixpoints_in_one_call(engine, expression, answer) -> None:
+    got = engine.simplify(expression, mode='strict')
+    assert engine.simplify(got, mode='strict') == got
+    if answer is not None:
+        assert got == answer
+    assert engine.complexity(got, mode='strict') <= engine.complexity(expression, mode='strict')
