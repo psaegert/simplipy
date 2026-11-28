@@ -1897,6 +1897,20 @@ fn visit(node: &Ex, p: &PassCtx, up: Option<&Up>) -> Visit {
                 up,
             };
             let members = |a: &Ex| -> (Vec<Ex>, bool) {
+                // an argument's fully numeric part is read whole here too, as a product's is
+                // where the walk visits it (`ground_part_fold`)
+                if let Some((part, value, rebuilt)) = ground_part_fold(a, p) {
+                    if rebuilt != *a && oriented(&rebuilt, a, p) && step_allowed(p) {
+                        if folds_logged() {
+                            log_fold("ground", vec![part], value);
+                        }
+                        p.fires.set(p.fires.get() + 1);
+                        return match rebuilt {
+                            Ex::Mul(w) => (w, true),
+                            one => (vec![one], true),
+                        };
+                    }
+                }
                 match a {
                     Ex::Mul(w) => match rewrite_children(w, p, a, depth + 1, Some(&barrier)) {
                         Some((k, _)) => (k, true),

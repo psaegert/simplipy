@@ -282,6 +282,21 @@ def test_an_infinity_absorbs_its_numeric_factors_in_one_call(engine, mode) -> No
     assert engine.simplify(answer, mode=mode) == answer
 
 
+@pytest.mark.parametrize('expression', [
+    # a second call moved this one at 3a6ed3a (the signs stream's fuzz, seeds 9101-9108)
+    'atan2(((0*(rootn(3, 4)/((5/2) - x1))))^((-2)), (x3*(((1/3)*(x1 - floor(1))) + ((1/3)*x3))))',
+    # ... and this one once a product's fully numeric part was read whole, but an atan2
+    # argument's was not
+    'atan2(x1, ((((-2)*(x2*2.7)) + ((-2)*rootn(3, 2)))*(abs((((5/2))^((2/3)))^(0.5)) + '
+    '(-((5/2))^((1/3))))))',
+    'atan2(x1, x2*log(0)*np.pi)',
+])
+def test_an_atan2_arguments_fully_numeric_part_is_read_whole(engine, expression) -> None:
+    # canon-1's class: an atan2 argument is rebuilt from its members, its fully numeric part whole
+    answer = engine.simplify(expression, mode='strict')
+    assert engine.simplify(answer, mode='strict') == answer
+
+
 @pytest.mark.parametrize('expression', ['(-0.0)^3', '(0*(-2))^3'])
 def test_a_fully_numeric_odd_power_of_a_negative_zero_folds(engine, expression) -> None:
     # canon-3 (unfolded at 3a6ed3a): pow(-0.0, 3) is priced as the -0 it is, its sign bit kept
