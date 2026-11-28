@@ -18,12 +18,15 @@
 //!
 //! **strict.** An expression `R` may stand for a part `P` (the part's admitted values) where
 //! (a) float64 gives `R` the double it gives `P`, or (b) the reals give `R` the value they give
-//! `P` and float64's two values agree in kind: both finite (two zeros of one sign), the same
-//! infinity, both NaN, or a range event on either side whose true value is of the other's kind
-//! (the range standard). (b) reads only where the reals give `P` a value. So `floor(tanh(100))`
-//! is 0 by (b) (float64 floors 1.0 to 1), `tanh(100)` is 1 by (a), `exp(1000)/exp(1000)` is 1 by
-//! (b) (float64's inf/inf is a range event), and `tan(asin(1))` keeps float64's 1.633e16 (the
-//! reals give it no value).
+//! `P`, float64's value of `P` is of that real value's kind, and float64's two values agree in
+//! kind: both finite (two zeros of one sign), the same infinity, both NaN, or a range event on
+//! either side whose true value is of the other's kind (the range standard). (b) reads only where
+//! the reals give `P` a value; where float64's kind of `P` differs from the real one only (a)
+//! remains, and `P` keeps float64's value. So `floor(tanh(100))` is 0 by (b) (float64 floors 1.0
+//! to 1), `tanh(100)` is 1 by (a), `exp(1000)/exp(1000)` is 1 by (b) (float64's inf/inf is a
+//! range event), `tan(asin(1))` keeps float64's 1.633e16 (the reals give it no value), and
+//! `log(sin(np.pi))` and `log(sin(np.pi))^3` keep float64's -36.6 and -49183.6 (the reals' -inf is
+//! no finite kind).
 //!
 //! **permissive.** The value is the table's, at float resolution: `R` may stand for `P` where the
 //! table gives neither a value, the same infinity, or finite values with one nearest double.
@@ -236,8 +239,12 @@ fn reals_at_one_precision(a: &Reading, b: &Reading, ops: &Operators) -> Option<(
     Some((at(a, va, da)?, at(b, vb, db)?, dps))
 }
 
-/// Strict's (b): the reals give both readings one value, and float64's two values agree in kind
-/// (the range standard included). Where the reals give the part no value, (b) does not apply.
+/// Strict's (b): the reals give both readings one value, float64's value of the part is of that
+/// value's kind, and float64's two values agree in kind (the range standard included). Where the
+/// reals give the part no value, (b) does not apply; where float64's kind of the part differs from
+/// the real one only (a) remains, and the part keeps float64's value: at a real pole
+/// (`log(cos(np.pi/2))^3` is -inf in the reals, float64's -52028.19) no finite candidate is the
+/// part's, however it agrees with the part in float64's kind (`log(cos(np.pi/2))`, -37.33, is not).
 fn same_real_in_kind(part: &Reading, cand: &Reading, ops: &Operators) -> bool {
     let (Some(p), Some(c)) = (part.float, cand.float) else {
         return false;
@@ -252,7 +259,7 @@ fn same_real_in_kind(part: &Reading, cand: &Reading, ops: &Operators) -> bool {
     if matches!(rp, Val::Exact(Exact::Undef)) || !table::same_real_value(&rp, &rc, dps) {
         return false;
     }
-    float_kinds_agree(p, c)
+    (float_of_real_kind(p, &rp) && float_kinds_agree(p, c))
         || (part.range_event && float_of_real_kind(c, &rp))
         || (cand.range_event && float_of_real_kind(p, &rp))
         || (part.range_event && cand.range_event)
