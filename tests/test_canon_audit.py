@@ -297,6 +297,18 @@ def test_an_atan2_arguments_fully_numeric_part_is_read_whole(engine, expression)
     assert engine.simplify(answer, mode='strict') == answer
 
 
+@pytest.mark.xfail(strict=True, reason='open (fix round, new issue): a state the walk reaches holds '
+                   'log(0), built from log(0*(1.5 + x2) + 0*x1) outside the rule steps and rebuilds, and '
+                   '-inf is no cheaper; the next call\'s parse reads log(0) as -inf')
+def test_a_part_a_step_builds_fully_numeric_reads_as_the_parse_reads_it(engine) -> None:
+    # the signs stream's fuzz (seeds 9101-9108; a second call moved it at 3a6ed3a): the walk
+    # builds log(0) from log(0*(1.5 + x2) + 0*x1), which the parse reads as -inf
+    expression = '(log(((0*(1.5 + x2)) + (0*x1))) - ((rootn(x2, 2) - rootn(np.pi, (-3))))^((-2)))'
+    answer = engine.simplify(expression, mode='strict')
+    assert 'log' not in answer and 'inf' in answer, answer
+    assert engine.simplify(answer, mode='strict') == answer
+
+
 # FX-78 L1a lands fully numeric parts on the shorter of the two floats around the exact value. A
 # value computed from two literals or more is such a part, also where its exact value already
 # spells its nearest float; a lone written literal is not a computed part, and since #64 literals
