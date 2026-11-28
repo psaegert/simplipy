@@ -4464,9 +4464,11 @@ pub enum FloatReading {
 fn resolution_verdict(l: &Vs, r: &Vs) -> Option<FloatReading> {
     let finite =
         |v: &Vs| v.has_fin && !v.nan && !v.pinf && !v.ninf && v.lo.is_finite() && v.hi.is_finite();
-    // a side whose enclosure holds no value is certainly undefined there: two such sides agree
-    // (F6), and one beside a finite side reads as its NaN against that side's value
-    // (`acosh(erf(10))`: erf lies in (-1, 1), where acosh has none)
+    // a side whose enclosure holds no value reads as undefined there: two such sides agree (F6),
+    // and one beside a finite side reads as its NaN against that side's value (`acosh(erf(10))`:
+    // erf lies in (-1, 1), where acosh has none). The caller confirms each such side by the table
+    // (`confirmed_verdict`): a point enclosure widens where an operand overflows, and can hold NaN
+    // alone where the true value exists
     let undefined = |v: &Vs| v.nan && !v.has_fin && !v.pinf && !v.ninf;
     match (undefined(l), undefined(r)) {
         (true, true) => return Some(FloatReading::Agree),
@@ -4506,7 +4508,54 @@ pub fn float_resolution_enclosed(
     ops: &Operators,
 ) -> Option<FloatReading> {
     let (lv, rv) = point_enclosures(lhs, rhs, names, env, ops)?;
-    resolution_verdict(&lv, &rv)
+    confirmed_verdict(lhs, rhs, names, env, ops, &lv, &rv)
+}
+
+/// `resolution_verdict` of the two sides' point enclosures `lv`, `rv`, where each side whose
+/// enclosure holds NaN alone is confirmed undefined by the table at the point (its value at the
+/// ordinary precision, `table::class_of`); unconfirmed, `None`. A point enclosure holding NaN alone
+/// is no proof: it widens where an operand overflows, and an operation that reads a widened
+/// operand as a region can hold no value at a point where the true value exists (`pow(x0, 2*x1)`
+/// at x0 = x1 = -1.8e308: 2*x1 is the even integer -3.6e308, finite in the reals, and the power a
+/// tiny positive value, while the enclosure of the exponent reaches -inf).
+fn confirmed_verdict(
+    lhs: &[String],
+    rhs: &[String],
+    names: &[String],
+    env: &[(String, String, String)],
+    ops: &Operators,
+    lv: &Vs,
+    rv: &Vs,
+) -> Option<FloatReading> {
+    let verdict = resolution_verdict(lv, rv)?;
+    let nan_alone = |v: &Vs| v.nan && !v.has_fin && !v.pinf && !v.ninf;
+    let table_undefined = |tokens: &[String]| -> bool {
+        use crate::table::{class_of, val_from_spec, Ctx, Expr};
+        let arity: std::collections::HashMap<String, u8> = tokens
+            .iter()
+            .filter_map(|t| ops.arity_of(t).map(|a| (t.clone(), a)))
+            .collect();
+        let (Ok(e), Some(mut ctx)) = (
+            Expr::compile(tokens, names, &arity),
+            Ctx::new(crate::table::BASE_DPS),
+        ) else {
+            return false;
+        };
+        let Some(vals) = env
+            .iter()
+            .map(|(k, a, b)| val_from_spec(k, a, b, &mut ctx))
+            .collect::<Option<Vec<_>>>()
+        else {
+            return false;
+        };
+        e.eval_float_resolution(&vals, crate::table::BASE_DPS)
+            .and_then(|o| o.value)
+            .is_some_and(|v| class_of(&v).0)
+    };
+    if (nan_alone(lv) && !table_undefined(lhs)) || (nan_alone(rv) && !table_undefined(rhs)) {
+        return None;
+    }
+    Some(verdict)
 }
 
 /// The interval layer's rigorous enclosures of both sides at one point (`point_value_set`).
@@ -4568,7 +4617,7 @@ pub fn float_resolution(
     let enclosed = point_enclosures(lhs, rhs, names, env, ops);
     if let Some(verdict) = enclosed
         .as_ref()
-        .and_then(|(lv, rv)| resolution_verdict(lv, rv))
+        .and_then(|(lv, rv)| confirmed_verdict(lhs, rhs, names, env, ops, lv, rv))
     {
         return verdict;
     }
@@ -4685,8 +4734,8 @@ pub fn float_resolution(
 
 /// One side's double `d` (the left side's where `left`) against the other side's enclosure `enc`
 /// at float resolution: agreement where every double of the enclosure lies within
-/// `table::REALISED_ULP` of `d`, disagreement where none does, the other side's NaN where its
-/// enclosure holds no value; unread otherwise.
+/// `table::REALISED_ULP` of `d`, disagreement where none does; unread otherwise (an enclosure
+/// holding NaN alone too, which is no proof the true value is undefined, `resolution_verdict`).
 fn against_enclosure(enc: &Vs, d: f64, left: bool) -> FloatReading {
     let pair = |e: f64| {
         if left {
@@ -4695,14 +4744,17 @@ fn against_enclosure(enc: &Vs, d: f64, left: bool) -> FloatReading {
             FloatReading::Doubles(e, d)
         }
     };
-    if enc.nan && !enc.has_fin && !enc.pinf && !enc.ninf {
-        return pair(f64::NAN);
-    }
     if !enc.has_fin || enc.nan || enc.pinf || enc.ninf || !enc.lo.is_finite() || !enc.hi.is_finite()
     {
         return FloatReading::Unread;
     }
-    if !d.is_finite() {
+    if d.is_nan() {
+        // the side the table read has no value, the other a finite one: the caller reads the
+        // pair (an extension where the left side is the one without a value, `ceil(erfc(asin(x)))`
+        // at x = 1e5 against `ceil(erfc(x))`, which no affordable reading places)
+        return pair(enc.lo);
+    }
+    if d.is_infinite() {
         return FloatReading::Differ;
     }
     let gap = crate::table::ulp_gap;
@@ -8410,21 +8462,28 @@ mod tests {
     /// `abs` keeps each end's openness, and a side whose enclosure holds no value reads as
     /// undefined at float resolution: two such sides agree.
     #[test]
-    fn abs_keeps_open_ends_and_an_empty_enclosure_is_undefined() {
+    fn abs_keeps_open_ends_and_an_enclosure_of_nan_alone_is_read_with_the_table() {
         let r = u_abs(&Vs::interval(-1.0, -0.99, true, false));
         assert_eq!((r.lo, r.hi, r.lo_open, r.hi_open), (0.99, 1.0, false, true));
         let r = u_step(&u_abs(&Vs::interval(-1.0, -0.99, true, false)), f64::floor);
         assert_eq!((r.lo, r.hi), (0.0, 0.0));
-        let mut undefined = Vs::empty();
-        undefined.nan = true;
+        // an enclosure holding NaN alone reads as undefined, which the caller confirms by the
+        // table (`confirmed_verdict`); against a finite double the table read it decides nothing
+        let mut nan_alone = Vs::empty();
+        nan_alone.nan = true;
         assert_eq!(
-            resolution_verdict(&undefined, &undefined),
+            resolution_verdict(&nan_alone, &nan_alone),
             Some(FloatReading::Agree)
         );
-        let one = Vs::constant(1.0);
+        assert_eq!(
+            against_enclosure(&nan_alone, 1.0, true),
+            FloatReading::Unread
+        );
+        // a side the table read as undefined against a finite enclosure: the pair, for the
+        // caller to read (an extension where the undefined side is the left one)
         assert!(matches!(
-            resolution_verdict(&undefined, &one),
-            Some(FloatReading::Doubles(a, b)) if a.is_nan() && b == 1.0
+            against_enclosure(&Vs::constant(1.0), f64::NAN, true),
+            FloatReading::Doubles(a, b) if a.is_nan() && b == 1.0
         ));
     }
 
