@@ -28,12 +28,76 @@ use super::*;
 /// spelling is no number of the f64 domain refuse (fail-closed);
 /// non-finite values
 /// never fold.
+///
+/// A COMPUTED VALUE (FX-78 L1a): L1a lands fully numeric parts on the shorter of the two floats
+/// around the exact value, and a value computed from literals (a sum, product or quotient of two
+/// or more) is such a part, so it takes the shorter float also where its exact value already
+/// spells its nearest one: `1.000602477555869 + 6.23278492333406` is exactly `7.233387400889929`
+/// and lands on `7.23338740088993`, float64's own sum. A lone written literal is not a computed
+/// part, and since #64 literals read exactly as written, so it keeps its spelling: a value is
+/// computed where the call's input writes no literal of its magnitude ([`WrittenLiterals`]).
 pub fn lossy_literal(r: &Rat) -> Option<Rat> {
+    lossy_literal_of(r, computed_value(r))
+}
+
+/// [`lossy_literal`] for a value known to be computed, wherever it is read.
+pub fn lossy_computed(r: &Rat) -> Option<Rat> {
+    lossy_literal_of(r, true)
+}
+
+thread_local! {
+    /// The magnitudes of the literals the call's input writes, while the call runs
+    /// ([`WrittenLiterals`]); `None` outside a call, where every value keeps its spelling.
+    static WRITTEN: std::cell::RefCell<Option<rustc_hash::FxHashSet<Rat>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// THE LITERALS A CALL'S INPUT WRITES: the parse records each decimal literal it reads
+/// ([`record_written`]) while the scope is open, and a value [`lossy_literal`] meets is computed
+/// where none of them has its magnitude. The engine opens one scope per call (simplify, and the
+/// complexity readings, which read the walk's start); a nested scope restores the outer one.
+pub struct WrittenLiterals {
+    outer: Option<rustc_hash::FxHashSet<Rat>>,
+}
+
+impl WrittenLiterals {
+    pub fn open() -> Self {
+        let outer = WRITTEN.with(|w| w.borrow_mut().replace(rustc_hash::FxHashSet::default()));
+        WrittenLiterals { outer }
+    }
+}
+
+impl Drop for WrittenLiterals {
+    fn drop(&mut self) {
+        let outer = self.outer.take();
+        WRITTEN.with(|w| *w.borrow_mut() = outer);
+    }
+}
+
+/// A decimal literal the input writes (the parse, `convert`).
+pub(crate) fn record_written(r: &Rat) {
+    WRITTEN.with(|w| {
+        if let Some(set) = w.borrow_mut().as_mut() {
+            set.insert(r.abs());
+        }
+    });
+}
+
+/// Is `r` computed: does the open call's input write no literal of its magnitude?
+fn computed_value(r: &Rat) -> bool {
+    WRITTEN.with(|w| {
+        w.borrow()
+            .as_ref()
+            .is_some_and(|set| !set.contains(&r.abs()))
+    })
+}
+
+fn lossy_literal_of(r: &Rat, computed: bool) -> Option<Rat> {
     let (y, other) = r.float_bracket()?;
     // Rust's `{:?}` for f64 is the shortest string that round-trips, which is precisely the
     // spelling whose f64 reading is this value again.
     let snapped = Rat::parse_decimal(&format!("{y:?}"))?;
-    if snapped == *r {
+    if snapped == *r && !computed {
         return None;
     }
     let snapped = match other.and_then(|o| Rat::parse_decimal(&format!("{o:?}"))) {
@@ -52,9 +116,18 @@ pub fn lossy_literal(r: &Rat) -> Option<Rat> {
 /// `8987742437.988483*x1` in permissive, dearer by a tenth of a bit). A decimal lands on a float,
 /// and the reciprocal of an integer keeps the integer's exact spelling (`x/89875517873681764`).
 pub fn lossy_coefficient(r: &Rat) -> Option<Rat> {
+    lossy_coefficient_of(r, computed_value(r))
+}
+
+/// [`lossy_coefficient`] for a coefficient known to be computed ([`lossy_literal`]).
+pub fn lossy_coefficient_computed(r: &Rat) -> Option<Rat> {
+    lossy_coefficient_of(r, true)
+}
+
+fn lossy_coefficient_of(r: &Rat, computed: bool) -> Option<Rat> {
     let (y, other) = r.float_bracket()?;
     let snapped = Rat::parse_decimal(&format!("{y:?}"))?;
-    if snapped == *r {
+    if snapped == *r && !computed {
         return None;
     }
     let mut best = snapped;

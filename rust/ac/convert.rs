@@ -770,6 +770,7 @@ pub(crate) fn parse_leaf_token(t: Tok, s: &str, view: &TokenView) -> Ex {
         return Ex::Const(super::expr::ConstName(Some(t)));
     }
     if let Some(r) = Rat::parse_decimal(s) {
+        super::expr::record_written(&r);
         return Ex::Num(r);
     }
     // The tagged form's exact-fraction leaves: "1/3", "-7/4" (the numeral grammar's
@@ -784,6 +785,7 @@ pub(crate) fn parse_leaf_token(t: Tok, s: &str, view: &TokenView) -> Ex {
     // SYMBOL while "(-1)" and bare "1/3" were numbers).
     if let Some(inner) = s.strip_prefix('(').and_then(|x| x.strip_suffix(')')) {
         if let Some(r) = Rat::parse_decimal(inner) {
+            super::expr::record_written(&r);
             return Ex::Num(r);
         }
         if let Some(r) = fraction_literal(inner) {

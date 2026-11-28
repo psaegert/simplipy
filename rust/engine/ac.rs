@@ -1666,6 +1666,9 @@ impl Engine {
         pbare.ground_first = Some(&ground_first);
         let mut bare = Cx::bare(&view);
         bare.mode = canon_mode;
+        // the literals it writes keep their spelling, values computed from them land
+        // (`expr::WrittenLiterals`), as in the walk
+        let _written = crate::ac::expr::WrittenLiterals::open();
         let e = from_prefix(&toks, &pbare)?;
         Some(complexity(&canon(e, &bare), &view))
     }
@@ -2009,6 +2012,9 @@ impl Engine {
             self.ground_first_answer(span, ask, ctx, mode, fold_tr)
         };
         pbare.ground_first = Some(&ground_first);
+        // the literals it writes keep their spelling, values computed from them land
+        // (`expr::WrittenLiterals`), as in the walk
+        let _written = crate::ac::expr::WrittenLiterals::open();
         let e = land_root(canon(from_prefix(&toks, &pbare)?, &cx), &cx);
         let mu = complexity(&e, &view);
         Some((e, mu))
@@ -2242,6 +2248,9 @@ impl Engine {
         if cx.f64_semantics() {
             pbare.cert_region = Some(&czn);
         }
+        // THE LITERALS THE INPUT WRITES keep their spelling for the whole call; a value computed
+        // from them lands on the shorter of its two floats (`expr::WrittenLiterals`, FX-78 L1a)
+        let _written = crate::ac::expr::WrittenLiterals::open();
         let Some(e0) = from_prefix(&toks, &pbare) else {
             return (ctx, None);
         };

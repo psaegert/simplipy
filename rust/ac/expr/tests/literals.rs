@@ -22,6 +22,37 @@ fn a_landed_literal_takes_the_shorter_of_its_two_floats() {
     );
 }
 
+/// FX-78 L1a: a value computed from two literals or more lands on the shorter of the two floats
+/// around its exact value, also where that exact value already spells its nearest float; a lone
+/// written literal is not a computed part, and since #64 literals read exactly as written, so it
+/// keeps its spelling.
+#[test]
+fn a_computed_value_lands_on_the_shorter_float_a_written_literal_stays() {
+    let d = |s: &str| Rat::parse_decimal(s).unwrap();
+    // 1.000602477555869 + 6.23278492333406, exactly
+    let sum = d("7.233387400889929");
+    assert_eq!(lossy_computed(&sum), Some(d("7.23338740088993")));
+    assert_eq!(
+        lossy_coefficient_computed(&sum),
+        Some(d("7.23338740088993"))
+    );
+    assert_eq!(lossy_literal(&sum), None);
+    assert_eq!(lossy_coefficient(&sum), None);
+    // a landed value never moves again
+    assert_eq!(lossy_computed(&d("7.23338740088993")), None);
+    // a value that is a float exactly has no other float around it
+    assert_eq!(lossy_computed(&d("0.5")), None);
+    // inside a call, a value is computed where the input writes no literal of its magnitude
+    {
+        let _written = WrittenLiterals::open();
+        assert_eq!(lossy_literal(&sum), Some(d("7.23338740088993")));
+        record_written(&d("-7.233387400889929"));
+        assert_eq!(lossy_literal(&sum), None);
+        assert_eq!(lossy_coefficient(&sum), None);
+    }
+    assert_eq!(lossy_literal(&sum), None);
+}
+
 /// A quotient by a decimal lands as the reciprocal of a float around its reciprocal where that
 /// prints shorter than both floats around itself (FX-78 L2: strict's `x/c`); a decimal, however
 /// long, lands on a float, and a landed reciprocal never moves again.

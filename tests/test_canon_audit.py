@@ -297,6 +297,29 @@ def test_an_atan2_arguments_fully_numeric_part_is_read_whole(engine, expression)
     assert engine.simplify(answer, mode='strict') == answer
 
 
+# FX-78 L1a lands fully numeric parts on the shorter of the two floats around the exact value. A
+# value computed from two literals or more is such a part, also where its exact value already
+# spells its nearest float; a lone written literal is not a computed part, and since #64 literals
+# read exactly as written, so it keeps its spelling.
+@pytest.mark.parametrize('expression, answer', [
+    # a sum: exactly 7.233387400889929, float64's sum and the shorter float 7.23338740088993
+    ('x1 + 1.000602477555869 + 6.23278492333406', 'x1 + 7.23338740088993'),
+    # a quotient (t81_train 46070's shape): exactly 14.413620268465229, the shorter float
+    # 14.41362026846523
+    ('x1*28.827240536930458/2', '14.41362026846523*x1'),
+])
+def test_a_computed_value_lands_on_the_shorter_float(engine, expression, answer) -> None:
+    assert engine.simplify(expression, mode='permissive') == answer
+    assert engine.simplify(answer, mode='permissive') == answer
+
+
+@pytest.mark.parametrize('expression', ['x1 + 6.286223954398879', '6.286223954398879*x1'])
+def test_a_written_literal_keeps_its_spelling(engine, expression) -> None:
+    # 6.286223954398879 is the shortest spelling of its own double, whose neighbour
+    # 6.28622395439888 prints shorter: a written literal is not a computed part
+    assert '6.286223954398879' in engine.simplify(expression, mode='permissive')
+
+
 @pytest.mark.parametrize('expression', ['(-0.0)^3', '(0*(-2))^3'])
 def test_a_fully_numeric_odd_power_of_a_negative_zero_folds(engine, expression) -> None:
     # canon-3 (unfolded at 3a6ed3a): pow(-0.0, 3) is priced as the -0 it is, its sign bit kept
