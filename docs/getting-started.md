@@ -46,9 +46,12 @@ float64 rounds badly (near a pole, a jump or a saturation) the answer can differ
 evaluation of your input by more than rounding. Where only a step's answer overflows or
 underflows, to an infinity, 0 or NaN that is not its true value, strict refuses the step. The
 training-only `Mode.permissive` reads the reals' values and trades soundness for recall:
-`atanh(tanh(t)) → t` is true for every real `t`
-yet returns `inf` in float64 once `tanh` saturates to exactly `1.0` at large `|t|`, so strict
-does not serve it and permissive does. The `real` mode is retired: naming it raises. The
+`atanh(tanh(t)) → t` is true for every real `t` yet returns `inf` in float64 once `tanh`
+saturates to exactly `1.0` at large `|t|`, so strict does not serve it and permissive does.
+Permissive does not promise float64's behaviour: `2*sin(x)*cos(x) → sin(2*x)` is in permissive
+but not in strict, because `2*x` overflows for `|x| > 9e307`, where the answer is NaN while the
+input is finite. Use strict when float64's range matters. The `real` mode is retired: naming it
+raises. The
 [simplification guide](guides/simplify.md) covers the modes, the search
 budget, and the guarantee the engine actually makes.
 

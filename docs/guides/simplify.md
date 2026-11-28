@@ -522,8 +522,13 @@ rounding, though never in kind. The answer is then the closer of the two to the 
 Overflow and underflow are a special case. An operation overflows when its operands and its
 exact value are finite but its float is `±inf` (`exp(800)`), and underflows when its exact
 value is nonzero but its float is zero or subnormal (`exp(-800)`). At a point where an
-operation of either side does, a rewrite may give the true value instead of the evaluator's,
-which is what the canonical constructors have always done:
+operation of the input does, a rewrite may give the true value instead of the evaluator's,
+which is what the canonical constructors have always done. An operation of the answer alone
+excuses nothing: where only the answer overflows or underflows, to an infinity, 0 or NaN that is
+not its true value, the rule is not in the `strict` set (`exp(-0.1*x0)` and
+`rootn(exp(x0), -10)` at x0 = -800: 5.5e34 against `inf`; `2*sin(x0)*cos(x0)` and
+`sin(2*x0)` past |x0| = 9e307, where `2*x0` overflows and the answer is NaN; both are in
+`permissive`, whose promise is the reals):
 
 ```python
 engine.simplify('exp(x0)/exp(x0)')        # -> '1'    (inf/inf is nan in float64 past x0 = 709.78)
