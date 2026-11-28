@@ -136,9 +136,14 @@ pub fn add(items: Vec<Ex>, cx: &Cx) -> Ex {
     // remains may be `-0` on a region, the sum keeps a `+0` term.
     let mut owes_zero = f64_zero_signs(cx) && !lits.is_empty();
     let mut acc = Rat::ZERO;
+    // the sum of the literals is pure where they are (`literals::record_pure`)
+    let summed = (lits.len() >= 2).then(|| lits.clone());
     let mut lits = literal_partition_sum(lits, ground_bag, cx);
     if lits.len() == 1 {
         acc = lits.pop().unwrap();
+        if let Some(summed) = &summed {
+            record_pure(summed, &acc);
+        }
     } else {
         acc_overflow.extend(lits.into_iter().map(Ex::Num));
     }
@@ -350,9 +355,18 @@ pub fn add(items: Vec<Ex>, cx: &Cx) -> Ex {
         for mut pool in pools {
             // Each coefficient may be a refused partition, folded by `Coef::checked_add`.
             pool.retain(|c| !c.is_zero());
-            for c in
-                crate::ac::rat::partition_by(pool, Coef::order, Coef::checked_add, Coef::is_zero)
-            {
+            // one coefficient summed from several is pure where they are (`literals::record_pure`)
+            let summed: Option<Vec<Rat>> = (pool.len() >= 2)
+                .then(|| pool.iter().map(Coef::rat).collect())
+                .flatten();
+            let parts =
+                crate::ac::rat::partition_by(pool, Coef::order, Coef::checked_add, Coef::is_zero);
+            if let (Some(summed), [one]) = (&summed, parts.as_slice()) {
+                if let Some(r) = one.rat() {
+                    record_pure(summed, &r);
+                }
+            }
+            for c in parts {
                 // a fully cancelled bucket leaves nothing: 0 * (finite-a.e. t) -> 0 licensed
                 let t = if rebuilt && !c.is_zero() {
                     let mut items = c.items();
@@ -810,7 +824,11 @@ fn divide_terms(terms: &[Ex], u: &Coef, cx: &Cx) -> Option<Vec<Ex>> {
             Ex::Num(r) => Ex::Num(Coef::of(r).over(u)?.rat()?),
             _ => {
                 let (c, key) = term_split(t.clone(), cx.view);
-                term_join(c.over(u)?, key, cx)
+                let q = c.over(u)?;
+                if let (Some(a), Some(b), Some(r)) = (c.rat(), u.rat(), q.rat()) {
+                    record_pure(&[a, b], &r);
+                }
+                term_join(q, key, cx)
             }
         };
         divided.push(d);

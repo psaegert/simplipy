@@ -22,12 +22,10 @@ fn a_landed_literal_takes_the_shorter_of_its_two_floats() {
     );
 }
 
-/// FX-78 L1a: a value computed from two literals or more lands on the shorter of the two floats
-/// around its exact value, also where that exact value already spells its nearest float; a lone
-/// written literal is not a computed part, and since #64 literals read exactly as written, so it
-/// keeps its spelling.
+/// FX-78 L1a: every number the input writes keeps its spelling; every pure number lands once on
+/// one of the two doubles around its exact value; a landed number never lands again.
 #[test]
-fn a_computed_value_lands_on_the_shorter_float_a_written_literal_stays() {
+fn a_pure_number_lands_once_a_written_one_keeps_its_spelling() {
     let d = |s: &str| Rat::parse_decimal(s).unwrap();
     // 1.000602477555869 + 6.23278492333406, exactly
     let sum = d("7.233387400889929");
@@ -42,25 +40,39 @@ fn a_computed_value_lands_on_the_shorter_float_a_written_literal_stays() {
     assert_eq!(lossy_computed(&d("7.23338740088993")), None);
     // a value that is a float exactly has no other float around it
     assert_eq!(lossy_computed(&d("0.5")), None);
-    // inside a call, a value is computed where the input writes no literal of its magnitude
+    // inside a call, a value lands so only where it is pure: the exact result of arithmetic on
+    // written numbers; a written number keeps its spelling
     {
-        let _written = WrittenLiterals::open();
+        let _numbers = CallNumbers::open();
+        assert_eq!(lossy_literal(&sum), None);
+        let (a, b) = (d("1.000602477555869"), d("6.23278492333406"));
+        record_written(&a);
+        record_written(&b);
+        record_pure(&[a, b], &sum);
+        assert_eq!(standing(&sum), Standing::Pure);
         assert_eq!(lossy_literal(&sum), Some(d("7.23338740088993")));
         record_written(&d("-7.233387400889929"));
         assert_eq!(lossy_literal(&sum), None);
-        assert_eq!(lossy_coefficient(&sum), None);
     }
     assert_eq!(lossy_literal(&sum), None);
-    // a landed value lands once: 1/15.945108046060103 lands on 0.06271515985412789, which spells
-    // its nearest float, and stays there though 0.0627151598541279 prints shorter
+    // a landed number never lands again, nor does its exact reciprocal; a number derived from it
+    // otherwise stands as any other
     with_view(|view| {
-        let _written = WrittenLiterals::open();
+        let _numbers = CallNumbers::open();
         let mut lossy = Cx::bare(view);
         lossy.mode = RuleMode::Permissive;
         let inv = d("15.945108046060103").checked_inv().unwrap();
         let landed = land(inv, &lossy);
         assert_eq!(landed, d("0.06271515985412789"));
+        assert_eq!(standing(&landed), Standing::Landed);
         assert_eq!(lossy_literal(&landed), None);
+        let back = landed.checked_inv().unwrap();
+        assert_eq!(lossy_literal(&back), None);
+        assert_eq!(lossy_coefficient(&back), None);
+        let thrice = landed.checked_mul(&Rat::int(3)).unwrap();
+        assert_eq!(standing(&thrice), Standing::Other);
+        record_pure(&[landed.clone(), Rat::int(3)], &thrice);
+        assert_eq!(standing(&thrice), Standing::Other);
     });
 }
 

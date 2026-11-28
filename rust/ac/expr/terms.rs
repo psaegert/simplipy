@@ -655,6 +655,9 @@ pub(super) fn scale_term(t: &Ex, r: &Coef, cx: &Cx) -> Option<Ex> {
         _ => {
             let (c, key) = term_split(t.clone(), cx.view);
             let p = c.times(r);
+            if let (Some(a), Some(b), Some(q)) = (c.rat(), r.rat(), p.rat()) {
+                record_pure(&[a, b], &q);
+            }
             if p.is_zero() {
                 // r == 0 (term_split never yields c == 0): the kept-zero licence
                 // decision belongs to mul() -- see the doc above.

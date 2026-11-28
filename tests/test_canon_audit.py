@@ -309,10 +309,10 @@ def test_a_part_a_step_builds_fully_numeric_reads_as_the_parse_reads_it(engine) 
     assert engine.simplify(answer, mode='strict') == answer
 
 
-# FX-78 L1a lands fully numeric parts on the shorter of the two floats around the exact value. A
-# value computed from two literals or more is such a part, also where its exact value already
-# spells its nearest float; a lone written literal is not a computed part, and since #64 literals
-# read exactly as written, so it keeps its spelling.
+# FX-78 L1a: every number the input writes keeps its spelling; every pure number (the exact result
+# of arithmetic on written numbers alone) lands once on one of the two doubles around its exact
+# value, the cheaper even where that value already spells its nearest double; a landed number never
+# lands again.
 @pytest.mark.parametrize('expression, answer', [
     # a sum: exactly 7.233387400889929, float64's sum and the shorter float 7.23338740088993
     ('x1 + 1.000602477555869 + 6.23278492333406', 'x1 + 7.23338740088993'),

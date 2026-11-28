@@ -29,73 +29,150 @@ use super::*;
 /// non-finite values
 /// never fold.
 ///
-/// A COMPUTED VALUE (FX-78 L1a): L1a lands fully numeric parts on the shorter of the two floats
-/// around the exact value, and a value computed from literals (a sum, product or quotient of two
-/// or more) is such a part, so it takes the shorter float also where its exact value already
-/// spells its nearest one: `1.000602477555869 + 6.23278492333406` is exactly `7.233387400889929`
-/// and lands on `7.23338740088993`, float64's own sum. A lone written literal is not a computed
-/// part, and since #64 literals read exactly as written, so it keeps its spelling; nor is a value
-/// already landed, which lands once (ρ stays idempotent): a value is computed where neither the
-/// call's input writes nor a landing wrote a literal of its magnitude ([`WrittenLiterals`]).
+/// EVERY NUMBER THE INPUT WRITES KEEPS ITS SPELLING; EVERY PURE NUMBER LANDS ONCE ON ONE OF THE TWO
+/// DOUBLES AROUND ITS EXACT VALUE; A LANDED NUMBER NEVER LANDS AGAIN ([`CallNumbers`], FX-78 L1a).
+///
+/// - Written: since #64 literals read exactly as written; a written literal that is no shortest
+///   float spelling lands on one of the two doubles around its value, as it always did.
+/// - Pure: the exact result of arithmetic on written literals alone (a sum's constant, a
+///   product's or a term's coefficient, a quotient; integers and small fractions count as
+///   written). Its exact value is the true value of the input's fully numeric part, so it takes
+///   the cheaper of the two doubles around it even where that value already spells its nearest
+///   double: `1.000602477555869 + 6.23278492333406` is exactly `7.233387400889929` and lands on
+///   `7.23338740088993`, float64's own sum.
+/// - Landed: a landing's result (and a ground fold's float) is settled, and so is the exact
+///   reciprocal of one: where the walk needs `1/c` for a landed `c = 1/d` (permissive's L2 lands
+///   a coefficient as the reciprocal of a float `d`), it writes `d`, the float that landing chose,
+///   exactly, and never the float beside it.
+/// - Any other number is derived from a landed one by further arithmetic (`3*c`, `c + 1`): it lands
+///   where every literal lands ([`land`]: a sum's constant, a coefficient, a function's argument, a
+///   power's operand, the root) by the rule base always had, on the cheaper of the two doubles
+///   around its own exact value where that value is no float spelling, and keeps a float
+///   spelling. Its exact value is already off the input's by the landings before it, which is
+///   base's own cascade; the census's true-bracket check (`tbracket.py`) counts it.
 pub fn lossy_literal(r: &Rat) -> Option<Rat> {
-    lossy_literal_of(r, computed_value(r))
+    match standing(r) {
+        Standing::Landed => None,
+        Standing::Pure => lossy_literal_of(r, true),
+        Standing::Written | Standing::Other => lossy_literal_of(r, false),
+    }
 }
 
-/// [`lossy_literal`] for a value known to be computed, wherever it is read.
+/// [`lossy_literal`] for a pure value, wherever it is read.
 pub fn lossy_computed(r: &Rat) -> Option<Rat> {
     lossy_literal_of(r, true)
 }
 
+/// Where a number stands in the open call ([`lossy_literal`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Standing {
+    Written,
+    Pure,
+    Landed,
+    Other,
+}
+
+/// The magnitudes of the numbers of the open call.
+#[derive(Default)]
+struct Numbers {
+    written: rustc_hash::FxHashSet<Rat>,
+    pure: rustc_hash::FxHashSet<Rat>,
+    landed: rustc_hash::FxHashSet<Rat>,
+}
+
 thread_local! {
-    /// The magnitudes of the literals the call's input writes and of every value landed since,
-    /// while the call runs ([`WrittenLiterals`]); `None` outside a call, where every value that
-    /// spells its nearest float keeps its spelling.
-    static WRITTEN: std::cell::RefCell<Option<rustc_hash::FxHashSet<Rat>>> =
-        const { std::cell::RefCell::new(None) };
+    /// The numbers of the open call ([`CallNumbers`]); `None` outside a call, where every number
+    /// stands as [`Standing::Other`].
+    static NUMBERS: std::cell::RefCell<Option<Numbers>> = const { std::cell::RefCell::new(None) };
 }
 
-/// THE LITERALS A CALL'S INPUT WRITES, AND THE VALUES IT LANDED: the parse records each decimal
-/// literal it reads, and every landing and every ground fold its result ([`record_written`]),
-/// while the scope is open; a value [`lossy_literal`] meets is computed where none of them has
-/// its magnitude. A landed value is so a shortest float spelling that moves no more: without
-/// it, a value landed once would land again on the neighbouring float, and again, each time a
-/// constructor met it. The engine opens one scope per call (simplify, and the
-/// complexity readings, which read the walk's start); a nested scope restores the outer one.
-pub struct WrittenLiterals {
-    outer: Option<rustc_hash::FxHashSet<Rat>>,
+/// THE NUMBERS OF A CALL: the parse records each decimal literal the input writes
+/// ([`record_written`]), the constructors each exact result of arithmetic on written or pure
+/// numbers ([`record_pure`]), every landing and the walk's ground fold each float they write
+/// ([`record_landed`]). The engine opens one scope per call (simplify, and the complexity
+/// readings, which read the walk's start); a nested scope restores the outer one.
+pub struct CallNumbers {
+    outer: Option<Numbers>,
 }
 
-impl WrittenLiterals {
+impl CallNumbers {
     pub fn open() -> Self {
-        let outer = WRITTEN.with(|w| w.borrow_mut().replace(rustc_hash::FxHashSet::default()));
-        WrittenLiterals { outer }
+        let outer = NUMBERS.with(|n| n.borrow_mut().replace(Numbers::default()));
+        CallNumbers { outer }
     }
 }
 
-impl Drop for WrittenLiterals {
+impl Drop for CallNumbers {
     fn drop(&mut self) {
         let outer = self.outer.take();
-        WRITTEN.with(|w| *w.borrow_mut() = outer);
+        NUMBERS.with(|n| *n.borrow_mut() = outer);
     }
 }
 
-/// A decimal literal the input writes (the parse, `convert`), or a value a landing or a ground
-/// fold wrote.
+/// A decimal literal the input writes (the parse, `convert`).
 pub(crate) fn record_written(r: &Rat) {
-    WRITTEN.with(|w| {
-        if let Some(set) = w.borrow_mut().as_mut() {
-            set.insert(r.abs());
+    NUMBERS.with(|n| {
+        if let Some(n) = n.borrow_mut().as_mut() {
+            n.written.insert(r.abs());
         }
     });
 }
 
-/// Is `r` computed: does the open call's input write no literal of its magnitude?
-fn computed_value(r: &Rat) -> bool {
-    WRITTEN.with(|w| {
-        w.borrow()
-            .as_ref()
-            .is_some_and(|set| !set.contains(&r.abs()))
+/// A float a landing or the walk's ground fold wrote.
+pub(crate) fn record_landed(r: &Rat) {
+    NUMBERS.with(|n| {
+        if let Some(n) = n.borrow_mut().as_mut() {
+            n.landed.insert(r.abs());
+        }
+    });
+}
+
+/// The exact result of arithmetic on `operands` (a sum, a product, a quotient of numbers): pure
+/// where every operand is written or pure ([`Standing`]).
+pub(crate) fn record_pure(operands: &[Rat], result: &Rat) {
+    if operands.len() < 2 {
+        return;
+    }
+    NUMBERS.with(|n| {
+        if let Some(n) = n.borrow_mut().as_mut() {
+            if operands
+                .iter()
+                .all(|r| matches!(standing_in(n, r), Standing::Written | Standing::Pure))
+            {
+                n.pure.insert(result.abs());
+            }
+        }
+    });
+}
+
+/// Where `r` stands in the open call.
+pub(crate) fn standing(r: &Rat) -> Standing {
+    NUMBERS.with(|n| match n.borrow().as_ref() {
+        Some(n) => standing_in(n, r),
+        None => Standing::Other,
     })
+}
+
+fn standing_in(n: &Numbers, r: &Rat) -> Standing {
+    let a = r.abs();
+    let landed = n.landed.contains(&a) || a.checked_inv().is_some_and(|i| n.landed.contains(&i));
+    if landed {
+        Standing::Landed
+    } else if n.written.contains(&a) || exact_constant(&a) {
+        Standing::Written
+    } else if n.pure.contains(&a) {
+        Standing::Pure
+    } else {
+        Standing::Other
+    }
+}
+
+/// An integer or a small fraction, the exact numbers rules and the constructors write themselves
+/// (`2`, `1/2`, `-1/3`): read as written.
+fn exact_constant(a: &Rat) -> bool {
+    use num_traits::Signed;
+    let (p, q) = a.big_parts();
+    q <= BigInt::from(1000) && p.abs() <= BigInt::from(1_000_000)
 }
 
 fn lossy_literal_of(r: &Rat, computed: bool) -> Option<Rat> {
@@ -122,10 +199,14 @@ fn lossy_literal_of(r: &Rat, computed: bool) -> Option<Rat> {
 /// `8987742437.988483*x1` in permissive, dearer by a tenth of a bit). A decimal lands on a float,
 /// and the reciprocal of an integer keeps the integer's exact spelling (`x/89875517873681764`).
 pub fn lossy_coefficient(r: &Rat) -> Option<Rat> {
-    lossy_coefficient_of(r, computed_value(r))
+    match standing(r) {
+        Standing::Landed => None,
+        Standing::Pure => lossy_coefficient_of(r, true),
+        Standing::Written | Standing::Other => lossy_coefficient_of(r, false),
+    }
 }
 
-/// [`lossy_coefficient`] for a coefficient known to be computed ([`lossy_literal`]).
+/// [`lossy_coefficient`] for a pure coefficient ([`lossy_literal`]).
 pub fn lossy_coefficient_computed(r: &Rat) -> Option<Rat> {
     lossy_coefficient_of(r, true)
 }
@@ -224,8 +305,8 @@ fn land_with(r: Rat, cx: &Cx, lossy: fn(&Rat) -> Option<Rat>) -> Rat {
             if crate::ac::rules::folds_logged() {
                 crate::ac::rules::log_fold("literal", vec![Ex::Num(r)], Ex::Num(s.clone()));
             }
-            // a landed value is settled: it lands once, never again ([`WrittenLiterals`])
-            record_written(&s);
+            // a landed number never lands again ([`lossy_literal`])
+            record_landed(&s);
             s
         }
         None => r,

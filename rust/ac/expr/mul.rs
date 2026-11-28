@@ -440,9 +440,14 @@ fn mul_assembled(items: Vec<Ex>, cx: &Cx, decide: bool) -> Ex {
     // multiplied as far as the products stay representable, as a fixed point a re-read
     // reproduces; the sign stays on the coefficient slot below.
     let mut coeff = Rat::ONE;
+    // the product of the literals is pure where they are (`literals::record_pure`)
+    let multiplied = (nums.len() >= 2).then(|| nums.clone());
     let mut nums = literal_partition_product(nums, ground_bag, cx);
     if nums.len() == 1 {
         coeff = nums.pop().unwrap();
+        if let Some(multiplied) = &multiplied {
+            record_pure(multiplied, &coeff);
+        }
     } else {
         coeff_overflow.extend(nums.into_iter().map(Ex::Num));
     }
