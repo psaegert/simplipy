@@ -2444,6 +2444,9 @@ impl Engine {
                 "explored endpoint is not serialization-stable: {current:?}"
             );
         }
+        // The answer's pure numbers land once, here, on the cheaper of the two doubles around
+        // their exact values (`expr::land_pure_numbers`, FX-78 L1a).
+        let current = crate::ac::expr::land_pure_numbers(current, &cx);
         // LOSSY OUTPUT PROJECTION: the returned endpoint gets the
         // mu-cheaper reciprocal spelling (`(a*b)^-1` vs `a^-1 * b^-1`) where the joined
         // form wins. Boundary-only by design: the chain above runs entirely in the

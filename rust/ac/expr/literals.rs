@@ -36,10 +36,14 @@ use super::*;
 ///   float spelling lands on one of the two doubles around its value, as it always did.
 /// - Pure: the exact result of arithmetic on written literals alone (a sum's constant, a
 ///   product's or a term's coefficient, a quotient; integers and small fractions count as
-///   written). Its exact value is the true value of the input's fully numeric part, so it takes
-///   the cheaper of the two doubles around it even where that value already spells its nearest
-///   double: `1.000602477555869 + 6.23278492333406` is exactly `7.233387400889929` and lands on
-///   `7.23338740088993`, float64's own sum.
+///   written). Its exact value is the true value of the input's fully numeric part. Where it
+///   lands as any literal lands (no float spelling), it lands on the cheaper of the two doubles
+///   around it, as base always did. Where its exact value already spells its nearest double, it
+///   keeps that exact value through the walk, so whatever the walk computes from it is computed
+///   from the true value, and it lands once, at the answer, on the cheaper of the two doubles
+///   around it ([`land_pure_numbers`]): `x1 + 1.000602477555869 + 6.23278492333406` is exactly
+///   `x1 + 7.233387400889929` and lands on `x1 + 7.23338740088993`, float64's own sum. Landing it
+///   earlier would make every number computed from it land off the input's true bracket.
 /// - Landed: a landing's result (and a ground fold's float) is settled, and so is the exact
 ///   reciprocal of one: where the walk needs `1/c` for a landed `c = 1/d` (permissive's L2 lands
 ///   a coefficient as the reciprocal of a float `d`), it writes `d`, the float that landing chose,
@@ -53,8 +57,74 @@ use super::*;
 pub fn lossy_literal(r: &Rat) -> Option<Rat> {
     match standing(r) {
         Standing::Landed => None,
-        Standing::Pure => lossy_literal_of(r, true),
-        Standing::Written | Standing::Other => lossy_literal_of(r, false),
+        Standing::Written | Standing::Pure | Standing::Other => lossy_literal_of(r, false),
+    }
+}
+
+/// THE ANSWER'S PURE NUMBERS LAND, ONCE ([`lossy_literal`]): every pure number of the answer that
+/// is no operand of a fully numeric node (which the ground evaluator values whole) takes the
+/// cheaper of the two doubles around its exact value, which is the input's true value, and the
+/// state is built again. The walk's answer in `permissive`; elsewhere `e` unchanged.
+pub fn land_pure_numbers(e: Ex, cx: &Cx) -> Ex {
+    if !cx.permits(Permissive::LiteralToFloat) {
+        return e;
+    }
+    let mut changed = false;
+    let out = land_pure_in(e, cx, false, &mut changed);
+    if changed {
+        canon(out, cx)
+    } else {
+        out
+    }
+}
+
+fn land_pure_in(e: Ex, cx: &Cx, in_ground: bool, changed: &mut bool) -> Ex {
+    let ground = |n: &Ex| !n.has_measure_space(cx.view) && !n.contains_wildcard(cx.view);
+    match e {
+        Ex::Num(r) if !in_ground && standing(&r) == Standing::Pure => match lossy_computed(&r) {
+            Some(s) => {
+                if crate::ac::rules::folds_logged() {
+                    crate::ac::rules::log_fold("literal", vec![Ex::Num(r)], Ex::Num(s.clone()));
+                }
+                record_landed(&s);
+                *changed = true;
+                Ex::Num(s)
+            }
+            None => Ex::Num(r),
+        },
+        Ex::Add(v) => {
+            let g = ground(&Ex::Add(v.clone()));
+            Ex::Add(
+                v.into_iter()
+                    .map(|m| land_pure_in(m, cx, g, changed))
+                    .collect(),
+            )
+        }
+        Ex::Mul(v) => {
+            let g = ground(&Ex::Mul(v.clone()));
+            Ex::Mul(
+                v.into_iter()
+                    .map(|m| land_pure_in(m, cx, g, changed))
+                    .collect(),
+            )
+        }
+        Ex::Fun(f, v) => {
+            let g = v.iter().all(ground);
+            Ex::Fun(
+                f,
+                v.into_iter()
+                    .map(|m| land_pure_in(m, cx, g, changed))
+                    .collect(),
+            )
+        }
+        Ex::Pow(b, k) => {
+            let g = ground(&b) && ground(&k);
+            Ex::Pow(
+                Box::new(land_pure_in(*b, cx, g, changed)),
+                Box::new(land_pure_in(*k, cx, g, changed)),
+            )
+        }
+        other => other,
     }
 }
 
@@ -201,8 +271,7 @@ fn lossy_literal_of(r: &Rat, computed: bool) -> Option<Rat> {
 pub fn lossy_coefficient(r: &Rat) -> Option<Rat> {
     match standing(r) {
         Standing::Landed => None,
-        Standing::Pure => lossy_coefficient_of(r, true),
-        Standing::Written | Standing::Other => lossy_coefficient_of(r, false),
+        Standing::Written | Standing::Pure | Standing::Other => lossy_coefficient_of(r, false),
     }
 }
 

@@ -40,21 +40,34 @@ fn a_pure_number_lands_once_a_written_one_keeps_its_spelling() {
     assert_eq!(lossy_computed(&d("7.23338740088993")), None);
     // a value that is a float exactly has no other float around it
     assert_eq!(lossy_computed(&d("0.5")), None);
-    // inside a call, a value lands so only where it is pure: the exact result of arithmetic on
-    // written numbers; a written number keeps its spelling
-    {
+    // inside a call, a pure number (the exact result of arithmetic on written numbers) keeps its
+    // exact value through the walk and lands at the answer; a written number keeps its spelling
+    with_view(|view| {
         let _numbers = CallNumbers::open();
-        assert_eq!(lossy_literal(&sum), None);
+        let mut lossy = Cx::bare(view);
+        lossy.mode = RuleMode::Permissive;
         let (a, b) = (d("1.000602477555869"), d("6.23278492333406"));
         record_written(&a);
         record_written(&b);
         record_pure(&[a, b], &sum);
         assert_eq!(standing(&sum), Standing::Pure);
-        assert_eq!(lossy_literal(&sum), Some(d("7.23338740088993")));
-        record_written(&d("-7.233387400889929"));
         assert_eq!(lossy_literal(&sum), None);
-    }
-    assert_eq!(lossy_literal(&sum), None);
+        let e = add(vec![x(view), Ex::Num(sum.clone())], &lossy);
+        let landed = land_pure_numbers(e, &lossy);
+        assert_eq!(
+            landed,
+            add(vec![x(view), Ex::Num(d("7.23338740088993"))], &lossy)
+        );
+        assert_eq!(standing(&d("7.23338740088993")), Standing::Landed);
+    });
+    with_view(|view| {
+        let _numbers = CallNumbers::open();
+        let mut lossy = Cx::bare(view);
+        lossy.mode = RuleMode::Permissive;
+        record_written(&sum);
+        let e = add(vec![x(view), Ex::Num(sum.clone())], &lossy);
+        assert_eq!(land_pure_numbers(e.clone(), &lossy), e);
+    });
     // a landed number never lands again, nor does its exact reciprocal; a number derived from it
     // otherwise stands as any other
     with_view(|view| {
