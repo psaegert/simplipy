@@ -52,13 +52,9 @@ fn a_pure_number_lands_once_a_written_one_keeps_its_spelling() {
         record_pure(&[a, b], &sum);
         assert_eq!(standing(&sum), Standing::Pure);
         assert_eq!(lossy_literal(&sum), None);
+        // and keeps it at the answer: the shorter double is reopened for 0.15.1 (no fixpoint)
         let e = add(vec![x(view), Ex::Num(sum.clone())], &lossy);
-        let landed = land_answer_numbers(e, &lossy);
-        assert_eq!(
-            landed,
-            add(vec![x(view), Ex::Num(d("7.23338740088993"))], &lossy)
-        );
-        assert_eq!(standing(&d("7.23338740088993")), Standing::Landed);
+        assert_eq!(land_answer_numbers(e.clone(), &lossy), e);
     });
     with_view(|view| {
         let _numbers = CallNumbers::open();

@@ -958,11 +958,12 @@ keeps its spelling, literals
 reading exactly as written (`x + 6.286223954398879` stays); every pure number (the exact result of
 arithmetic on written numbers alone) lands once on one of the two doubles around its exact value;
 a landed number never lands again. The walk lands numbers as it builds them, a float spelling
-keeping its exact value, and the choices above (the shorter double) are made at the answer from
-each number's exact source, so the answer is a fixpoint and a pure sum that already spells its
-nearest double
-lands too (`x + 1.000602477555869 + 6.23278492333406` is `x + 7.23338740088993`, the exact sum being
-`7.233387400889929`). The limit in 0.15: `permissive`'s numbers agree with the real value to within
+keeping its exact value, and the shorter double for a fully numeric part is chosen at the answer
+from the part's exact value, so the answer is a fixpoint. A pure number that already spells its
+nearest double keeps it (`x + 1.000602477555869 + 6.23278492333406` is `x + 7.233387400889929`,
+where float64's sum is `7.23338740088993`): landed on the shorter double, it would no longer differ
+from another literal of the answer by the exact number it did, and a second call could take
+another path, so that choice goes to 0.15.1 too. The limit in 0.15: `permissive`'s numbers agree with the real value to within
 1e-9 (P3), but a number computed through several folds is not always the nearest double of the real
 value; 0.15.1 carries exact values through the walk. An integer keeps its exact spelling in both,
 the integer of a reciprocal too (`x/89875517873681764`). A piece whose

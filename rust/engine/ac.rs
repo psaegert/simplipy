@@ -854,9 +854,22 @@ impl Engine {
         if !matches!(mode, RuleMode::Strict) || !fold_tr {
             return None;
         }
+        let view = self.view(ctx);
+        // a written quotient of two literals built as their exact quotient is the part as written:
+        // the walk spells that number so (`/ 1 4.834980760640676`), and float64 reads the spelling
+        // as the written quotient, so the parse keeps it and the answer reads back as itself
+        let literal = |t: &crate::tokens::Tok| view.with_str(*t, crate::ac::expr::numeric_leaf);
+        if let [d, a, b] = span {
+            if view.with_str(*d, |s| s == "/")
+                && literal(a)
+                && literal(b)
+                && matches!(built, Ex::Num(_))
+            {
+                return None;
+            }
+        }
         let ops = &self.operators;
         let part = crate::ground::read(&self.resolve_seq(span, ctx), ops)?;
-        let view = self.view(ctx);
         let b = self.ground_reading(built, ctx, &view)?;
         let (Some(p), Some(c)) = (part.float, b.float) else {
             return None;

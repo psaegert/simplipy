@@ -311,16 +311,14 @@ def test_a_part_a_step_builds_fully_numeric_reads_as_the_parse_reads_it(engine) 
     assert engine.simplify(answer, mode='strict') == answer
 
 
-# FX-78 L1a: every number the input writes keeps its spelling; every pure number (the exact result
-# of arithmetic on written numbers alone) lands once on one of the two doubles around its exact
-# value, the cheaper even where that value already spells its nearest double; a landed number never
-# lands again.
+# FX-78 L1a: every number the input writes keeps its spelling; a pure number that already spells its
+# nearest double keeps its exact value (the shorter double is reopened for 0.15.1: no fixpoint); a
+# landed number never lands again.
 @pytest.mark.parametrize('expression, answer', [
-    # a sum: exactly 7.233387400889929, float64's sum and the shorter float 7.23338740088993
-    ('x1 + 1.000602477555869 + 6.23278492333406', 'x1 + 7.23338740088993'),
-    # a quotient (t81_train 46070's shape): exactly 14.413620268465229, the shorter float
-    # 14.41362026846523
-    ('x1*28.827240536930458/2', '14.41362026846523*x1'),
+    # a sum: exactly 7.233387400889929
+    ('x1 + 1.000602477555869 + 6.23278492333406', 'x1 + 7.233387400889929'),
+    # a quotient (t81_train 46070's shape): exactly 14.413620268465229
+    ('x1*28.827240536930458/2', '14.413620268465229*x1'),
 ])
 def test_a_computed_value_lands_on_the_shorter_float(engine, expression, answer) -> None:
     assert engine.simplify(expression, mode='permissive') == answer
@@ -328,11 +326,11 @@ def test_a_computed_value_lands_on_the_shorter_float(engine, expression, answer)
 
 
 @pytest.mark.parametrize('expression, literal, exact', [
-    # L1a, a pure sum that spells its nearest double
-    ('x1 + 1.000602477555869 + 6.23278492333406', '7.23338740088993',
+    # a pure sum that spells its nearest double keeps it
+    ('x1 + 1.000602477555869 + 6.23278492333406', '7.233387400889929',
      lambda: mpmath.mpf('1.000602477555869') + mpmath.mpf('6.23278492333406')),
-    # L1a, a pure quotient
-    ('x1*28.827240536930458/2', '14.41362026846523', lambda: mpmath.mpf('28.827240536930458') / 2),
+    # a pure quotient that spells its nearest double keeps it
+    ('x1*28.827240536930458/2', '14.413620268465229', lambda: mpmath.mpf('28.827240536930458') / 2),
     # L1a, a pure fully numeric part the ground evaluator folds
     ('x1 - 5.103636245534446*cos(1)', '2.757506431774477',
      lambda: mpmath.mpf('5.103636245534446') * mpmath.cos(1)),

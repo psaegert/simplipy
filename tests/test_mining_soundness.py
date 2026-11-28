@@ -2575,10 +2575,9 @@ class TestPermissiveDominanceReplacesTheSetInvariant:
 
     def test_a_permissive_keeping_the_exact_sum_is_still_reported(self) -> None:
         """The widened exemption can fail where strict's double is one of the two around the exact
-        value: 1.000602477555869 + 6.23278492333406 is exactly 7.233387400889929, and float64's sum
-        7.23338740088993 is the other double around it. Permissive lands on it (FX-78 L1a); a
-        permissive that kept the exact 17-digit spelling, as it did before this round, is reported,
-        its literal read from its own fold log or as its own decimal alike."""
+        value: 1.000602477555869 + 6.23278492333406 is exactly 7.233387400889929, which permissive
+        keeps (the shorter double is reopened for 0.15.1), and float64's sum 7.23338740088993 is
+        the other double around it, so the row is reported."""
         from simplipy import Mode
         from conftest import acj_config_path
         from simplipy.mining import assert_permissive_dominates, _strict_literals_outside_the_bracket
@@ -2586,21 +2585,11 @@ class TestPermissiveDominanceReplacesTheSetInvariant:
                                 rules=[], rules_permissive=[])
         row = '+ x1 + 1.000602477555869 6.23278492333406'.split()
         strict = engine.simplify(row, mode=Mode.strict)
+        permissive = engine.simplify(row, mode=Mode.permissive)
         assert strict == ['+', 'x1', '7.23338740088993']
-        assert engine.simplify(row, mode=Mode.permissive) == strict
-        kept = ['+', 'x1', '7.233387400889929']
-
-        class ExactSum:
-            def __init__(self, e):
-                self._e, self._core = e, e._core
-
-            def simplify(self, expr, mode=None):
-                if mode is Mode.permissive:
-                    return list(kept)
-                return self._e.simplify(expr, mode=mode)
-
-        assert not _strict_literals_outside_the_bracket(engine, row, strict, kept)
-        assert [v['expression'] for v in assert_permissive_dominates(ExactSum(engine), [row])] == [row]
+        assert permissive == ['+', 'x1', '7.233387400889929']
+        assert not _strict_literals_outside_the_bracket(engine, row, strict, permissive)
+        assert [v['expression'] for v in assert_permissive_dominates(engine, [row])] == [row]
 
     def test_another_tree_stays_a_violation(self) -> None:
         """The widened exemption reads literal pairs only where the two answers are one tree: a
