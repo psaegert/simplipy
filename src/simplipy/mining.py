@@ -4259,12 +4259,14 @@ _FLOAT_LITERAL = re.compile(r'^[-+]?(\d+\.\d*|\.\d+|\d+\.?\d*[eE][-+]?\d+)$')
 
 def _strict_literals_outside_the_bracket(engine: Any, expr: Any, strict: Any, permissive: Any) -> bool:
     """FX-78 L1b, the dominance exemption: are strict's and permissive's answers one tree whose
-    differing literals are, on strict's side, each neither of the two doubles around the exact
-    value permissive landed (its fold log, `_core.ac_simplify_trace`: a literal landed from its
-    exact value, or a fully numeric part valued by the table at 60 digits)? Permissive writes one
-    of those two doubles (P3); a strict double outside them is float64's rounding of the
-    operations one at a time, which permissive does not share. `False` wherever this cannot be
-    told (another tree, a literal no fold of permissive's landed, a value the table cannot read).
+    differing literals are, wherever permissive's is the dearer, on strict's side neither of the
+    two doubles around the exact value permissive landed (its fold log, `_core.ac_simplify_trace`:
+    a literal landed from its exact value, a sum or a product of literals, or a fully numeric part
+    valued by the table at 60 digits; a literal no landing wrote is the exact value permissive's
+    exact arithmetic computed, its own decimal)? Permissive may write either of those two doubles
+    (P3); a strict double outside them is float64's rounding of the operations one at a time, which
+    permissive does not share. `False` for another tree, for any dearer permissive literal whose
+    strict counterpart is one of the two doubles, and where no pair needs the exemption.
     """
     import math
     import mpmath
@@ -4281,18 +4283,28 @@ def _strict_literals_outside_the_bracket(engine: Any, expr: Any, strict: Any, pe
     exact: dict[float, list] = {}
     with mpmath.workdps(60):
         for op, operands, written in folds:
-            if op not in ('literal', 'ground') or len(operands) != 1 or len(written) != 1:
+            if len(written) != 1 or not _FLOAT_LITERAL.match(written[0]) or not operands:
                 continue
-            if not _FLOAT_LITERAL.match(written[0]):
+            if op in ('literal', 'ground') and len(operands) == 1:
+                tokens = list(operands[0])
+            elif op in ('*', '+'):
+                tokens = [op] * (len(operands) - 1) + [t for o in operands for t in o]
+            else:
                 continue
-            spec, unresolved, *_rest = _core.TableExpr(list(operands[0]), [], arity).eval_real([], 60)
+            spec, unresolved, *_rest = _core.TableExpr(tokens, [], arity).eval_real([], 60)
             if unresolved or spec[0] in ('nan', 'inf'):
                 continue
             exact.setdefault(abs(float(written[0])), []).append(abs(_contract._from_spec(spec)))
+        exempted = False
         for s, p in pairs:
-            values = exact.get(abs(float(p)))
-            if not values:
-                return False
+            # a literal whose permissive spelling is no dearer than strict's needs no exemption
+            if cross_mode_complexity(engine, [p.lstrip('-+')], 'permissive') <= \
+                    cross_mode_complexity(engine, [s.lstrip('-+')], 'permissive'):
+                continue
+            exempted = True
+            # a literal no landing wrote holds the exact value permissive computed (its arithmetic
+            # between literals is exact, and every landing is logged): its own decimal
+            values = exact.get(abs(float(p))) or [abs(mpmath.mpf(p))]
             ds = abs(float(s))
             for value in values:
                 y = float(value)
@@ -4303,4 +4315,4 @@ def _strict_literals_outside_the_bracket(engine: Any, expr: Any, strict: Any, pe
                     around.add(math.nextafter(y, -math.inf))
                 if ds in around:
                     return False
-    return True
+    return exempted

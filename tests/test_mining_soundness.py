@@ -2538,7 +2538,8 @@ class TestPermissiveDominanceReplacesTheSetInvariant:
 
     def test_a_strict_literal_inside_the_bracket_is_no_exemption(self) -> None:
         """The exemption can fail: a permissive that writes the dearer of the two doubles around
-        the exact value (FX-78 L1a, fixed) is still reported."""
+        the exact value (FX-78 L1a, fixed) is still reported. The stand-in writes that double in its
+        answer and in its fold log alike, as a permissive that landed there would."""
         from simplipy import Mode
         from conftest import acj_config_path
         from simplipy.mining import assert_permissive_dominates
@@ -2547,9 +2548,23 @@ class TestPermissiveDominanceReplacesTheSetInvariant:
         row = '- x1 * 5.103636245534446 cos 1'.split()
         assert engine.simplify(row, mode=Mode.strict) == ['-', 'x1', '2.757506431774477']
 
+        class Core:
+            def __init__(self, core):
+                self._c = core
+
+            def __getattr__(self, name):
+                return getattr(self._c, name)
+
+            def ac_simplify_trace(self, expr, rule_mode=None):
+                answer, fires, folds = self._c.ac_simplify_trace(expr, rule_mode=rule_mode)
+                landed = [(op, operands, ['2.7575064317744764'] if written == ['2.757506431774477'] else written)
+                          for op, operands, written in folds]
+                assert landed != folds
+                return answer, fires, landed
+
         class NearestDouble:
             def __init__(self, e):
-                self._e, self._core = e, e._core
+                self._e, self._core = e, Core(e._core)
 
             def simplify(self, expr, mode=None):
                 if mode is Mode.permissive:
@@ -2557,6 +2572,51 @@ class TestPermissiveDominanceReplacesTheSetInvariant:
                 return self._e.simplify(expr, mode=mode)
 
         assert [v['expression'] for v in assert_permissive_dominates(NearestDouble(engine), [row])] == [row]
+
+    def test_a_permissive_keeping_the_exact_sum_is_still_reported(self) -> None:
+        """The widened exemption can fail where strict's double is one of the two around the exact
+        value: 1.000602477555869 + 6.23278492333406 is exactly 7.233387400889929, and float64's sum
+        7.23338740088993 is the other double around it. Permissive lands on it (FX-78 L1a); a
+        permissive that kept the exact 17-digit spelling, as it did before this round, is reported,
+        its literal read from its own fold log or as its own decimal alike."""
+        from simplipy import Mode
+        from conftest import acj_config_path
+        from simplipy.mining import assert_permissive_dominates, _strict_literals_outside_the_bracket
+        engine = SimpliPyEngine(operators=yaml.safe_load(open(acj_config_path()))['operators'],
+                                rules=[], rules_permissive=[])
+        row = '+ x1 + 1.000602477555869 6.23278492333406'.split()
+        strict = engine.simplify(row, mode=Mode.strict)
+        assert strict == ['+', 'x1', '7.23338740088993']
+        assert engine.simplify(row, mode=Mode.permissive) == strict
+        kept = ['+', 'x1', '7.233387400889929']
+
+        class ExactSum:
+            def __init__(self, e):
+                self._e, self._core = e, e._core
+
+            def simplify(self, expr, mode=None):
+                if mode is Mode.permissive:
+                    return list(kept)
+                return self._e.simplify(expr, mode=mode)
+
+        assert not _strict_literals_outside_the_bracket(engine, row, strict, kept)
+        assert [v['expression'] for v in assert_permissive_dominates(ExactSum(engine), [row])] == [row]
+
+    def test_another_tree_stays_a_violation(self) -> None:
+        """The widened exemption reads literal pairs only where the two answers are one tree:
+        Larmor's constant is a coefficient in strict and a divisor in permissive, and the row
+        stays a violation."""
+        from simplipy import Mode
+        from conftest import acj_config_path
+        from simplipy.mining import assert_permissive_dominates, _strict_literals_outside_the_bracket
+        engine = SimpliPyEngine(operators=yaml.safe_load(open(acj_config_path()))['operators'],
+                                rules=[], rules_permissive=[])
+        row = '/ * pow x1 2 pow x2 2 * * * 6 3.1415926535897 8.854e-12 pow 2.99792458e8 3'.split()
+        strict = engine.simplify(row, mode=Mode.strict)
+        permissive = engine.simplify(row, mode=Mode.permissive)
+        assert len(strict) != len(permissive) or strict[0] != permissive[0], (strict, permissive)
+        assert not _strict_literals_outside_the_bracket(engine, row, strict, permissive)
+        assert [v['expression'] for v in assert_permissive_dominates(engine, [row])] == [row]
 
     def test_the_yardstick_is_f64s_certified_canon(self) -> None:
         """One declared cross-mode scale: each answer parsed by its own mode and priced,
