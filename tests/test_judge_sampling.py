@@ -101,6 +101,24 @@ def test_a_fitted_constant_agrees_within_its_witness(lhs, rhs) -> None:
     assert r['tier'] == 'core' and r['realised_kinds'] is True, r
 
 
+def test_a_difference_that_turns_on_an_input_zeros_sign_is_strict_alone() -> None:
+    """At the mint row x0 = -0, `tanh(-log(x0))` is 1 and `tanh(log(1/x0))` NaN (1/-0 is -inf); at +0
+    both are 1. Float64's readings with the two zeros one value agree there and strict reads the
+    sign (ruling 29; a `!` slot can bind a -0 on a region): held in permissive through f64, as at
+    3a6ed3a (the shipped acj-4-3's permissive row 449), now that every row where float64 differs is
+    read."""
+    r = verify_rule('tanh neg log !0'.split(), 'tanh log inv !0'.split())
+    assert r['tier'] == 'permissive' and r['realised_one_zero'] is True, r
+
+
+def test_a_probe_the_reals_leave_unread_counts_neither_way() -> None:
+    """`log(exp(x0)*exp(-x0)) -> 0` at exp's rounding plateau edges (x0 = -5.55e-17): float64 gives
+    -1.1e-16, and no affordable reading places the left side's exact 0 (the decay test is off at a
+    slot this small, FX-75). A sampled point the reals leave unread counts neither way: core."""
+    r = verify_rule('log * exp ?0 exp neg ?0'.split(), ['0'])
+    assert r['tier'] == 'core' and r['realised_kinds'] is True, r
+
+
 def test_the_approach_and_plateau_probes() -> None:
     tree = _contract.parse('acos cos atanh ?0'.split())
     kinds = {k for k, _ in _contract._approach_probes(tree)}

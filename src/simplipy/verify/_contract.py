@@ -5376,7 +5376,7 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
         return run_cache[key]
 
     def deployed(tl_env, v, point, all_real, snapped, out, owed=False, isolated=False,
-                 env_mp=None, fr=_UNASKED, at_doubles=True, enclosure_only=False):
+                 env_mp=None, fr=_UNASKED, at_doubles=True, enclosure_only=False, sampled=False):
         """The f64 lane at one point, on float64's own values: append `(kind, point)` to
         `out['bad']` / `out['div']`; an extension on a lower-dimensional cell is clause (b)'s,
         and is counted apart. The reals' reading `v` (and whether a snap read it) is asked at a
@@ -5451,6 +5451,27 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
             exact_point = ground and not has_cl
             if exact_point and dv == 'eq' and not _table.table_f64_same(float(_dl), float(_dr)):
                 dv = 'REAL-CHANGE'
+            if dv != 'eq' and not exact_point and any(
+                    x == 0 and math.copysign(1.0, float(x)) < 0 for x in tl_env.values()):
+                # A DIFFERENCE THAT TURNS ON AN INPUT ZERO'S SIGN ALONE: with every -0 of the point
+                # read as +0 the two sides agree (F6). Float64's readings with the two zeros one
+                # value (F6 and (b), which permissive includes) agree here; strict reads the sign
+                # (ruling 29, `zero_sign_at`): `tanh(-log(x0)) -> tanh(log(1/x0))` is 1 against NaN
+                # at the row x0 = -0 (1/-0 is -inf) and 1 against 1 at +0, refused in strict where a
+                # `!` slot can bind a -0 on a region, held in permissive
+                pos = {k: (F(0.0) if x == 0 else x) for k, x in tl_env.items()}
+                with np.errstate(all='ignore'):
+                    _pl, _pr = d_eval(tl, pos), d_eval(tr, pos)
+                if compare_deployed_realised(cls_np(_pl), cls_np(_pr)) == 'eq':
+                    out['read'] += 1
+                    out['kinds'].add('ZERO-SIGN')
+                    if not isolated and run_at(tl_env) is None:
+                        event = zero_sign_at(tl_env)
+                        if event is not None:
+                            out['zero_sign'].append((event, point))
+                        if zero_sign_at(tl_env, answer=True) is not None:
+                            out['zero_sign_answer'].append(point)
+                    return
             if dv != 'eq' and not exact_point and in_range[0]:
                 limit = None if isolated else limit_at(tl_env, float(_dl), float(_dr))
                 if limit is not None:
@@ -5555,9 +5576,13 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                     # a whole answer's reading of a zero's sign in its context, where float64's
                     # kinds differ too (`answer_zero_sign`)
                     out['zero_sign_answer'].append(point)
-                if held is None:
+                if held is None and not sampled:
+                    # a probe point (`sampled`, `read_probe`) the reals leave unread counts
+                    # neither way (4.10): `log(exp(x0)*exp(-x0)) -> 0` at exp's rounding plateau
+                    # edge x0 = -5.55e-17, where float64 gives -1.1e-16 and no affordable reading
+                    # places the left side's exact 0 (the decay test is off there, FX-75)
                     out['kind_unread'].append(point)
-                elif not held:
+                elif held is False:
                     out['kind_bad'].append((dv, point))
                 if dv == 'INF-CHANGE' and math.isinf(float(_dl)) and math.isfinite(float(_dr)) \
                         and not exact_point and not isolated:
@@ -6245,7 +6270,7 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
             v, snapped = _point_verdict(tl, tr, env_mp)
             judge_point(acc, v, point, 'real', True, where)
         fr = unread_at_float_resolution(acc, v, point, where, env_mp, count=False)
-        deployed(ed, v, point, True, snapped, acc, env_mp=env_mp, fr=fr)
+        deployed(ed, v, point, True, snapped, acc, env_mp=env_mp, fr=fr, sampled=True)
 
     def lane_function(chain, cfg, n, cr_f64):
         """`chain` in float64 along the lane of slot `n` (the others at `cfg`), at the generic
@@ -6751,10 +6776,12 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
 # ---------------------------------------------------------------- self-test
 TOUCHSTONES = [
     # (lhs, rhs, expected verdict, why -- the mathematical reason)
-    ('+ ?0 pow sin ?0 float("inf")', '?0', 'TOLERATED',
+    ('+ ?0 pow sin ?0 float("inf")', '?0', 'ENGINE-MISALIGN',
      'powsin under the limit rule: pow(1, inf) is undefined (V5), so at x = pi/2 the left side '
-     'has no value and the right side extends it on a null set only; elsewhere |sin x| < 1 and '
-     'the power is 0'),
+     'has no value in the reals, a null set; elsewhere |sin x| < 1 and the power is 0. Float64 '
+     'rounds sin to 1.0 at the double nearest pi/2 and on the run of doubles within 1e-8 of it '
+     '(the plateau probes), where pow(1, inf) is 1: a realisation split, held in strict by its '
+     'second reading (the reals give both sides x there)'),
     ('rootn pow ?0 2 2', '?0', 'KILL',
      'sqrt(x^2)->x: real values differ on x<0 (clause a)'),
     ('atan tan asin _0', 'asin _0', 'KILL',
