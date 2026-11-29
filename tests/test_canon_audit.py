@@ -454,8 +454,11 @@ def test_a_zero_over_zero_exponent_is_no_zero_exponent(engine, expression) -> No
     want = [float(np.power(2.0 if expression.startswith('2') else x, np.nan)) for x in xs]
     got = list(_values(engine, strict, xs))
     assert all((math.isnan(g) and math.isnan(w)) or g == w for g, w in zip(got, want)), (strict, got)
+    # permissive: 0/0 has no value; the answer keeps it as NaN, read by float64 as NaN but where
+    # IEEE's pow(1, nan) is 1
     permissive = engine.simplify(expression, mode='permissive')
-    assert all(math.isnan(v) for v in _values(engine, permissive, xs)), permissive
+    assert 'nan' in permissive, permissive
+    assert all(math.isnan(v) for x, v in zip(xs, _values(engine, permissive, xs)) if x != 1.0), permissive
     for mode, answer in (('strict', strict), ('permissive', permissive)):
         assert engine.simplify(answer, mode=mode) == answer
 

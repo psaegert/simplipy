@@ -345,8 +345,8 @@ pub fn float_bracket(v: &Val, dps: i32) -> Option<(f64, Option<f64>)> {
         return None;
     }
     let other = match table::cmp_with_f64(v, y, &mut ctx) {
-        Some(std::cmp::Ordering::Greater) => Some(y.next_up()),
-        Some(std::cmp::Ordering::Less) => Some(y.next_down()),
+        Some(std::cmp::Ordering::Greater) => Some(crate::ac::rat::next_up(y)),
+        Some(std::cmp::Ordering::Less) => Some(crate::ac::rat::next_down(y)),
         _ => None,
     };
     Some((y, other.filter(|o| o.is_finite())))

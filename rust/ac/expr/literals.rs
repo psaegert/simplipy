@@ -702,6 +702,15 @@ pub(crate) fn strict_number(exact: Rat, float: f64) -> Rat {
     };
     match decimal {
         Some(d) if mu_rat_exact(&d) < mu_rat_exact(&exact) => d,
+        // the exact value stands where float64 reads its spelling as the exact value's nearest
+        // double: a quotient spelled `1/c` reads as float64's own quotient, which can be the other
+        // double beside it (`1/4.834980760640676`), and a second call reads the spelling so
+        Some(d)
+            if spelled_f64(&exact)
+                .is_some_and(|y| y.to_bits() != exact.to_f64_nearest().to_bits()) =>
+        {
+            d
+        }
         _ => exact,
     }
 }
@@ -798,6 +807,25 @@ pub(crate) fn strict_literal(r: Rat, cx: &Cx) -> Rat {
         crate::ac::rules::log_fold("literal", vec![Ex::Num(r)], Ex::Num(written.clone()));
     }
     written
+}
+
+/// Float64's reading of the spelling an exact number prints as: a terminating decimal its nearest
+/// double, the reciprocal of a terminating decimal `1/c` float64's quotient `1/c`, a fraction of
+/// integers in i128 float64's quotient of the two; `None` for any other spelling.
+fn spelled_f64(exact: &Rat) -> Option<f64> {
+    if exact.exact_decimal().is_some() {
+        return Some(exact.to_f64_nearest());
+    }
+    if let Some(c) = exact
+        .abs()
+        .checked_inv()
+        .filter(|c| c.exact_decimal().is_some() && !c.is_integer())
+    {
+        let y = 1.0 / c.to_f64_nearest();
+        return Some(if exact.is_negative() { -y } else { y });
+    }
+    let (p, q) = exact.small_parts()?;
+    Some(p as f64 / q as f64)
 }
 
 /// The float64 value of a GROUND factor (no variable, `<constant>` or wildcard) as the deployed

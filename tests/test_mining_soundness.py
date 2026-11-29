@@ -2593,16 +2593,16 @@ class TestPermissiveDominanceReplacesTheSetInvariant:
 
     def test_another_tree_stays_a_violation(self) -> None:
         """The widened exemption reads literal pairs only where the two answers are one tree: a
-        permissive answer that is another tree, and dearer, stays a violation (the stand-in keeps
-        `x1 + x1` where strict writes `2*x1`)."""
+        permissive answer that is another tree, and dearer, stays a violation (the stand-in answers
+        `x1 + x2 + 0.5*sin(x3)` where strict writes `x1 + x2`)."""
         from simplipy import Mode
         from conftest import acj_config_path
         from simplipy.mining import assert_permissive_dominates, _strict_literals_outside_the_bracket
         engine = SimpliPyEngine(operators=yaml.safe_load(open(acj_config_path()))['operators'],
                                 rules=[], rules_permissive=[])
-        row = '+ x1 x1'.split()
+        row = '+ x1 x2'.split()
         strict = engine.simplify(row, mode=Mode.strict)
-        other = ['+', 'x1', 'x1']
+        other = '+ x1 + x2 * 0.5 sin x3'.split()
         assert strict != other
 
         class AnotherTree:
