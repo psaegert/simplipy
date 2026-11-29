@@ -658,6 +658,8 @@ fn literal_quotient(p: &Ex, q: &Ex) -> Option<Ex> {
     let r = p.checked_mul(&q.checked_inv()?)?;
     // pure where both are (`expr::record_pure`)
     super::expr::record_pure(&[p.clone(), q.clone()], &r);
+    // float64 reads the spelling at its quotient of the two literals' doubles
+    super::expr::record_written_reading(&r, p.to_f64_nearest() / q.to_f64_nearest());
     Some(Ex::Num(r))
 }
 
@@ -780,6 +782,7 @@ pub(crate) fn parse_leaf_token(t: Tok, s: &str, view: &TokenView) -> Ex {
     // fraction arm, `utils::split_fraction`; `1/-3` used to parse here as -1/3), at any size
     // within the number domain (phase 2c: the printers write a big fraction as one token).
     if let Some(r) = fraction_literal(s) {
+        super::expr::record_written_reading(&r, r.to_f64_nearest());
         return Ex::Num(r);
     }
     // Parenthesized literal forms: "(-1)", "(-0.5)", "(-1/3)" -- the wrapping composes
@@ -792,6 +795,7 @@ pub(crate) fn parse_leaf_token(t: Tok, s: &str, view: &TokenView) -> Ex {
             return Ex::Num(r);
         }
         if let Some(r) = fraction_literal(inner) {
+            super::expr::record_written_reading(&r, r.to_f64_nearest());
             return Ex::Num(r);
         }
     }

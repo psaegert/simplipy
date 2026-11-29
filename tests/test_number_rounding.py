@@ -113,6 +113,20 @@ class TestFractionLeaves:
         box = bare._core.interval_value_set_box([tok], [0.0], [1.0])
         assert box[4] == box[5]
 
+    @pytest.mark.parametrize('expression', [
+        ['/', '6400000000000', '54365636569181'],
+        ['6400000000000/54365636569181'],
+        ['+', 'x1', '/', '6400000000000', '54365636569181'],
+        ['+', 'x1', '6400000000000/54365636569181'],
+    ])
+    def test_a_fraction_the_input_spells_reads_as_float64_reads_that_spelling(self, bare, expression) -> None:
+        # strict prints the number as the reciprocal codeword `1/8.49463071393453125`, which float64
+        # reads at 0.11772142117486133; the input's spelling, a literal over a literal or one
+        # fraction token, reads at the fraction's nearest double, 0.11772142117486134
+        got = bare.simplify(expression, mode=Mode.strict)
+        assert '0.11772142117486134' in got, got
+        assert '0.11772142117486133' not in got, got
+
 
 # R3 (a), ruling 24's text: every number strict builds outside the ground evaluator (a group spread, like terms
 # collected, a coefficient or constant term combined, a quotient or a reciprocal placed, a power distributed) is

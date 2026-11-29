@@ -861,15 +861,26 @@ impl Engine {
         // as the part's double (`strict_spelled_reading`, the one reading strict lands and builds
         // numbers at): the walk keeps the exact 1/4.834980760640676 and spells it
         // `/ 1 4.834980760640676`, which reads as float64's quotient, the part's, though the exact
-        // value's nearest double is the other one beside it (so a second call keeps the answer)
-        if let Ex::Num(r) = built {
-            if crate::ac::expr::strict_spelled_reading(r)
-                .zip(part.float)
-                .is_some_and(|(y, p)| y.to_bits() == p.to_bits())
-            {
-                return None;
+        // value's nearest double is the other one beside it (so a second call keeps the answer).
+        // The part's exact value stands too (ruling 24 (b): `0.1 + 0.2` is `0.3`), where strict
+        // keeps it as it lands; a number the landing would write as the double its printed
+        // spelling reads as, another than the part's, does not stand
+        // (`6400000000000/54365636569181` prints as the reciprocal codeword
+        // `1/8.49463071393453125`, float64's 0.11772142117486133, and would land there; the part
+        // is 0.11772142117486134)
+        let printed_elsewhere = match built {
+            Ex::Num(r) => {
+                if crate::ac::expr::strict_spelled_reading(r)
+                    .zip(part.float)
+                    .is_some_and(|(y, p)| y.to_bits() == p.to_bits())
+                {
+                    return None;
+                }
+                let y = crate::ac::expr::strict_reading(r);
+                crate::ac::expr::strict_number(r.clone(), y) != *r
             }
-        }
+            _ => false,
+        };
         let b = self.ground_reading(built, ctx, &view)?;
         let (Some(p), Some(c)) = (part.float, b.float) else {
             return None;
@@ -881,7 +892,8 @@ impl Engine {
         // fold of it, which reads its double and not the part's, would not write a value the
         // part does not have (`ceil(1.0000000000000001)`, built from `ceil(1/0.9999999999999999)`,
         // folds alone to the ceiling of its nearest double, 1; the part is 2).
-        let stands = crate::ground::admits(crate::ground::Mode::Strict, &part, &b, ops)
+        let stands = !printed_elsewhere
+            && crate::ground::admits(crate::ground::Mode::Strict, &part, &b, ops)
             && !self
                 .ground_value_fold_of(&b, built, ctx, &view, false, true, false)
                 .is_some_and(|r| {
@@ -896,7 +908,8 @@ impl Engine {
         let best = self.ground_value_fold_of(&part, built, ctx, &view, false, true, false);
         let chosen = match best {
             Some(r) if !stands || complexity(&r, &view) < complexity(built, &view) => r,
-            _ if stands => built.clone(),
+            // a number printed as another double is written as the part's (below)
+            _ if stands || printed_elsewhere => built.clone(),
             _ => return None,
         };
         // a number the walk lands on another double than float64's is written as float64's

@@ -200,6 +200,10 @@ struct Numbers {
     written: rustc_hash::FxHashSet<Rat>,
     pure: rustc_hash::FxHashSet<Rat>,
     landed: rustc_hash::FxHashMap<Rat, Option<Source>>,
+    /// the numbers the input spells as a fraction (one token `6400000000000/54365636569181`, or a
+    /// literal over a literal `/ 6400000000000 54365636569181`) with the double float64 reads that
+    /// spelling at ([`strict_spelled_reading`]), by magnitude; no standing of their own
+    readings: rustc_hash::FxHashMap<Rat, f64>,
 }
 
 thread_local! {
@@ -238,6 +242,26 @@ pub(crate) fn record_written(r: &Rat) {
             n.written.insert(r.abs());
         }
     });
+}
+
+/// A number the input spells as a fraction (the parse, `convert`), read by float64 at `y`: a
+/// one-token fraction at its nearest double, a literal over a literal at float64's quotient of
+/// the two, whatever spelling the serializer would print the number in. The first spelling of a
+/// number is the one kept.
+pub(crate) fn record_written_reading(r: &Rat, y: f64) {
+    NUMBERS.with(|n| {
+        if let Some(n) = n.borrow_mut().as_mut() {
+            n.readings.entry(r.abs()).or_insert(y.abs());
+        }
+    });
+}
+
+/// The double float64 reads the input's fraction spelling of `r` at ([`record_written_reading`]).
+fn written_reading(r: &Rat) -> Option<f64> {
+    NUMBERS.with(|n| {
+        let y = n.borrow().as_ref()?.readings.get(&r.abs()).copied()?;
+        Some(if r.is_negative() { -y } else { y })
+    })
 }
 
 /// A float a landing or the walk's ground fold wrote, with no source of its own.
@@ -767,8 +791,13 @@ fn strict_walk(cx: &Cx) -> bool {
 /// reciprocal codeword `1/c` float64's quotient `1/c`, a fraction of integers float64's quotient
 /// of the two), and a number of no such spelling at its nearest double, the decimal strict writes
 /// it as where that is cheaper; `None` where strict keeps such a number exact. Either spelling strict may write reads as this double
-/// ([`strict_number`] chooses between the exact value and this double's decimal).
+/// ([`strict_number`] chooses between the exact value and this double's decimal). A number the
+/// input spells as a fraction reads as float64 reads that spelling ([`record_written_reading`]).
 pub(crate) fn strict_spelled_reading(r: &Rat) -> Option<f64> {
+    if let Some(y) = written_reading(r) {
+        // a number the input spells as a fraction reads as float64 reads that spelling
+        return Some(y);
+    }
     spelled_f64(r).or_else(|| {
         let y = r.to_f64_nearest();
         (strict_number(r.clone(), y) != *r).then_some(y)

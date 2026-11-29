@@ -617,7 +617,13 @@ model predictions.
   nothing, and the dominance check (`assert_permissive_dominates`) does not compare a row whose
   `strict` answer rests on a step of the tier `strict`. A float64 zero reached by underflow is no exact zero (`1/exp(-1e17)`): where either side
   had a range event the range standard reads the point.
-
+- **A fraction the input spells reads as float64 reads that spelling (`strict`, 2026-11-29).**
+  `6400000000000/54365636569181`, one token or `/ 6400000000000 54365636569181`, is float64's
+  0.11772142117486134; the number prints as the reciprocal codeword `1/8.49463071393453125`, which
+  float64 reads as 0.11772142117486133, and `strict` wrote that double once its landing read a
+  number by the spelling it prints. A number the input spells as a fraction is read as the input
+  spells it, and a fully numeric part's number that would land on another double than the part's
+  is written as the part's.
 - **The pre-audit fix round, its answer-neutral part (2026-11-27).** Nothing below changes a
   `simplify` or `complexity` answer for an input inside the grammar, or a mined rule; the census,
   the masks and the mines are byte-identical across it.
