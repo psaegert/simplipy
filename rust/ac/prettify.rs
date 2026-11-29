@@ -1973,9 +1973,15 @@ fn infix_prec(node: &Node, grouped: bool, out: &mut String) -> u8 {
             out.push_str(s);
             4
         }
+        // A name spelled with a sign (the written negative zero, `-0.0`) is a negative literal,
+        // no atom: `(-0.0)^x2`, never `-0.0^x2`, which re-reads as `-(0.0^x2)`.
         Node::Name(s, _) => {
             out.push_str(s);
-            4
+            if s.starts_with('-') {
+                1
+            } else {
+                4
+            }
         }
         Node::Neg(inner) => {
             out.push('-');

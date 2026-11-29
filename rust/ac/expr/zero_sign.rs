@@ -170,8 +170,11 @@ fn subtracted_term(t: &Ex) -> bool {
 
 /// The sums of `e` that hold their sign (`sum_holds_its_sign`), for a printer (`Cx::sign_held`):
 /// each sum holding a subtracted term at a place that reads its zero (`zero_read_below`; the root
-/// reads it where `read`) whose form does not show its zero set null (`may_keep_zero_sign`). Its
-/// negation written as it is reads back to the same sum, so the answer reads back to its state.
+/// reads it where `read`) whose form does not show its zero set null (`may_keep_zero_sign`), and
+/// each such sum negated there (`-(a + b)`, the product of `-1` and the sum, whose zero is the
+/// negation's: a printer writes it as that negation, never as the flipped sum `-a - b`, which
+/// reads back as another state, `-0` against `+0` where the sum cancels). Its negation written as
+/// it is reads back to the same sum, so the answer reads back to its state.
 pub fn held_sums(e: &Ex, read: bool, cx: &Cx) -> rustc_hash::FxHashSet<Ex> {
     fn walk(e: &Ex, read: bool, cx: &Cx, out: &mut rustc_hash::FxHashSet<Ex>) {
         if read
@@ -180,6 +183,15 @@ pub fn held_sums(e: &Ex, read: bool, cx: &Cx) -> rustc_hash::FxHashSet<Ex> {
             && may_keep_zero_sign(e, cx)
         {
             out.insert(e.clone());
+        }
+        if read {
+            if let Ex::Mul(v) = e {
+                if let [Ex::Num(r), s @ Ex::Add(_)] = v.as_slice() {
+                    if *r == Rat::NEG_ONE && !out.contains(s) && may_keep_zero_sign(s, cx) {
+                        out.insert(s.clone());
+                    }
+                }
+            }
         }
         // A held sum is written with its groups as they are, as the root's walk keeps them
         // (`released`): a group's sum holding a subtracted term is written as it is there.
@@ -582,15 +594,44 @@ pub(crate) fn signed_zero_null(e: &Ex, neg: bool, cx: &Cx) -> bool {
 /// of its zero (`keeps_zero_sign`), or an odd power, an odd function or an odd root of one, each
 /// odd at a signed zero as everywhere else?
 pub(crate) fn region_signed_zero(f: &Ex, cx: &Cx) -> bool {
-    signed_zero_of(f, cx, true)
+    signed_zero_of(f, cx, SumZeros::Kept)
 }
 
-/// [`region_signed_zero`], reading a sum's zero (`keeps_zero_sign`) where `sums`, and no sum's
-/// where not: the heads that vanish with a sign of their own and the odd carriers of them.
-fn signed_zero_of(f: &Ex, cx: &Cx, sums: bool) -> bool {
+/// How [`signed_zero_of`] reads a sum's zero.
+#[derive(Clone, Copy)]
+enum SumZeros {
+    /// The sign its orientation gives it, where the sum keeps it (`keeps_zero_sign`).
+    Kept,
+    /// A zero of one sign in either orientation (`terms_share_a_signed_zero`), for a reader that
+    /// sees the sum in whatever orientation its constructors leave it.
+    Either,
+}
+
+/// Can the terms of the sum `s` be zeros of one sign together on a region, so that `s` or its
+/// negation (each term negated) may be `-0` there, in `f64`? Float64's sum is `-0` only where
+/// every term is, its negation only where every term is `+0`, and a cancelling sum is `+0` in
+/// both orientations; a term whose zero of that sign is null (`signed_zero_null`) rules the sign
+/// out. Fail closed (`true`) where the per-term reading cannot rule both out. A ground sum and a
+/// pattern have no region.
+fn terms_share_a_signed_zero(s: &Ex, cx: &Cx) -> bool {
+    let Ex::Add(ts) = s else { return false };
+    f64_zero_signs(cx)
+        && s.has_measure_space(cx.view)
+        && !s.contains_wildcard(cx.view)
+        && [true, false]
+            .into_iter()
+            .any(|neg| ts.iter().all(|t| !signed_zero_null(t, neg, cx)))
+}
+
+/// [`region_signed_zero`], reading a sum's zero as `sums` says: the heads that vanish with a sign
+/// of their own, the sums that may, and the odd carriers of them.
+fn signed_zero_of(f: &Ex, cx: &Cx, sums: SumZeros) -> bool {
     let rec = |g: &Ex| signed_zero_of(g, cx, sums);
     match f {
-        Ex::Add(_) => sums && keeps_zero_sign(f, cx),
+        Ex::Add(_) => match sums {
+            SumZeros::Kept => keeps_zero_sign(f, cx),
+            SumZeros::Either => terms_share_a_signed_zero(f, cx),
+        },
         Ex::Pow(b, e) => {
             matches!(&**e, Ex::Num(r) if r.is_odd_integer() && !r.is_negative()) && rec(b)
         }
@@ -633,13 +674,15 @@ fn signed_zero_of(f: &Ex, cx: &Cx, sums: bool) -> bool {
 /// value is -0 (in the reading that folds ground nodes, `Cx::fold_f64`, as `signed_zero_product`
 /// reads one), a head that vanishes on a region with a sign of its own or an odd carrier of one
 /// (`signed_zero_of`), or a product holding such a member (its zero takes the members' signs)?
-/// A sum is not read: its orientation is canonical before a power sees it, so the sign of its
-/// zero is not the written one, and a sum whose zero set the certificate cannot show null (most
-/// quotients) would keep every square root of it as a call.
+/// A sum is read in either orientation (`terms_share_a_signed_zero`): a power does not read the
+/// sign of its base's zero (`zero_read_below`), so the root's walk may turn the sum around, and
+/// only where its terms can be zeros of one sign together on a region can one of its orientations
+/// be `-0` there (a cancelling sum is `+0` either way round). `(ceil(x1) + ceil(x2))^(-1/2)` is
+/// `+inf` on (-1, 0)^2, where `1/sqrt(ceil(x1) + ceil(x2))` is `-inf`.
 pub(crate) fn sqrt_parts_from_rootn(b: &Ex, cx: &Cx) -> bool {
     cx.f64_semantics()
         && (is_neg_zero(b, cx.view)
-            || signed_zero_of(b, cx, false)
+            || signed_zero_of(b, cx, SumZeros::Either)
             || zero_of_either_sign(b, cx)
             || matches!(b, Ex::Mul(v) if v.iter().any(|f| sqrt_parts_from_rootn(f, cx)))
             || (cx.fold_f64

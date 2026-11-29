@@ -1963,7 +1963,14 @@ fn render_prec(e: &Ex, cx: &Cx) -> (String, u8) {
         Ex::NegInf => ("-inf".to_string(), 1),
         Ex::NaN => ("nan".to_string(), 4),
         Ex::Const(n) => (view.resolve_owned(const_token(*n, view)), 4),
-        Ex::Leaf(t) => (view.resolve_owned(*t), 4),
+        // A leaf spelled with a sign (`f64`'s written negative zero, `-0.0`) is a negative
+        // literal, no atom, as `-2` is: `(-0.0)^(x2)`, since `-0.0^(x2)` re-reads as
+        // `-(0.0^x2)`.
+        Ex::Leaf(t) => {
+            let s = view.resolve_owned(*t);
+            let prec = if s.starts_with('-') { 1 } else { 4 };
+            (s, prec)
+        }
         Ex::Fun(f, args) => {
             let inner: Vec<String> = args.iter().map(|a| render(a, cx, 0)).collect();
             (

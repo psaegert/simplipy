@@ -569,8 +569,12 @@ pub(crate) fn spread_groups<'t>(terms: &'t [Ex], cx: &Cx) -> std::borrow::Cow<'t
 /// number once. The key is the exact value, so the grouping is deterministic, and every
 /// construction decides it on the complete flattened bag (`add` spreads a group entering a sum
 /// first), so it does not depend on how the sum was built. A coefficient of magnitude one is no
-/// number to share, and those terms stay as they are; so do a term holding a fitted constant
-/// (absorption owns its coefficient) and a factored sum the flatten kept whole.
+/// number to share, and those terms stay as they are; so do a term a fitted constant multiplies
+/// (absorption owns its coefficient: `const_owns_coefficient`) and a factored sum the flatten
+/// kept whole. A term holding a fitted constant elsewhere (`6.674e-11*<constant>^(x2)`) shares its
+/// number as any term does, so a name read as a fitted constant groups as it does read as a
+/// variable (S-4: `<constant_g>` used twice in the input and once in the answer), and the group's
+/// sign stays in its terms, which absorption owns ([`whole_primitive_sum`]).
 ///
 /// IN `f64` A GROUP IS THE WHOLE-SUM FACTORING OF ITS TERMS, with that factoring's premise
 /// (`add.content`): `c*a + c*b` and `c*(a + b)` have one real value and differ in float64 by
@@ -597,7 +601,7 @@ fn group_shared_numbers(terms: &[Ex], cx: &Cx) -> Option<Ex> {
         return None;
     }
     let magnitude = |t: &Ex| -> Option<Coef> {
-        if t.contains_const() || is_inf_carrying(t) {
+        if const_owns_coefficient(t) || is_inf_carrying(t) {
             return None;
         }
         let c = match t {
@@ -704,7 +708,17 @@ fn whole_primitive_sum(terms: Vec<Ex>, cx: &Cx) -> Ex {
     // decision like every other sum (`-2 - e` was the unoriented
     // all-negative bag while parse of its own display built the `Mul[-1, Add[2, e]]`
     // wrap: two states, one spelling).
-    if terms.is_empty() || terms.iter().any(Ex::contains_const) {
+    //
+    // A Const-bearing sum takes no SIGN decision, but its positive content is extracted as any
+    // sum's (S-4): a positive coefficient beside a Const-bearing sum is what `mul` keeps, so
+    // `2*x1 + 2*<constant>^x2` and `2*(x1 + <constant>^x2)` are one state, as they are with a
+    // variable for the constant, and no fold arm unwraps it. A term a fitted constant
+    // multiplies has coefficient one (absorption), so a sum holding one has no content.
+    if terms.is_empty() {
+        return Ex::Add(terms);
+    }
+    let const_bearing = terms.iter().any(Ex::contains_const);
+    if const_bearing && terms.iter().any(const_owns_coefficient) {
         return Ex::Add(terms);
     }
     // Unanimity: every term's |coefficient| equal (Const counts as 1; NaN cannot appear --
@@ -739,7 +753,7 @@ fn whole_primitive_sum(terms: Vec<Ex>, cx: &Cx) -> Ex {
     // per-term deltas priced on the divided terms (the spellings stored), so `g`'s sign bit
     // counts once.
     let mut primitive: Option<Vec<Ex>> = None;
-    let sign_neg = if terms.iter().any(term_absorbs_negation) {
+    let sign_neg = if const_bearing || terms.iter().any(term_absorbs_negation) {
         false
     } else if g.is_one() {
         flipped_orientation_wins(&terms, Wrapper::Flipped, Tie::Keep, cx)
@@ -811,6 +825,17 @@ fn whole_primitive_sum(terms: Vec<Ex>, cx: &Cx) -> Ex {
     let mut items = u.items();
     items.push(Ex::Add(divided));
     mul(items, cx)
+}
+
+/// Does a fitted constant own the coefficient of the term `t`: `t` is one, or a product one
+/// multiplies (`term_join` absorbs the coefficient into it, the forall-exists refit)? A constant
+/// held deeper (`<constant>^x2`, `sin(<constant>*x1)`) owns no coefficient of the term.
+fn const_owns_coefficient(t: &Ex) -> bool {
+    match t {
+        Ex::Const(_) => true,
+        Ex::Mul(v) => v.iter().any(|f| matches!(f, Ex::Const(_))),
+        _ => false,
+    }
 }
 
 /// Divide every term by `u` exactly (`None` on any overflow) -- the same loop as
