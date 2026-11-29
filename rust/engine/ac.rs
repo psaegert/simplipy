@@ -857,6 +857,18 @@ impl Engine {
         let view = self.view(ctx);
         let ops = &self.operators;
         let part = crate::ground::read(&self.resolve_seq(span, ctx), ops)?;
+        // a number built for the part stands where float64 reads its own spelling as the part's
+        // double: the walk spells the exact 1/4.834980760640676 `/ 1 4.834980760640676`, which
+        // reads as float64's quotient, the part's, though the exact value's nearest double is the
+        // other one beside it (so a second call keeps the answer)
+        if let Ex::Num(r) = built {
+            if crate::ac::expr::spelled_f64(r)
+                .zip(part.float)
+                .is_some_and(|(y, p)| y.to_bits() == p.to_bits())
+            {
+                return None;
+            }
+        }
         let b = self.ground_reading(built, ctx, &view)?;
         let (Some(p), Some(c)) = (part.float, b.float) else {
             return None;
