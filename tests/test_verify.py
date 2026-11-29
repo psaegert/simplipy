@@ -2017,6 +2017,35 @@ def test_the_monitor_reads_a_fold_as_a_step() -> None:
     assert judge_rule(lhs, read)['verdict'] in ('CERTIFIED', 'ENGINE-MISALIGN'), read
 
 
+def test_the_monitor_reads_a_quotient_fold_as_float64_divides() -> None:
+    # R3 (a): strict writes the coefficient of x1*a/b as float64's quotient a/b and the constant of a
+    # spread c*(x1 + t) as float64's product c*t. The monitor holds those folds, a reciprocal
+    # operand `/ 1 b` read as the division by b's double, and refuses FX-54's values, the exact
+    # quotient's and the exact product's nearest doubles.
+    from simplipy.verify import _contract, _monitor
+
+    def held(rules):
+        return [_contract.judged_reading(judge_rule(lhs, rhs), 'strict') for lhs, rhs in rules]
+
+    a, b = '0.6161904304948905', '2.010813809437'
+    quotient = ['/', '1', b], [a]
+    assert True in held(_monitor._fold_rules(('*', quotient, ['0.30643833238215895'])))
+    assert True not in held(_monitor._fold_rules(('*', quotient, ['0.3064383323821589'])))
+    c, t = '0.9998480063522432', '4.068682089059823'
+    product = [c], [t]
+    assert True in held(_monitor._fold_rules(('*', product, ['4.0680636752275445'])))
+    assert True not in held(_monitor._fold_rules(('*', product, ['4.068063675227544'])))
+    # a reciprocal in a sum is float64's quotient, then the sum
+    total = repr(1 / float(b) + float(a))
+    assert True in held(_monitor._fold_rules(('+', quotient, [total])))
+    # a reciprocal landed alone (`literal`) is float64's quotient 1/c, not the exact reciprocal's
+    # nearest double
+    landed = ['/', '1', '23.680413415693128']
+    assert repr(1 / 23.680413415693128) == '0.04222899247769446'
+    assert True in held(_monitor._fold_rules(('literal', [landed], ['0.04222899247769446'])))
+    assert True not in held(_monitor._fold_rules(('literal', [landed], ['0.04222899247769445'])))
+
+
 def test_the_monitor_passes_exact_algebra_float64_rounds_apart() -> None:
     # F8: no promise of 8 units in the last place for a whole answer, only the engine's algebra
     # exact in the reals; a zero's sign is float64's own event and is held (F7)

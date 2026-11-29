@@ -187,28 +187,76 @@ def _fold_rules(fold):
     constant term combines (`*`, `+`) are combined as written (their exact value, or float64's
     value in the written order), or read at their doubles, as float64 reads a literal, and combined
     exactly, which the engine writes rounded once: then the left side is that exact value as one
-    number, at whose double the written number agrees or not. A number written as another
-    (`literal`) is its exact value as one number. A fully numeric node written as its value
-    (`ground`) is the node. A fold holds where one of its rules holds."""
+    number, at whose double the written number agrees or not. An operand written as a quotient of
+    two literals (`/ 1 2.010813809437`, the reciprocal the engine prints as a divisor) is read as
+    float64 reads it: in a sum at float64's quotient, in a product as a division by the divisor's
+    double (`x*0.6161904304948905/2.010813809437` divides, `/ 0.6161904304948905 2.010813809437`).
+    A number written as another (`literal`) is its exact value as one number; one written as a
+    quotient of two literals (the reciprocal codeword `/ 1 23.680413415693128` the engine lands at
+    float64's quotient) is that quotient as written, and, a quotient of two integers, also its
+    exact value as one number. A fully numeric node written as its value (`ground`) is the node. A
+    fold holds where one of its rules holds."""
     from fractions import Fraction
     op, operands, written = fold
     written = list(written)
     trees = [_contract._term(o) for o in operands]
+
+    def quotient(t):
+        """(numerator, divisor) of an operand written as a quotient of two literals."""
+        head, kids = t
+        if head == '/' and len(kids) == 2 and not kids[0][1] and not kids[1][1]:
+            return kids
+        return None
+
     if op in ('*', '+') and trees:
-        lhs = list(operands[0])
-        for o in operands[1:]:
-            lhs = [op] + lhs + list(o)
+        divided = [quotient(t) for t in trees] if op == '*' else [None] * len(trees)
+        if any(divided):
+            ups = [list(o) if q is None else [q[0][0]] for o, q in zip(operands, divided)]
+            ups = [u for u in ups if u != ['1']] or [['1']]
+            downs = [[q[1][0]] for q in divided if q is not None]
+            num, den = ups[0], downs[0]
+            for u in ups[1:]:
+                num = ['*'] + num + u
+            for d in downs[1:]:
+                den = ['*'] + den + d
+            lhs = ['/'] + num + den
+        else:
+            lhs = list(operands[0])
+            for o in operands[1:]:
+                lhs = [op] + lhs + list(o)
         rules = [(lhs, written)]
         values = [_exact_value(t) for t in trees]
         if all(v is not None for v in values):
-            doubles = [Fraction(float(v)) for v in values]
-            total = doubles[0]
-            for d in doubles[1:]:
-                total = total * d if op == '*' else total + d
+
+            def double(t, v):
+                """An operand at float64's double, a quotient of literals at float64's quotient."""
+                q = quotient(t)
+                if q is None:
+                    return Fraction(float(v))
+                a, b = (_exact_value(k) for k in q)
+                return Fraction(float(Fraction(float(a)) / Fraction(float(b)))) if b else Fraction(float(v))
+
+            if op == '*':
+                total = Fraction(1)
+                for t, v, q in zip(trees, values, divided):
+                    if q is None:
+                        total *= Fraction(float(v))
+                    else:
+                        a, b = (_exact_value(k) for k in q)
+                        total = total * Fraction(float(a)) / Fraction(float(b)) if b else total * Fraction(float(v))
+            else:
+                total = sum((double(t, v) for t, v in zip(trees, values)), Fraction(0))
             rules.append(([_spelled_exactly(total)], written))
         return rules
     if op == 'literal' and trees:
         v = _exact_value(trees[0])
+        q = quotient(trees[0])
+        if q is not None and v is not None:
+            rules = [(list(operands[0]), written)]
+            a, b = (_exact_value(k) for k in q)
+            if a is not None and b is not None and a.denominator == 1 and b.denominator == 1:
+                rules.append(([_spelled_exactly(v)], written))
+            return rules
         return [([_spelled_exactly(v)] if v is not None else list(operands[0]), written)]
     return [(list(operands[0]) if operands else [], written)]
 
