@@ -428,11 +428,14 @@ Every literal is its exact rational value (`0.1` is 1/10), and arithmetic betwee
 exact. A number is then written as the cheapest value its mode admits, and costs what its
 written spelling costs: `strict` writes float64's double where that is cheaper than the exact
 value, and the exact value where it is not; `permissive` writes the exact value or one of the
-two doubles around it.
+two doubles around it. A number `strict` builds (a coefficient, a constant term, a spread, like
+terms, a distributed power) is float64's own result of the operation that builds it, on the
+doubles of its operands as written, never the exact value's nearest double where that differs.
 
 ```python
 engine.simplify('x0*0.30000000000000004*0.30000000000000004')  # -> '0.09000000000000002*x0'
 engine.simplify('0.1 + 0.2')                                   # -> '0.3'
+engine.simplify('x0*0.6161904304948905/2.010813809437')        # -> '0.30643833238215895*x0'
 ```
 
 A literal that float64 reads as exactly the double of a short symbolic number is that number:

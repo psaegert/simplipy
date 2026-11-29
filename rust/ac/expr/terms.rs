@@ -612,7 +612,10 @@ pub(crate) fn negate_term(t: &Ex, cx: &Cx) -> Option<Ex> {
 /// Scale an addend by a coefficient, exactly. The distribution step of the Add flatten (see the
 /// `Mul[Num.., Add]` arm there). A product a fold refuses keeps both members in the term's
 /// coefficient (`1e160 * (x + 1e170*y)` scales `1e170*y` to `1e160*1e170*y`), so only `0 * inf`
-/// returns `None`.
+/// returns `None`. The number a scaled literal or coefficient becomes is a product strict builds
+/// ([`scaled_number`]): `0.9998480063522432*(x1 + 4.068682089059823)` spreads to
+/// `0.9998480063522432*x1 + 4.0680636752275445`, float64's product, where the exact product's
+/// nearest double is `4.068063675227544`.
 ///
 /// The ZERO product routes through `mul()`: `term_join` is canonical-form-
 /// preserving only for NONZERO coefficients -- `term_join(0, x0)` would mint `Mul[0, x0]`,
@@ -626,7 +629,9 @@ pub(crate) fn negate_term(t: &Ex, cx: &Cx) -> Option<Ex> {
 pub(super) fn scale_term(t: &Ex, r: &Coef, cx: &Cx) -> Option<Ex> {
     match t {
         Ex::Num(v) => Some(match Coef::of(v).times(r) {
-            p if p.rat().is_some() => Ex::Num(p.rat().expect("one member")),
+            p if p.rat().is_some() => {
+                Ex::Num(scaled_number(v, r, p.rat().expect("one member"), cx))
+            }
             p => mul(p.items(), cx),
         }),
         Ex::Const(n) => {
@@ -654,9 +659,12 @@ pub(super) fn scale_term(t: &Ex, r: &Coef, cx: &Cx) -> Option<Ex> {
         Ex::NaN => Some(Ex::NaN),
         _ => {
             let (c, key) = term_split(t.clone(), cx.view);
-            let p = c.times(r);
-            if let (Some(a), Some(b), Some(q)) = (c.rat(), r.rat(), p.rat()) {
-                record_pure(&[a, b], &q);
+            let mut p = c.times(r);
+            if let (Some(a), Some(q)) = (c.rat(), p.rat()) {
+                if let Some(b) = r.rat() {
+                    record_pure(&[a.clone(), b], &q);
+                }
+                p = Coef::of(&scaled_number(&a, r, q, cx));
             }
             if p.is_zero() {
                 // r == 0 (term_split never yields c == 0): the kept-zero licence
@@ -665,6 +673,18 @@ pub(super) fn scale_term(t: &Ex, r: &Coef, cx: &Cx) -> Option<Ex> {
             }
             Some(term_join(p, key, cx))
         }
+    }
+}
+
+/// The number `v * r` a group spread scales a literal or a coefficient to, exactly `exact`: a
+/// product strict builds (`literals::built_product`) where both are numbers other than zero and a
+/// unit, else the exact product (negation is exact in float64, no step).
+fn scaled_number(v: &Rat, r: &Coef, exact: Rat, cx: &Cx) -> Rat {
+    match r.rat() {
+        Some(b) if !v.is_zero() && !v.abs().is_one() && !b.is_zero() && !b.abs().is_one() => {
+            built_product(&[v.clone(), b], exact, cx)
+        }
+        _ => exact,
     }
 }
 

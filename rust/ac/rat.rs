@@ -1262,25 +1262,7 @@ pub fn token_denotes_integer(t: &str, v: f64) -> bool {
 /// float64 reads at their doubles. A sum that cancels is `+0`. `None` where a double is not
 /// finite.
 pub(crate) fn rounded_once(op: char, ds: &[f64]) -> Option<f64> {
-    // a finite double is m * 2^e exactly, m an integer of at most 53 bits
-    let parts: Vec<(BigInt, i64)> = ds
-        .iter()
-        .map(|&d| {
-            if !d.is_finite() {
-                return None;
-            }
-            let bits = d.to_bits();
-            let exp = ((bits >> 52) & 0x7ff) as i64;
-            let frac = bits & ((1u64 << 52) - 1);
-            let (m, e) = if exp == 0 {
-                (frac, -1074)
-            } else {
-                (frac | (1u64 << 52), exp - 1075)
-            };
-            let m = BigInt::from(m);
-            Some((if bits >> 63 == 1 { -m } else { m }, e))
-        })
-        .collect::<Option<_>>()?;
+    let parts: Vec<(BigInt, i64)> = ds.iter().map(|&d| double_parts(d)).collect::<Option<_>>()?;
     let (m, e) = if op == '*' {
         parts
             .iter()
@@ -1298,6 +1280,53 @@ pub(crate) fn rounded_once(op: char, ds: &[f64]) -> Option<f64> {
         (m, BigInt::one() << (-e) as u64)
     };
     Some(big_ratio_to_f64(&p, &q))
+}
+
+/// A finite double as `m * 2^e` exactly, `m` a signed integer of at most 53 bits; `None` for a
+/// double that is not finite.
+fn double_parts(d: f64) -> Option<(BigInt, i64)> {
+    if !d.is_finite() {
+        return None;
+    }
+    let bits = d.to_bits();
+    let exp = ((bits >> 52) & 0x7ff) as i64;
+    let frac = bits & ((1u64 << 52) - 1);
+    let (m, e) = if exp == 0 {
+        (frac, -1074)
+    } else {
+        (frac | (1u64 << 52), exp - 1075)
+    };
+    let m = BigInt::from(m);
+    Some((if bits >> 63 == 1 { -m } else { m }, e))
+}
+
+/// FLOAT64'S DOUBLES MULTIPLIED AND DIVIDED EXACTLY AND ROUNDED ONCE: the product of the finite
+/// doubles `nums` over the product of the finite doubles `dens`, computed exactly and rounded to
+/// the nearest double (ties to even), as float64 rounds one operation: for two doubles float64's
+/// own product or quotient. `None` where a double is not finite or a divisor is zero.
+pub(crate) fn rounded_quotient(nums: &[f64], dens: &[f64]) -> Option<f64> {
+    let product = |ds: &[f64]| {
+        ds.iter().try_fold((BigInt::one(), 0i64), |(m, e), &d| {
+            let (mi, ei) = double_parts(d)?;
+            Some((m * mi, e + ei))
+        })
+    };
+    let (mn, en) = product(nums)?;
+    let (md, ed) = product(dens)?;
+    if md.is_zero() {
+        return None;
+    }
+    let e = en - ed;
+    let (p, q) = if e >= 0 {
+        (mn << e as u64, md)
+    } else {
+        (mn, md << (-e) as u64)
+    };
+    Some(if q.is_negative() {
+        big_ratio_to_f64(&-p, &-q)
+    } else {
+        big_ratio_to_f64(&p, &q)
+    })
 }
 
 /// `p/q` (`q > 0`) correctly rounded to f64 (ties to even), with subnormals and overflow to

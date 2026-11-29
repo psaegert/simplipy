@@ -858,18 +858,12 @@ impl Engine {
         let ops = &self.operators;
         let part = crate::ground::read(&self.resolve_seq(span, ctx), ops)?;
         // a number built for the part stands where float64 reads the spelling strict writes it in
-        // as the part's double: the walk keeps the exact 1/4.834980760640676 and spells it
+        // as the part's double (`strict_spelled_reading`, the one reading strict lands and builds
+        // numbers at): the walk keeps the exact 1/4.834980760640676 and spells it
         // `/ 1 4.834980760640676`, which reads as float64's quotient, the part's, though the exact
-        // value's nearest double is the other one beside it (so a second call keeps the answer);
-        // a number strict writes as its nearest double's decimal reads as that double
+        // value's nearest double is the other one beside it (so a second call keeps the answer)
         if let Ex::Num(r) = built {
-            let written = crate::ac::expr::strict_number(r.clone(), r.to_f64_nearest());
-            let reads = if written == *r {
-                crate::ac::expr::spelled_f64(r)
-            } else {
-                Some(written.to_f64_nearest())
-            };
-            if reads
+            if crate::ac::expr::strict_spelled_reading(r)
                 .zip(part.float)
                 .is_some_and(|(y, p)| y.to_bits() == p.to_bits())
             {
@@ -908,8 +902,8 @@ impl Engine {
         // a number the walk lands on another double than float64's is written as float64's
         let lands_elsewhere = match &chosen {
             Ex::Num(q) => {
-                let w = crate::ac::expr::strict_number(q.clone(), q.to_f64_nearest());
-                w != *q && w.to_f64_nearest().to_bits() != p.to_bits()
+                let y = crate::ac::expr::strict_reading(q);
+                crate::ac::expr::strict_number(q.clone(), y) != *q && y.to_bits() != p.to_bits()
             }
             _ => false,
         };

@@ -45,10 +45,14 @@ organised by who you are, then the highlights, then every change in detail.
   reduced denominator is at most 24 keeps its fraction or decimal (`25*x1/2`, `0.05*x1`); past
   that bound the divisor can win for small values too (`x2 + 10/27` is `x2 + 1/2.7`). `strict` writes float64's value of a number where that is cheaper: a
   literal at the double float64 reads it as (`0.1234567890123456789*x0` is
-  `0.12345678901234568*x0`), and a number made from literals at the operation on their doubles,
-  exact and rounded once (`x0*0.7234567890123457*1.3821548250604163` is
+  `0.12345678901234568*x0`), and a number it builds (a coefficient, a constant term, a spread,
+  like terms, a distributed power) at the correctly rounded value of the one operation that builds
+  it on its operands' doubles (`x0*0.7234567890123457*1.3821548250604163` is
   `0.9999292916561291*x0`, `x0*0.30000000000000004*0.30000000000000004` is
-  `0.09000000000000002*x0`); `permissive` writes the shorter of the two doubles around the exact
+  `0.09000000000000002*x0`, `x0*0.6161904304948905/2.010813809437` is `0.30643833238215895*x0`,
+  `0.9998480063522432*(x0 + 4.068682089059823) + 0.6161904304948905` is
+  `0.9998480063522432*x0 + 4.684254105722435`), never the exact value's nearest double where
+  float64's value is another; `permissive` writes the shorter of the two doubles around the exact
   value (`0.9999292916561292*x0`). An exact number stays where it is the cheaper spelling
   (`0.1 + 0.2` is `0.3`, `x0/3`).
 - **Masking removes the redundant constants it recognises.** It does not find every

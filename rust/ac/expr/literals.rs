@@ -658,12 +658,12 @@ pub(super) fn unfactors(r: &Coef, inner: &[Ex], cx: &Cx) -> bool {
 /// STRICT'S NUMBERS, written as the cheapest value strict admits for them. Strict's arithmetic
 /// between numbers has one reading (ruling 24's text, R3): a fully numeric part as written is
 /// float64's double of the part or its exact value, the cheaper, decided by the parse's whole-part
-/// reading (`Engine::ground_part_whole`). A coefficient or a constant term the constructors
-/// combine from literals that are no part as written (`x0*a*b*c`) is a rule step with a variable
-/// (ruling 23): its exact value or float64's value of the operation, for two literals float64's
-/// own and for more the same operation on the literals' doubles computed exactly
-/// (`rat::rounded_once`), whichever is cheaper. Either is written as its shortest decimal
-/// (float64 reads it as that double), the exact value at an equal price.
+/// reading (`Engine::ground_part_whole`). A number the constructors build from numbers that are no
+/// part as written (`x0*a*b*c`, a spread, like terms) is a rule step with a variable (ruling 23),
+/// written by [`strict_built`]: the correctly rounded value of its operation on its operands'
+/// doubles or its exact value, whichever is cheaper. Either is written as its shortest decimal
+/// (float64 reads it as that double), the exact value at an equal price (ruling 24: "at equal
+/// price, (b)'s", the real value).
 /// `x0*0.30000000000000004*0.30000000000000004` is
 /// `0.09000000000000002*x0` (the exact product has 34 digits), `0.1 + 0.2` is `0.3` (the exact
 /// sum is cheaper than float64's `0.30000000000000004`). Float64's value is taken only where it
@@ -676,6 +676,14 @@ pub(crate) fn strict_number(exact: Rat, float: f64) -> Rat {
     if exact.is_integer() || !(float.is_normal() || (float == 0.0 && exact.is_zero())) {
         return exact;
     }
+    match float_decimal(float) {
+        Some(d) if mu_rat_exact(&d) < mu_rat_exact(&exact) => d,
+        _ => exact,
+    }
+}
+
+/// A double's shortest decimal, as a number of the f64 number domain (`None` where it is none).
+fn float_decimal(float: f64) -> Option<Rat> {
     // The double's shortest decimal is a function of its bits: each thread remembers it, emptying
     // the table at 65,536 entries.
     thread_local! {
@@ -700,40 +708,21 @@ pub(crate) fn strict_number(exact: Rat, float: f64) -> Rat {
             d
         }
     };
-    match decimal {
-        Some(d) if mu_rat_exact(&d) < mu_rat_exact(&exact) => d,
-        _ => exact,
-    }
+    decimal
 }
 
 /// The literal partition of a sum (`Rat::partition_sum`), exact in every mode; in `strict`, where
-/// the literals combine into one number, that number is written as the cheaper of its exact value
-/// and the sum of the literals' doubles, exact and rounded once ([`strict_number`]). Rounding only
-/// the combined number keeps every exact cancellation a later fold of the partition reaches.
-/// Inside a fully numeric sum (`ground`) the partition stays exact: the part is valued whole.
+/// the literals combine into one number, that number is a sum strict builds ([`built_sum`]).
+/// Rounding only the combined number keeps every exact cancellation a later fold of the partition
+/// reaches. Inside a fully numeric sum (`ground`) the partition stays exact: the part is valued
+/// whole.
 pub(super) fn literal_partition_sum(lits: Vec<Rat>, ground: bool, cx: &Cx) -> Vec<Rat> {
-    let float = || {
-        let ds: Vec<f64> = lits
-            .iter()
-            .filter(|m| !m.is_zero())
-            .map(Rat::to_f64_nearest)
-            .collect();
-        crate::ac::rat::rounded_once('+', &ds)
-            .unwrap_or_else(|| ds.iter().fold(0.0, |acc, d| acc + d))
-    };
-    let combined = lits.iter().filter(|m| !m.is_zero()).count() >= 2;
-    let y = if cx.f64_semantics() && cx.fold_f64 && combined && !ground {
-        Some(float())
-    } else {
-        None
-    };
-    let operands = (combined && !ground && crate::ac::rules::folds_logged())
-        .then(|| lits.iter().filter(|m| !m.is_zero()).cloned().collect());
+    let members: Vec<Rat> = lits.iter().filter(|m| !m.is_zero()).cloned().collect();
+    let combined = members.len() >= 2 && !ground;
     let mut out = Rat::partition_sum(lits);
-    if let (Some(y), [one]) = (y, out.as_mut_slice()) {
-        *one = strict_number(one.clone(), y);
+    if let (true, [one]) = (combined, out.as_mut_slice()) {
+        *one = built_sum(&members, one.clone(), cx);
     }
-    log_partition("+", operands, &out);
     out
 }
 
@@ -750,36 +739,194 @@ fn log_partition(op: &'static str, operands: Option<Vec<Rat>>, out: &[Rat]) {
 }
 
 /// The coefficient partition of a product (`Rat::partition_product`), exact in every mode; in
-/// `strict`, where the literals combine into one number, that number is written as the cheaper
-/// of its exact value and the product of the literals' doubles, exact and rounded once
-/// ([`strict_number`]): `0.30000000000000004*0.30000000000000004` is `0.09000000000000002`,
-/// `1/3*1e300*1e-300` is `1/3`, and the reciprocals of `89875517873681764`, `8.854e-12` and
-/// `1.380649e-23` make `91019782591670690`, where float64's product taken one rounding at a time
-/// gives `91019782591670700`. Inside a fully numeric product (`ground`) the partition stays
-/// exact: the part is valued whole.
+/// `strict`, where the literals combine into one number, that number is a product strict builds
+/// ([`built_product`]): `0.30000000000000004*0.30000000000000004` is `0.09000000000000002`,
+/// `1/3*1e300*1e-300` is `1/3`, `0.6161904304948905/2.010813809437` is float64's quotient
+/// `0.30643833238215895`, and the reciprocals of `89875517873681764`, `8.854e-12` and
+/// `1.380649e-23` divide by the three doubles at once, `91019782591670700` (their nearest doubles
+/// multiplied would give `91019782591670690`). Inside a fully numeric product (`ground`) the
+/// partition stays exact: the part is valued whole.
 pub(super) fn literal_partition_product(nums: Vec<Rat>, ground: bool, cx: &Cx) -> Vec<Rat> {
-    let combined = nums.iter().filter(|m| !m.is_one()).count() >= 2;
-    let y = if cx.f64_semantics() && cx.fold_f64 && combined && !ground {
-        let ds: Vec<f64> = nums
-            .iter()
-            .filter(|m| !m.is_one())
-            .map(Rat::to_f64_nearest)
-            .collect();
-        Some(
-            crate::ac::rat::rounded_once('*', &ds)
-                .unwrap_or_else(|| ds.iter().fold(1.0, |acc, d| acc * d)),
-        )
-    } else {
-        None
-    };
-    let operands = (combined && !ground && crate::ac::rules::folds_logged())
-        .then(|| nums.iter().filter(|m| !m.is_one()).cloned().collect());
+    let members: Vec<Rat> = nums.iter().filter(|m| !m.is_one()).cloned().collect();
+    let combined = members.len() >= 2 && !ground;
     let mut out = Rat::partition_product(nums);
-    if let (Some(y), [one]) = (y, out.as_mut_slice()) {
-        *one = strict_number(one.clone(), y);
+    if let (true, [one]) = (combined, out.as_mut_slice()) {
+        *one = built_product(&members, one.clone(), cx);
     }
-    log_partition("*", operands, &out);
     out
+}
+
+/// Does the walk write strict's numbers here: `strict`'s simplify walk (`Cx::fold_f64`), where a
+/// conversion, a pattern and the measure's canon keep every number as written?
+fn strict_walk(cx: &Cx) -> bool {
+    cx.f64_semantics() && cx.fold_f64
+}
+
+/// THE DOUBLE FLOAT64 READS A NUMBER AT, as strict writes it: its exact spelling's reading
+/// ([`spelled_f64`], the spelling the serializer prints: a decimal its nearest double, the
+/// reciprocal codeword `1/c` float64's quotient `1/c`, a fraction of integers float64's quotient
+/// of the two), and a number of no such spelling at its nearest double, the decimal strict writes
+/// it as where that is cheaper; `None` where strict keeps such a number exact. Either spelling strict may write reads as this double
+/// ([`strict_number`] chooses between the exact value and this double's decimal).
+pub(crate) fn strict_spelled_reading(r: &Rat) -> Option<f64> {
+    spelled_f64(r).or_else(|| {
+        let y = r.to_f64_nearest();
+        (strict_number(r.clone(), y) != *r).then_some(y)
+    })
+}
+
+/// [`strict_spelled_reading`], a number strict keeps exact at its nearest double.
+pub(crate) fn strict_reading(r: &Rat) -> f64 {
+    strict_spelled_reading(r).unwrap_or_else(|| r.to_f64_nearest())
+}
+
+/// A number as a factor float64 multiplies by, where strict writes it: the double of its
+/// numerator and the double of its divisor. The reciprocal of a decimal `1/c` divides by `c`'s
+/// double (strict prints such a factor as a divisor, `x/c`), a fraction of integers `p/q` is the
+/// quotient of the two, any other number its reading ([`strict_reading`]) over one.
+fn factor_doubles(r: &Rat) -> (f64, f64) {
+    if r.exact_decimal().is_some() {
+        return (r.to_f64_nearest(), 1.0);
+    }
+    if let Some(c) = r
+        .abs()
+        .checked_inv()
+        .filter(|c| c.exact_decimal().is_some() && !c.is_integer())
+    {
+        return (if r.is_negative() { -1.0 } else { 1.0 }, c.to_f64_nearest());
+    }
+    match r.small_parts() {
+        Some((p, q)) => (p as f64, q as f64),
+        None => (strict_reading(r), 1.0),
+    }
+}
+
+/// FLOAT64'S VALUE OF A SUM OF NUMBERS as strict writes them: each at its double
+/// ([`strict_reading`]), for two float64's own sum, for more the sum of the doubles computed
+/// exactly and rounded once (`rat::rounded_once`; a double that is not finite sums one at a time).
+fn float_sum(members: &[Rat]) -> f64 {
+    let ds: Vec<f64> = members.iter().map(strict_reading).collect();
+    crate::ac::rat::rounded_once('+', &ds).unwrap_or_else(|| ds.iter().fold(0.0, |acc, d| acc + d))
+}
+
+/// FLOAT64'S VALUE OF A PRODUCT OF NUMBERS as strict writes them: their numerators' doubles over
+/// their divisors' ([`factor_doubles`]), for two float64's own product or quotient
+/// (`x*0.6161904304948905/2.010813809437` divides), for more the product computed exactly and
+/// rounded once (`rat::rounded_quotient`; a double that is not finite multiplies one at a time).
+fn float_product(members: &[Rat]) -> f64 {
+    let (nums, dens): (Vec<f64>, Vec<f64>) = members.iter().map(factor_doubles).unzip();
+    let dens: Vec<f64> = dens.into_iter().filter(|d| *d != 1.0).collect();
+    crate::ac::rat::rounded_quotient(&nums, &dens).unwrap_or_else(|| {
+        nums.iter().fold(1.0, |acc, d| acc * d) / dens.iter().fold(1.0, |acc, d| acc * d)
+    })
+}
+
+/// A NUMBER STRICT BUILDS, written where it is built (R3 (a), ruling 24's text): float64's value
+/// of the operation that builds it on its operands' doubles, as the deployed evaluator computes
+/// it, or the operation's exact value where that is no dearer ([`strict_number`]), and only where
+/// the exact value reads back as itself: landed as a written literal is, it stays
+/// (`strict_literal`). So a number strict builds is never the exact value's nearest double unless
+/// float64's value is that double, and lands unchanged wherever it lands. `float` is `None` where
+/// float64 has no value of its own here; the exact value then stands.
+pub(crate) fn strict_built(exact: Rat, float: Option<f64>) -> Rat {
+    let Some(y) = float else {
+        return exact;
+    };
+    let written = strict_number(exact.clone(), y);
+    if written != exact
+        || exact.is_integer()
+        || !y.is_normal()
+        || strict_number(exact.clone(), strict_reading(&exact)) == exact
+    {
+        return written;
+    }
+    float_decimal(y).unwrap_or(exact)
+}
+
+/// A SUM STRICT BUILDS from the numbers `members`, whose exact sum is `exact` ([`strict_built`],
+/// [`float_sum`]), in the strict walk; the exact sum elsewhere. A fire log records it as a `+`
+/// fold.
+pub(crate) fn built_sum(members: &[Rat], exact: Rat, cx: &Cx) -> Rat {
+    let written = if strict_walk(cx) {
+        strict_built(exact, Some(float_sum(members)))
+    } else {
+        exact
+    };
+    if crate::ac::rules::folds_logged() {
+        log_partition("+", Some(members.to_vec()), std::slice::from_ref(&written));
+    }
+    written
+}
+
+/// A PRODUCT STRICT BUILDS from the numbers `members`, whose exact product is `exact`
+/// ([`strict_built`], [`float_product`]), in the strict walk; the exact product elsewhere. A fire
+/// log records it as a `*` fold.
+pub(crate) fn built_product(members: &[Rat], exact: Rat, cx: &Cx) -> Rat {
+    let written = if strict_walk(cx) {
+        strict_built(exact, Some(float_product(members)))
+    } else {
+        exact
+    };
+    if crate::ac::rules::folds_logged() {
+        log_partition("*", Some(members.to_vec()), std::slice::from_ref(&written));
+    }
+    written
+}
+
+/// AN EXPONENT STRICT BUILDS as the product of the numbers `members` (a power of a power,
+/// `(b^r)^s` is `b^(r*s)`), exactly `exact`: [`built_product`], where float64's value keeps the
+/// exact exponent's kind. An exponent whose exact value is no integer is never written as one
+/// (float64's `pow(pow(x, r), s)` is NaN below zero where `x^3` is not), nor the other way.
+pub(crate) fn built_exponent(members: &[Rat], exact: Rat, cx: &Cx) -> Rat {
+    if members.iter().all(Rat::is_integer) || members.iter().any(|m| m.abs().is_one()) {
+        return exact;
+    }
+    let written = built_product(members, exact.clone(), cx);
+    if written.is_integer() == exact.is_integer() {
+        written
+    } else {
+        exact
+    }
+}
+
+/// [`built_exponent`] for the sum of the exponents `members` of like bases (`x^a*x^b` is
+/// `x^(a + b)`), built by [`built_sum`].
+pub(crate) fn built_exponent_sum(members: &[Rat], exact: Rat, cx: &Cx) -> Rat {
+    if members.iter().all(Rat::is_integer) {
+        return exact;
+    }
+    let written = built_sum(members, exact.clone(), cx);
+    if written.is_integer() == exact.is_integer() {
+        written
+    } else {
+        exact
+    }
+}
+
+/// A POWER STRICT BUILDS, `base^k` for an integer `k`, whose exact value is `exact`
+/// ([`strict_built`]; float64's value is the deployed evaluator's `pow` on the base's double), in
+/// the strict walk; the exact power elsewhere. A fire log records it as a `ground` fold of the
+/// call `pow(|base|, k)` written as the magnitude, the one operation it is (the node `base^k`
+/// prints a negative power as the reciprocal of a positive one, two operations).
+pub(crate) fn built_power(base: &Rat, k: &Rat, exact: Rat, cx: &Cx) -> Rat {
+    if !strict_walk(cx) {
+        return exact;
+    }
+    let float = crate::numeric::apply_op("pow", &[strict_reading(base), k.to_f64_nearest()]);
+    let written = strict_built(exact, float);
+    if crate::ac::rules::folds_logged() {
+        // the magnitudes: float64's pow of a negative base and an integer power is the power of
+        // its magnitude with the power's sign, and the reals read `pow` on a positive base
+        crate::ac::rules::log_fold(
+            "ground",
+            vec![Ex::Fun(
+                cx.view.intern("pow"),
+                vec![Ex::Num(base.abs()), Ex::Num(k.clone())],
+            )],
+            Ex::Num(written.abs()),
+        );
+    }
+    written
 }
 
 /// A WRITTEN LITERAL in `strict`: float64 reads it as its nearest double, so a decimal of more
@@ -792,7 +939,7 @@ pub(crate) fn strict_literal(r: Rat, cx: &Cx) -> Rat {
     if !cx.f64_semantics() || !cx.fold_f64 || r.is_integer() {
         return r;
     }
-    let y = r.to_f64_nearest();
+    let y = strict_reading(&r);
     let written = strict_number(r.clone(), y);
     if written != r && crate::ac::rules::folds_logged() {
         crate::ac::rules::log_fold("literal", vec![Ex::Num(r)], Ex::Num(written.clone()));
@@ -800,23 +947,33 @@ pub(crate) fn strict_literal(r: Rat, cx: &Cx) -> Rat {
     written
 }
 
-/// Float64's reading of the spelling an exact number prints as: a terminating decimal its nearest
-/// double, the reciprocal of a terminating decimal `1/c` float64's quotient `1/c`, a fraction of
-/// integers in i128 float64's quotient of the two; `None` for any other spelling.
+/// Float64's reading of the spelling an exact number prints as, the spelling the serializer
+/// chooses (`convert::emit_num`): an integer or a decimal token its nearest double, the reciprocal
+/// codeword `/ 1 c` float64's quotient `1/c`, the structural `/ p q` float64's quotient of the two
+/// integers' doubles. A fraction whose parts pass 2^53 is no number strict builds (its decimal is
+/// cheaper), so it is a written one-token literal, which float64 reads at its nearest double.
+/// `None` for a fraction past i128.
 pub(crate) fn spelled_f64(exact: &Rat) -> Option<f64> {
-    if exact.exact_decimal().is_some() {
+    if exact.is_integer() || (decimal_spelling_wins(exact) && exact.exact_decimal().is_some()) {
         return Some(exact.to_f64_nearest());
     }
-    if let Some(c) = exact
-        .abs()
-        .checked_inv()
-        .filter(|c| c.exact_decimal().is_some() && !c.is_integer())
-    {
-        let y = 1.0 / c.to_f64_nearest();
-        return Some(if exact.is_negative() { -y } else { y });
+    if reciprocal_spelling_wins(exact) {
+        if let Some(c) = exact
+            .abs()
+            .checked_inv()
+            .filter(|c| c.exact_decimal().is_some())
+        {
+            let y = 1.0 / c.to_f64_nearest();
+            return Some(if exact.is_negative() { -y } else { y });
+        }
     }
     let (p, q) = exact.small_parts()?;
-    Some(p as f64 / q as f64)
+    const EXACT: u128 = 1 << 53;
+    Some(if p.unsigned_abs() <= EXACT && q.unsigned_abs() <= EXACT {
+        p as f64 / q as f64
+    } else {
+        exact.to_f64_nearest()
+    })
 }
 
 /// The float64 value of a GROUND factor (no variable, `<constant>` or wildcard) as the deployed

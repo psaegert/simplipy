@@ -115,18 +115,21 @@ def test_a_number_is_written_as_the_cheapest_value_its_mode_admits(engine, expr,
 
 
 def test_f64_rounds_a_product_of_literals_once(engine) -> None:
-    # Three literals' doubles multiplied exactly and rounded once: 9.101978259167069e16, written as
-    # its shortest spelling. Float64's product taken one rounding at a time, in the ascending order
-    # the coefficient's literals are combined in, lands a unit away in the last place:
-    # 91019782591670700.
+    # A coefficient strict builds from three numbers is the correctly rounded value of the one
+    # operation on their doubles (R3 (a)). The three reciprocals are factors `1/c`, which strict
+    # spells as divisors: the operation divides by the three divisors' doubles, exactly and rounded
+    # once, 9.10197825916707e16, written as its shortest spelling. The product of the reciprocals'
+    # nearest doubles rounded once, 9.101978259167069e16, reads each reciprocal at the exact
+    # value's nearest double, FX-54's reading.
     from fractions import Fraction
-    ds = [float(1 / Fraction(m)) for m in ('89875517873681764', '8.854e-12', '1.380649e-23')]
-    once = float(Fraction(ds[0]) * Fraction(ds[1]) * Fraction(ds[2]))
-    assert once == 9.101978259167069e16
-    assert ds[0] * ds[1] * ds[2] == 9.10197825916707e16
+    divisors = [float(Fraction(m)) for m in ('89875517873681764', '8.854e-12', '1.380649e-23')]
+    once = float(1 / (Fraction(divisors[0]) * Fraction(divisors[1]) * Fraction(divisors[2])))
+    assert once == 9.10197825916707e16
+    nearest = [float(1 / Fraction(m)) for m in ('89875517873681764', '8.854e-12', '1.380649e-23')]
+    assert float(Fraction(nearest[0]) * Fraction(nearest[1]) * Fraction(nearest[2])) == 9.101978259167069e16
     got = engine.simplify('* * * x0 / 1 89875517873681764 / 1 8.854e-12 / 1 1.380649e-23'.split(),
                           mode='strict')
-    assert got == ['*', '91019782591670690', 'x0'], got
+    assert got == ['*', '91019782591670700', 'x0'], got
     assert float(got[1]) == once
 
 

@@ -556,6 +556,25 @@ fn distributed_bag(v: &[Ex], e: &Rat, cx: &Cx) -> Vec<Ex> {
     bag.to_vec()
 }
 
+/// A MEMBER OF A PRODUCT RAISED by a distributed integer power `e` ([`pow_member`]): a number
+/// other than an integer among members that are not all numbers (`ground` false) is a power strict
+/// builds
+/// (`literals::built_power`), so `(2.9821116070151*x1)^2` is float64's `8.892989636694184*x1^2`,
+/// where the exact square's nearest double is `8.892989636694182`. In a fully numeric product the
+/// power stays exact: the part is valued whole.
+pub(crate) fn raised_member(f: Ex, e: &Rat, ground: bool, cx: &Cx) -> Ex {
+    match &f {
+        Ex::Num(b) if !ground && e.is_integer() && !b.is_integer() => {
+            let b = b.clone();
+            match pow_member(f, Ex::Num(e.clone()), cx) {
+                Ex::Num(exact) => Ex::Num(built_power(&b, e, exact, cx)),
+                other => other,
+            }
+        }
+        _ => pow_member(f, Ex::Num(e.clone()), cx),
+    }
+}
+
 /// The canonical power constructor. Folds and gates:
 ///
 /// * `e == 1` -> base. `e == 0` -> 1 (TOTAL under the engine's C99-aligned pow: `pow(x, 0) = 1`
@@ -823,9 +842,10 @@ pub(crate) fn pow_member(base: Ex, exp: Ex, cx: &Cx) -> Ex {
     if let (Ex::Mul(v), Ex::Num(e)) = (&base, &exp) {
         if e.is_integer() {
             if let Some(bag) = power_bag(v, e, cx) {
+                let ground = in_ground(&bag, cx);
                 let parts: Vec<Ex> = bag
                     .into_iter()
-                    .map(|f| pow_member(f, Ex::Num(e.clone()), cx))
+                    .map(|f| raised_member(f, e, ground, cx))
                     .collect();
                 return mul(parts, cx);
             }
@@ -840,10 +860,11 @@ pub(crate) fn pow_member(base: Ex, exp: Ex, cx: &Cx) -> Ex {
             // distribution (total, licensed above).
             if e.is_integer() && e.cmp_int(-1) == Ordering::Less {
                 let m = e.checked_neg().expect("a negative integer negates");
+                let ground = in_ground(v, cx);
                 let parts: Vec<Ex> = v
                     .iter()
                     .cloned()
-                    .map(|f| pow_member(f, Ex::Num(m.clone()), cx))
+                    .map(|f| raised_member(f, &m, ground, cx))
                     .collect();
                 return pow_member(mul(parts, cx), Ex::int(-1), cx);
             }
@@ -896,6 +917,7 @@ pub(crate) fn pow_member(base: Ex, exp: Ex, cx: &Cx) -> Ex {
                 );
             if licence {
                 if let Some(p) = r.checked_mul(s) {
+                    let p = built_exponent(&[r.clone(), s.clone()], p, cx);
                     return pow_member(inner_base.clone(), Ex::Num(p), cx);
                 }
             }
@@ -978,7 +1000,11 @@ pub(crate) fn pow_member(base: Ex, exp: Ex, cx: &Cx) -> Ex {
                         cx,
                     )
                 {
-                    if let Some(t) = idx.checked_inv().and_then(|inv| s.checked_mul(&inv)) {
+                    if let Some((inv, t)) = idx
+                        .checked_inv()
+                        .and_then(|inv| Some((inv.clone(), s.checked_mul(&inv)?)))
+                    {
+                        let t = built_exponent(&[s.clone(), inv], t, cx);
                         return pow_member(rargs[0].clone(), Ex::Num(t), cx);
                     }
                 }

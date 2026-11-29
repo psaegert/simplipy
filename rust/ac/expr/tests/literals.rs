@@ -220,3 +220,64 @@ fn the_shortest_decimal_reads_back_as_its_double() {
     }
     assert_eq!(Rat::shortest_reading_as(f64::INFINITY), None);
 }
+
+/// R3 (a): ONE READING of a number strict writes. The double the engine builds a number's
+/// operations with, lands it at and reads a built part's number at (`strict_spelled_reading`) is
+/// the deployed evaluator's value of the spelling the serializer prints the number in, the tokens
+/// the judge and verify-mine read (`convert::to_prefix`): a decimal at its nearest double, the
+/// reciprocal codeword `/ 1 c` at float64's quotient, `/ p q` at float64's quotient of the two.
+#[test]
+fn the_reading_of_a_number_is_the_evaluators_reading_of_its_printed_spelling() {
+    let d = |s: &str| Rat::parse_decimal(s).unwrap();
+    with_view(|view| {
+        let cx = Cx::bare(view);
+        let printed = |r: &Rat| -> Option<f64> {
+            let tokens: Vec<String> = crate::ac::convert::to_prefix(&Ex::Num(r.clone()), &cx)
+                .iter()
+                .map(|t| view.resolve_owned(*t))
+                .collect();
+            fn node(tokens: &[String], at: &mut usize) -> Option<f64> {
+                let t = tokens.get(*at)?;
+                *at += 1;
+                match crate::operators::core_arity(t) {
+                    Some(n) if n <= 2 => {
+                        let mut args = [0.0f64; 2];
+                        for a in args.iter_mut().take(usize::from(n)) {
+                            *a = node(tokens, at)?;
+                        }
+                        crate::numeric::apply_op(t, &args[..usize::from(n)])
+                    }
+                    Some(_) => None,
+                    None => crate::numeric::leaf_value(t),
+                }
+            }
+            let mut at = 0;
+            let v = node(&tokens, &mut at)?;
+            (at == tokens.len()).then_some(v)
+        };
+        let numbers = [
+            d("0.1"),
+            d("4.068682089059823"),
+            d("-2.010813809437"),
+            d("0.1234567890123456789"),
+            d("5.43660095608037").checked_inv().unwrap(),
+            d("-0.6161904304948905").checked_inv().unwrap(),
+            d("3.7").checked_inv().unwrap(),
+            Rat::new(4021627618874000, 1232380860989781).unwrap(),
+            Rat::new(1, 3).unwrap(),
+            Rat::new(-22, 7).unwrap(),
+        ];
+        for r in numbers {
+            assert_eq!(
+                strict_spelled_reading(&r).map(f64::to_bits),
+                printed(&r).map(f64::to_bits),
+                "{r:?}"
+            );
+        }
+        // float64's 1/5.43660095608037 is not the exact reciprocal's nearest double: the reading
+        // is float64's, as the printed `/ 1 5.43660095608037` is
+        let inv = d("5.43660095608037").checked_inv().unwrap();
+        assert_eq!(strict_spelled_reading(&inv), Some(1.0 / 5.43660095608037));
+        assert_ne!(strict_spelled_reading(&inv), Some(inv.to_f64_nearest()));
+    });
+}

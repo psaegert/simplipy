@@ -31,10 +31,11 @@ pub fn mul(items: Vec<Ex>, cx: &Cx) -> Ex {
 /// `Err` holds their product, built without its decision (`mul_undecided`), where `pow` refuses.
 pub(crate) fn raised_members(members: Vec<Ex>, k: &Rat, cx: &Cx) -> Result<Vec<Ex>, Ex> {
     let ex = Ex::Num(k.clone());
+    let ground = in_ground(&members, cx);
     if inverts_a_signed_zero(&members, cx) {
         return Ok(members
             .into_iter()
-            .map(|f| pow_member(f, ex.clone(), cx))
+            .map(|f| raised_member(f, k, ground, cx))
             .collect());
     }
     let magnitude = |v: &[Ex]| {
@@ -45,11 +46,11 @@ pub(crate) fn raised_members(members: Vec<Ex>, k: &Rat, cx: &Cx) -> Result<Vec<E
         Ex::Mul(v) => match power_bag(&v, k, cx) {
             Some(bag) if bag != v && magnitude(&v) => Ok(bag
                 .into_iter()
-                .map(|f| pow_member(f, ex.clone(), cx))
+                .map(|f| raised_member(f, k, ground, cx))
                 .collect()),
             Some(_) => Ok(members
                 .into_iter()
-                .map(|f| pow_member(f, ex.clone(), cx))
+                .map(|f| raised_member(f, k, ground, cx))
                 .collect()),
             None => Err(Ex::Mul(v)),
         },
@@ -778,9 +779,11 @@ fn fold_exponents(base: &Ex, sym: Option<&Ex>, exps: Vec<Rat>, cx: &Cx) -> Vec<R
         None => true,
         Some(y) => cx.sym_merge_licensed(base, y),
     };
+    // two exponents merge into the exponent strict builds of their sum (`literals::built_exponent`)
     let merge = |a: &Rat, b: &Rat| -> Option<Rat> {
         if sym_ok && Law::MulCollect.holds_powers(Powers::Rational { base, r: a, s: b }, cx) {
-            a.checked_add(b)
+            let total = a.checked_add(b)?;
+            Some(built_exponent_sum(&[a.clone(), b.clone()], total, cx))
         } else {
             None
         }
@@ -805,7 +808,9 @@ fn fold_exponents(base: &Ex, sym: Option<&Ex>, exps: Vec<Rat>, cx: &Cx) -> Vec<R
                 let rest = parts[1..k]
                     .iter()
                     .try_fold(Rat::ZERO, |acc, r| acc.checked_add(r))?;
-                merge(&parts[0], &rest).map(|total| (k, total))
+                merge(&parts[0], &rest)?;
+                let total = parts[0].checked_add(&rest)?;
+                Some((k, built_exponent_sum(&parts[..k], total, cx)))
             });
             let Some((k, total)) = merged else {
                 break;

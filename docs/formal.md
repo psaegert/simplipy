@@ -954,15 +954,43 @@ sum's constant term, a coefficient, a power's literal operand beside a non-liter
 function's argument in `permissive`, the root of a state). `strict`'s arithmetic between numbers
 has one reading (ruling 24's text, the owner's R3 decision of 2026-11-27): a fully numeric part as
 written is valued whole (the fold, above), float64's double of the part or its exact value, the
-cheaper, and never the exact value rounded once (`0.7234567890123457*1.3821548250604163` alone,
+cheaper (at equal price, the real value: ruling 24's "at equal price, (b)'s"), and never the exact
+value rounded once (`0.7234567890123457*1.3821548250604163` alone,
 or as an addend, is float64's `0.9999292916561291`; the exact product's nearest double,
 `0.9999292916561292`, is neither); a literal lands at the double float64 reads it as
-(`0.1234567890123456789` is `0.12345678901234568`); and a coefficient or constant term the
-constructors combine from literals that are no part as written is a rule step with a variable
-(ruling 23), written as float64's value of the operation, for more than two literals that
-operation on their doubles computed exactly, where that decimal is cheaper than the exact value
-(`x*0.30000000000000004*0.30000000000000004` is `0.09000000000000002*x`,
-`x*0.7234567890123457*1.3821548250604163` is `0.9999292916561291*x`, `0.1 + 0.2` is `0.3`).
+(`0.1234567890123456789` is `0.12345678901234568`); and a number the constructors build from
+numbers that are no part as written (a sum's constant term or a product's coefficient, a group
+spread over its terms, like terms collected, a sum divided by its content, a power distributed
+over a product, the exponent of a power of a power or of like bases) is a rule step with a
+variable (ruling 23), written where it is built by one rule (R3 (a)): **a number strict builds by
+one operation is the correctly rounded value of that operation on its operands' doubles** --
+float64's own result for two operands of `+`, `*` or `/`, the same rule for more members of one
+sum or product, libm's `pow` with numpy's cells (`x*x`, `1/x`, `sqrt`) for a power -- or the
+operation's exact value where that is cheaper and reads back as itself; at equal price, the real
+value, as ruling 24 writes a part (`0.6161904304948905*x + 2.010813809437*x` keeps the exact
+`2.6270042399318905*x`, float64's `2.6270042399318903` pricing the same). Float64's value is
+spelled as the double's shortest decimal. An operand's double is the double float64 reads strict's spelling of it at (a
+decimal its nearest double, `1/c` float64's quotient, so a factor `1/c` of a product divides by
+`c`'s double, `p/q` float64's quotient); negation is no step; a number built in two steps carries
+two roundings, its first step's number an operand of its second as written. This differs from the
+fully numeric part above only in what defines the value: a written part keeps numpy's double of
+the part as written, in the written tree's order of operations, while a built number has no
+written tree, so its own operation defines it. So `x*0.30000000000000004*0.30000000000000004` is
+`0.09000000000000002*x`, `x*0.7234567890123457*1.3821548250604163` is `0.9999292916561291*x`,
+`0.1 + 0.2` is `0.3`, `x*0.6161904304948905/2.010813809437` is float64's quotient
+`0.30643833238215895*x`, `(2.9821116070151*x)^2` is `8.892989636694184*x^2`, and
+`0.9998480063522432*(x + 4.068682089059823) + 0.6161904304948905` is
+`0.9998480063522432*x + 4.684254105722435`, float64's sum of float64's product and the third
+literal (the exact product's nearest double, `4.068063675227544`, is no step's value; alone,
+`0.9998480063522432*(x + 4.068682089059823)` stays, its spread being dearer). Spreads nested in
+one another are one step each, one rounding each: in
+`c*(v + d*(e*(f - w) - u))` with `c = 0.9998480063522432`, `d = -1.0002622506057306`,
+`e = -0.9776484087309439` and `f = 4.160611645396411`, the constant term is float64's
+`((e*f)*d)*c`, `4.068063675227546`, three roundings in the order the spreads nest (the four
+doubles multiplied exactly and rounded once give `4.068063675227545`, which no step writes). A
+product of divisors divides at once: `x*(1/89875517873681764)*(1/8.854e-12)*(1/1.380649e-23)`
+is the correctly rounded `1/(fl(A)*fl(B)*fl(C))`, `91019782591670700*x`. A number lands at the
+double it reads as, so a built number lands unchanged.
 `permissive`
 writes whichever of the two doubles around the exact value prints shorter
 (`0.9999292916561292*x`), a fully numeric part's value too (`5.103636245534446*cos(1)` is

@@ -1297,6 +1297,46 @@ fn sign_moves_over(s: &Ex, others: &[Ex], cx: &Cx) -> bool {
     keeps_zero_sign(s, cx) && !others.iter().all(|f| cx.certainly_nonneg(f))
 }
 
+/// AN ADDEND OF A SPREAD: the product of one pick of [`distribute_product`]. A pick of numbers alone
+/// (a sum's term that is a number times the product's numbers) is a product strict builds from
+/// them (`expr::built_product`), a step with a variable, where the bag of numbers alone would be
+/// a fully numeric part kept exact: `0.9998480063522432*(x1 + 4.068682089059823)` spreads to
+/// `0.9998480063522432*x1 + 4.0680636752275445`, float64's product, never the exact product's
+/// nearest double `4.068063675227544`.
+fn spread_addend(p: &[Ex], cx: &Cx) -> Ex {
+    let built = mul(p.to_vec(), cx);
+    let members: Option<Vec<Rat>> = p
+        .iter()
+        .map(|f| match f {
+            Ex::Num(r) if !r.is_zero() => Some(r.clone()),
+            _ => None,
+        })
+        .collect();
+    match (members, &built) {
+        (Some(members), Ex::Num(exact)) => {
+            let negated = members.iter().filter(|r| **r == Rat::NEG_ONE).count() % 2 == 1;
+            let members: Vec<Rat> = members.into_iter().filter(|r| !r.abs().is_one()).collect();
+            let magnitude = if negated {
+                exact.checked_neg()
+            } else {
+                Some(exact.clone())
+            };
+            match magnitude {
+                Some(m) if members.len() >= 2 => {
+                    let w = crate::ac::expr::built_product(&members, m, cx);
+                    Ex::Num(if negated {
+                        w.checked_neg().unwrap_or(w)
+                    } else {
+                        w
+                    })
+                }
+                _ => built,
+            }
+        }
+        _ => built,
+    }
+}
+
 /// Fully distribute a product over its Add factors: the cartesian expansion
 /// `sum over picks of (rest * pick)`, built through the canonical constructors under
 /// the caller's certificate context (so licensed collections -- the recollect that
@@ -1394,7 +1434,7 @@ pub(crate) fn distribute_product(factors: &[Ex], cx: &Cx, read: bool, law: Law) 
         }
         picks = next;
     }
-    let addends: Vec<Ex> = picks.iter().map(|p| mul(p.clone(), cx)).collect();
+    let addends: Vec<Ex> = picks.iter().map(|p| spread_addend(p, cx)).collect();
     // A pole of the pieces that end up in more than one addend ([`splits_a_pole`]), the ones
     // `<constant>` independence asks about above. Over one sum the other factors meet its terms;
     // over several, a piece in more than one addend meets several co-pieces, so where two or more

@@ -355,15 +355,21 @@ pub fn add(items: Vec<Ex>, cx: &Cx) -> Ex {
         for mut pool in pools {
             // Each coefficient may be a refused partition, folded by `Coef::checked_add`.
             pool.retain(|c| !c.is_zero());
-            // one coefficient summed from several is pure where they are (`literals::record_pure`)
+            // one coefficient summed from several is pure where they are (`literals::record_pure`),
+            // and a sum strict builds (`literals::built_sum`): `0.6161904304948905*x1 +
+            // 2.010813809437*x1` collects to float64's sum of the two or their exact sum, the
+            // cheaper
             let summed: Option<Vec<Rat>> = (pool.len() >= 2)
                 .then(|| pool.iter().map(Coef::rat).collect())
                 .flatten();
-            let parts =
+            let mut parts =
                 crate::ac::rat::partition_by(pool, Coef::order, Coef::checked_add, Coef::is_zero);
-            if let (Some(summed), [one]) = (&summed, parts.as_slice()) {
+            if let (Some(summed), [one]) = (&summed, parts.as_mut_slice()) {
                 if let Some(r) = one.rat() {
                     record_pure(summed, &r);
+                    if !r.is_zero() {
+                        *one = Coef::of(&built_sum(summed, r, cx));
+                    }
                 }
             }
             for c in parts {
@@ -840,18 +846,22 @@ fn const_owns_coefficient(t: &Ex) -> bool {
 
 /// Divide every term by `u` exactly (`None` on any overflow) -- the same loop as
 /// `primitive_sum`'s tail, factored so the orientation decision can price the DIVIDED
-/// candidates for a non-unit content.
+/// candidates for a non-unit content. A quotient of numbers is one strict builds
+/// ([`divided_number`]).
 fn divide_terms(terms: &[Ex], u: &Coef, cx: &Cx) -> Option<Vec<Ex>> {
     let mut divided: Vec<Ex> = Vec::with_capacity(terms.len());
     for t in terms {
         let d = match t {
             Ex::Const(n) => Ex::Const(*n),
-            Ex::Num(r) => Ex::Num(Coef::of(r).over(u)?.rat()?),
+            Ex::Num(r) => Ex::Num(divided_number(r, u, Coef::of(r).over(u)?.rat()?, cx)),
             _ => {
                 let (c, key) = term_split(t.clone(), cx.view);
-                let q = c.over(u)?;
-                if let (Some(a), Some(b), Some(r)) = (c.rat(), u.rat(), q.rat()) {
-                    record_pure(&[a, b], &r);
+                let mut q = c.over(u)?;
+                if let (Some(a), Some(r)) = (c.rat(), q.rat()) {
+                    if let Some(b) = u.rat() {
+                        record_pure(&[a.clone(), b], &r);
+                    }
+                    q = Coef::of(&divided_number(&a, u, r, cx));
                 }
                 term_join(q, key, cx)
             }
@@ -859,6 +869,18 @@ fn divide_terms(terms: &[Ex], u: &Coef, cx: &Cx) -> Option<Vec<Ex>> {
         divided.push(d);
     }
     Some(divided)
+}
+
+/// The number `v / u` a division of terms makes, exactly `exact`: a product strict builds of `v`
+/// and the reciprocal of `u` (`literals::built_product`, which divides by a decimal's double),
+/// where `u` is a number other than zero and a unit and `v` is not zero; else the exact quotient.
+fn divided_number(v: &Rat, u: &Coef, exact: Rat, cx: &Cx) -> Rat {
+    match u.rat().and_then(|b| b.checked_inv()) {
+        Some(inv) if !v.is_zero() && !inv.abs().is_one() => {
+            built_product(&[v.clone(), inv], exact, cx)
+        }
+        _ => exact,
+    }
 }
 
 /// The structural part of the tie order between a sum's two orientations, where the price and the
