@@ -421,11 +421,14 @@ def _judged(pairs: list, read: Callable, processes: int, warn_s: float,
     if processes <= 1 or len(pairs) < _JUDGE_POOL_MIN:
         return [read(d) for d in _watched_judgments(pairs, warn_s, fail_s)]
     import multiprocessing
-    size = -(-len(pairs) // processes)
-    chunks = [pairs[i:i + size] for i in range(0, len(pairs), size)]
-    with multiprocessing.get_context('spawn').Pool(len(chunks)) as pool:
+    # ONE PAIR PER TASK, to whichever worker is free: a judgment costs from milliseconds to
+    # minutes, and the dear ones lie together (the pairs come in source order, one operator's
+    # rules adjacent), so a contiguous chunk per worker left one worker judging the dear stretch
+    # alone. `map` returns the parts in order, so the records and their order are unchanged.
+    with multiprocessing.get_context('spawn').Pool(min(processes, len(pairs))) as pool:
         parts = pool.map(functools.partial(_judged_chunk, read=read, warn_s=warn_s,
-                                           fail_s=fail_s), chunks)
+                                           fail_s=fail_s), [[pair] for pair in pairs],
+                         chunksize=1)
     out = []
     for (lhs, rhs), (value, misses) in zip(pairs, (x for part in parts for x in part)):
         _count_misses(misses)

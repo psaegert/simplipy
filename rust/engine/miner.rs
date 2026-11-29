@@ -1043,6 +1043,16 @@ impl Engine {
         sources
             .par_iter()
             .enumerate()
+            // ONE SOURCE PER STEALABLE JOB. A source's scan costs from microseconds to most of an
+            // hour, and the dear ones lie together (one operator's classes are adjacent in the
+            // class order). Rayon's default split stops at a few dozen ranges per stolen job and a
+            // thread runs its range to the end, so the dear stretch of one range ran on one thread
+            // while the others idled (a permissive length-4 mine: 7+ hours on one core of 32).
+            // With ranges of one source an idle thread steals the next unstarted source of any
+            // range, and the tail is the dearest single source. A source's pick is a function of
+            // the source, its global index and the rules alone, and `collect` keeps the order,
+            // so the scan's output is unchanged; the split costs microseconds per source.
+            .with_max_len(1)
             .filter_map(|(k, src)| {
                 // The GLOBAL source index: it seeds the source and keys its exclusions, so a
                 // shard (`index_offset`) or a rescan (`indices`) draws exactly the seeds of a
