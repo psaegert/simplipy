@@ -9,9 +9,10 @@ jobs:
   pytest:
     runs-on: ubuntu-latest
     # A hung job runs to GitHub's 6h default, so the job carries its own bound. The
-    # suite takes 40 to 57 minutes on a hosted runner; 90 minutes leaves room for a
-    # slower runner and still bounds a hang.
-    timeout-minutes: 90
+    # suite took 44 to 83 minutes on a hosted runner before the 0.15 judge's sampling
+    # round, which made it slower and hit 90; 150 minutes leaves room for a slower
+    # runner and still bounds a hang.
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
