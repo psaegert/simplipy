@@ -558,13 +558,15 @@ class TestTheRealisationAxis:
         assert got['verdict'] == 'TOLERATED'
         assert got['realised'] is True
         assert got['tier'] == 'core'
-        # the whole table, so a future edit has to move a documented cell on purpose: f64 holds
-        # where its reading holds (True), permissive where f64's or its own reading holds
-        # (permissive includes f64), and `None` (no answer reached) refuses as `False` does --
-        # absent evidence supports no claim. The reals' verdict is no input.
+        # the whole table, so a future edit has to move a documented cell on purpose: strict
+        # holds where its reading holds (True), permissive where its reading holds -- the one that
+        # includes the float64 permissive reads (`_settle`: one zero, and a division by an exact
+        # zero as no value, ruling 48) -- and `None` (no answer reached) refuses as `False` does:
+        # absent evidence supports no claim. A rule only strict holds is `strict`. The reals'
+        # verdict is no input.
         readings = (True, False, None)
         assert [_tier(f, p) for f in readings for p in readings] == [
-            'core', 'core', 'core', 'permissive', 'reject', 'reject',
+            'core', 'strict', 'strict', 'permissive', 'reject', 'reject',
             'permissive', 'reject', 'reject']
 
     def test_a_ground_rule_is_decided_on_each_modes_value(self):
@@ -991,12 +993,18 @@ class TestCleanlinessIsPerMode:
         # `atanh(sinh(atanh(_0))) -> atanh(tan(asin(_0)))`: at the double where atanh's argument
         # rounds to +-1 (_0 = sin(1), sinh(1), asinh(1), 1/sqrt(2)), float64 gives the left side
         # +-inf against a finite right side, a change of kind).
+        # The float64 permissive includes reads a division by an exact zero as no value (ruling
+        # 48): permissive 61 (+15 whose float64 agreement rests on one: 9 new offenders, `/ log _0
+        # (-2k) -> log rootn _0 (-2k)` x5 at 0, `asin cos atan _0 -> abs atan inv _0` at 0,
+        # `pow float("inf") neg _0 -> pow 0 _0`, `exp * float("-inf") ?0 -> pow 0 ?0` and
+        # `exp / float("-inf") !0 -> pow 0 inv !0` below 0; and 6 the load refuses already, now
+        # by their tier as well), policy alone 35.
         tier = {m: {o['idx'] for o in r['offenders'] if (o['tier'] or 'reject') not in v.MODE_TIERS[m]}
                 for m, r in report['modes'].items()}
         policy_only = {m: {o['idx'] for o in r['offenders']} - tier[m]
                        for m, r in report['modes'].items()}
         assert len(tier['strict'] - {126}) == 126 and len(policy_only['strict']) == 25
-        assert len(tier['permissive']) == 46 and len(policy_only['permissive']) == 41
+        assert len(tier['permissive']) == 61 and len(policy_only['permissive']) == 35
         # the package ships the corpus, so the sweep runs in any install. Exactly the known
         # violations (conftest).
         assert report['permissive_dominance'] == {
@@ -2143,7 +2151,7 @@ def test_the_judge_names_the_strict_mode_and_reads_its_old_names_with_a_warning(
         warnings.simplefilter('error')
         assert _contract.judge_mode('Strict') == 'strict'
         assert _contract.judge_mode('permissive') == 'permissive'
-        assert v.MODE_TIERS['strict'] == frozenset({'core'}) and d['basis'].get('permissive')
+        assert v.MODE_TIERS['strict'] == frozenset({'core', 'strict'}) and d['basis'].get('permissive')
     # the strict mode's pre-0.15 names: the same entries, with a DeprecationWarning until 0.16
     for old in ('f64', 'default', 'F64'):
         with pytest.warns(DeprecationWarning, match="the mode is named 'strict'"):

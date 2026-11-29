@@ -407,6 +407,15 @@ def f64_bar_sorted(lhs: list[str], rhs: list[str], var_names: list[str], sorts: 
 #: +-inf, 0 or NaN, and its double is not its true value (the used variables' values), or None.
 def answer_range_bar(lhs: list[str], rhs: list[str], var_names: list[str], sorts: str,
                      arity: dict[str, int], *, ladder: bool = ...) -> list[float] | None: ...
+#: Ruling 48's reading, permissive's inclusion of float64 (`rust/battery.rs` `division_bar`): the
+#: first of the f64 bar's probes (and with `ladder` the magnitude ladder's) where float64's sides
+#: agree, a side divides by an exact zero, and read with that division as no value the left side
+#: has a value the right side does not agree with (the used variables' values), or None.
+def division_bar(lhs: list[str], rhs: list[str], var_names: list[str], sorts: str,
+                 arity: dict[str, int], *, ladder: bool = ...) -> list[float] | None: ...
+#: Ruling 48 at one point: does float64 read with a division by an exact zero as no value refuse
+#: the two sides (compiled over one name list) at `env`? None where a side has no f64 kernel.
+def table_division_refuses(lhs: TableExpr, rhs: TableExpr, env: list[float]) -> bool | None: ...
 #: The zero-sign bar (`rust/battery.rs`): strict's reading of a zero's sign at the deployed bar's
 #: probes, each variable over its slot sort's values: (holds, probes, first refusing probe, its
 #: event, first probe where a value that turns on a zero's sign refuses it), or None for a fully

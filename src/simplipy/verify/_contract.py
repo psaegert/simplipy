@@ -2787,15 +2787,19 @@ def _point_verdict(tl, tr, env_mp, owed=False):
 
 #: THE TIERS, the one registry: each tier is the set of modes a judged rule holds in, and so the
 #: modes whose files may hold it (`verify.MODE_TIERS` is read off it, and the documentation's
-#: tier table is checked against it). PERMISSIVE INCLUDES STRICT: a rule holds in permissive
-#: where it holds in strict, or where permissive's own criterion holds (the reals' values at float
-#: resolution, with its extensions). So a rule strict holds is `core`, whatever permissive's own
-#: reading says (`floor(tanh(40)) -> 1` is float64's own value, off the reals); a rule only
-#: permissive's own criterion holds is `permissive` (`atanh(tanh t) -> t`, exact over the reals,
-#: `inf` in f64).
+#: tier table is checked against it). PERMISSIVE INCLUDES FLOAT64 AS IT READS NUMBERS: a rule holds
+#: in permissive where float64, read with one zero and with a division by an exact zero as no value
+#: (ruling 48, `division_refused`), holds it, or where permissive's own criterion holds (the
+#: reals' values at float resolution, with its extensions). So a rule strict holds is `core`,
+#: whatever permissive's own reading says (`floor(tanh(40)) -> 1` is float64's own value, off the
+#: reals), unless its float64 truth rests on a division by an exact zero and permissive's own
+#: criterion refuses it: `strict` (`exp(-inf/x0) -> 0^(1/x0)`, +inf against 0^(-1) = +inf at
+#: x0 = -1, where a division by zero has no value in permissive); a rule only permissive's own
+#: criterion holds is `permissive` (`atanh(tanh t) -> t`, exact over the reals, `inf` in f64).
 TIERS = {
     'core': ('strict', 'permissive'),
     'permissive': ('permissive',),
+    'strict': ('strict',),
     'reject': (),
 }
 
@@ -2803,13 +2807,18 @@ TIERS = {
 TIER_MEANINGS = {
     'core': ('holds in strict (the deployed evaluator reproduces it, or it is true in the reals '
              'and float64 keeps every value\'s kind: `sin(x0 + pi) -> -sin(x0)`), and so in '
-             'permissive, which includes every rule strict holds'),
+             'permissive, which includes the float64 strict reads, a division by an exact zero '
+             'read as no value (ruling 48)'),
     'permissive': ("holds in permissive alone: true in the reals at float resolution and refused "
                    "by strict (`atanh(tanh(x0)) -> x0`, where float64 gives +inf against x0), an "
                    "extension (`exp(log(x0)) -> x0`), held by strict's readings with the two zeros "
                    "one value and refused by strict for a zero's sign "
                    "(`0*asin(x0) -> 0*acos(x0)`), or an instance of permissive's named steps "
                    "(`asin(sin(x0)) -> x0`)"),
+    'strict': ("holds in strict alone: its float64 truth rests on a division by an exact zero "
+               "(`exp(-inf/x0) -> 0^(1/x0)`, +inf against 0^(-1) = +inf at x0 = -1), which has no "
+               "value in permissive (ruling 11), and permissive's own criterion refuses it "
+               "(ruling 48)"),
     'reject': 'holds in no mode; recorded in the drop census',
 }
 
@@ -3055,6 +3064,24 @@ def zero_sign_refusal(tl, tr, env, guards, answer=False):
     vals = [float(extra[n] if n in extra else env[n]) for n in names]
     along = [i for i, n in enumerate(names) if n in guards]
     return _table.table_zero_sign_refusal(lexpr, rexpr, vals, along, answer)
+
+
+#: The heads that can divide by an exact zero (ruling 11's divisions as float64 meets them: `/`'s
+#: divisor, `inv`, the base of `pow` and `rootn` at a negative exponent; the core's `pole_operand`):
+#: a rule without one reads no division (`division_refuses`).
+DIVIDING_HEADS = frozenset({'/', 'inv', 'pow', 'rootn'})
+
+
+def division_refuses(tl, tr, env):
+    """RULING 48 AT float64's POINT `env`, the core's one definition (`_core.table_division_refuses`):
+    float64's two sides agree there, a side divides by an exact zero, and read with that division
+    as no value (ruling 11) the left side has a value the right side does not agree with, so the
+    float64 that permissive includes refuses the rule: `exp(-inf/x0) -> 0^(1/x0)` at x0 = -1 (+inf
+    against no value), `-0.1*log(x0) -> log(rootn(x0, -10))` at x0 = 0. Where only the left side
+    divides, it has no value so read and nothing is owed (`1/(0*x0) -> inf/x0`)."""
+    lexpr, rexpr, names, extra = _pair_compiled(tl, tr)
+    vals = [float(extra[n] if n in extra else env[n]) for n in names]
+    return _table.table_division_refuses(lexpr, rexpr, vals) is True
 
 
 def pole_sign(tl, tr, env, guards):
@@ -3765,26 +3792,30 @@ def _settle(r):
     has none, the reals' `verdict`, kept as `realised_one_zero`); strict's, which is that reading
     refused where a zero's sign changes on a region (`zero_sign_refused`, `zero_sign_refusal`) and
     where only the answer leaves float64's range and is not its true value (J-5,
-    `answer_range_refused`), kept as `realised`; permissive's, which includes f64 as permissive reads it, with one zero
-    (`mode_reading` of `realised_one_zero` and permissive's own criterion's reading
-    `permissive_own`, kept as `permissive`): a zero's sign is strict's alone, so
-    `0*asin(x0) -> 0*acos(x0)` holds in permissive, through f64, as before strict read it; and
-    the tier they give. -> `r`."""
+    `answer_range_refused`), kept as `realised`; permissive's, which includes f64 as permissive
+    reads it, with one zero and with a division by an exact zero as no value (ruling 48: that
+    reading refused where `division_refused`; `mode_reading` of it and permissive's own
+    criterion's reading `permissive_own`, kept as `permissive`): a zero's sign is strict's alone,
+    so `0*asin(x0) -> 0*acos(x0)` holds in permissive, through f64, as before strict read it,
+    while `exp(-inf/x0) -> 0^(1/x0)` does not (+inf against no value at x0 = -1); and the tier
+    they give. -> `r`."""
     reals = r['reals_valued_holds'] if 'reals_valued_holds' in r else reals_hold(r.get('verdict'))
     one_zero = strict_reading(r.get('realised_f6'), r.get('realised_kinds'), reals)
     r['realised_one_zero'] = one_zero
     r['realised'] = False if r.get('zero_sign_refused') or r.get('answer_range_refused') else one_zero
-    r['permissive'] = mode_reading(one_zero, r.get('permissive_own'), 'permissive')
+    included = False if r.get('division_refused') else one_zero
+    r['permissive'] = mode_reading(included, r.get('permissive_own'), 'permissive')
     r['tier'] = _tier(r['realised'], r['permissive'])
     return r
 
 
 def mode_reading(realised, permissive, mode):
     """A mode's reading of a judged rule: True (holds), False (refused on a counterexample) or
-    None (no answer reached). `realised` is strict's reading (`strict_reading`), `permissive`
-    permissive's own criterion's (the reals' values at float resolution) or its reading, which
-    includes strict's. Permissive includes strict: it holds where either holds, is refused where
-    both are, and reaches no answer otherwise. `mode` is a mode name (`_modes.judge_mode`)."""
+    None (no answer reached). `realised` is the float64 reading the mode reads (strict's, or for
+    permissive the float64 it includes, `_settle`), `permissive` permissive's own criterion's (the
+    reals' values at float resolution). Permissive includes that float64: it holds where either
+    holds, is refused where both are, and reaches no answer otherwise. `mode` is a mode name
+    (`_modes.judge_mode`)."""
     if judge_mode(mode) == 'strict':
         return realised
     if realised is True or permissive is True:
@@ -3795,22 +3826,27 @@ def mode_reading(realised, permissive, mode):
 
 
 def judged_reading(detail, mode):
-    """A mode's reading of a judgment `detail`: `mode_reading` of its strict and permissive
-    readings, permissive including strict; a fully numeric rule's modes each read their own
-    ground value (`_ground_settled`), so there each mode's reading is its own."""
-    if detail.get('ground'):
-        return detail.get('realised') if judge_mode(mode) == 'strict' else detail.get('permissive')
-    return mode_reading(detail.get('realised'), detail.get('permissive'), mode)
+    """A mode's reading of a judgment `detail`: strict's `realised`, permissive's `permissive`
+    (which includes the float64 permissive reads, `_settle`); a judgment that carries no
+    permissive reading reads permissive as including strict (`mode_reading`). A fully numeric
+    rule's modes each read their own ground value (`_ground_settled`)."""
+    if judge_mode(mode) == 'strict':
+        return detail.get('realised')
+    if detail.get('ground') or 'permissive' in detail:
+        return detail.get('permissive')
+    return mode_reading(detail.get('realised'), None, mode)
 
 
 def _tier(realised, permissive):
     """The tier of a judged rule (`TIERS`): the modes it holds in, each read on its own values,
-    permissive including f64 (`mode_reading`). Each reading is True (holds), False (refused) or
-    None (no answer reached: refused with uncertainty). The reals' verdict (`CERTIFIED`, `KILL`,
-    ...) is a diagnostic and no input: `sin(np.pi) -> 0` is exactly true while float64 computes
-    1.2246467991473532e-16, and `floor(tanh(40)) -> 1` holds in f64, and so in permissive,
-    though the reals' value is below 1."""
-    modes = tuple(m for m in MODES if mode_reading(realised, permissive, m) is True)
+    `realised` strict's reading and `permissive` permissive's, which includes the float64 it
+    reads (`_settle`). Each reading is True (holds), False (refused) or None (no answer reached:
+    refused with uncertainty). The reals' verdict (`CERTIFIED`, `KILL`, ...) is a diagnostic and
+    no input: `sin(np.pi) -> 0` is exactly true while float64 computes 1.2246467991473532e-16,
+    and `floor(tanh(40)) -> 1` holds in f64, and so in permissive, though the reals' value is
+    below 1."""
+    held = {'strict': realised, 'permissive': permissive}
+    modes = tuple(m for m in MODES if held[judge_mode(m)] is True)
     return next(tier for tier, tier_modes in TIERS.items() if tier_modes == modes)
 
 
@@ -3864,6 +3900,8 @@ def judge_rule(lhs, rhs, deployed_check=True):
             r = _with_zero_sign_bar(lhs, rhs, r)
         if 'tier' in r and deployed_check and NEW_HEADS & (set(lhs) | set(rhs)):
             r = _with_answer_range_bar(lhs, rhs, r)
+        if 'tier' in r and deployed_check and DIVIDING_HEADS & (set(lhs) | set(rhs)):
+            r = _with_division_bar(lhs, rhs, r)
         if r.get('verdict') != 'UNSUPPORTED-SHAPE':
             r = _with_exact_routes(lhs, rhs, r, deployed_check)
     r = _with_named_steps(lhs, rhs, r, deployed_check)
@@ -4304,6 +4342,32 @@ def _with_answer_range_bar(lhs, rhs, r):
     kinds = sorted(set(r.get('f64_kinds') or ()) | {'ANSWER-RANGE'})
     r = dict(r, answer_range_refused=True, f64_kinds=kinds,
              answer_range_bar={'first': dict(zip(used, first))})
+    return _settle(r)
+
+
+def _with_division_bar(lhs, rhs, r):
+    """The judged rule `r` with ruling 48 read at the core's bar probes and magnitude ladder
+    (`_core.division_bar`, each slot over its sort's values), the probes permissive's float64 route
+    in the mint reads too (`worker::f64_refusal`), so the mint refuses only where the judge does:
+    where float64's sides agree through a division by an exact zero and, that division read as no
+    value, the left side has a value the right side does not agree with, the float64 permissive
+    includes refuses the rule (`division_refused`); strict's readings are untouched. The judge's
+    lanes read the rest of its points themselves (`division_refuses`)."""
+    from simplipy._core import division_bar  # type: ignore[attr-defined]
+    slot = {}
+    for t in list(lhs) + list(rhs):
+        key = slot_key(t) or t
+        if SLOT_RE.match(key) and key not in slot:
+            slot[key] = None
+    keys = sorted(slot)
+    names = {key: f'x{i}' for i, key in enumerate(keys)}
+    spell = lambda ts: [names.get(slot_key(t) or t, t) for t in ts]  # noqa: E731
+    first = division_bar(spell(lhs), spell(rhs), list(names.values()),
+                         ''.join(k[0] for k in keys), ARITY, ladder=True)
+    if first is None:
+        return r
+    used = [k for k in keys if names[k] in set(spell(lhs)) | set(spell(rhs))]
+    r = dict(r, division_refused=True, division_bar={'first': dict(zip(used, first))})
     return _settle(r)
 
 
@@ -5301,6 +5365,8 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
 
     # a zero's sign is guarded by a data slot or a left-side constant (`zero_sign_refusal`)
     zero_sign_guards = frozenset(q_names) | (frozenset() if has_cr else frozenset(lnames))
+    # ruling 48 reads a point only where a side can divide by an exact zero (`division_refuses`)
+    divides = bool(DIVIDING_HEADS & (set(lhs) | set(rhs)))
 
     def isolated_by_a_refit(env, shown):
         """With a fitted target constant, does a left-side constant isolate an event at float64's
@@ -5492,6 +5558,14 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
             exact_point = ground and not has_cl
             if exact_point and dv == 'eq' and not _table.table_f64_same(float(_dl), float(_dr)):
                 dv = 'REAL-CHANGE'
+            if dv == 'eq' and not exact_point and divides and division_refuses(tl, tr, tl_env):
+                # RULING 48: THE FLOAT64 PERMISSIVE INCLUDES READS A DIVISION BY AN EXACT ZERO AS
+                # NO VALUE (ruling 11). Float64's sides agree here through such a division, and so
+                # read the left side has a value the right side does not agree with:
+                # `exp(-inf/x0) -> 0^(1/x0)` at x0 = -1, +inf against 0^(-1), which float64 reads
+                # as +inf and permissive as no value. Permissive's inclusion of float64 refuses
+                # the rule (`division_refused`); strict's readings are untouched
+                out['division'].append(point)
             if dv != 'eq' and not exact_point and any(
                     x == 0 and math.copysign(1.0, float(x)) < 0 for x in tl_env.values()):
                 # A DIFFERENCE THAT TURNS ON AN INPUT ZERO'S SIGN ALONE: with every -0 of the point
@@ -5667,7 +5741,7 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                 'kind_bad': [], 'kind_unread': [],
                 'kinds': set(), 'null': 0, 'read': 0, 'unread': 0,
                 'perm_unread': [], 'owed_unread': [], 'zero_sign': [], 'zero_sign_answer': [], 'pole_lost': [],
-                'float_kills': [], 'answer_range': []}
+                'float_kills': [], 'answer_range': [], 'division': []}
 
     def valued_at(env):
         """Do the reals give both sides a value at the point `env()` builds? A side that has one
@@ -5759,6 +5833,7 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
 
     vacuous, owed_keys = [], set()
     zero_sign_events, zero_sign_answer, pole_lost, answer_range = [], [], [], []
+    division = []           # ruling 48's refusals of the float64 permissive includes
     # the float-resolution reading's counterexamples where the reals give both sides a value
     float_kills = []
     ext_where = []
@@ -5789,6 +5864,7 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
             zero_sign_answer.extend(acc['zero_sign_answer'])
             pole_lost.extend(acc['pole_lost'])
             answer_range.extend(acc['answer_range'])
+            division.extend(acc['division'])
             dep_bad.extend(acc['bad'])
             dep_kind_bad.extend(acc['kind_bad'])
             dep_kind_unread.extend(acc['kind_unread'])
@@ -6758,6 +6834,12 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
         # its true value (`answer_left_range`, `answer_misread`)
         base['answer_range'] = answer_range[:3]
         base['answer_range_refused'] = True
+    if division:
+        # ruling 48: where float64 agrees through a division by an exact zero that permissive
+        # reads as no value, and so read the left side has a value the right side does not
+        # agree with: permissive's inclusion of float64 refuses the rule (`division_refuses`)
+        base['division'] = division[:3]
+        base['division_refused'] = True
     if zero_sign_events:
         # strict's reading of a zero's sign (`zero_sign_refusal`): where it refused, and why
         base['zero_sign'] = zero_sign_events[:3]

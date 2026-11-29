@@ -2341,6 +2341,28 @@ fn answer_range_bar(
     })
 }
 
+/// RULING 48'S READING as the contract judge reads it (`battery::division_bar`), permissive's
+/// inclusion of float64: the first of the f64 bar's probes (each variable over its slot sort's
+/// values, `sorts[i]` one of `?!$_`) and, with `ladder`, the magnitude ladder's, where float64's
+/// sides agree, a side divides by an exact zero, and read with that division as no value
+/// (ruling 11) the left side has a value the right side does not agree with (the used variables'
+/// values), or `None`.
+#[pyfunction]
+#[pyo3(signature = (lhs, rhs, var_names, sorts, arity, *, ladder = false))]
+fn division_bar(
+    py: Python<'_>,
+    lhs: Vec<String>,
+    rhs: Vec<String>,
+    var_names: Vec<String>,
+    sorts: String,
+    arity: std::collections::BTreeMap<String, u8>,
+    ladder: bool,
+) -> Option<Vec<f64>> {
+    let ops = arity_table(arity);
+    let sorts: Vec<char> = sorts.chars().collect();
+    py.detach(|| crate::battery::division_bar(&lhs, &rhs, &var_names, &sorts, ladder, &ops))
+}
+
 /// STRICT'S READING OF A ZERO'S SIGN AT ONE POINT (`battery::zero_sign_refusal`): the event of
 /// the sides `lhs` and `rhs` (compiled over one name list) at `env` that refuses the rule, one not
 /// isolated along the names at the indices `along` (the data variables and fitted constants), or
@@ -2362,6 +2384,19 @@ fn table_zero_sign_refusal(
     }
     crate::battery::zero_sign_refusal(&lhs.inner, &rhs.inner, &env, &along)
         .map(|e| e.name().to_string())
+}
+
+/// RULING 48 AT ONE POINT (`battery::division_refuses`): does float64 as permissive includes it,
+/// a division by an exact zero read as no value, refuse the sides `lhs` and `rhs` (compiled over
+/// one name list) at `env`? The contract judge's f64 lane reads it at every point it reads.
+/// `None` where a side has no f64 kernel.
+#[pyfunction]
+fn table_division_refuses(
+    lhs: PyRef<'_, PyTableExpr>,
+    rhs: PyRef<'_, PyTableExpr>,
+    env: Vec<f64>,
+) -> Option<bool> {
+    crate::battery::division_refuses(&lhs.inner, &rhs.inner, &env)
 }
 
 /// STRICT'S READING OF A POLE'S SIGN AT ONE POINT (`battery::pole_sign_reading`): `None` where
@@ -3015,7 +3050,9 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(f64_bar_sorted, m)?)?;
     m.add_function(wrap_pyfunction!(zero_sign_bar_sorted, m)?)?;
     m.add_function(wrap_pyfunction!(answer_range_bar, m)?)?;
+    m.add_function(wrap_pyfunction!(division_bar, m)?)?;
     m.add_function(wrap_pyfunction!(table_zero_sign_refusal, m)?)?;
+    m.add_function(wrap_pyfunction!(table_division_refuses, m)?)?;
     m.add_function(wrap_pyfunction!(table_pole_sign, m)?)?;
     m.add_function(wrap_pyfunction!(table_two_signed_pole, m)?)?;
     m.add_function(wrap_pyfunction!(policy_ground_composite, m)?)?;

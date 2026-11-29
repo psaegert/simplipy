@@ -2496,16 +2496,20 @@ impl<'s> SourceCtx<'s> {
 /// 0.15 heads' bar and the magnitude ladder, `battery::f64_bar_mint_one_zero`,
 /// `battery::f64_magnitudes_mint`; a zero's sign is strict's alone, `battery::f64_bar_mint`) and
 /// the pole entry does not refuse it (`refusals::pole_refusal`) -- what f64's own acceptance
-/// applies to every pick (`engine::miner::Acceptor::license`). The refusal's name, as f64's
-/// acceptance names it, or `None`.
+/// applies to every pick (`engine::miner::Acceptor::license`) -- and float64 so read with a
+/// division by an exact zero as no value (ruling 48, `battery::division_bar`) does not refuse it
+/// either: `exp(-inf/x) -> 0^(1/x)` is +inf against no value at x = -1. The refusal's name, as
+/// f64's acceptance names it, or `None`.
 fn f64_refusal(
     source: &[String],
     target: &[String],
     var_names: &[String],
     ops: &Operators,
 ) -> Option<&'static str> {
+    let sorts = vec!['?'; var_names.len()];
     if !(crate::battery::f64_bar_mint_one_zero(source, target, var_names, ops)
         && crate::battery::f64_magnitudes_mint(source, target, var_names, ops))
+        || crate::battery::division_bar(source, target, var_names, &sorts, true, ops).is_some()
     {
         return Some("not_realised");
     }
@@ -2558,9 +2562,10 @@ fn same_bits(a: &[f64], b: &[f64]) -> bool {
 /// ONE SOURCE'S CERTIFICATION IN A MODE: its own context (`SourceCtx`, in the mode's values) and,
 /// for a mode that includes f64 (permissive), f64's context, built on the first candidate the
 /// mode's own check refuses. A pair is certified where the mode's own check certifies it, or
-/// where f64's lane does and f64's own acceptance takes it (`f64_accepts`): permissive serves
-/// every rule f64 holds. `ceil(abs(cos(x)))`'s collapse to 1 is refused in the reals (0 at pi/2)
-/// and certified in float64, where `cos(asin(1.0))` is 6.1e-17.
+/// where f64's lane does and f64's own acceptance takes it (`f64_refusal`): permissive serves
+/// every rule f64 holds as permissive reads float64 (one zero, and no value for a division by an
+/// exact zero: ruling 48). `ceil(abs(cos(x)))`'s collapse to 1 is refused in the reals (0 at
+/// pi/2) and certified in float64, where `cos(asin(1.0))` is 6.1e-17.
 struct Lanes<'s> {
     lane: Lane,
     own: Option<SourceCtx<'s>>,

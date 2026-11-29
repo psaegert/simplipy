@@ -370,7 +370,9 @@ reals at float resolution and its own simplifications.
   [What `strict` mode does and does not promise](#what-strict-mode-does-and-does-not-promise)).
 
 - **`Mode.permissive`** is for training-corpus canonicalisation ("beautification"). It
-  includes `strict`: every rule that holds in `strict` holds in `permissive` too. Its promise is per
+  includes `strict`: every rule that holds in `strict` holds in `permissive` too, except a rule whose
+  float64 truth rests on a division by an exact zero (`exp(-inf/x0) -> 0^(1/x0)`: in `permissive` a
+  division by zero has no value, tier `strict`, ruling 48). Its promise is per
   rule:
   every rule it applies agrees with the reals' values up to float resolution (8 units in the
   last place), or gives a value where its input has none, or holds in `strict`. A whole

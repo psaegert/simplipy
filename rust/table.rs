@@ -2267,15 +2267,43 @@ impl Expr {
                 for &k in kids {
                     args.push(self.node_pole_flipped(k, env, read)?);
                 }
-                let pole = match (name.as_str(), args.as_slice()) {
-                    ("/", [_, d]) => (*d == 0.0).then_some(1),
-                    ("inv", [d]) => (*d == 0.0).then_some(0),
-                    ("pow" | "rootn", [b, e]) => (*b == 0.0 && *e < 0.0).then_some(0),
-                    _ => None,
-                };
-                if let Some(at) = pole {
+                if let Some(at) = pole_operand(name, &args) {
                     args[at] = -args[at];
                     *read = true;
+                }
+                crate::numeric::apply_op(name, &args)
+            }
+        }
+    }
+
+    /// FLOAT64 AS PERMISSIVE INCLUDES IT (ruling 48): float64's value at `env` with a division by
+    /// an exact zero read as no value (ruling 11), the NaN carried up as float64 carries it, and
+    /// whether any operation divided so. The divisions are the operations that read an exact zero
+    /// as a pole (`pole_operand`: `/`'s divisor, `inv`, the base of `pow` and `rootn` at a negative
+    /// exponent or index); a remainder by zero is NaN in float64 already. `exp(-inf/x)` is +inf at
+    /// x = -1 and `0^(1/x)` NaN there (float64: +inf); `log(rootn(x, -10))` is NaN at x = 0
+    /// (float64: +inf), where `-0.1*log(x)` is +inf. `None` where an operator has no f64 kernel.
+    pub fn eval_f64_r11(&self, env: &[f64]) -> Option<(f64, bool)> {
+        let mut divided = false;
+        let v = self.node_r11(self.root, env, &mut divided)?;
+        Some((v, divided))
+    }
+
+    /// `node_f64` with a division by an exact zero read as NaN (`eval_f64_r11`).
+    fn node_r11(&self, i: usize, env: &[f64], divided: &mut bool) -> Option<f64> {
+        match &self.nodes[i] {
+            Node::Var(k) => env.get(*k).copied(),
+            Node::Lit(_, tok) => literal_f64(tok),
+            Node::Op(name, kids) => {
+                let mut args = Vec::with_capacity(kids.len());
+                for &k in kids {
+                    args.push(self.node_r11(k, env, divided)?);
+                }
+                if pole_operand(name, &args).is_some() {
+                    *divided = true;
+                    // the kernel is still asked, so an operator it does not know fails as it does
+                    crate::numeric::apply_op(name, &args)?;
+                    return Some(f64::NAN);
                 }
                 crate::numeric::apply_op(name, &args)
             }
@@ -2310,12 +2338,7 @@ impl Expr {
                 for &k in kids {
                     args.push(self.node_poles(k, env, at)?);
                 }
-                let pole = match (name.as_str(), args.as_slice()) {
-                    ("/", [_, d]) | ("inv", [d]) => *d == 0.0,
-                    ("pow" | "rootn", [b, e]) => *b == 0.0 && *e < 0.0,
-                    _ => false,
-                };
-                if pole {
+                if pole_operand(name, &args).is_some() {
                     at.push(i);
                 }
                 crate::numeric::apply_op(name, &args)
@@ -2378,6 +2401,21 @@ impl Expr {
                 Some(v)
             }
         }
+    }
+}
+
+/// THE OPERATIONS THAT READ AN EXACT ZERO AS A POLE, the one predicate (ruling 11's divisions on
+/// float64's values): the operand at which `name` applied to `args` divides by an exact zero --
+/// `/`'s divisor, `inv`'s argument, the base of `pow` and `rootn` at a negative exponent or index,
+/// where float64 gives the zero an infinity of its sign (`1/(-0)` is -inf, `pow(0, -1)` +inf) --
+/// or `None`. The pole-sign reading (`pole_flipped_f64`), the poles' places (`poles_near`) and
+/// float64 as permissive includes it (`eval_f64_r11`) read it here.
+fn pole_operand(name: &str, args: &[f64]) -> Option<usize> {
+    match (name, args) {
+        ("/", [_, d]) => (*d == 0.0).then_some(1),
+        ("inv", [d]) => (*d == 0.0).then_some(0),
+        ("pow" | "rootn", [b, e]) => (*b == 0.0 && *e < 0.0).then_some(0),
+        _ => None,
     }
 }
 
@@ -3109,6 +3147,63 @@ mod tests {
             Some(Val::Exact(Exact::PosInf)) => "+inf",
             Some(Val::Exact(Exact::NegInf)) => "-inf",
             Some(_) => "fin",
+        }
+    }
+
+    /// RULING 48: float64 as permissive includes it reads a division by an exact zero as no value
+    /// (`eval_f64_r11`), at each operation that reads a zero as a pole and nowhere else, and the
+    /// inclusion refuses a rule where float64 agrees through such a division and the left side keeps
+    /// a value the right side loses (`battery::division_refuses`).
+    #[test]
+    fn a_division_by_an_exact_zero_has_no_value_in_the_float64_permissive_includes() {
+        let x0 = vec!["x0".to_string()];
+        let compile = |s: &str| {
+            let toks: Vec<String> = s.split(' ').map(String::from).collect();
+            Expr::compile(&toks, &x0, &arity()).unwrap()
+        };
+        for (expr, x, ieee, divided) in [
+            ("inv x0", 0.0, f64::INFINITY, true),
+            ("inv x0", -0.0, f64::NEG_INFINITY, true),
+            ("/ 1 x0", 0.0, f64::INFINITY, true),
+            ("pow 0 x0", -1.0, f64::INFINITY, true),
+            ("pow 0 x0", 2.0, 0.0, false),
+            ("rootn x0 -10", 0.0, f64::INFINITY, true),
+            ("rootn x0 3", 0.0, 0.0, false),
+            ("log x0", 0.0, f64::NEG_INFINITY, false),
+            ("exp / float(\"-inf\") x0", 0.0, 0.0, true),
+        ] {
+            let e = compile(expr);
+            let (v, _) = e.eval_f64(&[x]).unwrap();
+            assert!(
+                v == ieee || (v.is_nan() && ieee.is_nan()),
+                "{expr} at {x}: {v}"
+            );
+            let (r, d) = e.eval_f64_r11(&[x]).unwrap();
+            assert_eq!(d, divided, "{expr} at {x}");
+            if divided {
+                assert!(r.is_nan(), "{expr} at {x}: {r}");
+            } else {
+                assert_eq!(r.to_bits(), v.to_bits(), "{expr} at {x}");
+            }
+        }
+        for (lhs, rhs, x, refuses) in [
+            // the left side keeps +inf, the right side's 0^(-1) has no value
+            ("exp / float(\"-inf\") x0", "pow 0 inv x0", -1.0, true),
+            ("* -0.1 log x0", "log rootn x0 -10", 0.0, true),
+            // no division at this point
+            ("exp / float(\"-inf\") x0", "pow 0 inv x0", 1.0, false),
+            // only the left side divides: no value so read, nothing owed (an extension)
+            ("inv * 0 x0", "/ float(\"inf\") x0", 2.0, false),
+            // float64 disagrees itself: strict's reading decides, not this one
+            ("x0", "inv x0", 0.0, false),
+            // a zero reached by underflow is no exact zero: the range standard reads the point
+            ("neg exp neg x0", "inv neg exp x0", -1e17, false),
+        ] {
+            assert_eq!(
+                crate::battery::division_refuses(&compile(lhs), &compile(rhs), &[x]),
+                Some(refuses),
+                "{lhs} -> {rhs} at {x}"
+            );
         }
     }
 

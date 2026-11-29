@@ -701,10 +701,14 @@ def _uncovered_strict_rules(engine: Any, strict_rules: Any) -> list:
     serve answer of permissive (the engine holding the permissive file) must cost no more, in
     permissive's price (its certified complexity, what its simplify descends), than the rule's
     right side there. Permissive's ordering and liveness are its own, so the rule itself need not
-    be in the file: an answer at least as cheap covers it. Expected empty.
+    be in the file: an answer at least as cheap covers it. A rule of the tier ``strict`` is owed
+    nothing: its float64 truth rests on a division by an exact zero, which permissive reads as no
+    value (ruling 48: ``-0.1*log(x) -> log(rootn(x, -10))``, +inf against no value at x = 0); it is
+    judged only where its instance is not covered otherwise. Expected empty.
     -> ``[lhs, rhs, instance, answer]`` per strict rule not covered (an answer or a side permissive
     cannot price is not covered)."""
     from .engine import _coverage_variants
+    from .verify import _judgment, effective_tier
     core = engine._core
     uncovered: list = []
     for lhs, rhs in strict_rules:
@@ -715,9 +719,8 @@ def _uncovered_strict_rules(engine: Any, strict_rules: Any) -> list:
             cost = core.ac_complexity_certified(answer, 'mode', rule_mode='permissive')
             bar = core.ac_complexity_certified(list(promise), 'mode', rule_mode='permissive')
         except ValueError:
-            uncovered.append([list(lhs), list(rhs), list(instance), None])
-            continue
-        if cost > bar:
+            answer, cost, bar = None, 1, 0
+        if cost > bar and effective_tier(_judgment(list(lhs), list(rhs))) != 'strict':
             uncovered.append([list(lhs), list(rhs), list(instance), answer])
     return uncovered
 
@@ -4226,7 +4229,9 @@ def assert_permissive_dominates(engine: Any, expressions: Any) -> list:
     (:func:`_strict_literals_outside_the_bracket`), strict holds numpy's rounding of the
     operations, which permissive does not share (`1/2*8.854e-12*2.99792458e8*8*3.1415926535897/3`
     is exactly 0.0111185673179680612935...; strict writes numpy's 0.01111856731796806, 1.2 units in
-    the last place below it, permissive 0.011118567317968061).
+    the last place below it, permissive 0.011118567317968061). Nor is a row whose strict answer
+    rests on a step of the tier ``strict`` (ruling 48, :func:`_strict_answer_rests_on_a_strict_step`):
+    its float64 truth rests on a division by an exact zero, which permissive does not inherit.
     Returns the violations, empty when the property holds, each with the three prices
     (``strict``, ``permissive`` and ``strict_as_permissive``). A row on which a mode raises or
     an answer cannot be priced is a violation too, reported with its error: a crash never
@@ -4249,12 +4254,25 @@ def assert_permissive_dominates(engine: Any, expressions: Any) -> list:
         # by zero), which permissive does not share.
         if permissive != ['float("nan")'] and mu['permissive'] > mu['strict_as_permissive']:
             try:
-                exempt = _strict_literals_outside_the_bracket(engine, expr, strict, permissive)
+                exempt = _strict_literals_outside_the_bracket(engine, expr, strict, permissive) \
+                    or _strict_answer_rests_on_a_strict_step(engine, expr)
             except Exception:  # an unreadable row is no exemption: the violation stands
                 exempt = False
             if not exempt:
                 bad.append({'expression': list(expr), 'mu': mu})
     return bad
+
+
+def _strict_answer_rests_on_a_strict_step(engine: Any, expr: Any) -> bool:
+    """Ruling 48, the dominance exemption: does strict's answer rest on a step of the tier
+    ``strict``, one whose float64 truth rests on a division by an exact zero, which permissive reads
+    as no value and so does not inherit? Each rule step strict's walk fired (its instance,
+    ``_core.ac_simplify_fires``) is judged; one of tier ``strict`` exempts the row: strict's
+    ``-log(x1)/2 -> log(1/x1^(1/2))`` (+inf on both sides at x1 = 0 in float64, where 0^(-1/2) has
+    no value in permissive) against permissive's ``-log(x1)/2``."""
+    from .verify import _judgment, effective_tier
+    _answer, fires = engine._core.ac_simplify_fires(list(expr), rule_mode='default')
+    return any(effective_tier(_judgment(list(lhs), list(rhs))) == 'strict' for lhs, rhs in fires)
 
 
 _FLOAT_LITERAL = re.compile(r'^[-+]?(\d+\.\d*|\.\d+|\d+\.?\d*[eE][-+]?\d+)$')

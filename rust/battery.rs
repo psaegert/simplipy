@@ -973,24 +973,29 @@ fn answer_misread(
     }
 }
 
-/// J-5'S READING, STRICT'S ALONE (`answer_left_range`, `answer_misread`): the first probe, in the
-/// order of `used`'s variables, where float64's two sides differ (F6), only the answer left the
-/// range, to +-inf, 0 or NaN, and its double is not its true value; `None` where there is none.
-/// The probes are the f64 bar's (`bar_probes` over `sorts`) for a pair with a 0.15 head, and with
-/// `ladder` the magnitude ladder's (`f64_magnitudes_mint`'s rows), which the judge's lanes read
-/// themselves. A pair with a `<constant>` or without a variable reads nothing here (the judge's
-/// lanes read a fitted constant at its witness; a fully numeric rewrite is the ground
-/// evaluator's). Strict's mint bar refuses on it (`f64_bar_mint`), the judge's strict reading too
-/// (`_contract._with_answer_range_bar`); the one-zero bar (`f64_bar_mint_one_zero`), permissive's
-/// f64 route, does not.
-pub fn answer_range_bar(
+/// THE PROBES OF A PAIR'S BAR READINGS (`answer_range_bar`, `division_bar`): with `bar` the f64
+/// bar's (`bar_probes`, each variable over its slot sort's values: the zeros, the subnormals, the
+/// units, the infinities of a `_` slot) and, with `ladder`, the magnitude ladder's
+/// (`f64_magnitudes_mint`'s rows), with the two sides compiled over `var_names` and the indices of
+/// the variables they use.
+/// `None` for a pair with a `<constant>` or without a variable (the judge's lanes read a fitted
+/// constant at its witness; a fully numeric rewrite is the ground evaluator's) and for a side the
+/// table cannot compile.
+#[allow(clippy::type_complexity)]
+fn bar_rows(
     lhs: &[String],
     rhs: &[String],
     var_names: &[String],
     sorts: &[char],
+    bar: bool,
     ladder: bool,
     ops: &Operators,
-) -> Option<Vec<f64>> {
+) -> Option<(
+    crate::table::Expr,
+    crate::table::Expr,
+    Vec<usize>,
+    Vec<Vec<f64>>,
+)> {
     if lhs.iter().chain(rhs).any(|t| t == "<constant>") {
         return None;
     }
@@ -1012,8 +1017,8 @@ pub fn answer_range_bar(
         return None;
     };
     let width = var_names.len().max(1);
-    let mut rows: Vec<Vec<f64>> = Vec::new();
-    if holds_new_head(lhs, ops) || holds_new_head(rhs, ops) {
+    let mut rows = Vec::new();
+    if bar {
         rows.extend(bar_probes(&used, width, var_names.len(), sorts, true));
     }
     if ladder {
@@ -1029,6 +1034,26 @@ pub fn answer_range_bar(
             }
         }
     }
+    Some((le, re, used, rows))
+}
+
+/// J-5'S READING, STRICT'S ALONE (`answer_left_range`, `answer_misread`): the first probe, in the
+/// order of `used`'s variables, where float64's two sides differ (F6), only the answer left the
+/// range, to +-inf, 0 or NaN, and its double is not its true value; `None` where there is none.
+/// The probes are `bar_rows`': the f64 bar's for a pair with a 0.15 head, and with `ladder` the
+/// magnitude ladder's, which the judge's lanes read themselves. Strict's mint bar refuses on it
+/// (`f64_bar_mint`), the judge's strict reading too (`_contract._with_answer_range_bar`); the
+/// one-zero bar (`f64_bar_mint_one_zero`), permissive's f64 route, does not.
+pub fn answer_range_bar(
+    lhs: &[String],
+    rhs: &[String],
+    var_names: &[String],
+    sorts: &[char],
+    ladder: bool,
+    ops: &Operators,
+) -> Option<Vec<f64>> {
+    let bar = holds_new_head(lhs, ops) || holds_new_head(rhs, ops);
+    let (le, re, used, rows) = bar_rows(lhs, rhs, var_names, sorts, bar, ladder, ops)?;
     rows.into_iter().find_map(|row| {
         let (a, l_in) = le.eval_f64(&row)?;
         let (b, r_in) = re.eval_f64(&row)?;
@@ -1036,6 +1061,55 @@ pub fn answer_range_bar(
             && answer_left_range(b, l_in, r_in)
             && answer_misread(rhs, b, var_names, &row, ops))
         .then(|| used.iter().map(|&v| row[v]).collect())
+    })
+}
+
+/// RULING 48 AT ONE PROBE: does float64 as permissive includes it refuse the rule there? It does
+/// where float64's two sides agree (F6, the two zeros one value) and no operation of either side
+/// overflowed or underflowed, a side divides by an exact zero (`table::Expr::eval_f64_r11`), and read
+/// so, with that division no value (ruling 11), the left side has a value and the right side does
+/// not agree with it: `exp(-inf/x) -> 0^(1/x)` at x = -1 (+inf against no value),
+/// `-0.1*log(x) -> log(rootn(x, -10))` at x = 0. Where only the left side divides, it has no value so
+/// read and permissive owes nothing there (an extension: `1/(0*x) -> inf/x` stays held through
+/// float64). A zero float64 reaches by underflow is no exact zero: at a range event the range
+/// standard reads the true values (`1/exp(-1e17)`). `None` where a side has no f64 kernel.
+pub fn division_refuses(
+    le: &crate::table::Expr,
+    re: &crate::table::Expr,
+    row: &[f64],
+) -> Option<bool> {
+    let (a, l_in) = le.eval_f64(row)?;
+    let (b, r_in) = re.eval_f64(row)?;
+    if !(l_in && r_in) || crate::table::f64_agree(a, b) != crate::table::Cmp::Eq {
+        // a range event is the range standard's to read, float64's own disagreement strict's
+        return Some(false);
+    }
+    let (a11, l_div) = le.eval_f64_r11(row)?;
+    let (b11, r_div) = re.eval_f64_r11(row)?;
+    Some(
+        (l_div || r_div)
+            && !a11.is_nan()
+            && crate::table::f64_agree(a11, b11) != crate::table::Cmp::Eq,
+    )
+}
+
+/// RULING 48'S READING AT A PAIR'S BAR PROBES (`bar_rows`: the f64 bar's for every pair and, with
+/// `ladder`, the magnitude ladder's): the first probe where float64 as permissive includes it
+/// refuses the rule (`division_refuses`), the used variables' values, or `None`. Permissive's
+/// float64 route in the mint refuses on it (`worker::f64_refusal`), the judge's permissive
+/// inclusion too (`_contract._with_division_bar`), which reads the same probes and every other
+/// point of its lanes (`_contract`'s `division_at`). Strict's readings do not read it.
+pub fn division_bar(
+    lhs: &[String],
+    rhs: &[String],
+    var_names: &[String],
+    sorts: &[char],
+    ladder: bool,
+    ops: &Operators,
+) -> Option<Vec<f64>> {
+    let (le, re, used, rows) = bar_rows(lhs, rhs, var_names, sorts, true, ladder, ops)?;
+    rows.into_iter().find_map(|row| {
+        division_refuses(&le, &re, &row)?.then(|| used.iter().map(|&v| row[v]).collect())
     })
 }
 

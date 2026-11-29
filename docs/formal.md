@@ -616,6 +616,23 @@ and at the deployed bar's probes for every rule, each slot over its sort's value
 among them. The strict mint applies the same bar to every pick. A zero's sign is `strict`'s alone:
 `permissive` includes `strict` with the two zeros one value, evidence included.
 
+**Division by an exact zero in the float64 `permissive` includes (ruling 48)** [BY CONSTRUCTION —
+one definition, `table::pole_operand` and `battery::division_refuses`]. `permissive` includes
+float64 as it reads numbers: with one zero, and with a division by an exact zero (a divisor, `inv`,
+the base of `pow` or `rootn` at a negative exponent, read as a pole) as no value, as in its own
+values (ruling 11). Where float64's two sides agree at a point through such a division and, so
+read, the left side has a value the right side does not agree with, the inclusion refuses the
+rule (`division_refused`); a zero float64 reaches by underflow is no exact zero, so at a point where
+either side over- or underflows the range standard reads it, as everywhere; a rule `strict` holds and `permissive`'s own criterion refuses is then
+tier `strict`: `strict` serves it and `permissive` does not inherit it. The judge reads it at every
+point of its f64 lane and at the bar's probes and magnitude ladder, the permissive mint's float64
+route at the same probes. `-0.1*log(x0) -> log(rootn(x0, -10))` (+inf against no value at
+x0 = 0), `exp(-inf*x0) -> 0^x0` (x0 < 0) are tier `strict`; `1/(0*x0) -> inf/x0` stays `core`
+(only its left side divides: it has no value so read, and `permissive`'s own criterion holds it as
+an extension). Composed with `permissive`'s own extension `0^(1/x0) -> 0`, the inherited
+`exp(-inf/x0) -> 0^(1/x0)` gave `0` where the true value is +inf (x0 < 0). Ruling 38's dominance
+check exempts a row where `strict`'s answer rests on a step of tier `strict`.
+
 **A pole's sign in `strict`** [BY CONSTRUCTION — one definition, `battery::pole_sign_event`]. At a
 point where no operation of either side overflows or underflows, float64's two sides differ only
 by a *pole's sign* where they differ (F6) and agree once the zeros one side's operations read as

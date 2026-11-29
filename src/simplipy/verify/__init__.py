@@ -73,7 +73,9 @@ def verify_rule(lhs: list[str], rhs: list[str], deployed_check: bool = True) -> 
 #: holds in. Permissive includes f64: `core` holds in f64, and so in permissive (float64's own
 #: value included, `floor(tanh(40)) -> 1`); `permissive` in permissive alone, by its own
 #: criterion judged at the `_` sort its matcher binds (its extensions, `exp(log x) -> x`, and the
-#: rules within float resolution of the reals' values); `reject` in no mode.
+#: rules within float resolution of the reals' values); `strict` in strict alone, where its
+#: float64 truth rests on a division by an exact zero, which permissive reads as no value
+#: (ruling 48: `exp(-inf/x) -> 0^(1/x)`); `reject` in no mode.
 TIERS: dict[str, tuple] = dict(_contract.TIERS)
 
 #: Which judged tiers each mode's rule set is allowed to contain: the tiers that hold in the
@@ -212,6 +214,8 @@ def _held_with_evidence(lhs: list[str], rhs: list[str], detail: dict, tier: str)
     tier_only = not ({'realised_one_zero', 'realised', 'permissive_own'} & set(detail))
     held_f64 = (detail['realised_one_zero'] is True) if 'realised_one_zero' in detail else \
         (detail['realised'] is True) if 'realised' in detail else tier == 'core'
+    # the float64 permissive includes reads a division by an exact zero as no value (ruling 48)
+    held_f64 = held_f64 and not detail.get('division_refused')
     held_own = (detail['permissive_own'] is True) if 'permissive_own' in detail \
         else tier == 'permissive'
     spelled, arity = _evidence_spelling(lhs, rhs), dict(_contract.ARITY)
@@ -219,8 +223,9 @@ def _held_with_evidence(lhs: list[str], rhs: list[str], detail: dict, tier: str)
             (held_own and _core.table_evidence(spelled, arity, False) is True):
         return True
     if tier_only and tier == 'permissive':
-        return _judgment(lhs, rhs).get('realised_one_zero') is True and \
-            _core.table_evidence(spelled, arity, True) is True
+        judged = _judgment(lhs, rhs)
+        return judged.get('realised_one_zero') is True and not judged.get('division_refused') \
+            and _core.table_evidence(spelled, arity, True) is True
     return False
 
 

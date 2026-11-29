@@ -599,6 +599,21 @@ The measurements below use three sets: the 129,490 simplify inputs of flash-ansr
 training-data generator (the training-data inputs), srbf's 6,531 ground truths and its 125,127
 model predictions.
 
+- **The float64 that `permissive` includes follows ruling 11 (2026-11-29).** `permissive` includes
+  float64 with one zero and with a division by an exact zero (a divisor, `inv`, the base of `pow` or
+  `rootn` at a negative exponent) as no value, as in its own values. A rule whose float64 truth rests
+  on such a division and that `permissive`'s own criterion refuses is of the new tier `strict`:
+  `strict` serves it, `permissive` does not inherit it. Inherited, `exp(-inf/x) -> 0^(1/x)` composed
+  with `permissive`'s own `0^(1/x) -> 0` and gave `0` where the true value is +inf (x < 0). Nine
+  rules of the length-4 strict file move (`-k*log(x) -> log(rootn(x, -m))`, `exp(-inf*x) -> 0^x`,
+  `exp(-inf/x) -> 0^(1/x)`, `inf^(-u) -> 0^u`, `atan(inf^u) -> atan2(1, 0^u)`); no `strict` answer
+  changes. `1/(0*x) -> inf/x` stays `core`. The judge reads it at every point of its float64 lane
+  and at the bar's probes and magnitude ladder (`division_refused`), the permissive mint's float64
+  route at the same probes, `verify-mine`'s `covers_strict` owes a rule of the tier `strict`
+  nothing, and the dominance check (`assert_permissive_dominates`) does not compare a row whose
+  `strict` answer rests on a step of the tier `strict`. A float64 zero reached by underflow is no exact zero (`1/exp(-1e17)`): where either side
+  had a range event the range standard reads the point.
+
 - **The pre-audit fix round, its answer-neutral part (2026-11-27).** Nothing below changes a
   `simplify` or `complexity` answer for an input inside the grammar, or a mined rule; the census,
   the masks and the mines are byte-identical across it.

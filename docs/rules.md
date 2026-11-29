@@ -89,7 +89,9 @@ the file places it.
 
 The permissive mine runs last, and its post-pass is also offered the finished strict file
 (`offer_final_rules`, on by default). Permissive includes strict: every rule that holds in strict
-holds in permissive, so permissive's answer must never cost more than strict's, while a per-mode
+holds in permissive (tier `strict` excepted: a rule whose float64 truth rests on a division by an
+exact zero, which permissive reads as no value), so permissive's answer must never cost more than
+strict's, while a per-mode
 mine finds only what its own scan reaches. Every rule of the strict file runs through the proposal
 lane right after the proposals, certified by permissive's own acceptance (its mint certifies
 what strict's certifies, its judge licenses what strict holds), and enters where permissive's answer
@@ -387,7 +389,7 @@ simplipy verify-mine rules_permissive.json --mode permissive -e config.yaml
 | `env_switches` | the mine ran, and the check runs, with no `SIMPLIPY_*` switch set |
 | `operators` | the operator table given is the mine's: its operator names are the ones the sidecar records and, where the sidecar records the table's digest (`operators_digest`, family and slow included), the digest is this table's |
 | `offered` | (`permissive` only) the sidecar pins the strict file the mine was offered, and it lies beside the file with the pinned sha256 |
-| `covers_strict` | (`permissive` only) the file covers the pinned strict file, as permissive includes strict: on each strict rule's generic instance (each placeholder a fresh variable), the engine holding the file answers with something no dearer, in permissive's price, than the rule's right side |
+| `covers_strict` | (`permissive` only) the file covers the pinned strict file, as permissive includes strict: on each strict rule's generic instance (each placeholder a fresh variable), the engine holding the file answers with something no dearer, in permissive's price, than the rule's right side; a rule of tier `strict` (ruling 48) is owed nothing |
 | `unmined` | no rule mentions an operator the mine does not mine (bounded at 0 in the sidecar's `operator_max_length`) |
 | `ground_exact` | every ground rule holds in the file's mode by the ground evaluator the engine and the judge read: in `strict` its two sides are the same double, or the reals give them one value and float64's two values agree in kind (`exp(sin(np.pi)) -> 1` holds, 1.0000000000000002 and 1.0 both being finite), in `permissive` the table's two values agree at float resolution (`0*tan(asin(1)) -> 0` fails: the left side has no value) |
 | `basis` | the sidecar records one basis per rule of the file, `proved` or `evidence`, and each is the basis the judge gives the rule again here |

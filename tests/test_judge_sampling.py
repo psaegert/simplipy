@@ -104,11 +104,13 @@ def test_a_fitted_constant_agrees_within_its_witness(lhs, rhs) -> None:
 def test_a_difference_that_turns_on_an_input_zeros_sign_is_strict_alone() -> None:
     """At the mint row x0 = -0, `tanh(-log(x0))` is 1 and `tanh(log(1/x0))` NaN (1/-0 is -inf); at +0
     both are 1. Float64's readings with the two zeros one value agree there and strict reads the
-    sign (ruling 29; a `!` slot can bind a -0 on a region): held in permissive through f64, as at
-    3a6ed3a (the shipped acj-4-3's permissive row 449), now that every row where float64 differs is
-    read."""
+    sign (ruling 29; a `!` slot can bind a -0 on a region), so strict refuses it. Permissive held it
+    through f64 until ruling 48 (the shipped acj-4-3's permissive row 449): float64's agreement at
+    +0 rests on 1/(+0) = +inf, which the float64 permissive includes reads as no value, where the
+    left side is 1. Its own criterion refuses it there too: held in neither mode."""
     r = verify_rule('tanh neg log !0'.split(), 'tanh log inv !0'.split())
-    assert r['tier'] == 'permissive' and r['realised_one_zero'] is True, r
+    assert r['realised_one_zero'] is True and r['realised'] is False, r
+    assert r['division_refused'] is True and r['tier'] == 'reject', r
 
 
 def test_a_probe_the_reals_leave_unread_counts_neither_way() -> None:

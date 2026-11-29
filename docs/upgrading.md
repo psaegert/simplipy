@@ -59,7 +59,9 @@ ill-conditioned, the answer can differ from it by much more than rounding, never
 explains this with examples.
 
 **What changed for `permissive`.** It includes `strict`: every rule `strict` holds, `permissive`
-holds too, so `permissive` simplifies at least as far as `strict` wherever a strict rule applies. Its own promise is per
+holds too, so `permissive` simplifies at least as far as `strict` wherever a strict rule applies,
+except a rule whose float64 truth rests on a division by an exact zero, which `permissive` reads as
+no value (tier `strict`: `exp(-inf/x0) -> 0^(1/x0)`). Its own promise is per
 rule as well: each rule agrees with the reals' values up to float resolution, or holds in
 `strict`; its named simplifications (such as `sqrt(x^2)` becoming `x`) may drop a domain or a
 sign. Use it only to canonicalize training data, never on an inference or scoring path.

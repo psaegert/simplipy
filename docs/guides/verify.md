@@ -158,16 +158,17 @@ a value where its input has none, over real-valued bindings)? `permissive` binds
 any subexpression, so its own question is asked at the `_` sort: no disagreement at an isolated
 point is excused there. **Permissive includes strict**: a rule holds in `permissive` where it holds
 in `strict` or by permissive's own criterion, and a step permissive takes by a strict rule promises
-what `strict` promises (float64's values agree wherever the left side has one). So
+what `strict` promises (float64's values agree wherever the left side has one), except where its float64 truth rests on a division by an exact zero, which `permissive` reads as no value (ruling 11): such a rule (tier `strict`) holds in `strict` alone (`exp(-inf/x0) -> 0^(1/x0)`, +inf against no value at x0 = -1). So
 `floor(tanh(40 + abs(x0))) -> 1`, float64's own value and off the reals, and
 `ceil(abs(cos(x0))) -> 1`,
 false at pi/2 in the reals and true at every double, hold in both modes; `ceil(x0) - floor(x0)
 -> 1` holds in neither. A verdict carries each mode's reading: `realised` for `strict` (from its two
 readings of float64, `realised_f6` and `realised_kinds`, and the reals' outcome) and `permissive`
 for `permissive`, which includes `strict`'s: `permissive_own` is its own criterion's reading alone
-(`2*tanh(x0)/(1 + tanh(x0)^2) -> 2/(tanh(x0) + 1/tanh(x0))` holds in `strict`, float64's `1/0` being
-`inf`, and so in `permissive`, though its own criterion, which reads `1/0` as no value, refuses
-it at x0 = 0). A rule that is an instance of the steps `permissive` takes inside its
+(`ceil(abs(cos(x0))) -> 1` holds in `strict` and so in `permissive`, though its own criterion
+refuses it at pi/2; `2*tanh(x0)/(1 + tanh(x0)^2) -> 2/(tanh(x0) + 1/tanh(x0))` holds in `strict`,
+float64's `1/0` being `inf`, and is tier `strict`: at x0 = 0 the left side is 0 and, `1/0` read as
+no value, the right side has none, `division_refused`). A rule that is an instance of the steps `permissive` takes inside its
 constructors, its named simplifications, holds in `permissive` with the steps' names as its reason
 (`permissive_by`): the core exports each step's schemas from the tables the constructors read
 (`_core.permissive_schemas()`: the inverse pairs, the powers' composition, the like-term laws), the
@@ -180,8 +181,9 @@ from it (`simplipy.verify.tier_table()`):
 <!-- tier-table: begin (rendered by simplipy.verify.tier_table(); a test checks it) -->
 | tier | `strict` | `permissive` | meaning |
 |---|---|---|---|
-| `core` | yes | yes | holds in strict (the deployed evaluator reproduces it, or it is true in the reals and float64 keeps every value's kind: `sin(x0 + pi) -> -sin(x0)`), and so in permissive, which includes every rule strict holds |
+| `core` | yes | yes | holds in strict (the deployed evaluator reproduces it, or it is true in the reals and float64 keeps every value's kind: `sin(x0 + pi) -> -sin(x0)`), and so in permissive, which includes the float64 strict reads, a division by an exact zero read as no value (ruling 48) |
 | `permissive` | no | yes | holds in permissive alone: true in the reals at float resolution and refused by strict (`atanh(tanh(x0)) -> x0`, where float64 gives +inf against x0), an extension (`exp(log(x0)) -> x0`), held by strict's readings with the two zeros one value and refused by strict for a zero's sign (`0*asin(x0) -> 0*acos(x0)`), or an instance of permissive's named steps (`asin(sin(x0)) -> x0`) |
+| `strict` | yes | no | holds in strict alone: its float64 truth rests on a division by an exact zero (`exp(-inf/x0) -> 0^(1/x0)`, +inf against 0^(-1) = +inf at x0 = -1), which has no value in permissive (ruling 11), and permissive's own criterion refuses it (ruling 48) |
 | `reject` | no | no | holds in no mode; recorded in the drop census |
 <!-- tier-table: end -->
 
@@ -221,8 +223,11 @@ verify_ruleset([rule], mode='permissive')['is_clean']  # -> True   belongs there
 verify_ruleset([rule], mode='strict')['is_clean']      # -> False  float64 contradicts it
 ```
 
-The converse does not happen: permissive includes strict, so a rule that holds in `strict` holds in
-`permissive` too (a policy can still tell the files apart, the ordering being each mode's own).
+The converse happens only for the tier `strict` (ruling 48): permissive includes strict, so a rule
+that holds in `strict` holds in `permissive` too, unless its float64 truth rests on a division by
+an exact zero (`-0.1*log(x0) -> log(rootn(x0, -10))` is +inf on both sides at x0 = 0 in float64,
+where `rootn(0, -10)` has no value in `permissive`). A policy can still tell the files apart, the
+ordering being each mode's own.
 
 `report['offenders']` names the rules that fail, with their tier. Omitting `mode`
 keeps the mode-less meaning — only the reals' `CERTIFIED`/`TOLERATED` are clean — a
