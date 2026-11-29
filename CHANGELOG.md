@@ -633,11 +633,15 @@ model predictions.
     digest), and judges the `basis` record again; the completion round's token no longer reads
     Python's seeded hash.
   - *Operators.* `abs` takes lists and tuples; the torch branches of `mod` (integer tensors) and
-    `pow` (`pow(-inf, 0.5)` is NaN, `pow(-0, 0.5)` is `-0`) give the kernel's values.
+    `pow` (`pow(-inf, 0.5)` is NaN, `pow(-0, 0.5)` is `-0`) give the kernel's values at those
+    cells. A tensor's finite values stay torch's arithmetic: torch's float64 `sqrt` on the CPU is
+    MKL's, which is not correctly rounded, so `pow(x, 0.5)` can be a unit off numpy's.
   - *Packaging and CI.* `LICENSES_bundled.txt` carries the notice of every crate the core links
     (mimalloc's among them), generated from the Cargo tree by `rust/bundled_notices.py`, which
     the CI checks; one CI job installs CPU torch, so the torch branches' tests run and cannot
-    skip there.
+    skip there. The CI runs the differential workload in a job of its own and every other test
+    file one process per core (`pytest -n auto --dist loadfile`; `pytest-xdist` is a dev
+    requirement).
   - *Claims.* The docs and docstrings say what the code does where the pre-audit reviewers found
     otherwise: strict's promise is per step and in kind, kernels' error bounds and platform
     differences as measured, the judge's readings, the step cap, the 0.14 -> 0.15 upgrading guide.

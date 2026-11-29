@@ -67,6 +67,7 @@ dev = [
     "pre-commit",
     "pytest",
     "pytest-cov",
+    "pytest-xdist",
     "mypy",
     "flake8",
     "types-tqdm",

@@ -195,13 +195,24 @@ def test_torch_branches() -> None:
 def test_the_torch_branches_of_mod_and_pow_agree_with_the_kernel_at_the_edge_cells() -> None:
     """K17 (pre-audit review): integer tensors raised in mod (the kernel takes integer operands
     as float64), and torch's pow gave pow(-inf, 0.5) = inf and pow(-0, 0.5) = +0 where the kernel
-    gives NaN and -0 (numpy's sqrt). Gradients stay finite where the value is."""
+    gives NaN and -0 (numpy's sqrt). Gradients stay finite where the value is.
+
+    The cells (NaN, the infinities, the zeros and their signs) are the kernel's bit for bit. A
+    finite nonzero value is torch's arithmetic (the module's contract), so it is held to a unit in
+    the last place of the kernel's: torch's float64 sqrt on the CPU is MKL's vdSqrt, which is not
+    correctly rounded (measured with torch 2.15.0: 1.4% of doubles a unit off IEEE's sqrt), and
+    MKL picks its code by the CPU, so which doubles those are depends on the machine. A CI
+    runner's CPU gave sqrt(2) a unit off."""
     torch = require_torch()
     m = ops.mod(torch.tensor([3, -7, 7]), torch.tensor([0, 3, -3]))
     assert m.is_floating_point() and torch.isnan(m[0]) and m[1:].tolist() == [2.0, -2.0]
     base = torch.tensor([-np.inf, -2.0, -0.0, 0.0, 2.0, np.inf], dtype=torch.float64)
     for y in (0.5, 1.5, -0.5, 2.0, 3.0, 0.0, -1.0, -2.5):
-        assert bits_equal(ops.pow(base, y).numpy(), ops.pow(base.numpy(), np.float64(y))).all(), y
+        got, want = ops.pow(base, y).numpy(), ops.pow(base.numpy(), np.float64(y))
+        cell = ~np.isfinite(want) | (want == 0)
+        assert bits_equal(got[cell], want[cell]).all(), y
+        ulp = np.spacing(np.maximum(np.abs(got[~cell]), np.abs(want[~cell])))
+        assert (np.abs(got[~cell] - want[~cell]) <= ulp).all(), y
     g = torch.tensor([-2.0, 3.0], requires_grad=True)
     ops.pow(g, 2.0).sum().backward()
     assert g.grad.tolist() == [-4.0, 6.0]

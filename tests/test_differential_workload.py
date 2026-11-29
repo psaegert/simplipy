@@ -159,16 +159,17 @@ _JUDGED: dict = {}
 
 def judge(pairs) -> dict:
     """The judge's record of each pair (`verify_rule` under the mine's watchdog, in a pool of
-    four): `{pair: {'verdict', 'tier', 'basis'}}`, memoised."""
+    four): `{pair: {'verdict', 'tier', 'basis'}}`, memoised. Each pair is one task, handed to
+    the next free process: the pairs come sorted, so a slow family (erf's, whose band the
+    judge reads at high precision) sits together, and four fixed chunks waited on the one
+    holding it (measured: the pools cost about twice the balanced wall)."""
     import multiprocessing
     from simplipy.mining import _watched_judgments
     todo = [p for p in dict.fromkeys(pairs) if p not in _JUDGED]
     if todo:
-        size = -(-len(todo) // 4)
-        chunks = [[(list(lhs), list(rhs)) for lhs, rhs in todo[i:i + size]]
-                  for i in range(0, len(todo), size)]
-        with multiprocessing.get_context('spawn').Pool(len(chunks)) as pool:
-            parts = pool.map(_watched_judgments, chunks)
+        tasks = [[(list(lhs), list(rhs))] for lhs, rhs in todo]
+        with multiprocessing.get_context('spawn').Pool(min(4, len(tasks))) as pool:
+            parts = pool.map(_watched_judgments, tasks, chunksize=1)
         for pair, d in zip(todo, [d for part in parts for d in part]):
             _JUDGED[pair] = {'verdict': d.get('verdict'), 'tier': effective_tier(d),
                              'basis': d.get('basis') or {}, 'f6': d.get('realised_f6'),

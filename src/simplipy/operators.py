@@ -367,7 +367,10 @@ def pow(x: float, y: float) -> float:
     exponent gives +0 (or +inf for a negative exponent) whatever the zero's sign, and integer
     exponents keep IEEE's signed results (``pow(-0, 3) = -0``). At the exponents numpy computes
     without ``pow`` the value is numpy's ``array ** scalar``: ``x*x`` at 2, ``1/x`` at -1,
-    ``sqrt(x)`` at 0.5 (so ``pow(-0, 0.5) = -0``), 1 at 0 and ``x`` at 1."""
+    ``sqrt(x)`` at 0.5 (so ``pow(-0, 0.5) = -0``), 1 at 0 and ``x`` at 1. A tensor has the same
+    cells (NaN, infinities, zeros and their signs); its finite values are torch's arithmetic, a
+    unit off numpy's on some doubles (torch's float64 sqrt on the CPU is MKL's, not correctly
+    rounded)."""
     if not (_plain(x) and _plain(y)):
         torch = _torch_of(x, y)
         if torch is not None:
@@ -376,9 +379,9 @@ def pow(x: float, y: float) -> float:
             half = yt == 0.5
             # a zero base under a finite non-integer exponent other than 0.5 reads as +0
             out = torch.pow(torch.where((xt == 0) & nonint & ~half, torch.zeros_like(xt), xt), yt)
-            # at 0.5 the value is sqrt, as numpy's (pow(-0, 0.5) = -0; torch.pow gives +0); the
-            # base is replaced by 1 where the exponent is not 0.5, so no NaN of the branch not
-            # taken reaches a gradient
+            # at 0.5 the value is torch's sqrt, with numpy's cells (pow(-0, 0.5) = -0; torch.pow
+            # gives +0); the base is replaced by 1 where the exponent is not 0.5, so no NaN of
+            # the branch not taken reaches a gradient
             out = torch.where(half, torch.sqrt(torch.where(half, xt, torch.ones_like(xt))), out)
             # a -inf base under a finite non-integer exponent is NaN (torch, as C99, gives inf)
             return torch.where((xt == -torch.inf) & nonint, torch.full_like(out, float('nan')), out)
