@@ -7,8 +7,8 @@ modes where the statement is about every mode, so a doc that drifts from the cod
 
 The last class records the counterexamples to the descent bound
 ``complexity(simplify(e, mode=m), mode=m) <= complexity(e, mode=m)`` found by the pre-audit review
-(in both modes), as strict xfails: each flips to a failure once the bound holds for it, so the
-record cannot go stale.
+(in both modes); the fix round closed every one, and each is pinned: the bound holds and the answer
+is a fixpoint.
 """
 
 import os
@@ -215,26 +215,10 @@ class TestTheComplexityDocstring:
         assert engine.complexity('1e-400', mode=mode) == 10647
 
 
-# Counterexamples to `complexity(simplify(e, mode=m), mode=m) <= complexity(e, mode=m)`, found by the
-# pre-audit review against 3a6ed3a (input price -> answer price, milli-bits, permissive):
-_DESCENT_COUNTEREXAMPLES = [
-    # P-2: the walk joins the reciprocals of a product holding floor/ceil into one reciprocal and
-    # the joined product reads distributed (x0*(x0 - 1) as x0^2 - x0): a costlier state
-    ('1/(x0*(x0 - 1)*floor(x2))', '1/(floor(x2)*(x0^2 - x0))'),            # 44000 -> 44585
-    ('1.5/(x0*(x0 - 1)*floor(x2))', '1/(2*floor(x2)*(x0^2 - x0)/3)'),      # 48585 -> 49170
-    ('1.5/(x0*(x0 - 1)*ceil(x2))', '1/(2*ceil(x2)*(x0^2 - x0)/3)'),        # 48585 -> 49170
-]
-# ... and in strict, the default mode (input price -> answer price):
-_STRICT_DESCENT_COUNTEREXAMPLES = [
-    # S-3: the print of the state re-reads one sign dearer (inside max, beside a sibling)
-    ('max(x1, -(max(x1, x2)*tanh(3) + x2))', 'max(x1, max(x1, x2)*tanh(-3) - x2)'),  # 58000 -> 59000
-    # S-4: the reading groups a shared number while a named constant is used twice; the walk drops
-    # one use (C^0 = 1) and distributes the number, paying it twice
-    ('(pow(<constant_g>, x2) + x0)*6.674e-11 + pow(<constant_g>, 0)',
-     '6.674e-11*x0 + 6.674e-11*<constant_g>^(x2) + 1'),                       # 110612 -> 128224
-]
-# The counterexamples the fix round closed: complexity's reading parses every fully numeric part as
-# the walk does, whole, so the walk starts at the reading (input price -> answer price at 3a6ed3a).
+# The counterexamples to `complexity(simplify(e, mode=m), mode=m) <= complexity(e, mode=m)` the pre-audit
+# review found against 3a6ed3a, all closed by the fix round (input price -> answer price at 3a6ed3a,
+# milli-bits): the ground-evaluation stream's complexity reads every fully numeric part as the walk
+# does, whole, so the walk starts at the reading (P-1, S-1, S-2, S-5); the signs stream's (P-2, S-3, S-4).
 _CLOSED_DESCENT_COUNTEREXAMPLES = [
     # P-1: the reading took the absorbing element (0*u = 0, 1^u = 1, u^0 = 1) over a ground
     # subtree it read as written, while the walk folded that subtree to an undefined value first
@@ -254,6 +238,20 @@ _CLOSED_DESCENT_COUNTEREXAMPLES = [
     # S-5: the reading landed the reciprocal of an integer coefficient on a double, the walk kept
     # the exact integer
     ('strict', '1/(pow(log(-1e400), x1)/123456789012345678901234567890)'),   # 75242 -> 118318
+    # P-2 (the signs stream): the walk joined the reciprocals of a product holding floor/ceil into
+    # one reciprocal, and the joined product read distributed (x0*(x0 - 1) as x0^2 - x0): a join
+    # ships only where the state it reads back as is no dearer
+    ('permissive', '1/(x0*(x0 - 1)*floor(x2))'),                             # 44000 -> 44585
+    ('permissive', '1.5/(x0*(x0 - 1)*floor(x2))'),                           # 48585 -> 49170
+    ('permissive', '1.5/(x0*(x0 - 1)*ceil(x2))'),                            # 48585 -> 49170
+    # S-3 (the signs stream): the print of the state re-read one sign dearer (inside max, beside a
+    # sibling): a negated sum whose zero the place reads is printed as the negation it is
+    ('strict', 'max(x1, -(max(x1, x2)*tanh(3) + x2))'),                      # 58000 -> 59000
+    # S-4 (the signs stream): a named constant used twice read as a variable and grouped the shared
+    # number, and the walk, once C^0 = 1 left one use, read it as a fitted constant and spread the
+    # number: a term holding a fitted constant it does not multiply shares its number as any term does
+    ('strict', '(pow(<constant_g>, x2) + x0)*6.674e-11 + pow(<constant_g>, 0)'),      # 110612 -> 128224
+    ('permissive', '(pow(<constant_g>, x2) + x0)*6.674e-11 + pow(<constant_g>, 0)'),  # 110612 -> 128224
 ]
 
 
@@ -267,8 +265,6 @@ class TestTheDescentBound:
         'pow(1, sqrt(log(6.674e-11)))', '1/(x0*(x0 - 1)*floor(x2))',
     ])
     def test_the_bound_holds(self, engine: SimpliPyEngine, mode: str, expression: str) -> None:
-        if mode == 'permissive' and any(expression == e for e, _ in _DESCENT_COUNTEREXAMPLES):
-            pytest.skip('a recorded permissive counterexample (TestTheDescentBound.test_the_counterexamples)')
         answer = engine.simplify(expression, mode=mode)
         assert engine.complexity(answer, mode=mode) <= engine.complexity(expression, mode=mode)
 
@@ -277,18 +273,3 @@ class TestTheDescentBound:
         got = engine.simplify(expression, mode=mode)
         assert engine.complexity(got, mode=mode) <= engine.complexity(expression, mode=mode)
         assert engine.simplify(got, mode=mode) == got
-
-    @pytest.mark.xfail(strict=True, reason='pre-audit P-2: permissive answers priced above their '
-                                           'input; the owner decides re-mine or after 0.15')
-    @pytest.mark.parametrize('expression, answer', _DESCENT_COUNTEREXAMPLES)
-    def test_the_counterexamples(self, engine: SimpliPyEngine, expression: str, answer: str) -> None:
-        # `answer` is the answer recorded at 3a6ed3a, for the reader; only the bound is asserted
-        got = engine.simplify(expression, mode='permissive')
-        assert engine.complexity(got, mode='permissive') <= engine.complexity(expression, mode='permissive')
-
-    @pytest.mark.xfail(strict=True, reason='pre-audit S-3, S-4: strict answers priced above their '
-                                           'input; the owner decides re-mine or after 0.15')
-    @pytest.mark.parametrize('expression, answer', _STRICT_DESCENT_COUNTEREXAMPLES)
-    def test_the_strict_counterexamples(self, engine: SimpliPyEngine, expression: str, answer: str) -> None:
-        got = engine.simplify(expression)
-        assert engine.complexity(got) <= engine.complexity(expression)

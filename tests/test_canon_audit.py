@@ -13,11 +13,14 @@ no rules), so they are fast and need no staged asset:
 * A seeded fuzz over roots, fractional powers, ``log``/``acosh`` confiners, zeros, signs, poles and
   nested sums and products: every strict answer keeps float64's kind at random points of the input
   space, every answer is a fixpoint, and no answer prices above its input in strict.
-* Known defects found by the audit are pinned as strict ``xfail`` tests, so a fix flips them
-  (canon-1 to canon-10 in the audit report): a negative power of a zero product re-reads to
-  another state; a negative half power of a sum that is -0 on a region turns +inf into -inf; the
-  infix printer writes pow(-0.0, t) as -0.0^t; a negated sum inside max prices one sign above its
-  input. Fixed by the fix round's ground-evaluation stream (the tests stay, as plain tests):
+* Known defects found by the audit were pinned as strict ``xfail`` tests, so a fix flips them
+  (canon-1 to canon-10 in the audit report). Fixed by the fix round's signs stream (the tests stay,
+  as plain tests, with further cases): canon-4, a negative power of a zero product re-read to
+  another state; canon-5, a negative half power of a sum that is -0 on a region turned +inf into
+  -inf; canon-6, the infix printer wrote pow(-0.0, t) as -0.0^t; canon-8, a negated sum inside max
+  priced one sign above its input; canon-9, an odd root merged with its radicand's powers only on a
+  second call; canon-10, permissive multiplied out only on a second call. Fixed by the fix round's
+  ground-evaluation stream:
   canon-1, strict read the members of a product one by one, so a fully numeric factor lost the
   value strict gives it alone; canon-2, permissive's complexity read a fully numeric part as
   written while simplify read its value first; canon-3, (-0.0)^3 stayed unfolded; canon-7, an
@@ -480,64 +483,95 @@ def test_permissive_answer_never_prices_above_a_fully_numeric_input(engine, expr
     assert engine.complexity(answer, mode='permissive') <= engine.complexity(expression, mode='permissive')
 
 
-# ---------------------------------------------------------------- known defects (xfail strict)
+# ---------------------------------------------------------------- fixed in the fix round: signs, the printer
 
-@pytest.mark.xfail(strict=True, reason='audit canon-5: a negative fractional power of a sum that is -0 '
-                   'on a region is written 1/(sum)^(1/2), and float64 reads pow(-0, 0.5) as -0, so the '
-                   'answer is -inf where the input is +inf, on all of (-1, 0)^2')
+# canon-5: a negative half power of a base that is -0 on a region (sums included) is written over
+# `rootn`, which reads no zero's sign, never as `1/(sum)^(1/2)`, whose `pow(-0, 0.5)` numpy reads
+# as `sqrt(-0) = -0` (so -inf where the input is +inf, on all of (-1, 0)^2); and numpy's square
+# root spelled `pow(sum, 0.5)` stays the call it is (-0 there).
 @pytest.mark.parametrize('expression', ['(ceil(x1) + ceil(x2))^(-1/2)', 'rootn(ceil(x1) + ceil(x2), -2)',
-                                        'rootn(0*x1 + 0*x2, -2)'])
+                                        'rootn(0*x1 + 0*x2, -2)', '1/rootn(ceil(x1) + ceil(x2), 2)',
+                                        '1/pow(ceil(x1) + ceil(x2), 0.5)', '(-ceil(x1) - ceil(x2))^(-1/2)',
+                                        'x3*sin(ceil(x1) + ceil(x2))^(-1/2)'])
 def test_a_negative_half_power_keeps_the_sign_of_its_pole_on_a_region(engine, expression) -> None:
-    points = np.array([[-0.5, -0.5, 0.0], [-0.25, -0.75, 0.0], [-0.9, -0.1, 0.0]])
+    points = np.array([[-0.5, -0.5, 0.5], [-0.25, -0.75, 0.5], [-0.9, -0.1, 0.5], [0.5, -0.5, 0.5]])
     answer = engine.simplify(expression, mode='strict')
-    assert np.array_equal(values(engine, expression, points), values(engine, answer, points))
+    assert np.array_equal(values(engine, expression, points), values(engine, answer, points),
+                          equal_nan=True), answer
+    assert engine.simplify(answer, mode='strict') == answer
 
 
-@pytest.mark.xfail(strict=True, reason='audit canon-6: the infix printer writes a power of the literal '
-                   '-0.0 without parentheses (-0.0^(x2)), which reads back as -(0.0^x2)')
-@pytest.mark.parametrize('expression', ['(0*(-2))^x2', 'rootn((0*(-np.pi))^(0*x3), 2)'])
+# canon-6: a power of the written negative zero is bracketed in both infix printers, as a power of
+# any negative literal is.
+@pytest.mark.parametrize('expression', ['(0*(-2))^x2', 'rootn((0*(-np.pi))^(0*x3), 2)', '(-0.0)^(x2 + 1)',
+                                        'x1*(0*(-2))^x2', '1/(0*(-2))^x2'])
 def test_an_infix_answer_reads_back_to_its_own_value(engine, expression) -> None:
     points = grid(4, 16)
     answer = engine.simplify(expression, mode='strict')
     tokens = engine.simplify(engine.to_prefix(expression), mode='strict')
-    assert engine.to_prefix(answer) == list(tokens)
+    assert engine.simplify(answer, mode='strict') == answer
+    assert engine.simplify(engine.to_prefix(answer), mode='strict') == list(tokens)
     vi, vo = values(engine, expression, points), values(engine, answer, points)
     assert np.array_equal(kinds(vi), kinds(vo))
+    shown = engine.prettify(answer)
+    assert np.array_equal(kinds(values(engine, shown, points)), kinds(vo)), shown
 
 
-@pytest.mark.xfail(strict=True, reason='audit canon-8: strict answers a negated sum inside max one sign '
-                   'dearer than its input (the infix spelling -a - b re-reads to another state)')
-def test_a_negated_sum_inside_a_lattice_head_never_prices_above_its_input(engine) -> None:
-    expression = 'max(x1, -(min(x1, -0.5) + 1))'
-    answer = engine.simplify(expression, mode='strict')
-    assert engine.complexity(answer, mode='strict') <= engine.complexity(expression, mode='strict')
+# canon-7, OOA-1: an infinity absorbs the positive numbers pi and e beside it as it absorbs a
+# literal coefficient, however the product is built.
+@pytest.mark.parametrize('mode', ['strict', 'permissive'])
+@pytest.mark.parametrize('expression', ['x1*log(0)*np.pi', 'x1*(-inf)*np.pi', 'x1*log(0)*np.e',
+                                        'np.e/(x1*0)', 'np.pi*x1*log(0)'])
+def test_an_infinity_absorbs_pi_and_e_beside_it_in_one_call(engine, mode, expression) -> None:
+    answer = engine.simplify(expression, mode=mode)
+    assert engine.simplify(answer, mode=mode) == answer
+    assert 'pi' not in answer and 'e*' not in answer, answer
 
 
-@pytest.mark.xfail(strict=True, reason='audit canon-4: a negative fractional power of a zero product is '
-                   'written 1/(0*t)^(1/2), which re-reads to another state (inf/t): the answer is '
-                   'not a fixpoint, and in strict prices above its input')
-@pytest.mark.parametrize('expression', ['(0*acosh(x1))^(-1/2)', '(0*x3)^(-3/2)'])
+# canon-8, S-3: a negated sum whose zero the place reads (inside max, beside a sibling) is printed
+# as the negation it is, `-(a + b)`, never as the flipped sum `-a - b`, which reads back as another
+# state, one sign dearer.
+@pytest.mark.parametrize('expression', ['max(x1, -(min(x1, -0.5) + 1))', 'max(x1, -(max(x1, x2)*tanh(3) + x2))',
+                                        'max(x1, -(max(x1, x2)*sin(3) + x2))'])
+def test_a_negated_sum_inside_a_lattice_head_never_prices_above_its_input(engine, expression) -> None:
+    for spelled in (expression, engine.to_prefix(expression)):
+        answer = engine.simplify(spelled, mode='strict')
+        assert engine.complexity(answer, mode='strict') <= engine.complexity(expression, mode='strict')
+        assert engine.simplify(answer, mode='strict') == answer
+
+
+# canon-4: a negative fractional power of a zero product is the reciprocal of the positive power,
+# the route its print re-reads by, in one call.
+@pytest.mark.parametrize('expression', ['(0*acosh(x1))^(-1/2)', '(0*x3)^(-3/2)', '(0*acosh(x1))^(-1/4)',
+                                        '(0*log(x1))^(-1/3)', '1/rootn(0*acosh(x1), 2)'])
 def test_a_negative_power_of_a_zero_product_is_a_fixpoint(engine, expression) -> None:
     answer = engine.simplify(expression, mode='strict')
     assert engine.simplify(answer, mode='strict') == answer
+    assert engine.complexity(answer, mode='strict') <= engine.complexity(expression, mode='strict')
+    points = grid(7, 32)
+    assert np.array_equal(kinds(values(engine, expression, points)), kinds(values(engine, answer, points)))
 
 
-@pytest.mark.xfail(strict=True, reason='audit canon-9: an odd root and a fractional power of one base '
-                   'merge (FX-72) or compose only on a second call, when the root first collects '
-                   'with its own powers in the same product, or stands as rootn(t, 2) under a power')
+# canon-9: an odd root's powers fold among themselves before they merge with the radicand's
+# (FX-72), a class whose members merged into a base outside it is not undone by the opposite-sums
+# decision, and a negative power of an even root composes as its print re-reads.
 @pytest.mark.parametrize('expression', [
     'rootn(x2, 3)/(x2^(3/4)*rootn(x2, 3)^2*floor(log(x2)))',
     '(min(sin(x1^1.5*rootn(x1, 3)), acosh(x1))^(-1/2))^(1/4)',
+    'rootn(x2, 3)*x2^(-3/4)*rootn(x2, 3)^(-2)',
+    'x2^(-3/4)*(rootn(x2, 3)*rootn(x2, 3)^(-2))',
 ])
 def test_a_root_merges_with_its_radicands_powers_in_one_call(engine, expression) -> None:
     answer = engine.simplify(expression, mode='strict')
     assert engine.simplify(answer, mode='strict') == answer
+    assert 'rootn(x2' not in answer, answer
 
 
-@pytest.mark.xfail(strict=True, reason='audit canon-10: permissive multiplies a factor out over a sum '
-                   'that holds it (ruling 38, R1) only on a second call, where strict does it in one')
+# canon-10: a factoring the search proposes is compared as its print reads back, so permissive
+# multiplies a factor out over a sum that holds it (ruling 38, R1) in one call, as strict does.
 @pytest.mark.parametrize('expression', ['(x1*x2)*((5/2 - x1)^2 + (x1/x2 + x1))',
                                         '(x1*x2)*((x1 - 1)^2 + x1/x2 + x1)'])
 def test_permissive_multiplies_out_in_one_call(engine, expression) -> None:
     answer = engine.simplify(expression, mode='permissive')
     assert engine.simplify(answer, mode='permissive') == answer
+    assert answer == engine.simplify(expression, mode='strict')
