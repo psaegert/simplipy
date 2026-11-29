@@ -704,7 +704,10 @@ pub(crate) fn strict_number(exact: Rat, float: f64) -> Rat {
         Some(d) if mu_rat_exact(&d) < mu_rat_exact(&exact) => d,
         // the exact value stands where float64 reads its spelling as the exact value's nearest
         // double: a quotient spelled `1/c` reads as float64's own quotient, which can be the other
-        // double beside it (`1/4.834980760640676`), and a second call reads the spelling so
+        // double beside it (`1/4.834980760640676`), and a second call reads the spelling so. There
+        // the number is written as float64's double of the part (`float`: the caller's numpy double,
+        // for a number of the walk float64's reading of its spelling, `strict_literal`), never as
+        // the exact value's nearest double, which ruling 24 admits only where it is numpy's
         Some(d)
             if spelled_f64(&exact)
                 .is_some_and(|y| y.to_bits() != exact.to_f64_nearest().to_bits()) =>
@@ -801,7 +804,9 @@ pub(crate) fn strict_literal(r: Rat, cx: &Cx) -> Rat {
     if !cx.f64_semantics() || !cx.fold_f64 || r.is_integer() {
         return r;
     }
-    let y = r.to_f64_nearest();
+    // float64's double of the number as the walk holds it: its spelling's reading (a quotient
+    // `1/c` reads as float64's own quotient), where that differs from the exact value's nearest
+    let y = spelled_f64(&r).unwrap_or_else(|| r.to_f64_nearest());
     let written = strict_number(r.clone(), y);
     if written != r && crate::ac::rules::folds_logged() {
         crate::ac::rules::log_fold("literal", vec![Ex::Num(r)], Ex::Num(written.clone()));
