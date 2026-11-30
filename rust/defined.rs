@@ -357,18 +357,31 @@ mod tests {
     }
 
     #[test]
-    fn the_shipped_config_defines_the_seven() {
-        let shipped = include_str!("../assets/engines/acj-4-llm_0.15/config.yaml");
-        let e = crate::Engine::from_strs(shipped, "[]").unwrap();
-        let ops = e.operators_ref();
-        let mut names: Vec<&str> = ops.defined.keys().map(String::as_str).collect();
-        names.sort_unstable();
-        assert_eq!(names, ["acot", "acsc", "asec", "cot", "csc", "sec", "sqrt"]);
-        assert_eq!(expand_defined(&t("acot x0"), ops), t("atan inv x0"));
-        assert_eq!(
-            expand_defined(&t("+ sec x0 csc asec acsc x1"), ops),
-            t("+ inv cos x0 inv sin acos inv asin inv x1")
-        );
+    fn the_shipped_configs_define_the_eight() {
+        for shipped in [
+            include_str!("../assets/engines/acj-4-llm_0.15/config.yaml"),
+            include_str!("../assets/engines/acj-5-4-llm_0.15/config.yaml"),
+            include_str!("../assets/engines/acj-4/config.yaml"),
+            include_str!("../assets/engines/acj-4-3/config.yaml"),
+        ] {
+            let e = crate::Engine::from_strs(shipped, "[]").unwrap();
+            let ops = e.operators_ref();
+            let mut names: Vec<&str> = ops.defined.keys().map(String::as_str).collect();
+            names.sort_unstable();
+            assert_eq!(
+                names,
+                ["acot", "acsc", "asec", "cot", "csc", "logn", "sec", "sqrt"]
+            );
+            assert_eq!(expand_defined(&t("acot x0"), ops), t("atan inv x0"));
+            assert_eq!(
+                expand_defined(&t("+ sec x0 csc asec acsc x1"), ops),
+                t("+ inv cos x0 inv sin acos inv asin inv x1")
+            );
+            // logn(n, x), the base first: log(x)/log(n)
+            assert_eq!(expand_defined(&t("logn 2 x0"), ops), t("/ log x0 log 2"));
+            assert!(ops.arity_of("logn").is_none());
+            assert_eq!(ops.syntax_arity("logn"), Some(2));
+        }
     }
 
     fn t(s: &str) -> Vec<String> {
@@ -378,7 +391,31 @@ mod tests {
     const SECTION: &str =
         "defined_functions:\n  sqrt: {arity: 1, definition: \"rootn(_0, 2)\"}\n  \
                            cot: {arity: 1, definition: \"1/tan(_0)\"}\n  \
-                           acot: {arity: 1, definition: \"atan(1/_0)\"}\n";
+                           acot: {arity: 1, definition: \"atan(1/_0)\"}\n  \
+                           logn: {arity: 2, definition: \"div(log(_1), log(_0))\"}\n";
+
+    #[test]
+    fn a_binary_definition_substitutes_each_argument_in_its_place() {
+        let e = engine(SECTION).unwrap();
+        let ops = e.operators_ref();
+        assert_eq!(expand_defined(&t("logn x0 x1"), ops), t("/ log x1 log x0"));
+        assert_eq!(
+            expand_defined(&t("logn 10 * x0 x1"), ops),
+            t("/ log * x0 x1 log 10")
+        );
+        // nested: the arguments' own definitions are expanded too, each in its place
+        assert_eq!(
+            expand_defined(&t("logn sqrt x0 logn 2 cot x1"), ops),
+            t("/ log / log / 1 tan x1 log 2 log rootn x0 2")
+        );
+        assert_eq!(
+            expand_defined(&t("<mul> x5 logn x0 <add> x1 x2 </add> </mul>"), ops),
+            t("<mul> x5 / log <add> x1 x2 </add> log x0 </mul>")
+        );
+        // the wrong number of arguments is malformed: unchanged
+        assert_eq!(expand_defined(&t("logn x0"), ops), t("logn x0"));
+        assert_eq!(expand_defined(&t("logn x0 x1 x2"), ops), t("logn x0 x1 x2"));
+    }
 
     #[test]
     fn expansion_substitutes_arguments_in_both_dialects() {
@@ -478,5 +515,31 @@ mod tests {
         assert!(e.is_valid(&t("* sqrt x0 cot x1")));
         assert!(!e.is_valid(&t("sqrt x0 x1")));
         assert!(e.check_form(&t("<mul> sqrt x0 cot x1 </mul>")).is_ok());
+        // a binary head: a call of exactly two arguments, the base first, printed as a call
+        assert_eq!(
+            e.parse("logn(10, x0*x1)", true, false, true).unwrap(),
+            t("logn 10 * x0 x1")
+        );
+        assert_eq!(
+            e.parse("2*logn(x0, x1)^2", true, false, true).unwrap(),
+            t("* 2 pow logn x0 x1 2")
+        );
+        assert_eq!(
+            e.parse("logn(x0)", true, false, true),
+            Err("logn takes 2 arguments, got 1".to_string())
+        );
+        assert_eq!(
+            e.prefix_to_infix(&t("+ logn 2 x0 x1"), crate::convert::Power::Func, false)
+                .unwrap(),
+            "logn(2, x0) + x1"
+        );
+        assert!(e.is_valid(&t("logn 2 x0")));
+        assert!(!e.is_valid(&t("logn x0")));
+        assert!(e.check_form(&t("<mul> logn 2 x0 x1 </mul>")).is_ok());
+        // a two-argument log stays refused, word for word as before
+        assert_eq!(
+            e.parse("log(8, 2)", true, false, true),
+            Err("log takes 1 argument, got 2".to_string())
+        );
     }
 }

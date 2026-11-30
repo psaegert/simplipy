@@ -472,6 +472,10 @@ mod tests {
             ("csc(x0)", 12_000),
             ("asec(x0)", 14_000),
             ("acsc(x0)", 14_000),
+            // logn: its own head once at log's tier, plus its two arguments
+            ("logn(2, x0)", 14_585),
+            ("logn(x0, x1)", 18_000),
+            ("log(x1)/log(x0)", 30_000),
             ("x0**0.5", 12_585),
             ("rootn(x0, 2)", 14_585),
             ("6.674e-11*x0*x1/x2**2", 45_197),

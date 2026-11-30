@@ -45,6 +45,7 @@ _MORE = [
     ('6.674000000000001e-11*x0*x1/x2**2', 85907), ('x0*exp(-x1/x2)', 34000), ('x0*(1 + x1)**2', 25585),
     ('x0**2 + 2*x0*x1 + x1**2', 43755), ('(x0 + x1)**2', 20585), ('x0**-1', 12000), ('1.0/x0', 9000),
     ('x0*inv(x1)', 18000), ('-(1/x0)', 10000), ('x0 - (-3)', 14000), ('x0/0', 14000),
+    ('logn(2, x0)', 14585), ('logn(x0, x1)', 18000), ('log(x0)/log(2)', 26585), ('logn(10, x0*x1)', 24000),
 ]
 
 
@@ -123,6 +124,13 @@ class TestTheVocabulary:
     def test_a_defined_function_pays_its_own_head(self, engine: SimpliPyEngine, head: str, bits: int) -> None:
         assert engine.written_complexity(f'{head}(x0)') == bits + 6000
         assert engine.written_complexity([head, 'x0']) == bits + 6000
+
+    def test_logn_pays_its_own_head_once_at_logs_tier_plus_its_two_arguments(self, engine: SimpliPyEngine) -> None:
+        w = engine.written_complexity
+        assert w('logn(2, x0)') == 6000 + w('2') + w('x0') == 14585
+        assert w(['logn', 'x1', 'x0']) == w('logn(x0, x1)') == 6000 + 2 * w('x0') == 18000
+        # the definition written out, log(x)/log(n), pays a log head twice, a product and a reciprocal
+        assert w('log(x1)/log(x0)') == w('logn(x0, x1)') + 6000 + 3000 + 3000
 
     @pytest.mark.parametrize('tokens', [['ln', 'x0'], ['div', 'x0', 'x1'], ['**', 'x0', '2'],
                                         ['Max', 'x0', 'x1'], ['+', 'x0', 'Abs', 'x1']])
