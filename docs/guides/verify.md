@@ -354,11 +354,25 @@ float64's divisor of the answer vanishes a double away from the input's, since
 `(a*x^2 + b*x)/x -> a*x + b` holds as a step. A number the engine folds
 from literals (a product's coefficient, a sum's constant term, a long literal written at its
 double: `_core.ac_simplify_trace`'s folds) is a step too: each fold is judged as the ground rule
-it makes, and where every fold holds in `strict`, the answer is read with each folded number as the
-numbers it was made of, so `27.940055475362794*(x1 + 0.2856797429345068*x2) ->
-27.940055475362794*x1 + 7.981907865777503*x2` passes although the reals refute the answer as
-written by the fold's rounding. Both the gate and the monitor carry poison
-self-tests (`selftest`) that must pass before their verdicts are trusted.
+it makes, and where every fold holds in `strict`, the answer is read with each folded number as
+one number, the exact value of the operations that built it, whatever the fold log spells, so
+`27.940055475362794*(x1 + 0.2856797429345068*x2) -> 27.940055475362794*x1 +
+7.981907865777503*x2` passes although the reals refute the answer as written by the fold's
+rounding.
+
+The monitor holds an answer to two kinds of step, each by ruling 24's per-step guarantee. **Each
+fold that rounds a number is a step of its own**, judged as the ground rule it makes. **The
+engine's algebra is one step**, judged with every number it built at its exact value: the answer
+so read must hold in the reals, and a change of kind float64 makes in it refuses it. Float64's
+events are the answer's own, as written; one refuses only where the answer so read, its numbers
+at the doubles of their exact values, has it too. An event that only the answer as written has
+comes from composing the two kinds of step, a built number's rounding magnified by the operations
+around it, and the monitor does not check it: **events that only a built number's rounding
+produces are left to the fold**, which ruling 24 holds per step (near a pole, the double next to
+it can be finite in the input and infinite in the answer). An event both readings share is the
+algebra's and still refuses: the answer leaving float64's range where its input does not (J-5).
+Both the gate and the monitor carry poison self-tests (`selftest`) that must pass
+before their verdicts are trusted.
 
 ## Promotion: `simplipy.promotion.promote`
 

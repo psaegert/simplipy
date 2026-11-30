@@ -50,11 +50,31 @@ nor is any value where the input has an isolated two-signed pole: `1/(x0 - 3) + 
 A FOLD IS A STEP. In f64 the engine writes a number its own algebra combines from literals (a
 product's coefficient, a sum's constant term) as the double nearest the exact operation on the
 literals' doubles, and a long number at its double (`ac_simplify_trace`'s folds). Where an answer as
-written is refused, each of its numbers that a fold wrote is read as the numbers it was folded from,
-through the exact products and sums the engine held between folds (`_unfolded`): each fold is
-judged as the ground rule it makes (`_fold_rules`), and the answer so read as an answer. `27.940055475362794*(x1 + 0.2856797429345068*x2)`, distributed to
+written is refused, each of its numbers that a fold wrote is read as one number, the exact value of
+the operations that built it, through the exact products and sums the engine held between folds
+(`_unfolded`), whatever the fold log spells (a product of literals, or its exact value as a long
+literal), and the parts of the rewrite are found on that reading.
+`27.940055475362794*(x1 + 0.2856797429345068*x2)`, distributed to
 `27.940055475362794*x1 + 7.981907865777503*x2`, is OK where the reals refute the answer as written
 by the fold's rounding.
+
+TWO KINDS OF STEP, EACH HELD BY RULING 24'S PER-STEP GUARANTEE. Each fold that rounds a number is a
+step of its own, judged as the ground rule it makes (`_fold_rules`). The engine's algebra is one
+step, judged with every number it built at its exact value: the answer so read must hold in the
+reals, and a change of kind float64 makes in it refuses it. Float64's events are the answer's own,
+as written (`_judged_part`); one refuses only where the answer so read, its numbers at the doubles
+of their exact values, has it too (`_held`). An event only the answer as written has comes from
+composing the two kinds of step, a fold's rounding magnified by the operations around it, which
+ruling 24 does not promise: the monitor does not check events that only a built number's rounding
+produces, which ruling 24 leaves to the fold. pred 79450's `inv(0.6191235350453459*x1^2 - 1)` is
++inf at x1 = 1.270899893520316, where the input is finite and the answer read at the exact value's
+double, 0.619123535045346, is too: OK. An event both share is the algebra's and refuses: pred
+51160's `1.593426542119883e-19*(x3 + 1325.97...)^4` leaves float64's range past |x3| ~ 1.3e77, where
+its input stays finite to ~6.5e81 (J-5), at every spelling of its coefficient. A judgment of the
+answer as written reads an input's own overflow beside the reals' agreement there, which the
+answer as written lacks; the reading has it, and so an input's range event where the answer gives
+the true value is no event the two share (ruling 44's excuse).
+
 
 A WHOLE ANSWER IS READ AT ITS ROOT. A zero's sign is a value where an operation reads it (F7),
 and no operation of the answer reads its root's: there two zeros of opposite sign are one value,
@@ -157,21 +177,39 @@ _EXACT_OPS = {
 }
 
 
-def _exact_value(node):
+#: The largest integer power `_exact_value` raises a rational to (a 17-digit literal to the 64th
+#: power has about 1,100 digits).
+_EXACT_POWER = 64
+
+
+def _exact_value(node, tags=None):
     """The exact rational value of a `_contract._term` node made of literals and `+`, `-`, `*`,
-    `/`, `neg` and `inv` (every number of strict is a rational, and arithmetic between numbers is
-    exact), or None where it holds anything else (`np.pi`, a function, a variable)."""
+    `/`, `neg`, `inv`, `abs` and `pow` with an integer power (every number of strict is a
+    rational, and arithmetic between numbers is exact), or None where it holds anything else
+    (`np.pi`, a function, a variable, a fractional power). A leaf that `tags` names (a number a
+    reading reads apart, `_Read`) has the value it gives, None where it gives none."""
     from fractions import Fraction
     head, kids = node
     if not kids:
+        if tags is not None and head in tags:
+            return tags[head]
         try:
             v = _contract.literal_value(head)
         except (ValueError, ArithmeticError):
             return None
         return v if isinstance(v, Fraction) else None
-    args = [_exact_value(k) for k in kids]
+    args = [_exact_value(k, tags) for k in kids]
+    if any(a is None for a in args):
+        return None
+    if head == 'abs' and len(args) == 1:
+        return abs(args[0])
+    if head == 'pow' and len(args) == 2:
+        base, power = args
+        if power.denominator != 1 or abs(power) > _EXACT_POWER or (base == 0 and power < 0):
+            return None
+        return base ** int(power)
     f = _EXACT_OPS.get(head)
-    if f is None or any(a is None for a in args) or len(args) != f.__code__.co_argcount:
+    if f is None or len(args) != f.__code__.co_argcount:
         return None
     return f(*args)
 
@@ -268,23 +306,56 @@ def _fold_rules(fold):
 _MADE_OF_CANDIDATES = 64
 
 
+#: The most readings `_unfolded` gives one answer where a number of it is both an input literal and
+#: a number a fold wrote (each such occurrence read as either: `1.80053` in gt 5359), the answer's
+#: occurrences read as the input's first.
+_AMBIGUOUS_READINGS = 8
+
+
+class _Read:
+    """ONE READING OF A REWRITE WITH ITS FOLDS AS STEPS (`_unfolded`). `lhs` and `rhs` are the two
+    sides as prefix tokens in which each number the reading reads apart is a tag (`@0`, `@1`, ...,
+    a leaf of no value), so the parts of the rewrite (`_changed_parts`) are found on it whatever the
+    fold log spells; `tags` gives each tag's spellings: `reals`, the number as the reals read it --
+    the exact value of the operations that built it, one number (the operation itself where it has
+    no rational value: `exp(1)`) -- and `lhs` and `rhs`, the number as that side writes it. `used`
+    are the folds the reading reads."""
+
+    def __init__(self, lhs, rhs, tags, used):
+        self.lhs, self.rhs, self.tags, self.used = lhs, rhs, tags, used
+
+    def spelled(self, tokens, lane):
+        """`tokens` with each tag spelled as `lane` (`reals`, `lhs` or `rhs`) spells it."""
+        out = []
+        for t in tokens:
+            spec = self.tags.get(t)
+            out.extend([t] if spec is None else (spec.get(lane) or spec['reals']))
+        return out
+
+
 def _unfolded(lhs, rhs, folds):
-    """THE REWRITE WITH ITS FOLDS READ AS STEPS. The engine reads a literal of the input that a
-    double does not hold at its double (`literal`, a fold of its own), and its exact algebra then
-    acts on that double: such a literal of `lhs` (up to its sign) is read as the double. Each number
-    of `rhs` that the input so read does not hold (up to its sign) is read as the numbers it was
-    made of: where a fold wrote it, as the numbers it was folded from -- their operation (`*`, `+`)
-    or the one number (`literal`, `ground`) as the engine held it before it wrote the number, its
-    sign the written number's; where no fold wrote it, as the exact product or sum of two numbers
-    the engine held (the input's, a fold's, a term's unit coefficient: the engine holds
+    """THE REWRITE WITH ITS FOLDS READ AS STEPS, ONE NUMBER EACH. The engine reads a literal of the
+    input that a double does not hold at its double (`literal`, a fold of its own), and its exact
+    algebra then acts on that double: such a literal of `lhs` (up to its sign) is read as the
+    double. Each number of `rhs` that the input so read does not hold (up to its sign) is read as
+    the exact value of the operations that built it, one number: where a fold wrote it (as one
+    literal, or as a quotient of two, `/ 2459840979513677 2`), the exact value of the fold's
+    operation (`*`, `+`) on its operands, or of the one number it folded (`literal`, `ground`), each
+    operand read the same way, the sign the written number's; where it is the numerator of a
+    quotient a fold wrote whose divisor the answer merged into a quotient around it, that exact
+    value times the divisor; where no fold wrote it and it is no integer float64 holds exactly
+    (beyond 2^53 an integer is a built number like any other), the exact product or sum of two
+    numbers the engine held (the input's, a fold's, a term's unit coefficient: the engine holds
     `x - 0.05523072428633124*(2.0417762114714635*x)` as `0.88723122100982965*x`, which is
-    `1 - 0.11276877899017035`, the fold of the two literals), else as a signed sum or a product of
+    `1 - 0.11276877899017035`, the fold of the two literals), else a signed sum or a product of
     three to six of the recorded fold outputs and input literals (an expansion's coefficient is
     the exact sum of the products the folds wrote; `_MADE_OF_CANDIDATES`), which is the number
-    itself, so the reading changes no value -- and so on, through the numbers those were made of. Then the rewrite reads
-    as the engine's own algebra, which is exact, and each fold is a step of its own
-    (`_fold_rules`). -> `(lhs, rhs, [fold used])`, or None where no number was folded; the last
-    fold that wrote a number is the one read."""
+    itself, each read the same way. The reading is one number however the log spells the steps:
+    a fold that writes a product of literals and one that writes its exact value as a long literal
+    read alike, and so the rewrite reads as the engine's own algebra, exact in the reals, the
+    parts it changed the same whatever the spelling, and each fold a step of its own
+    (`_fold_rules`). A number of the answer that is both an input literal and a fold's output is
+    read either way (`_AMBIGUOUS_READINGS`). -> `[_Read]`, or None where no number was folded."""
     from fractions import Fraction
     try:
         tl, tr = _contract._term(lhs), _contract._term(rhs)
@@ -298,7 +369,23 @@ def _unfolded(lhs, rhs, folds):
             return None
         return v if isinstance(v, Fraction) else None
 
-    used = []
+    def quotient_value(node):
+        """The value of a quotient of two literals (`/ 2459840979513677 2`), else None."""
+        head, kids = node
+        if head == '/' and len(kids) == 2 and not kids[0][1] and not kids[1][1]:
+            a, b = value(kids[0][0]), value(kids[1][0])
+            if a is not None and b:
+                return a / b
+        return None
+
+    def written_value(tokens):
+        if len(tokens) == 1:
+            return value(tokens[0])
+        try:
+            return quotient_value(_contract._term(tokens))
+        except (ValueError, IndexError):
+            return None
+
     # the input's literals the engine read at their doubles, by their magnitude
     at_double = {}
     for fold in folds:
@@ -308,31 +395,35 @@ def _unfolded(lhs, rhs, folds):
             if v is not None and d is not None and v != 0:
                 at_double.setdefault(abs(v), (fold, written[0].lstrip('-')))
 
-    def read_input(node):
-        head, kids = node
-        if kids:
-            return (head, tuple(read_input(k) for k in kids))
-        v = value(head)
-        if v is None or abs(v) not in at_double:
-            return node
-        fold, spelled = at_double[abs(v)]
-        if spelled == head.lstrip('-'):
-            return node
-        used.append(fold)
-        return ('-' + spelled if v < 0 else spelled, ())
+    def as_read(v):
+        """An input literal's value as the engine reads it."""
+        if abs(v) not in at_double:
+            return v
+        d = value(at_double[abs(v)][1])
+        return d if v > 0 else -d
 
-    tl = read_input(tl)
-    held = {abs(v) for n in _contract._nodes(tl) if not n[1] and (v := value(n[0])) is not None}
-    wrote = {}
+    # the numbers a fold wrote, by their magnitude (the last fold that wrote one), and the
+    # numerators of those written as a quotient of two integers, each with its divisor
+    wrote, numerators = {}, {}
     for fold in folds:
-        written = fold[2]
-        if len(written) == 1 and (v := value(written[0])) is not None and v != 0:
-            wrote[abs(v)] = fold
+        written = list(fold[2])
+        v = written_value(written)
+        if v is None or v == 0:
+            continue
+        wrote[abs(v)] = fold
+        if len(written) == 3 and v.denominator != 1:
+            p, q = value(written[1]), value(written[2])
+            if p is not None and q is not None and p.denominator == 1 and q.denominator == 1 \
+                    and abs(q) > 1:
+                numerators[abs(p)] = (fold, abs(q))
+    leaves = [n[0] for n in _contract._nodes(tl) if not n[1]]
+    held = {abs(as_read(v)) for t in leaves if (v := value(t)) is not None}
     # every number the engine held, signed, by its spelling
     spelled = {}
-    for node in _contract._nodes(tl):
-        if not node[1] and (v := value(node[0])) is not None:
-            spelled.setdefault(v, node[0])
+    for t in leaves:
+        if (v := value(t)) is not None:
+            r = as_read(v)
+            spelled.setdefault(r, t if r == v else ('-' if v < 0 else '') + at_double[abs(v)][1])
     for _, operands, written in folds:
         for tokens in list(operands) + [written]:
             for t in tokens:
@@ -345,14 +436,13 @@ def _unfolded(lhs, rhs, folds):
     # recent first, then the input's literals and the numbers folds were made of
     recent = [abs(v) for _, _, written in reversed(folds) for t in written
               if (v := value(t)) is not None]
-    recent += [abs(v) for node in _contract._nodes(tl) if not node[1]
-               and (v := value(node[0])) is not None]
+    recent += [abs(as_read(v)) for t in leaves if (v := value(t)) is not None]
     recent += [abs(v) for _, operands, _ in folds for tokens in operands for t in tokens
                if (v := value(t)) is not None]
     candidates = [v for v in dict.fromkeys(recent) if v not in (0, 1)][:_MADE_OF_CANDIDATES]
     tables, products = {}, {}
 
-    def number(v):
+    def number_leaf(v):
         if v in spelled:
             return (spelled[v], ())
         return ('neg', ((spelled[-v], ()),))
@@ -383,7 +473,7 @@ def _unfolded(lhs, rhs, folds):
             for a in pool:
                 b = rest(a)
                 if b in members and abs(a) != abs(v) and abs(b) != abs(v):
-                    return (op, (number(a), number(b)))
+                    return (op, (number_leaf(a), number_leaf(b)))
         if not products:
             for i, a in enumerate(pool):
                 for b in pool[i:]:
@@ -392,7 +482,7 @@ def _unfolded(lhs, rhs, folds):
         for c in pool:
             ab = products.get(v / c)
             if ab is not None and abs(c) != abs(v) and all(abs(x) != abs(v) for x in ab):
-                return ('*', (('*', (number(ab[0]), number(ab[1]))), number(c)))
+                return ('*', (('*', (number_leaf(ab[0]), number_leaf(ab[1]))), number_leaf(c)))
         for op in ('+', '*'):
             target, by_count = (v if op == '+' else abs(v)), table(op)
             for total in range(3, 2 * 3 + 1):
@@ -407,60 +497,159 @@ def _unfolded(lhs, rhs, folds):
                         if right is None or {i for i, _ in left} & {i for i, _ in right} or \
                                 any(candidates[i] == abs(v) for i, _ in left + right):
                             continue
-                        terms = [number(g * candidates[i]) for i, g in left + right]
+                        terms = [number_leaf(g * candidates[i]) for i, g in left + right]
                         expr = terms[0]
                         for t in terms[1:]:
                             expr = (op, (expr, t))
                         return ('neg', (expr,)) if op == '*' and v < 0 else expr
         return None
 
-    reading = {}
+    def reading(choice):
+        """The rewrite read, each occurrence of a number both an input literal and a fold's output
+        read as the fold's where `choice` says so (in the answer's order). -> `_Read` or None."""
+        tags, exact_of, used, by_double, cache = {}, {}, [], {}, {}
 
-    def read(node):
-        """-> `(node read, whether a fold was read in it)`."""
-        head, kids = node
-        if kids:
-            parts = [read(k) for k in kids]
-            return (head, tuple(p for p, _ in parts)), any(f for _, f in parts)
-        v = value(head)
-        if v is None or v == 0 or abs(v) in held:
-            return node, False
-        if v in reading:
-            return reading[v] or (node, False)
-        reading[v] = None  # a number read in its own reading stays as written
-        if abs(v) in wrote:
-            fold = wrote[abs(v)]
+        def tagged(reals, exact, **sides):
+            tag = f'@{len(tags)}'
+            tags[tag] = dict(reals=list(reals), **sides)
+            exact_of[tag] = exact
+            return (tag, ())
+
+        def read_input(node):
+            head, kids = node
+            if kids:
+                return (head, tuple(read_input(k) for k in kids))
+            v = value(head)
+            if v is None or abs(v) not in at_double:
+                return node
+            fold, double = at_double[abs(v)]
+            if double == head.lstrip('-'):
+                return node
+            used.append(fold)
+            d = as_read(v)
+            if d not in by_double:
+                by_double[d] = tagged([('-' if v < 0 else '') + double], d, lhs=[head])
+            return by_double[d]
+
+        def spell(node):
+            return [s for t in _contract._tokens_of(node)
+                    for s in (tags[t]['reals'] if t in tags else [t])]
+
+        def fold_expr(fold):
             op, operands, _ = fold
-            trees = [read(_contract._term(o))[0] for o in operands]
+            trees = [read(_contract._term(o)) for o in operands]
             if not trees:
-                return node, False
+                return None
             expr = trees[0]
             if op in ('*', '+'):
                 for t in trees[1:]:
                     expr = (op, (expr, t))
-            exact = _exact_value(expr)
-            if exact is None and len(fold[2]) == 1:
-                # an operation the reading has no exact value of (`pow`, a power the engine logs as
-                # the call on its base's magnitude): the written number's sign
-                exact = value(fold[2][0])
-            if exact is not None and exact != 0 and (exact < 0) != (v < 0):
-                expr = ('neg', (expr,))
-            used.append(fold)
-            result = (expr, True)
-        else:
-            # an integer no fold wrote is exact as written; a number made of numbers held as
-            # written, no fold among them, reads the same as written
-            made = None if v.denominator == 1 else made_of(v)
-            expr, folded = read(made) if made is not None else (node, False)
-            result = (expr, True) if folded else (node, False)
-        reading[v] = result
-        return result
+            return expr
 
-    out, _ = read(tr)
-    if not used:
-        return None
-    return (_contract._tokens_of(tl), _contract._tokens_of(out),
-            list(dict.fromkeys((op, tuple(map(tuple, ops)), tuple(w)) for op, ops, w in used)))
+        def built(v, node, expr, negate, scale=1):
+            """`v`, written as `node`, read as the number `expr` (times `scale`) with `v`'s sign;
+            `node` where that is `v` itself."""
+            exact = _exact_value(expr, exact_of)
+            if exact is not None:
+                r = abs(exact) * scale
+                r = r if v > 0 else -r
+                if r == v:
+                    return node
+                return tagged([_spelled_exactly(r)], r, rhs=_contract._tokens_of(node))
+            if scale != 1:
+                return node
+            return tagged((['neg'] if negate else []) + spell(expr), None,
+                          rhs=_contract._tokens_of(node))
+
+        def number(v, node, choose=None):
+            a = abs(v)
+            as_fold = bool(choose) and a in wrote
+            if not as_fold:
+                if v in by_double:
+                    tag = by_double[v]
+                    tags[tag[0]].setdefault('rhs', _contract._tokens_of(node))
+                    return tag
+                if a in held:
+                    return node
+            key = (v, as_fold)
+            if key in cache:
+                return cache[key] or node  # a number read in its own reading stays as written
+            cache[key] = None
+            mark, out = len(used), node
+            if a in wrote:
+                fold = wrote[a]
+                expr = fold_expr(fold)
+                if expr is not None:
+                    w = written_value(list(fold[2]))
+                    out = built(v, node, expr, w is not None and (w < 0) != (v < 0))
+                    used.append(fold)
+            elif v.denominator == 1 and a in numerators:
+                fold, q = numerators[a]
+                expr = fold_expr(fold)
+                if expr is not None:
+                    out = built(v, node, expr, False, scale=q)
+                    used.append(fold)
+            elif v.denominator != 1 or a > 2 ** 53:
+                made = made_of(v)
+                if made is not None:
+                    out = built(v, node, read(made), False)
+            if out is node:
+                del used[mark:]
+            cache[key] = out
+            return out
+
+        def read(node):
+            head, kids = node
+            if kids:
+                v = quotient_value(node)
+                if v is not None and abs(v) in wrote:
+                    return number(v, node)
+                return (head, tuple(read(k) for k in kids))
+            v = value(head)
+            return node if v is None or v == 0 else number(v, node)
+
+        occurrence = [0]
+
+        def walk(node):
+            head, kids = node
+            if kids:
+                v = quotient_value(node)
+                if v is not None and abs(v) in wrote:
+                    return number(v, node)
+                return (head, tuple(walk(k) for k in kids))
+            v = value(head)
+            if v is None or v == 0:
+                return node
+            choose = None
+            if abs(v) in ambiguous:
+                choose = occurrence[0] in choice
+                occurrence[0] += 1
+            return number(v, node, choose)
+
+        read_lhs = read_input(tl)
+        read_rhs = walk(tr)
+        if not used:
+            return None
+        return _Read(_contract._tokens_of(read_lhs), _contract._tokens_of(read_rhs), tags,
+                     list(dict.fromkeys((op, tuple(map(tuple, ops)), tuple(w))
+                                        for op, ops, w in used)))
+
+    # a number both an input literal and a fold's output (a literal read at its double apart)
+    ambiguous = (held & set(wrote)) - {abs(as_read(v)) for t in leaves
+                                       if (v := value(t)) is not None and abs(v) in at_double}
+    n = sum(1 for t in _contract._tokens_of(tr) if (v := value(t)) is not None and abs(v) in ambiguous)
+    choices = itertools.islice((set(c) for k in range(n + 1)
+                                for c in itertools.combinations(range(n), k)), _AMBIGUOUS_READINGS)
+    out, seen = [], set()
+    for choice in choices:
+        read = reading(choice)
+        if read is None:
+            continue
+        key = (tuple(read.spelled(read.lhs, 'reals')), tuple(read.spelled(read.rhs, 'reals')))
+        if key not in seen:
+            seen.add(key)
+            out.append(read)
+    return out or None
 
 
 def _arguments(tokens):
@@ -689,13 +878,18 @@ def _changed_factors(node_l, node_r):
     return [(a, b) for a, b in out if (a, b) != (node_l, node_r)]
 
 
-def _held(detail, name, engine, exact_steps, part=False):
+def _held(detail, name, engine, exact_steps, part=False, reals=None):
     """The mode's reading of the judged rewrite `detail` (`judge_pair`, its steps' verdicts
     `exact_steps` read already): `(verdict, why, kinds)`, where `kinds` names float64's events
     where a change of kind beyond rounding's alone refused a rewrite true in the reals (F8), else
     None: a refusal that names no event, or beside an undecided measure of float64's extension,
     is read as it stands. A `part` of an answer is no root: its context may read its zero's
-    sign, so a zero's sign on a region refuses it, as it refuses a rule."""
+    sign, so a zero's sign on a region refuses it, as it refuses a rule. With `reals`, the
+    judgment of the rewrite with its folds read as steps (`_unfolded`), the rewrite so read holds
+    where the mode holds it as a rule, as the answer as written does; else the reals' verdict is
+    that one's and `detail`, the rewrite as written, gives float64's events, an event refusing
+    only where the rewrite so read has it too: the read rewrite decides the reals, float64's
+    events are the answer's own doubles."""
     from . import MODE_TIERS, effective_tier
     verdict, tier = detail.get('verdict'), effective_tier(detail)
     if tier in MODE_TIERS[name] or _reading(detail, name) is True:
@@ -709,19 +903,44 @@ def _held(detail, name, engine, exact_steps, part=False):
         # no operation reads the root's zero's sign (F7)
         return 'OK', (f'{verdict} ({tier}): strict at the root, two zeros of opposite sign one '
                       f'value there'), None
-    if _reading(detail, name) is None:
-        return 'UNSCORED', (f'{name} reaches no answer ({verdict}): '
-                            f'{str(detail.get("detail"))[:200]}'), None
+    said = detail.get('detail')
+    if reals is not None:
+        # the rewrite so read held as a rule, as the answer as written is above: its numbers at
+        # the doubles of their exact values, which float64's events of the answer as written
+        # differ from only where a number's last bits place one (`_unfolded`)
+        read_tier = effective_tier(reals)
+        if read_tier in MODE_TIERS[name] or _reading(reals, name) is True:
+            return 'OK', f'{reals.get("verdict")} ({read_tier})', None
+        if name == 'strict' and part and reals.get('zero_sign_refused'):
+            return 'VIOLATION', (f'F8: {reals.get("verdict")} ({read_tier}), a zero\'s sign on a '
+                                 f'region, which the context may read: '
+                                 f'{str(reals.get("zero_sign"))[:160]}'), None
+        if name == 'strict' and not part and not reals.get('ground') \
+                and _contract.strict_at_the_root(reals) is True:
+            return 'OK', (f'{reals.get("verdict")} ({read_tier}): strict at the root, two zeros of '
+                          f'opposite sign one value there'), None
+        # the reals' verdict is the read rewrite's; the answer as written gives float64's
+        verdict, said = reals.get('verdict'), reals.get('detail')
+    elif _reading(detail, name) is None:
+        return 'UNSCORED', (f'{name} reaches no answer ({verdict}): {str(said)[:200]}'), None
     if engine is not None and name == 'strict' and verdict in _REALS_UNDECIDED:
         # F8 excuses float64's rounding where the engine's algebra is exact in the reals, and
         # the reals reach no answer on it
-        return 'UNSCORED', (f'F8: the reals reach no answer ({verdict}): '
-                            f'{str(detail.get("detail"))[:200]}'), None
+        return 'UNSCORED', (f'F8: the reals reach no answer ({verdict}): {str(said)[:200]}'), None
     if engine is not None and verdict in _contract.HOLDS_IN_THE_REALS:
         # F8: the rewrite holds in the reals; float64's own events must be kept
         kinds = set(detail.get('f64_kinds') or ())
-        if detail.get('realised') is None:
+        if detail.get('realised' if reals is None else 'realised_f6') is None:
             return 'UNSCORED', f'F8: {verdict} ({tier}), float64 read at no point', None
+        if reals is not None and not kinds <= _F8_KINDS:
+            # float64's events are the answer's own; one the rewrite so read does not share is no
+            # refusal: there the reals agree and the answer gives the true value at an input's
+            # range event (ruling 44's excuse, which the judge reads beside the reals' agreement
+            # at the point), or the last bits of a number a fold wrote alone place it (the
+            # reading's double of the exact value misses it), the fold's rounding magnified
+            # around it (ruling 24: the guarantee is per step)
+            kinds = (kinds & _F8_KINDS) | (kinds & set(reals.get('f64_kinds') or ())) \
+                or {'ROUNDING'}
         if not kinds or not kinds <= _F8_KINDS:
             alone = kinds and detail.get('f64_measure') is not None
             return 'VIOLATION', (f'F8: {verdict} ({tier}), float64 {sorted(kinds - _F8_KINDS)}: '
@@ -736,7 +955,7 @@ def _held(detail, name, engine, exact_steps, part=False):
         if exact_steps:
             return 'OK', f'F8: {verdict} ({tier}), float64 rounding alone', None
         return 'UNSCORED', f'F8: {verdict} ({tier}) through a step that holds in {name} alone', None
-    return 'VIOLATION', f'{verdict} ({tier}): {str(detail.get("detail"))[:200]}', None
+    return 'VIOLATION', f'{verdict} ({tier}): {str(said)[:200]}', None
 
 
 def judge_pair(inp, out, rng=None, *, mode='strict', engine=None):
@@ -786,22 +1005,36 @@ def judge_pair(inp, out, rng=None, *, mode='strict', engine=None):
     verdict, why = _whole_answer(lhs, rhs, detail, name, engine, exact_steps)
     if verdict == 'OK' or name != 'strict' or not folds:
         return verdict, why
-    return _with_folds(lhs, rhs, folds, name, engine, exact_steps, verdict, why)
+    return _with_folds(lhs, rhs, detail, folds, name, engine, exact_steps, verdict, why)
 
 
-def _with_folds(lhs, rhs, folds, name, engine, exact_steps, verdict, why):
+def _with_folds(lhs, rhs, detail, folds, name, engine, exact_steps, verdict, why):
     """THE ANSWER READ WITH ITS FOLDS AS STEPS (`_unfolded`): the engine writes a number its own
     algebra combines from literals as a double (a product's coefficient, a sum's constant term, a
     long number at its double), a step of its own, which strict admits per step (`_fold_rules`, each
     judged as the ground rule it makes). Where the answer as written is refused, each number of it
-    the engine folded is read as the numbers it was folded from; where every such fold holds in the
-    mode and the answer so read holds as an answer (`_whole_answer`), the answer is OK. Otherwise
-    the verdict stands, with what the reading found."""
-    from . import MODE_TIERS, effective_tier
-    unfolded = _unfolded(lhs, rhs, folds)
-    if unfolded is None:
+    the engine folded is read as one number, the exact value of the steps that built it; where
+    every such fold holds in the mode and the answer so read holds as an answer (`_whole_answer`:
+    the reals read on the read rewrite, float64's events on the answer as written, `detail`), the
+    answer is OK. Where a number is both an input literal and a fold's output, the answer is OK
+    where either reading holds. Otherwise the verdict stands, with what the reading found."""
+    readings = _unfolded(lhs, rhs, folds)
+    if not readings:
         return verdict, why
-    read_lhs, read, used = unfolded
+    outcomes = []
+    for read in readings:
+        outcome = _read_answer(read, lhs, rhs, detail, folds, name, engine, exact_steps, verdict,
+                               why)
+        if outcome[0] == 'OK':
+            return outcome
+        outcomes.append(outcome)
+    return next((o for o in outcomes if o[0] == 'UNSCORED'), outcomes[0])
+
+
+def _read_answer(read, lhs, rhs, detail, folds, name, engine, exact_steps, verdict, why):
+    """One reading of `_with_folds`: its folds each held in the mode, then the answer so read."""
+    from . import MODE_TIERS, effective_tier
+    used = read.used
     for fold in used:
         said = None
         for fold_lhs, fold_rhs in _fold_rules(fold):
@@ -816,10 +1049,16 @@ def _with_folds(lhs, rhs, folds, name, engine, exact_steps, verdict, why):
             return verdict, f'{why}; the fold {said} is not {name}' + "'s"
     try:
         with _contract.limits_off():
-            detail = _contract.judge_rule(read_lhs, read)
+            # the reals read on the rewrite so read; float64's events, the answer's as written
+            reals = _contract.judge_rule(read.spelled(read.lhs, 'reals'),
+                                         read.spelled(read.rhs, 'reals'))
+            written = (read.spelled(read.lhs, 'lhs'), read.spelled(read.rhs, 'rhs'))
+            if written != (list(lhs), list(rhs)):
+                detail = _contract.judge_rule(*written)
     except Exception as error:
         return verdict, f'{why}; with its folds read as steps: {type(error).__name__}: {error}'
-    read_verdict, read_why = _whole_answer(read_lhs, read, detail, name, engine, exact_steps)
+    read_verdict, read_why = _whole_answer(read.lhs, read.rhs, detail, name, engine, exact_steps,
+                                           reals=reals, read=read)
     if read_verdict == 'OK':
         return 'OK', f'F8: {len(used)} folds read as steps, each {name}' + "'s" + f'; so read, {read_why}'
     if read_verdict == 'UNSCORED':
@@ -830,14 +1069,32 @@ def _with_folds(lhs, rhs, folds, name, engine, exact_steps, verdict, why):
     return verdict, f'{why}; with its folds read as steps: {read_verdict}: {read_why[:200]}'
 
 
-def _whole_answer(lhs, rhs, detail, name, engine, exact_steps, depth=0, part=False):
+def _judged_part(part_lhs, part_rhs, read=None):
+    """A part's judgments: the part as written, and, where a reading (`_Read`) reads a number of it
+    apart, the reals' judgment of the part so read (else None)."""
+    if read is None:
+        return _contract.judge_rule(list(part_lhs), list(part_rhs)), None
+    written = (read.spelled(part_lhs, 'lhs'), read.spelled(part_rhs, 'rhs'))
+    reals = (read.spelled(part_lhs, 'reals'), read.spelled(part_rhs, 'reals'))
+    detail = _contract.judge_rule(*written)
+    return detail, (None if reals == written else _contract.judge_rule(*reals))
+
+
+def _whole_answer(lhs, rhs, detail, name, engine, exact_steps, depth=0, part=False, reals=None,
+                  read=None):
     """The mode's reading of a whole answer `lhs -> rhs` judged as `detail` (`judge_pair`, its
     steps' verdicts read already): `_held`, and where float64's kinds alone refuse an answer true
     in the reals, the smallest changed part that holds as a step, around which only a zero's sign
-    is read. -> `(verdict, why)`."""
-    verdict, why, kinds = _held(detail, name, engine, exact_steps, part=part)
+    is read. With a reading (`read`, `_with_folds`), `lhs` and `rhs` are its tagged sides and
+    `reals` the reals' judgment of the rewrite so read: the parts are found on the tagged sides,
+    each judged as written for float64's events and so read for the reals' (`_judged_part`).
+    -> `(verdict, why)`."""
+    verdict, why, kinds = _held(detail, name, engine, exact_steps, part=part, reals=reals)
     if kinds is None:
         return verdict, why
+
+    def text(tokens, lane):
+        return ' '.join(tokens if read is None else read.spelled(tokens, lane))
     # float64's kinds alone refuse a rewrite true in the reals: each step is held at its own
     # points, and in its context only to a zero's sign. The smallest part of the input the answer
     # changed that holds as a step is read as one (the engine's steps lie inside the smallest
@@ -850,18 +1107,19 @@ def _whole_answer(lhs, rhs, detail, name, engine, exact_steps, depth=0, part=Fal
         key = (tuple(part_lhs), tuple(part_rhs), in_context)
         if key not in held:
             try:
-                part = _contract.judge_rule(list(part_lhs), list(part_rhs))
+                part, part_reals = _judged_part(part_lhs, part_rhs, read)
             except Exception as error:
                 held[key] = 'UNSCORED', f'{type(error).__name__}: {error}'
             else:
                 held[key] = _whole_answer(list(part_lhs), list(part_rhs), part, name, engine,
-                                          exact_steps, depth + 1, True) if in_context \
-                    else _held(part, name, engine, exact_steps, part=True)[:2]
+                                          exact_steps, depth + 1, True, part_reals, read) \
+                    if in_context \
+                    else _held(part, name, engine, exact_steps, part=True, reals=part_reals)[:2]
         return held[key]
 
     first_why = None
     for part_lhs, part_rhs in reversed(_changed_parts(lhs, rhs)[1:]):
-        said = f'the changed part {" ".join(part_lhs)} -> {" ".join(part_rhs)}'
+        said = f'the changed part {text(part_lhs, "lhs")} -> {text(part_rhs, "rhs")}'
         part_verdict, part_why = part_held(part_lhs, part_rhs)
         if part_verdict == 'OK':
             break
@@ -877,7 +1135,7 @@ def _whole_answer(lhs, rhs, detail, name, engine, exact_steps, depth=0, part=Fal
                     break
             if all(v == 'OK' for v, _ in readings):
                 said = 'the changed factors ' + '; '.join(
-                    f'{" ".join(a)} -> {" ".join(b)}' for a, b in pairing)
+                    f'{text(a, "lhs")} -> {text(b, "rhs")}' for a, b in pairing)
                 part_why = ', '.join(w for _, w in readings)
                 break
         else:
