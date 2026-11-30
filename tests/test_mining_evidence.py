@@ -154,3 +154,23 @@ def test_the_engine_collapses_what_the_mint_would(bare):
             assert bare.simplify(src.split(), mode=mode) == ['<constant>'], (src, mode)
     assert ' '.join(bare.simplify('pow (-1) <constant>'.split(), mode='strict')) == \
         'pow -1 <constant>'
+
+
+def test_a_root_with_a_varying_index_has_no_evidence_decided_at_once(bare):
+    """FX-85: `rootn(c1, c2)` is finite only where its index is a nonzero integer, a null set, so
+    it has no evidence outside permissive and stays as it is in strict (permissive's recall
+    collapses it, as it does `(-1)^c`). Evidence reads a root whose index is a nonconstant entire
+    composition as NaN, so the verdict is decided, not undecided, and no subdivision runs its node
+    budget out (60-116 ms a call at 79c50f2); a root with a literal index keeps its evidence."""
+    from simplipy import _core
+    arity = {k: int(v) for k, v in bare.operator_arity.items()}
+    for f64 in (True, False):
+        before = _core.miss_counters()
+        assert _core.table_evidence('rootn <constant> <constant>'.split(), arity, f64) is False
+        assert _core.table_evidence('rootn x0 <constant>'.split(), arity, f64) is False
+        assert _core.miss_counters() == before
+        assert _core.table_evidence('rootn <constant> 3'.split(), arity, f64) is True
+        assert _core.table_evidence('pow <constant> <constant>'.split(), arity, f64) is True
+    root = 'rootn <constant> <constant>'.split()
+    assert bare.simplify(root, mode='strict') == root
+    assert bare.simplify(root, mode='permissive') == ['<constant>']

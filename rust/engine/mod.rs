@@ -95,6 +95,10 @@ pub struct Engine {
     bang_cache: [std::sync::Mutex<BangCache>; 2],
     /// The `$`-sort twin (`interval::finite_nonzero_ae`), same discipline.
     mult_cache: [std::sync::Mutex<BangCache>; 2],
+    /// The zero-set certificate's verdicts across calls (`interval::zero_set_null_generic_const`
+    /// behind `engine/ac.rs::ac_zsn`), the same discipline, read and written only under the default
+    /// node budget, the one a simplify call reads (FX-85 C3).
+    zsn_cache: [std::sync::Mutex<BangCache>; 2],
     /// The DEFAULT mode's translated ruleset, built lazily on first `ac_simplify` (see
     /// `engine/ac.rs`) so consumers that never opt in pay nothing at construction.
     ac_rules_cell: std::sync::OnceLock<crate::ac::rules::AcRules>,
@@ -285,6 +289,7 @@ impl Engine {
             tokens,
             bang_cache: [(); 2].map(|_| std::sync::Mutex::new(BangCache::new())),
             mult_cache: [(); 2].map(|_| std::sync::Mutex::new(BangCache::new())),
+            zsn_cache: [(); 2].map(|_| std::sync::Mutex::new(BangCache::new())),
             ac_rules_cell: std::sync::OnceLock::new(),
             // NO permissive set at construction: `from_strs` builds the engine from the
             // default `rules.json` alone, and the permissive file -- when a config names it

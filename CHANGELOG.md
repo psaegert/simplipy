@@ -1697,6 +1697,19 @@ model predictions.
   (srbf's ground truths, a tenth of its predictions and a tenth of the training-data inputs, in
   both modes); such calls now end without a cap. srbf's 12 Friedman random-function ground truths
   took 33 to 519 s each in `strict` and take 1 to 13 s, 32 to 44 times less.
+- **Zero-set proofs are kept for the call, and across calls** (FX-85). A simplify call keeps each
+  zero-set verdict it reaches and each witness search's verdict (in `strict` a call asked a third
+  to a half of its zero-set questions again, among them searches that run their budget out), and
+  the engine keeps zero-set verdicts across calls for spellings of its own tokens, as it keeps its
+  finiteness verdicts. No answer changes; seven of srbf's slowest predictions in `strict` (0.1 to
+  4.4 s each) take 7-81% less time (`71850` 110 ms -> 21 ms, `109400` 1.37 s -> 0.46 s, `101490` 4.35 s -> 4.04 s).
+- **Evidence of a root with a varying index is decided at once** (FX-85). `rootn(a, n)` is finite
+  only where its index is a nonzero integer; where the index is a nonconstant entire composition
+  of the variables and constants (a bare `<constant>` among them), that is a null set, and the
+  evidence a constant collapse and the mint read now reads such a root as NaN. `rootn(c1, c2)`
+  keeps its spelling in `strict` (no evidence, as before) and takes 0.03 ms where its evidence
+  search ran its node budget out undecided (60-116 ms). Evidence that was undecided there is now
+  decided absent, which every reader of evidence treats alike; no answer changes.
 - **Faster products.** Building a product decides where its sign goes by pricing every
   orientation of its sign-carrying factors. It now negates each such factor once instead of once
   per orientation (each negation builds products of its own, so the waste compounded with

@@ -4878,6 +4878,12 @@ fn max_nodes_budget() -> u32 {
         .unwrap_or_else(|| NODES_BUDGET.load(std::sync::atomic::Ordering::Relaxed))
 }
 
+/// The node budget the work on this thread reads ([`with_node_budget`], else the process's): a
+/// verdict cached across calls is keyed by it.
+pub(crate) fn current_nodes_budget() -> u32 {
+    max_nodes_budget()
+}
+
 /// Run `f` with the subdivision node budget `budget` on this thread, whatever the process's is,
 /// and restore the thread's own after (a panic included). A mine's scan reads its budget so
 /// (`MineSpec::node_budget`).
@@ -6326,27 +6332,236 @@ fn analytic_nonzero_witness(t: &[String], ops: &Operators) -> bool {
     analytic_nonzero_witness_in(t, ops, false)
 }
 
+thread_local! {
+    /// THE WITNESS SEARCHES' VERDICTS within one simplify call ([`WitnessScope`]), by the search
+    /// (0 the analytic witness, 1 the domain's), the expression, `far` and the reading. A search is
+    /// a function of these alone -- its budget is a constant, its box the expression's horizon,
+    /// its cells read in the reading -- so a verdict read again is the verdict searched again
+    /// (FX-85: within one call the same expression's search recurs, budget-exhausted searches
+    /// included).
+    static WITNESS_MEMO: std::cell::RefCell<Option<WitnessMemo>> = const { std::cell::RefCell::new(None) };
+}
+
+type WitnessMemo = rustc_hash::FxHashMap<(u8, Vec<String>, bool, bool), bool>;
+
+/// Holds the witness searches' memo open for one simplify call (the outermost opens it) and
+/// restores the caller's.
+pub struct WitnessScope(bool);
+
+impl WitnessScope {
+    pub fn open() -> Self {
+        WitnessScope(WITNESS_MEMO.with(|m| {
+            let mut m = m.borrow_mut();
+            let fresh = m.is_none();
+            if fresh {
+                *m = Some(Default::default());
+            }
+            fresh
+        }))
+    }
+}
+
+impl Drop for WitnessScope {
+    fn drop(&mut self) {
+        if self.0 {
+            WITNESS_MEMO.with(|m| *m.borrow_mut() = None);
+        }
+    }
+}
+
+/// `search()`'s verdict on `t`, from the call's memo where a [`WitnessScope`] is open.
+fn witness_memoized(kind: u8, t: &[String], far: bool, search: impl FnOnce() -> bool) -> bool {
+    if crate::fx85_off!("c2") || WITNESS_MEMO.with(|m| m.borrow().is_none()) {
+        return search();
+    }
+    let key = (kind, t.to_vec(), far, real_reading());
+    if let Some(hit) = WITNESS_MEMO.with(|m| m.borrow().as_ref().and_then(|m| m.get(&key).copied()))
+    {
+        crate::count!("witness_memo_hits", 1);
+        return hit;
+    }
+    let found = search();
+    WITNESS_MEMO.with(|m| {
+        if let Some(m) = m.borrow_mut().as_mut() {
+            m.insert(key, found);
+        }
+    });
+    found
+}
+
 /// `analytic_nonzero_witness`, where `far` searches the largest box (`horizon`'s `R_MAX`) when the
 /// expression's literals put its horizon past it, instead of refusing: one cell anywhere on which
 /// an entire function is certainly nonzero proves its zero set null (the identity theorem on the
 /// connected R^n), so the horizon only says where to look. `zsn` takes it in `e2`'s scope:
-/// `0.41*x1^5 + 182*x1^4 + ... + 1.9e9` is read, its literals past `R_MAX / 2`.
+/// `0.41*x1^5 + 182*x1^4 + ... + 1.9e9` is read, its literals past `R_MAX / 2`. Memoized within a
+/// simplify call ([`witness_memoized`]).
 fn analytic_nonzero_witness_in(t: &[String], ops: &Operators, far: bool) -> bool {
+    witness_memoized(0, t, far, || analytic_nonzero_witness_searched(t, ops, far))
+}
+
+/// [`analytic_nonzero_witness_in`]'s search.
+fn analytic_nonzero_witness_searched(t: &[String], ops: &Operators, far: bool) -> bool {
     const WITNESS_BUDGET: u32 = 2_000;
-    if !entire_analytic_composition(t, ops) {
-        crate::count!("witness_refused_not_entire", 1);
-        return false;
+    #[cfg(feature = "search-counters")]
+    let frame = crate::counters::frame_enter();
+    let searched = analytic_witness_bisection(t, ops, far, WITNESS_BUDGET);
+    #[cfg(feature = "search-counters")]
+    if let Some((found, budget)) = searched {
+        if !crate::counters::classifying() {
+            crate::counters::bump("witness_searches", 1);
+            crate::counters::bump("witness_cells", (WITNESS_BUDGET - budget) as u64);
+            crate::counters::bump(
+                if found {
+                    "witness_found"
+                } else if budget == 0 {
+                    "witness_budget_exhausted"
+                } else {
+                    "witness_not_found_within_depth"
+                },
+                1,
+            );
+            crate::counters::bump_distinct(
+                "witness_searches_keyed",
+                "witness_searches_distinct",
+                &(t, far),
+            );
+            if !found && budget == 0 {
+                crate::counters::bump_distinct(
+                    "witness_exhausted_keyed",
+                    "witness_exhausted_distinct",
+                    &(t, far),
+                );
+                let own = crate::counters::frame_exclusive(frame);
+                classify_exhausted_witness(t, ops, far, own);
+            }
+        }
     }
-    let (r, depth_per_dim, decidable) = horizon(&[t], &[&[]], ops);
+    #[cfg(feature = "search-counters")]
+    crate::counters::frame_exit(frame);
+    searched.is_some_and(|(found, _)| found)
+}
+
+/// FX-85 MEASUREMENT (feature `search-counters`, under `FX85_CLASSIFY`): a witness search that ran
+/// its budget out, classified -- (a) a witness exists: one of the cells a cheaper certificate would
+/// try first finds it (`a_probe`: sixteen cells of relative width 2^-20 at four scales of the
+/// horizon), or the bisection at ten times the budget does (`a_10x`); (b) neither (`b`). Counted
+/// with the time the exhausted search spent (`exh_ns_*`); `FX85_DUMP` prints the first examples,
+/// `FX85_DUMP=all` every one with its time (tab-separated).
+#[cfg(feature = "search-counters")]
+fn classify_exhausted_witness(t: &[String], ops: &Operators, far: bool, spent: u64) {
+    if std::env::var_os("FX85_CLASSIFY").is_none() {
+        return;
+    }
+    let classifying = crate::counters::thread_cpu_ns();
+    let was = crate::counters::set_classifying(true);
+    let kind = if witness_probe(t, ops, far) {
+        "a_probe"
+    } else if matches!(
+        analytic_witness_bisection(t, ops, far, 20_000),
+        Some((true, _))
+    ) {
+        "a_10x"
+    } else {
+        "b"
+    };
+    crate::counters::set_classifying(was);
+    crate::counters::bump(
+        "exh_classify_ns",
+        crate::counters::thread_cpu_ns() - classifying,
+    );
+    let (n, ns) = match kind {
+        "a_probe" => ("exh_a_probe", "exh_ns_a_probe"),
+        "a_10x" => ("exh_a_10x", "exh_ns_a_10x"),
+        _ => ("exh_b", "exh_ns_b"),
+    };
+    crate::counters::bump(n, 1);
+    crate::counters::bump(ns, spent);
+    if crate::counters::armed() && std::env::var_os("FX85_DUMP").is_some() {
+        static SHOWN: [std::sync::atomic::AtomicUsize; 3] = [
+            std::sync::atomic::AtomicUsize::new(0),
+            std::sync::atomic::AtomicUsize::new(0),
+            std::sync::atomic::AtomicUsize::new(0),
+        ];
+        let slot = match kind {
+            "a_probe" => 0,
+            "a_10x" => 1,
+            _ => 2,
+        };
+        if crate::counters::dump_all() {
+            eprintln!("EXH\tanalytic\t{kind}\t{far}\t{spent}\t{}", t.join(" "));
+        } else if SHOWN[slot].fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 3 {
+            eprintln!("EXHAUSTED {kind} far={far}: {}", t.join(" "));
+        }
+    }
+}
+
+/// The cells a cheaper witness would try first (FX-85 C1, measured, not served): sixteen cells of
+/// relative width 2^-20 around Halton points at the scales r, r/4, r/16, r/64 of the horizon `r`.
+#[cfg(feature = "search-counters")]
+fn witness_probe(t: &[String], ops: &Operators, far: bool) -> bool {
+    fn halton(mut i: u32, b: u32) -> f64 {
+        let (mut f, mut r) = (1.0, 0.0);
+        while i > 0 {
+            f /= b as f64;
+            r += f * (i % b) as f64;
+            i /= b;
+        }
+        r
+    }
+    const PRIMES: [u32; 8] = [2, 3, 5, 7, 11, 13, 17, 19];
+    let (r, _, decidable) = horizon(&[t], &[&[]], ops);
     if !decidable && !far {
-        crate::count!("witness_refused_horizon", 1);
         return false;
     }
     let used = distinct_vars(&[t]);
     let width = n_var_slots(&[t]);
     let n = used.len().max(1);
+    let mut memo = PointMemo::default();
+    for scale in 0..4 {
+        let s = r / 4f64.powi(scale);
+        for k in 1..=4u32 {
+            let bx: Vec<(f64, f64)> = (0..n)
+                .map(|j| {
+                    let c = -s + 2.0 * s * halton(k + 4 * scale as u32, PRIMES[j % PRIMES.len()]);
+                    let h = s * 2f64.powi(-20);
+                    (c - h, c + h)
+                })
+                .collect();
+            let doms = doms_from_box(&bx, &used, width, (-r, r));
+            if let Some(v) = value_set_p_cells(t, ops, &doms, &[], &mut memo) {
+                let zero_in = (v.lo < 0.0 || (v.lo == 0.0 && !v.lo_open))
+                    && (v.hi > 0.0 || (v.hi == 0.0 && !v.hi_open));
+                if v.fin_pm() && !zero_in {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// The bisection of [`analytic_nonzero_witness_searched`] under `budget` cells: the verdict and the
+/// cells left, or `None` where it refuses before searching (no entire composition, no horizon).
+fn analytic_witness_bisection(
+    t: &[String],
+    ops: &Operators,
+    far: bool,
+    budget: u32,
+) -> Option<(bool, u32)> {
+    if !entire_analytic_composition(t, ops) {
+        crate::count!("witness_refused_not_entire", 1);
+        return None;
+    }
+    let (r, depth_per_dim, decidable) = horizon(&[t], &[&[]], ops);
+    if !decidable && !far {
+        crate::count!("witness_refused_horizon", 1);
+        return None;
+    }
+    let used = distinct_vars(&[t]);
+    let width = n_var_slots(&[t]);
+    let n = used.len().max(1);
     let mut bx = vec![(-r, r); n];
-    let mut budget = WITNESS_BUDGET;
+    let mut budget = budget;
     let depth_max = depth_per_dim * n as u32;
     #[allow(clippy::too_many_arguments)]
     fn rec(
@@ -6410,34 +6625,7 @@ fn analytic_nonzero_witness_in(t: &[String], ops: &Operators, far: bool) -> bool
         &mut budget,
         &mut memo,
     );
-    crate::count!("witness_searches", 1);
-    crate::count!("witness_cells", WITNESS_BUDGET - budget);
-    crate::count!(
-        if found {
-            "witness_found"
-        } else if budget == 0 {
-            "witness_budget_exhausted"
-        } else {
-            "witness_not_found_within_depth"
-        },
-        1
-    );
-    #[cfg(feature = "search-counters")]
-    {
-        crate::counters::bump_distinct(
-            "witness_searches_keyed",
-            "witness_searches_distinct",
-            &(t, far),
-        );
-        if !found && budget == 0 {
-            crate::counters::bump_distinct(
-                "witness_exhausted_keyed",
-                "witness_exhausted_distinct",
-                &(t, far),
-            );
-        }
-    }
-    found
+    Some((found, budget))
 }
 
 // ---------------------------------------------------------------------------
@@ -6624,8 +6812,33 @@ fn misses(v: &Vs, need: Need, sign: bool) -> bool {
 /// on a domain bounded by hyperplanes, and in each convex piece of it a cell where every restricted
 /// argument certainly lies in its domain and `t` is certainly nonzero. Fail-closed on budget,
 /// horizon, a non-affine restricted argument whose domain is not the whole space, and on more than
-/// `MAX_SIGNS` arguments that must be nonzero (`2^MAX_SIGNS` pieces).
+/// `MAX_SIGNS` arguments that must be nonzero (`2^MAX_SIGNS` pieces). Memoized within a simplify
+/// call ([`witness_memoized`]).
 fn domain_witness(t: &[String], ops: &Operators) -> bool {
+    witness_memoized(1, t, false, || domain_witness_searched(t, ops, 1))
+}
+
+/// [`domain_witness`]'s search, its budget `scale` times the served one (1; FX-85's measurement
+/// reads 10 where the served search ran its budget out).
+fn domain_witness_searched(t: &[String], ops: &Operators, scale: u32) -> bool {
+    #[cfg(feature = "search-counters")]
+    {
+        let frame = crate::counters::frame_enter();
+        let all = domain_witness_bisection(t, ops, scale, frame);
+        crate::counters::frame_exit(frame);
+        all
+    }
+    #[cfg(not(feature = "search-counters"))]
+    domain_witness_bisection(t, ops, scale)
+}
+
+/// [`domain_witness_searched`]'s body (`frame`: the search's start, for FX-85's measurement).
+fn domain_witness_bisection(
+    t: &[String],
+    ops: &Operators,
+    scale: u32,
+    #[cfg(feature = "search-counters")] frame: u64,
+) -> bool {
     const MAX_SIGNS: usize = 3;
     const WITNESS_BUDGET: u32 = 2_000;
     let Some(needs) = analytic_domain(t, ops) else {
@@ -6675,7 +6888,9 @@ fn domain_witness(t: &[String], ops: &Operators) -> bool {
     let width = n_var_slots(&[t]);
     let n = used.len().max(1);
     let mut bx = vec![(-r, r); n];
-    let mut budget = WITNESS_BUDGET.saturating_mul(pieces as u32);
+    let mut budget = WITNESS_BUDGET
+        .saturating_mul(pieces as u32)
+        .saturating_mul(scale);
     let mut found = vec![false; pieces];
     struct Search<'a> {
         t: &'a [String],
@@ -6771,28 +6986,59 @@ fn domain_witness(t: &[String], ops: &Operators) -> bool {
     };
     rec(&s, &mut bx, 0, &mut budget, &mut found);
     let all = found.iter().all(|&f| f);
-    crate::count!("domain_witness_searches", 1);
-    crate::count!(
-        "domain_witness_cells",
-        WITNESS_BUDGET.saturating_mul(pieces as u32) - budget
-    );
-    crate::count!(
-        if all {
-            "domain_witness_found"
-        } else if budget == 0 {
-            "domain_witness_budget_exhausted"
-        } else {
-            "domain_witness_not_found_within_depth"
-        },
-        1
-    );
     #[cfg(feature = "search-counters")]
-    if !all && budget == 0 {
-        crate::counters::bump_distinct(
-            "domain_witness_exhausted_keyed",
-            "domain_witness_exhausted_distinct",
-            t,
+    if scale == 1 && !crate::counters::classifying() {
+        crate::count!("domain_witness_searches", 1);
+        crate::count!(
+            "domain_witness_cells",
+            WITNESS_BUDGET.saturating_mul(pieces as u32) - budget
         );
+        crate::count!(
+            if all {
+                "domain_witness_found"
+            } else if budget == 0 {
+                "domain_witness_budget_exhausted"
+            } else {
+                "domain_witness_not_found_within_depth"
+            },
+            1
+        );
+        if !all && budget == 0 {
+            crate::counters::bump_distinct(
+                "domain_witness_exhausted_keyed",
+                "domain_witness_exhausted_distinct",
+                t,
+            );
+            if std::env::var_os("FX85_CLASSIFY").is_some() {
+                let spent = crate::counters::frame_exclusive(frame);
+                let classifying = crate::counters::thread_cpu_ns();
+                let was = crate::counters::set_classifying(true);
+                let (kind, n, ns) = if domain_witness_searched(t, ops, 10) {
+                    ("a_10x", "dexh_a_10x", "dexh_ns_a_10x")
+                } else {
+                    ("b", "dexh_b", "dexh_ns_b")
+                };
+                crate::counters::set_classifying(was);
+                crate::counters::bump(
+                    "exh_classify_ns",
+                    crate::counters::thread_cpu_ns() - classifying,
+                );
+                crate::counters::bump(n, 1);
+                crate::counters::bump(ns, spent);
+                if crate::counters::armed() && std::env::var_os("FX85_DUMP").is_some() {
+                    static SHOWN: [std::sync::atomic::AtomicUsize; 2] = [
+                        std::sync::atomic::AtomicUsize::new(0),
+                        std::sync::atomic::AtomicUsize::new(0),
+                    ];
+                    let slot = usize::from(kind == "b");
+                    if crate::counters::dump_all() {
+                        eprintln!("EXH\tdomain\t{kind}\tfalse\t{spent}\t{}", t.join(" "));
+                    } else if SHOWN[slot].fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 3 {
+                        eprintln!("DOMAIN EXHAUSTED {kind}: {}", t.join(" "));
+                    }
+                }
+            }
+        }
     }
     all
 }
@@ -8041,8 +8287,19 @@ pub fn defined_measure_p_at(
 /// `tan(atan2(x, 0))`, which has no value in the reals off x = 0 (`atan2(x, 0)` is pi/2 there).
 /// The mint reads this function for its sources (`worker::evidence_rows`), the judge's policy for
 /// rules (`verify.policy_refusals`): one answer.
+///
+/// A root whose index varies is read as NaN first ([`roots_of_varying_index_as_nan`]): it is
+/// finite only where its index is a nonzero integer, a null set, and the cells of its index never
+/// narrow to the point its interval arm needs, so the search would bisect toward the integers
+/// until its budget ran out (FX-85: `rootn(C, C)`, 60-116 ms, undecided).
 pub fn evidence(tokens: &[String], ops: &Operators, f64: bool) -> Option<bool> {
     let spelled = constants_as_variables(tokens);
+    let read_as_nan = if crate::fx85_off!("rootn") {
+        None
+    } else {
+        roots_of_varying_index_as_nan(&spelled, ops)
+    };
+    let spelled = read_as_nan.unwrap_or(spelled);
     // the first certified cell, and only where its points refute it, a few more
     for want in [1, EVIDENCE_CELLS] {
         let fc = finite_cells(&spelled, &[], ops, want, f64)?;
@@ -8061,6 +8318,40 @@ pub fn evidence(tokens: &[String], ops: &Operators, f64: bool) -> Option<bool> {
         }
     }
     Some(false)
+}
+
+/// EVIDENCE OF A ROOT WITH A VARYING INDEX: `t` (constants spelled as variables) with every
+/// `rootn(a, n)` whose index `n` is a nonconstant entire composition of the variables
+/// (`nonconstant_entire`, over the reals) replaced by NaN; `None` where no root is. The root is
+/// NaN wherever its index is not a nonzero integer (the kernel's `rootn`), and the index's integer
+/// level sets are null (the identity theorem), so the root is NaN off a null set, and evidence, a
+/// property of positive measure, reads it so. Failing closed by construction: a NaN operand only
+/// removes finite cells, except under an operation that maps NaN to the value it gives every
+/// operand (`pow(t, 0)`, `pow(1, t)`), where the expression is finite with the root or without it.
+fn roots_of_varying_index_as_nan(t: &[String], ops: &Operators) -> Option<Vec<String>> {
+    if ops.arity_of("rootn") != Some(2) || !t.iter().any(|s| s == "rootn") {
+        return None;
+    }
+    let mut out: Vec<String> = Vec::with_capacity(t.len());
+    let mut changed = false;
+    let mut i = 0usize;
+    while i < t.len() {
+        if t[i] == "rootn" {
+            let a_end = subtree_end(t, i + 1, ops)?;
+            let n_end = subtree_end(t, a_end, ops)?;
+            let index = &t[a_end..n_end];
+            if index.iter().any(|s| var_index(s).is_some()) && nonconstant_entire(index, ops, false)
+            {
+                out.push("float(\"nan\")".to_string());
+                changed = true;
+                i = n_end;
+                continue;
+            }
+        }
+        out.push(t[i].clone());
+        i += 1;
+    }
+    changed.then_some(out)
 }
 
 /// EVIDENCE IN A MODE (4.1): f64's is float64's (`evidence` with `f64`). Permissive includes f64,

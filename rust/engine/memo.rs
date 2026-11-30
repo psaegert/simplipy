@@ -80,6 +80,10 @@ pub(super) struct SimplifyCtx {
     pub(super) cert_mult_scratch: [RefCell<FxHashMap<Vec<Tok>, bool>>; 2],
     /// The enclosure certificate's memo (`engine/ac.rs::ac_encl`, behind `Cx::cert_encl`).
     pub(super) encl_scratch: RefCell<FxHashMap<Vec<Tok>, Enclosure>>,
+    /// The zero-set certificate's memo (`engine/ac.rs::ac_zsn`, behind `Cx::cert_nzae` and
+    /// `Cx::cert_region`), indexed by the reading as `cert_scratch` is (FX-85: in `strict` a call
+    /// asks a third to a half of its zero-set questions again).
+    pub(super) zsn_scratch: [RefCell<FxHashMap<Vec<Tok>, bool>>; 2],
 }
 
 impl SimplifyCtx {
@@ -89,6 +93,7 @@ impl SimplifyCtx {
             cert_scratch: Default::default(),
             cert_mult_scratch: Default::default(),
             encl_scratch: Default::default(),
+            zsn_scratch: Default::default(),
         }
     }
 }

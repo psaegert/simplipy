@@ -45,6 +45,71 @@ mod imp {
         });
     }
 
+    #[repr(C)]
+    struct Timespec {
+        tv_sec: i64,
+        tv_nsec: i64,
+    }
+
+    extern "C" {
+        fn clock_gettime(clk_id: i32, tp: *mut Timespec) -> i32;
+    }
+
+    /// This thread's CPU time in nanoseconds (Linux `CLOCK_THREAD_CPUTIME_ID`): what a measured
+    /// piece of work cost, whatever else the machine runs.
+    pub fn thread_cpu_ns() -> u64 {
+        const CLOCK_THREAD_CPUTIME_ID: i32 = 3;
+        let mut t = Timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        // SAFETY: `t` is a valid, writable timespec; the call writes it and reads nothing else.
+        unsafe { clock_gettime(CLOCK_THREAD_CPUTIME_ID, &mut t) };
+        t.tv_sec as u64 * 1_000_000_000 + t.tv_nsec as u64
+    }
+
+    thread_local! {
+        /// The witness searches running on this thread, innermost last: each one's time spent in
+        /// searches nested in it (a cell's value can ask a zero-set question of its own).
+        static FRAMES: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+        /// Is a classification's own work running (its probe and its rerun)? Nothing is counted then.
+        static CLASSIFYING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    /// Enter a witness search: its start on this thread's CPU clock.
+    pub fn frame_enter() -> u64 {
+        FRAMES.with(|f| f.borrow_mut().push(0));
+        thread_cpu_ns()
+    }
+
+    /// The search entered at `start`'s own time so far: its time less the searches nested in it.
+    pub fn frame_exclusive(start: u64) -> u64 {
+        let nested = FRAMES.with(|f| f.borrow().last().copied().unwrap_or(0));
+        (thread_cpu_ns() - start).saturating_sub(nested)
+    }
+
+    /// Leave the search entered at `start`: its whole time counts as nested in its caller's.
+    pub fn frame_exit(start: u64) {
+        let spent = thread_cpu_ns() - start;
+        FRAMES.with(|f| {
+            let mut f = f.borrow_mut();
+            f.pop();
+            if let Some(caller) = f.last_mut() {
+                *caller += spent;
+            }
+        });
+    }
+
+    /// Is a classification's own work running?
+    pub fn classifying() -> bool {
+        CLASSIFYING.with(std::cell::Cell::get)
+    }
+
+    /// Mark a classification's own work running (or not); the previous mark.
+    pub fn set_classifying(on: bool) -> bool {
+        CLASSIFYING.with(|c| c.replace(on))
+    }
+
     /// The nodes of `e`.
     pub fn nodes(e: &crate::ac::expr::Ex) -> usize {
         use crate::ac::expr::Ex;
@@ -55,8 +120,23 @@ mod imp {
         }
     }
 
+    static ARMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    /// Has a caller read the counters yet (`take`)? Dumps wait for it, so an engine's load (its
+    /// rules' certificates) does not fill the example slots before the first measured call.
+    pub fn armed() -> bool {
+        ARMED.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Is every exhausted search printed (`FX85_DUMP=all`), not only the first examples?
+    pub fn dump_all() -> bool {
+        static ALL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ALL.get_or_init(|| std::env::var("FX85_DUMP").is_ok_and(|v| v == "all"))
+    }
+
     /// The counters since the last read, and reset.
     pub fn take() -> Vec<(&'static str, u64)> {
+        ARMED.store(true, std::sync::atomic::Ordering::Relaxed);
         C.with(|c| {
             let mut c = c.borrow_mut();
             c.seen.clear();
@@ -80,5 +160,39 @@ macro_rules! count {
 macro_rules! count {
     ($name:expr, $n:expr) => {
         ()
+    };
+}
+
+/// Is the FX-85 piece `name` switched off for measurement (`FX85_OFF=rootn,c2,c3`)? Read once per
+/// process; feature `search-counters` only.
+#[cfg(feature = "search-counters")]
+pub fn off(name: &str) -> bool {
+    static OFF: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    OFF.get_or_init(|| {
+        std::env::var("FX85_OFF")
+            .map(|v| v.split(',').map(str::to_string).collect())
+            .unwrap_or_default()
+    })
+    .iter()
+    .any(|s| s == name)
+}
+
+/// `fx85_off!(name)`: is the FX-85 piece `name` switched off for measurement? Always `false`
+/// without the feature `search-counters`.
+#[cfg(feature = "search-counters")]
+#[macro_export]
+macro_rules! fx85_off {
+    ($name:expr) => {
+        $crate::counters::off($name)
+    };
+}
+
+/// `fx85_off!(name)`: is the FX-85 piece `name` switched off for measurement? Always `false`
+/// without the feature `search-counters`.
+#[cfg(not(feature = "search-counters"))]
+#[macro_export]
+macro_rules! fx85_off {
+    ($name:expr) => {
+        false
     };
 }

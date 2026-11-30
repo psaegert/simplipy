@@ -693,18 +693,57 @@ impl Engine {
     /// structural zero-set analysis (`interval::zero_set_null_generic_const` --
     /// identity-theorem witness for analytic compositions, `<constant>` analyzed as a
     /// generic parameter in the joint space per the generic-parameter lemma,
-    /// fail-closed on everything else). Uncached: the structural
-    /// recursion is cheap and the witness budget is small. `f64` (the `f64` mode) reads each
+    /// fail-closed on everything else). `f64` (the `f64` mode) reads each
     /// function on its float64 range, where `tanh` and `atan` are constant on whole tails;
     /// `permissive` reads the real functions.
+    ///
+    /// MEMOIZED (FX-85): a verdict is a function of the spelling, the reading and the node budget,
+    /// and in `strict` a call asks a third to a half of its zero-set questions again, a witness
+    /// search that runs its budget out among them. It is kept for the call (`zsn_scratch`, C2),
+    /// and across calls for a spelling of table tokens under the default node budget, the one a
+    /// simplify call reads (`zsn_cache`, C3), as `ac_cert` keeps its own.
     fn ac_zsn(&self, e: &Ex, ctx: &SimplifyCtx, f64: bool) -> bool {
         let view = self.view(ctx);
         let bare = Cx::bare(&view);
         let flat = to_prefix(e, &bare);
         #[cfg(feature = "search-counters")]
         crate::counters::bump_distinct("cert_zsn_calls", "cert_zsn_distinct", &flat);
+        let reading = usize::from(f64);
+        let per_call = !crate::fx85_off!("c2");
+        if per_call {
+            if let Some(&b) = ctx.zsn_scratch[reading].borrow().get(&flat) {
+                return b;
+            }
+        }
+        let cacheable = !crate::fx85_off!("c3")
+            && flat.iter().all(|&t| self.tokens.is_table_id(t))
+            && crate::interval::current_nodes_budget() == crate::interval::DEFAULT_NODES_BUDGET;
+        if cacheable {
+            let hit = self.zsn_cache[reading]
+                .lock()
+                .unwrap()
+                .get_promoting(&flat, &self.tokens);
+            if let Some(b) = hit {
+                crate::count!("cert_zsn_cache_hits", 1);
+                if per_call {
+                    ctx.zsn_scratch[reading].borrow_mut().insert(flat, b);
+                }
+                return b;
+            }
+        }
+        crate::count!("cert_zsn_computed", 1);
         let strs = self.resolve_seq(&flat, ctx);
-        crate::interval::zero_set_null_generic_const(&strs, &self.operators, f64)
+        let b = crate::interval::zero_set_null_generic_const(&strs, &self.operators, f64);
+        if cacheable {
+            self.zsn_cache[reading]
+                .lock()
+                .unwrap()
+                .insert(flat.clone(), b, &self.tokens);
+        }
+        if per_call {
+            ctx.zsn_scratch[reading].borrow_mut().insert(flat, b);
+        }
+        b
     }
 
     /// The nonconstant-entire certificate behind `Cx::cert_nce` (the symbolic-exponent
@@ -2229,6 +2268,8 @@ impl Engine {
         // The interval layer reads this mode's values for the whole call: float64's in `f64`,
         // the reals' (the table's at every point) in `permissive`.
         let _reading = crate::interval::ReadingScope::open(!f64);
+        // The witness searches' verdicts are kept for the call (`interval::WitnessScope`, FX-85).
+        let _witnesses = crate::interval::WitnessScope::open();
         let cf = |e: &Ex| self.ac_cert(e, &ctx, false, f64);
         let cfz = |e: &Ex| self.ac_cert(e, &ctx, true, f64);
         let czn = |e: &Ex| self.ac_zsn(e, &ctx, f64);
