@@ -634,6 +634,8 @@ organised by who you are, then the highlights, then every change in detail.
 - **Defined functions**: a config defines `sqrt` and the rest of the trigonometric family (`cot`,
   `sec`, `csc`, `acot`, `asec`, `acsc`) over its operators; they are read, simplified, priced and
   evaluated without being mined.
+- **A two-argument logarithm `logn(n, x)`**, base first as numpy's, a defined function: read,
+  evaluated, priced, never mined; a two-argument `log` stays refused.
 
 ### In detail
 
@@ -729,9 +731,10 @@ model predictions.
   (the owner's ruling): `p/q` is `p` and the literal `1/q`, so `3/4` costs 10.322 bits (`0.75`
   5.322, `x0^(3/2)` 18.585), and `3/4*x0` and `4*x0/3` cost the same, 16.322; only `1/q` and
   `-1/q` are one literal (`1/2` 3.585). An alias pays its target's price, a defined function its
-  own head (`sqrt`, `cot`, `sec` and `csc` 6 bits, `acot`, `asec` and `acsc` 8), and any other
-  undeclared head is refused. `x0 + 0` costs 11 bits written (6 canonical), `exp(1)` 8 (4),
-  `x0 - x0/1 + 2` 23.585 (2.585); `x0*x1/(4*np.pi*x2*x3**2)` costs 45.907 written and 47.907
+  own head once and its arguments (`sqrt`, `cot`, `sec`, `csc` and `logn` 6 bits, `acot`, `asec`
+  and `acsc` 8), and any other undeclared head is refused. `x0 + 0` costs 11 bits written (6
+  canonical), `exp(1)` 8 (4), `x0 - x0/1 + 2` 23.585 (2.585); `x0*x1/(4*np.pi*x2*x3**2)` costs
+  45.907 written and 47.907
   canonical. On the census's canonical answers the two prices agree on 89.81% (`strict`) and
   88.98% (`permissive`) of the infix prints and 87.66% and 87.09% of the prefix answers; every
   difference is the serializer's (a fraction held as one number and printed `p/q`, a distributed
@@ -752,6 +755,22 @@ model predictions.
   declared nor defined is still refused by every strict entry (`sqrt` was the example of one
   until now; the tests use `zeta`). `SimpliPyEngine(defined_functions=...)` builds one directly;
   pickles keep the section.
+- **A two-argument logarithm `logn(n, x)`**, base first as numpy's (`np.emath.logn(n, x)`), a
+  defined function: read, evaluated, priced, never mined; a two-argument `log` stays refused.
+  Every shipped config defines `logn: {arity: 2, definition: "div(log(_1), log(_0))"}`, so
+  `logn(2, 8)` is 3, `simplify('logn(2, x0)')` is `log(x0)/log(2)` and its values are the
+  definition's: numpy's `np.log(x)/np.log(n)` in float64 (NaN at `x < 0` or `n < 0`, `-inf` at
+  `x = 0` for `n > 1`, `-0.0` at `n = 0` for `x > 1`, `+inf` at `n = 1` for `x > 1`: the table in
+  the artifacts guide, "Defined functions"), and in the reals the value of `log(x)/log(n)`
+  (`log(0)` read as `-inf`), with no value at `x < 0`, `n < 0`, `n = 1` or `n = x = 0`; so
+  `logn(1, x0)` is `inf*log(x0)` in `strict` and `nan` in `permissive`. `written_complexity` prices
+  its head once at log's tier, 6 bits, plus its two arguments: `logn(2, x0)` costs 14.585 bits
+  written where `log(x0)/log(2)` costs 26.585; `complexity` prices the canonical form of the
+  definition, 26.585 bits. `log(8, 2)` still raises `log takes 1 argument, got 2`: SymPy writes
+  `log(x, b)` with the value first, which a base-first `log` would read silently as the other
+  logarithm, so a SymPy `log(u, b)` is read as `logn(b, u)`. A defined function takes any number
+  of arguments; `logn` is the first of two. Additive: no answer, price of `complexity`, rule or
+  mine changes for any input without `logn` (the 0.15 census: 0 changed rows in either mode).
 - **The aliases `Abs` and `div`.** Every config this repository ships or tests with reads
   `Abs(x)` as `abs(x)` (sympy's spelling) and `div(a, b)` as `a/b`, as the catalogs write them.
   `ln`, `arcsin`, `arccos`, `pow(a, b)` and `power(a, b)` already read as `log`, `asin`, `acos`

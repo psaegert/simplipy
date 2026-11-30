@@ -99,6 +99,9 @@ defined_functions:
   acsc:
     arity: 1
     definition: "asin(inv(_0))"   # SymPy's convention
+  logn:
+    arity: 2
+    definition: "div(log(_1), log(_0))"   # base first, as numpy's np.emath.logn(n, x)
 ```
 
 The config is a floor for what the engine supports, not a ceiling: a defined function is
@@ -106,14 +109,48 @@ supported without being mined. `read_infix`, the conversions and `is_valid` read
 it as written (`to_infix(['sqrt', 'x0'])` is `sqrt(x0)`); `simplify`, `complexity`, `prettify`,
 `mask` and every evaluation read its definition, so `simplify('cot(x0)')` answers `1/tan(x0)`,
 `simplify('sqrt(x0)')` answers what `simplify('rootn(x0, 2)')` answers, the mined rules of the
-operators a definition applies (`rootn`, `tan`, `cos`, `sin`, `atan`, `acos`, `asin`) apply, and a value is the definition's, bit for bit. `written_complexity` prices
+operators a definition applies (`rootn`, `tan`, `cos`, `sin`, `atan`, `acos`, `asin`, `log`) apply, and a value is the definition's, bit for bit. `written_complexity` prices
 the head as written. A defined function is not an operator: it is in neither `operator_arity`
 nor the operator table the miner, the monitor and the rule files' fingerprints read, so a mine is
 the same with or without the section. A definition may call only the config's operators (never
 another defined function) and hold numbers, `np.pi`, `np.e` and its arguments, each at least
-once; a name that is already an operator or an alias is refused, when the engine is built. Every
-config this repository ships defines these seven, writing `inv(y)` (the same as `1/y`, bit for bit)
+once; a name that is already an operator or an alias is refused, when the engine is built. A
+defined function takes any number of arguments, each written in the call, `_0` first. Every
+config this repository ships defines these eight, writing `inv(y)` (the same as `1/y`, bit for bit)
 so that an expansion holds no literal 1 a mask could read as a fitted constant.
+
+### The logarithm to a base: `logn(n, x)`
+
+`logn(n, x)` is the logarithm of `x` to the base `n`, the BASE FIRST, as numpy's
+`np.emath.logn(n, x)`: its definition is `log(x)/log(n)`, so `logn(2, 8)` is 3 and
+`simplify('logn(2, x0)')` is `log(x0)/log(2)`. A two-argument `log` stays refused
+(`log(8, 2)` raises `ValueError: log takes 1 argument, got 2`): SymPy writes `log(x, b)` with the
+value first, and a base-first `log` would read it silently as the other logarithm. Read SymPy's
+`log(u, b)` as `logn(b, u)`.
+
+Its values are the definition's. In float64 (`as_callable`, `evaluate_constants`, the core's
+evaluators, `strict`'s reading) that is numpy's `np.log(x)/np.log(n)`, in this order, with numpy's
+NaN, infinities and signed zeros:
+
+| where | value |
+|---|---|
+| `x < 0` or `n < 0` (or either NaN) | NaN |
+| `x = 0` (either sign; `log(x)` is `-inf`) | `-inf` for `n > 1`, `+inf` for `0 < n < 1`, `-inf` at `n = 1`, NaN at `n = 0` |
+| `n = 0` (either sign; `log(n)` is `-inf`) | `-0.0` for `x > 1`, `+0.0` for `0 < x < 1`, `-0.0` at `x = 1`, NaN at `x = 0` and `x = inf` |
+| `n = 1` (`log(n)` is `+0.0`) | `+inf` for `x > 1`, `-inf` for `0 <= x < 1`, NaN at `x = 1` |
+
+In the reals (`permissive`, and the rule judge's real reading) `logn(n, x)` has the definition's
+real value: `log(x)/log(n)` for `x > 0`, `n > 0` and `n != 1` (`logn(10, 1000)` is exactly 3,
+where float64 computes 2.9999999999999996). The reals read `log(0)` as `-inf` too, so
+`logn(n, 0)` is `-inf` for `n > 1` and `+inf` for `0 < n < 1`, and `logn(0, x)` is 0 for `x > 0`;
+there is no value at `x < 0`, at `n < 0`, at `n = 1` (a division by an exact zero) and at
+`n = x = 0`. So `simplify('logn(1, x0)', mode='permissive')` is `nan`, where `strict` answers
+float64's `inf*log(x0)`.
+
+`written_complexity` prices `logn` as written, its head once at log's tier (6 bits) plus its two
+arguments: `logn(2, x0)` costs 14.585 bits where `log(x0)/log(2)` costs 26.585, and `logn(x0, x1)`
+18 where `log(x1)/log(x0)` costs 30. `complexity`, like every canonical entry, prices the
+definition's canonical form: 26.585 and 30 bits.
 
 ## Identity
 

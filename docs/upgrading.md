@@ -160,8 +160,11 @@ explains the difference.
   [Slow operators](rules.md#slow-operators).
 - **Defined functions.** `sqrt`, `cot`, `sec`, `csc`, `acot`, `asec` and `acsc` are defined over
   the operators (`sqrt(u)` is `rootn(u, 2)`, `cot(u)` is `1/tan(u)`, and so on, with SymPy's
-  conventions). The readers keep them as written; `simplify` expands them, so
-  `simplify('cot(x0)')` is `'1/tan(x0)'`. See [Defined functions](guides/artifacts.md#defined-functions).
+  conventions), and so is the two-argument logarithm `logn(n, x)`, the base first as numpy's
+  `np.emath.logn(n, x)`: `log(x)/log(n)`. The readers keep them as written; `simplify` expands
+  them, so `simplify('cot(x0)')` is `'1/tan(x0)'` and `simplify('logn(2, x0)')` is
+  `'log(x0)/log(2)'`. A two-argument `log` stays refused: SymPy's `log(u, b)` is `logn(b, u)`.
+  See [Defined functions](guides/artifacts.md#defined-functions).
 - **Aliases.** `Abs(x)` reads as `abs(x)` and `div(a, b)` as `a/b`.
 - **Variable names.** An expression over `v1`, `x_1` or `alpha` now gets the answer it gets over
   `x1`, renamed. In 0.14 some simplifications did not happen over such names.

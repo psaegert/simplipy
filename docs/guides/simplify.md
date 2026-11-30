@@ -129,9 +129,10 @@ the code book prices:
   `np.pi`, `np.e`, the infinities, NaN and the constants `<constant>` and `<constant_NAME>` are
   priced as `complexity` prices them;
 - an alias is priced as its target, and a defined function (see
-  [Defined functions](artifacts.md#defined-functions)) pays its own head at the tier of the
-  function its definition applies: `sqrt`, `cot`, `sec` and `csc` 6 bits, `acot`, `asec` and
-  `acsc` 8. Any other head the engine neither declares nor defines is refused.
+  [Defined functions](artifacts.md#defined-functions)) pays its own head once, at the tier of the
+  function its definition applies, and its arguments: `sqrt`, `cot`, `sec` and `csc` 6 bits,
+  `acot`, `asec` and `acsc` 8, and `logn(n, x)` pays its own head once, at log's tier (6 bits),
+  plus its two arguments. Any other head the engine neither declares nor defines is refused.
 
 | expression | written (bits) | `complexity` (bits) |
 |---|---|---|
@@ -141,6 +142,9 @@ the code book prices:
 | `-(x0 - x1)` | 17 | 16 |
 | `sqrt(x0)` | 12 | 14.585 |
 | `x0**0.5` | 12.585 | 14.585 |
+| `logn(2, x0)` | 14.585 | 26.585 |
+| `log(x0)/log(2)` | 26.585 | 26.585 |
+| `logn(x0, x1)` | 18 | 30 |
 | `x0 - x0/1 + 2` | 23.585 | 2.585 |
 | `-1/x0` | 10 | 10 |
 | `-inf` | 8 | 8 |

@@ -268,3 +268,6 @@ defined_functions:
   acsc:
     arity: 1
     definition: asin(inv(_0))
+  logn:
+    arity: 2
+    definition: div(log(_1), log(_0))

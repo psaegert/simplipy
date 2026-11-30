@@ -170,3 +170,7 @@ defined_functions:
   acsc:
     arity: 1
     definition: "asin(inv(_0))"
+  # logn(n, x): the logarithm of x to the base n, base first as numpy's np.emath.logn(n, x)
+  logn:
+    arity: 2
+    definition: "div(log(_1), log(_0))"
