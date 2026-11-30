@@ -14,6 +14,7 @@
 //!   csc:  {arity: 1, definition: "inv(sin(_0))"}
 //!   asec: {arity: 1, definition: "acos(inv(_0))"}
 //!   acsc: {arity: 1, definition: "asin(inv(_0))"}
+//!   logn: {arity: 2, definition: "div(log(_1), log(_0))"}
 //! ```
 //!
 //! A defined function is SUPPORTED, not mined: the readers keep its head as written (it is a
@@ -23,6 +24,11 @@
 //! value are the definition's, and nothing that enumerates or samples the config's operators
 //! (the miner, the monitor, the rule files' fingerprints) sees it: the operator table the
 //! kernel, the miner and the measure read ([`Operators::arity`]) does not hold it.
+//!
+//! Nothing here is particular to one argument: a call gives a defined function exactly its
+//! arity in arguments, `_k` names the k-th of them, and the expansion substitutes each argument's
+//! subtree wherever its `_k` stands, so `logn(n, x)` (`logn n x` in prefix, the base first, as
+//! numpy's `np.emath.logn`) is `/ log x log n`.
 
 use rustc_hash::FxHashMap;
 use serde::Deserialize;

@@ -424,9 +424,10 @@ fn price(n: &Written, ops: &Operators) -> u64 {
 ///   `mu_pow`, base and exponent; an alias in infix text pays its target's price (the reader
 ///   reads it as its target), and a prefix token list names the operators themselves: an alias
 ///   token (`ln`, `div`, `**`) is refused there, as [`complexity`] refuses it. A DEFINED FUNCTION
-///   (`crate::defined`) pays its own head's entry ([`mu_defined_head`]: `sqrt`, `cot`, `sec` and
-///   `csc` at the elementary tier, `acot`, `asec` and `acsc` at the transcendental). A head that
-///   is neither an operator nor a defined function of the engine is refused, never guessed.
+///   (`crate::defined`) pays its own head's entry once, whatever its arity, and its arguments
+///   ([`mu_defined_head`]: `sqrt`, `cot`, `sec`, `csc` and the two-argument `logn` at the
+///   elementary tier, `acot`, `asec` and `acsc` at the transcendental). A head that is neither an
+///   operator nor a defined function of the engine is refused, never guessed.
 ///
 /// The written price of a canonical form is not promised to equal [`complexity`]: the
 /// canonical serializations write some states otherwise than they are held (a product of

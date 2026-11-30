@@ -174,7 +174,9 @@ class SimpliPyEngine(_Evaluation):
         The DEFINED FUNCTIONS (a config's ``defined_functions:`` section): name ->
         ``{'arity': n, 'definition': infix}``, the definition written over this engine's
         operators with the arguments ``_0`` to ``_{n-1}``, e.g. ``sqrt: {arity: 1,
-        definition: 'rootn(_0, 2)'}``. A defined function is supported without being mined
+        definition: 'rootn(_0, 2)'}`` or, at any arity, ``logn: {arity: 2, definition:
+        'div(log(_1), log(_0))'}`` (called ``logn(n, x)``, its arguments in that order). A
+        defined function is supported without being mined
         (ruling 40: the config is a floor for what the engine supports, not a ceiling):
         :meth:`read_infix`, the conversions and :meth:`is_valid` read and keep its head like a
         declared function's; :meth:`simplify`, :meth:`complexity`, :meth:`prettify`,
@@ -1158,11 +1160,14 @@ class SimpliPyEngine(_Evaluation):
           ``log``: the reader reads it so), and a prefix token list names the operators
           themselves, so an alias token there (``ln``, ``div``, ``**``) is refused with
           ``ValueError``, as :meth:`complexity` refuses it;
-        * a DEFINED FUNCTION (the config's ``defined_functions:``) pays its own head at the tier
-          of the function its definition applies: ``sqrt`` at ``rootn``'s (6 bits, without the
-          2), ``cot``, ``sec`` and ``csc`` at ``tan``'s, ``cos``'s and ``sin``'s (6), and ``acot``,
-          ``asec`` and ``acsc`` at ``atan``'s, ``acos``'s and ``asin``'s (8). Any other head the engine
-          neither declares nor defines is refused with ``ValueError``, never guessed.
+        * a DEFINED FUNCTION (the config's ``defined_functions:``) pays its own head once, at the
+          tier of the function its definition applies, and its arguments: ``sqrt`` at
+          ``rootn``'s (6 bits, without the 2), ``cot``, ``sec`` and ``csc`` at ``tan``'s,
+          ``cos``'s and ``sin``'s (6), and ``acot``, ``asec`` and ``acsc`` at ``atan``'s,
+          ``acos``'s and ``asin``'s (8); ``logn(n, x)`` pays its own head once, at log's tier
+          (6), plus its two arguments (``logn(2, x0)`` 14.585 bits, ``log(x0)/log(2)`` 26.585).
+          Any other head the engine neither declares nor defines is refused with ``ValueError``,
+          never guessed.
 
         For example ``x0 + 0`` costs 11 bits (``complexity``: 6), ``x0 + x0`` 15 (11.585),
         ``exp(1)`` 8 (4), ``-(x0 - x1)`` 17 (16), ``sqrt(x0)`` 12, ``x0**0.5`` 12.585 and
