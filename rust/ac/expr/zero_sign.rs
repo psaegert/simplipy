@@ -30,8 +30,10 @@ pub(super) fn zero_set_null(e: &Ex, cx: &Cx) -> bool {
             .and_then(|t| t.get(&key).and_then(|v| v.get(e).copied()))
     });
     if let Some(hit) = hit {
+        crate::count!("zero_set_null_memo_hits", 1);
         return hit;
     }
+    crate::count!("zero_set_null_memo_misses", 1);
     let r = cx.nz_ae_licensed(e)
         || matches!(e, Ex::Pow(b, q) if matches!(&**q, Ex::Num(r) if r.is_negative())
             && cx.fin_licensed(b));
@@ -426,7 +428,11 @@ pub(crate) fn zero_read_below(e: &Ex, i: usize, read: bool, cx: &Cx) -> bool {
 fn region_zero_null(e: &Ex, cx: &Cx) -> bool {
     zero_set_null_by_form(e, cx)
         || match cx.cert_region {
-            Some(f) => f(e),
+            Some(f) => {
+                #[cfg(feature = "search-counters")]
+                crate::counters::bump_distinct("cert_region_calls", "cert_region_distinct", e);
+                f(e)
+            }
             None => zero_set_null(e, cx),
         }
 }

@@ -6334,10 +6334,12 @@ fn analytic_nonzero_witness(t: &[String], ops: &Operators) -> bool {
 fn analytic_nonzero_witness_in(t: &[String], ops: &Operators, far: bool) -> bool {
     const WITNESS_BUDGET: u32 = 2_000;
     if !entire_analytic_composition(t, ops) {
+        crate::count!("witness_refused_not_entire", 1);
         return false;
     }
     let (r, depth_per_dim, decidable) = horizon(&[t], &[&[]], ops);
     if !decidable && !far {
+        crate::count!("witness_refused_horizon", 1);
         return false;
     }
     let used = distinct_vars(&[t]);
@@ -6396,7 +6398,7 @@ fn analytic_nonzero_witness_in(t: &[String], ops: &Operators, far: bool) -> bool
     }
     // The cell-free subtrees (the literals, read exactly) are read once for all the cells.
     let mut memo = PointMemo::default();
-    rec(
+    let found = rec(
         t,
         ops,
         r,
@@ -6407,7 +6409,35 @@ fn analytic_nonzero_witness_in(t: &[String], ops: &Operators, far: bool) -> bool
         depth_max,
         &mut budget,
         &mut memo,
-    )
+    );
+    crate::count!("witness_searches", 1);
+    crate::count!("witness_cells", WITNESS_BUDGET - budget);
+    crate::count!(
+        if found {
+            "witness_found"
+        } else if budget == 0 {
+            "witness_budget_exhausted"
+        } else {
+            "witness_not_found_within_depth"
+        },
+        1
+    );
+    #[cfg(feature = "search-counters")]
+    {
+        crate::counters::bump_distinct(
+            "witness_searches_keyed",
+            "witness_searches_distinct",
+            &(t, far),
+        );
+        if !found && budget == 0 {
+            crate::counters::bump_distinct(
+                "witness_exhausted_keyed",
+                "witness_exhausted_distinct",
+                &(t, far),
+            );
+        }
+    }
+    found
 }
 
 // ---------------------------------------------------------------------------
@@ -6740,7 +6770,31 @@ fn domain_witness(t: &[String], ops: &Operators) -> bool {
         depth_max: depth_per_dim * n as u32,
     };
     rec(&s, &mut bx, 0, &mut budget, &mut found);
-    found.iter().all(|&f| f)
+    let all = found.iter().all(|&f| f);
+    crate::count!("domain_witness_searches", 1);
+    crate::count!(
+        "domain_witness_cells",
+        WITNESS_BUDGET.saturating_mul(pieces as u32) - budget
+    );
+    crate::count!(
+        if all {
+            "domain_witness_found"
+        } else if budget == 0 {
+            "domain_witness_budget_exhausted"
+        } else {
+            "domain_witness_not_found_within_depth"
+        },
+        1
+    );
+    #[cfg(feature = "search-counters")]
+    if !all && budget == 0 {
+        crate::counters::bump_distinct(
+            "domain_witness_exhausted_keyed",
+            "domain_witness_exhausted_distinct",
+            t,
+        );
+    }
+    all
 }
 
 // ---------------------------------------------------------------------------

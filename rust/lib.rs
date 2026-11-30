@@ -323,6 +323,7 @@ fn ensure_well_formed(inner: &engine::Engine, tokens: &[String]) -> PyResult<()>
 
 mod ac;
 mod battery;
+mod counters;
 
 mod convert;
 mod defined;
@@ -2171,6 +2172,17 @@ fn miss_counters() -> (u64, u64, u64, u64) {
     )
 }
 
+/// FX-85's measurement counters of this thread since the last read, by name, and reset
+/// (`counters.rs`; built only with the `search-counters` feature).
+#[cfg(feature = "search-counters")]
+#[pyfunction]
+fn search_counters() -> Vec<(String, u64)> {
+    crate::counters::take()
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v))
+        .collect()
+}
+
 /// The threads of the core's pool (rayon's, capped by `RAYON_NUM_THREADS`): the mine certifies
 /// a batch of proposals on as many, each certification one call into the core.
 #[pyfunction]
@@ -3084,6 +3096,8 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(core_serialization_ops, m)?)?;
     m.add_function(wrap_pyfunction!(set_interval_node_budget, m)?)?;
     m.add_function(wrap_pyfunction!(miss_counters, m)?)?;
+    #[cfg(feature = "search-counters")]
+    m.add_function(wrap_pyfunction!(search_counters, m)?)?;
     m.add_function(wrap_pyfunction!(mine_threads, m)?)?;
     m.add_function(wrap_pyfunction!(is_numeric_string, m)?)?;
     m.add_function(wrap_pyfunction!(reserved_numeric_spelling, m)?)?;

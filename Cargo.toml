@@ -100,6 +100,10 @@ default = []
 # (pyproject [tool.maturin] features): measured 2026-08-31 on the v25 generation workload at
 # -8.6% per simplify call, and it changes no output, only the memory profile.
 mimalloc-allocator = ["dep:mimalloc"]
+# FX-85 measurement counters (`rust/counters.rs`): what a simplify call spends in the search and
+# the certificates, read by `_core.search_counters()`. OFF in every default, test and wheel build;
+# without it every counting site expands to nothing.
+search-counters = []
 # (The `stats-counters`/`stats-timers`/`profiling` gates were removed in D3, 2026-08-05:
 # they gated the deleted binary kernel's hot-path counters, whose bump sites went with
 # the kernel -- every read was 0 under any build. See engine/stats.rs.)

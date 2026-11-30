@@ -20,6 +20,8 @@ use super::*;
 /// The laws applied here (`ac::laws::Law`): `add.flatten`, `add.collect`, `add.unfactor`,
 /// `num.literal_arith`, `num.inf_arith`.
 pub fn add(items: Vec<Ex>, cx: &Cx) -> Ex {
+    crate::count!("add_calls", 1);
+    crate::count!("add_items", items.len());
     // a fully numeric sum is valued whole: its literals combine exactly
     let ground_bag = in_ground(&items, cx);
     // `x + (-0)` is `x` bit for bit in float64, the sign of a zero and NaN included: the written
@@ -1216,5 +1218,272 @@ fn orientation_coeff(t: &Ex, view: &TokenView) -> Coef {
         // Sign-normalized split: an odd-literal term's sign is SEMANTIC and the
         // orientation comparison must see it -- sin(-2) contributes -1, not +1.
         _ => term_split(t.clone(), view).0,
+    }
+}
+
+/// FX-85 MEASUREMENT (feature `search-counters`): one rebuild of the canonical sum `old` with its
+/// member `i` replaced by `new`, whose full construction gave `out`, classified against the
+/// planned incremental replacement (B1). `local`: `out` is `old` with exactly that member
+/// replaced (every other member kept, in order) -- what a replacement that costs only its change
+/// could return. The reasons are the conditions on which the planned fast path would hand the
+/// rebuild to the full constructor, the first that holds. Counted: `b1_fast` (local, no reason),
+/// `b1_flagged_local` (a reason, though local: conservative), `b1_flagged_nonlocal` (a reason,
+/// rightly), `b1_missed_*` (not local and no reason: a condition the plan lacks), each with its
+/// members processed, and `b1_reason_*`.
+#[cfg(feature = "search-counters")]
+pub(crate) fn b1_classify(old: &[Ex], i: usize, new: &Ex, out: &Ex, cx: &Cx) {
+    fn holds_sum(e: &Ex) -> bool {
+        match e {
+            Ex::Add(_) => true,
+            Ex::Mul(v) | Ex::Fun(_, v) => v.iter().any(holds_sum),
+            Ex::Pow(b, q) => holds_sum(b) || holds_sum(q),
+            _ => false,
+        }
+    }
+    let view = cx.view;
+    // Members the planned fast path hands to the full constructor (a literal is handled apart).
+    let special = |t: &Ex| {
+        matches!(t, Ex::NaN | Ex::PosInf | Ex::NegInf | Ex::Const(_))
+            || t.contains_const()
+            || is_neg_zero(t, view)
+            || zero_product(t, cx)
+            || term_absorbs_negation(t)
+    };
+    let mut reason: Option<&'static str> = None;
+    let mut flag = |r: &'static str| {
+        if reason.is_none() {
+            reason = Some(r);
+        }
+    };
+    // `add`'s bag-wide `settled_by_others`, over the items before and after the replacement: where
+    // it turns, a kept negative factored member unfactors (or stops unfactoring).
+    let settled = |ts: &[Ex]| {
+        f64_zero_signs(cx)
+            && ts.iter().any(|t| {
+                let negative_factored = |f: &Ex| {
+                    matches!(f, Ex::Mul(v) if factored_sum(v).is_some_and(|(r, _)| r.is_negative()))
+                };
+                negative_factored(t) || matches!(t, Ex::Add(ts) if ts.iter().any(negative_factored))
+            })
+            && ts.iter().any(|t| {
+                let kept = matches!(t, Ex::Mul(v) if factored_sum(v)
+                    .is_some_and(|(r, inner)| !r.is_zero() && !unfactors(&r, inner, cx)));
+                !kept && signed_zero_null(t, true, cx)
+            })
+    };
+    let mut after: Vec<Ex> = old.to_vec();
+    after[i] = new.clone();
+    let settled_after = settled(&after);
+    if settled(old) != settled_after {
+        flag("b1_reason_settled_by_others");
+    }
+    // The members the replacement inserts, as the flatten spreads them: a sum's terms, a factored
+    // sum's terms scaled where it unfactors (as `add`'s flatten decides it), else itself.
+    let inserted: Vec<Ex> = match new {
+        Ex::Add(ws) => ws.clone(),
+        Ex::Mul(w) => match factored_sum(w) {
+            Some((r, inner)) if unfactors(&r, inner, cx) || (r.is_negative() && settled_after) => {
+                let scaled: Option<Vec<Ex>> = inner.iter().map(|t| scale_term(t, &r, cx)).collect();
+                match scaled {
+                    Some(s) => s,
+                    None => {
+                        flag("b1_reason_new_unscalable");
+                        vec![new.clone()]
+                    }
+                }
+            }
+            _ => vec![new.clone()],
+        },
+        _ => vec![new.clone()],
+    };
+    if inserted.iter().any(special) {
+        flag("b1_reason_new_special");
+    }
+    if special(&old[i]) {
+        flag("b1_reason_old_special");
+    }
+    if old.iter().enumerate().any(|(j, t)| j != i && special(t)) {
+        flag("b1_reason_bag_special");
+    }
+    // Literals: one entering a bag without one stands as the bag's literal; two meet in the
+    // literal partition (and a zero literal is the zero-sign logic's).
+    let lit = |t: &Ex| matches!(t, Ex::Num(_));
+    let kept_lits = old
+        .iter()
+        .enumerate()
+        .filter(|(j, t)| *j != i && lit(t))
+        .count();
+    let new_lits = inserted.iter().filter(|t| lit(t)).count();
+    if new_lits > 0 && kept_lits + new_lits >= 2 {
+        flag("b1_reason_literal_merge");
+    }
+    if inserted
+        .iter()
+        .any(|t| matches!(t, Ex::Num(r) if r.is_zero()))
+    {
+        flag("b1_reason_zero_literal");
+    }
+    if lit(&old[i]) {
+        flag("b1_reason_old_literal");
+    }
+    let mut items: Vec<Ex> = old
+        .iter()
+        .enumerate()
+        .filter(|(j, _)| *j != i)
+        .map(|(_, t)| t.clone())
+        .collect();
+    items.extend(inserted.iter().cloned());
+    if in_ground(&items, cx) {
+        flag("b1_reason_ground");
+    }
+    // ... and over the flattened items, as the re-run a spliced literal triggers reads it
+    // (`push_term`): a literal the replacement lands beside the kept members can turn it.
+    if settled(old) != settled(&items) {
+        flag("b1_reason_settled_by_others_flat");
+    }
+    let others: Vec<(Coef, Ex)> = old
+        .iter()
+        .enumerate()
+        .filter(|(j, _)| *j != i)
+        .map(|(_, t)| term_split(t.clone(), view))
+        .collect();
+    let ins: Vec<(Coef, Ex)> = inserted
+        .iter()
+        .map(|t| term_split(t.clone(), view))
+        .collect();
+    // What the inserted members do among themselves is a small sum the fast path builds on its
+    // own; what they do WITH the kept members is the bag's, and hands the rebuild back.
+    if ins.iter().any(|(_, k)| others.iter().any(|(_, o)| o == k)) {
+        flag("b1_reason_like_term");
+    }
+    let qualifies = |k: &Ex| {
+        !k.contains_const() && matches!(k, Ex::Mul(_) | Ex::Pow(..) | Ex::Fun(..)) && holds_sum(k)
+    };
+    let sig_hit = ins.iter().any(|(_, k)| {
+        qualifies(k) && {
+            let s = leaf_sig(k);
+            others.iter().any(|(_, o)| qualifies(o) && leaf_sig(o) == s)
+        }
+    });
+    if sig_hit {
+        flag("b1_reason_sign_blind");
+    }
+    let mags: Vec<Coef> = others
+        .iter()
+        .chain(ins.iter())
+        .map(|(c, _)| c.abs())
+        .collect();
+    // A unanimous magnitude other than 1 is a content the sum extracts (`whole_primitive_sum`).
+    if mags.len() >= 2 && mags.windows(2).all(|w| w[0] == w[1]) && !mags[0].is_one() {
+        flag("b1_reason_content");
+    }
+    // A shared number (`group_shared_numbers`): an inserted member's magnitude meeting a kept one's.
+    let magnitude = |t: &Ex, c: &Coef| -> Option<Coef> {
+        if const_owns_coefficient(t)
+            || is_inf_carrying(t)
+            || matches!(t, Ex::Mul(v) if factored_sum(v).is_some())
+        {
+            return None;
+        }
+        let m = c.abs();
+        (!m.is_one() && !m.is_zero()).then_some(m)
+    };
+    let kept_mags: Vec<Coef> = old
+        .iter()
+        .enumerate()
+        .filter(|(j, _)| *j != i)
+        .zip(&others)
+        .filter_map(|((_, t), (c, _))| magnitude(t, c))
+        .collect();
+    if inserted
+        .iter()
+        .zip(&ins)
+        .filter_map(|(t, (c, _))| magnitude(t, c))
+        .any(|m| kept_mags.contains(&m))
+    {
+        flag("b1_reason_shared_numbers");
+    }
+    // The orientation a content-1 sum takes: flipped where negating every term pays more than the
+    // wrapper's sign (`orientation_decided`, `Wrapper::Flipped`); a tie goes to the tie-breaks.
+    let mut delta: Option<i128> = Some(mu_sign() as i128);
+    for t in &items {
+        delta = match (delta, negate_term(t, cx)) {
+            (Some(d), Some(n)) => {
+                Some(d + complexity(&n, view) as i128 - complexity(t, view) as i128)
+            }
+            _ => None,
+        };
+    }
+    match delta {
+        Some(d) if d < 0 => flag("b1_reason_orientation_flip"),
+        Some(0) => flag("b1_reason_orientation_tie"),
+        _ => {}
+    }
+    let kept: Vec<&Ex> = old
+        .iter()
+        .enumerate()
+        .filter(|(j, _)| *j != i)
+        .map(|(_, t)| t)
+        .collect();
+    // LOCALITY, read off the full constructor's output (exact): `exact` -- every kept member
+    // stands in `out` untouched and in order (the rest is what the inserted members became, their
+    // own small sum); `literal` -- so does every kept member but the bag's literal, which the
+    // inserted literal merged with (one partition sum); otherwise not local (a member the
+    // replacement does not touch changed: content, orientation, a merge or a group with it).
+    let kept_in_order = |w: &[Ex], skip_literals: bool| {
+        let mut k = 0usize;
+        let wanted: Vec<&&Ex> = kept
+            .iter()
+            .filter(|t| !(skip_literals && matches!(***t, Ex::Num(_))))
+            .collect();
+        for x in w {
+            if k < wanted.len() && x == *wanted[k] {
+                k += 1;
+            }
+        }
+        k == wanted.len()
+    };
+    let locality = match out {
+        Ex::Add(w) if kept_in_order(w, false) => "exact",
+        Ex::Add(w) if kept_in_order(w, true) => "literal",
+        Ex::Add(_) => "nonlocal",
+        _ => "wrapped",
+    };
+    if locality == "nonlocal" && reason.is_none() && std::env::var_os("FX85_DUMP").is_some() {
+        static DUMPED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        if DUMPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 12 {
+            let w: &[Ex] = match out {
+                Ex::Add(w) => w,
+                _ => &[],
+            };
+            let missing: Vec<&&Ex> = kept.iter().filter(|t| !w.contains(t)).collect();
+            let fresh: Vec<&Ex> = w.iter().filter(|x| !kept.contains(x)).collect();
+            eprintln!(
+                "B1 MISSED i={i} kept={} out={}\n  missing kept={missing:?}\n  new in out={fresh:?}\n  inserted={inserted:?}",
+                kept.len(),
+                w.len()
+            );
+        }
+    }
+    if inserted.len() > 1 {
+        crate::counters::bump("b1_splices", 1);
+        crate::counters::bump("b1_splice_inserted", inserted.len() as u64);
+    }
+    // (locality, whether a planned condition flagged it): the counters and their members.
+    let (class, members) = match (locality, reason.is_some()) {
+        ("exact", false) => ("b1_exact_clear", "b1_exact_clear_members"),
+        ("exact", true) => ("b1_exact_flagged", "b1_exact_flagged_members"),
+        ("literal", false) => ("b1_literal_clear", "b1_literal_clear_members"),
+        ("literal", true) => ("b1_literal_flagged", "b1_literal_flagged_members"),
+        ("nonlocal", false) => ("b1_nonlocal_clear", "b1_nonlocal_clear_members"),
+        ("nonlocal", true) => ("b1_nonlocal_flagged", "b1_nonlocal_flagged_members"),
+        (_, false) => ("b1_wrapped_clear", "b1_wrapped_clear_members"),
+        (_, true) => ("b1_wrapped_flagged", "b1_wrapped_flagged_members"),
+    };
+    crate::counters::bump(class, 1);
+    crate::counters::bump(members, old.len() as u64);
+    crate::counters::bump("b1_inserted_members", inserted.len() as u64);
+    if let Some(r) = reason {
+        crate::counters::bump(r, 1);
     }
 }

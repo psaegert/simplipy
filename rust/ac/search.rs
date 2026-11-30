@@ -174,12 +174,15 @@ fn search(
     // answer is a valley a second call finds nothing below -- but only from an answer no round of
     // this call has started from (`searched`, WHERE IT ENDS in the module docs): a round from a
     // state already searched from repeats that round. Answers only fall, so the restarts end.
+    crate::count!("search_calls", 1);
     let mut answer = read_back(&fix, pass, max_passes);
     let mut best = fix;
     let mut spent = 0usize;
     loop {
         // This round starts from `best`.
         searched.insert(best.clone());
+        crate::count!("search_rounds", 1);
+        crate::count!("search_round_state_nodes", crate::counters::nodes(&best));
         // The whole states, cheapest first; a state two moves rebuild alike is tried once, and
         // a move that rebuilds the best itself not at all. A round's pairs of terms come in its
         // second phase, after every other move found nothing ([`Groups`]).
@@ -209,8 +212,10 @@ fn search(
             // stands as a factor of a term, `x1^2 + 3*x1 + 2` offers no `x1*(x1 + 3) + 2`, while a factoring whose
             // sum cancels across a quotient is the state it is rebuilt into.
             let nested = crate::ac::expr::own_power_nestings(&best, pass.cx);
+            crate::count!("search_sites", sites.len());
             for (path, moved) in sites {
                 let rebuilt = rebuild(&best, &path, moved, pass.cx);
+                crate::count!("search_rebuilds", 1);
                 if rebuilt != best
                     && crate::ac::expr::own_power_nestings(&rebuilt, pass.cx) <= nested
                     && seen.insert(rebuilt.clone())
@@ -218,6 +223,7 @@ fn search(
                     round.push((complexity(&rebuilt, view), rebuilt));
                 }
             }
+            crate::count!("search_candidates", round.len());
             round.sort_by_key(|(mu, _)| *mu);
             for (_, rebuilt) in round {
                 if spent >= budget {
@@ -225,6 +231,7 @@ fn search(
                     return answer;
                 }
                 spent += 1;
+                crate::count!("search_descents", 1);
                 let cur = descend(rebuilt, pass, max_passes);
                 // A candidate is compared as the root's landing reads it (`confine.sibling`): a
                 // move that multiplies out `rootn(x1, 2)*(rootn(x1, 2) + 1)` reaches
@@ -247,6 +254,7 @@ fn search(
         }
         match accepted {
             Some((cur, read)) => {
+                crate::count!("search_accepted", 1);
                 best = cur;
                 if ordered_below(&read, &answer, view) {
                     answer = read;
@@ -254,7 +262,10 @@ fn search(
             }
             // `best` is in `searched` (this round started from it), so a new answer is one that
             // differs from it.
-            None if !searched.contains(&answer) => best = answer.clone(),
+            None if !searched.contains(&answer) => {
+                crate::count!("search_restarts", 1);
+                best = answer.clone()
+            }
             None => return answer,
         }
     }
@@ -391,11 +402,20 @@ fn rebuild(e: &Ex, path: &[usize], moved: Ex, cx: &Cx) -> Ex {
         Ex::Add(v) => {
             let mut items = v.clone();
             items[i] = rebuild(&v[i], rest, moved, cx);
-            add(items, cx)
+            crate::count!("rebuild_add_calls", 1);
+            crate::count!("rebuild_add_members", v.len());
+            #[cfg(feature = "search-counters")]
+            let new = items[i].clone();
+            let out = add(items, cx);
+            #[cfg(feature = "search-counters")]
+            crate::ac::expr::b1_classify(v, i, &new, &out, cx);
+            out
         }
         Ex::Mul(v) => {
             let mut items = v.clone();
             items[i] = rebuild(&v[i], rest, moved, cx);
+            crate::count!("rebuild_mul_calls", 1);
+            crate::count!("rebuild_mul_members", v.len());
             mul(items, cx)
         }
         // `atan2` is rebuilt from its arguments' members (`expr::atan2_of`), as the parse and the

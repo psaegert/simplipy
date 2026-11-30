@@ -623,9 +623,11 @@ impl Engine {
         } else {
             &ctx.cert_scratch[reading]
         };
+        crate::count!("cert_fin_calls", 1);
         if let Some(&b) = scratch.borrow().get(&flat) {
             return b;
         }
+        crate::count!("cert_fin_misses", 1);
         let table_only = flat.iter().all(|&t| self.tokens.is_table_id(t));
         if table_only {
             let cache = if mult {
@@ -699,6 +701,8 @@ impl Engine {
         let view = self.view(ctx);
         let bare = Cx::bare(&view);
         let flat = to_prefix(e, &bare);
+        #[cfg(feature = "search-counters")]
+        crate::counters::bump_distinct("cert_zsn_calls", "cert_zsn_distinct", &flat);
         let strs = self.resolve_seq(&flat, ctx);
         crate::interval::zero_set_null_generic_const(&strs, &self.operators, f64)
     }
@@ -2209,6 +2213,7 @@ impl Engine {
         fold_tr: bool,
         suppressed: Option<&FxHashSet<usize>>,
     ) -> (SimplifyCtx, Option<Ex>) {
+        crate::count!("calls", 1);
         // The RECALL switch is DERIVED from the mode, once, here -- every layer below
         // this line already speaks `wildcard_all` and is untouched. Deriving it (rather
         // than taking it as a second parameter beside the mode) is what makes "which set
@@ -2453,6 +2458,7 @@ impl Engine {
             let mut searched: rustc_hash::FxHashSet<Ex> = rustc_hash::FxHashSet::default();
             let mut ended = false;
             for _ in 0..max_passes.max(1) {
+                crate::count!("outer_rounds", 1);
                 let explored = crate::ac::search::explore(
                     current,
                     &pass,
