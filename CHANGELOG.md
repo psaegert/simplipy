@@ -341,6 +341,24 @@ organised by who you are, then the highlights, then every change in detail.
   sum or a product of three to six of the recorded fold outputs and input literals (the 64 most
   recent in the trace, three a side): an expansion's coefficient, the exact sum of five products
   the folds wrote, reads as those five folds.
+- **The monitor's reading of a fold is the same whatever the fold log spells (FX-83).** Each number a
+  fold wrote is read as one number, the exact value of the operations that built it, so a fold that
+  writes a product of two literals and one that writes the product's exact value as a long literal
+  read alike, and the parts of the answer are found on that reading. The monitor holds an answer to
+  two kinds of step, each by ruling 24's per-step guarantee: each fold that rounds a number is a step
+  of its own, and the engine's algebra is one step, judged with every number it built at its exact
+  value. The reals are read on the answer so read, float64's events on the answer as written, and an
+  event refuses only where the answer so read, its numbers at the doubles of their exact values, has
+  it too: events that only a built number's rounding produces are left to the fold. An event both
+  share still refuses (pred 51160, whose answer leaves float64's range where its input does not,
+  J-5). A number that is both an input literal and a fold's output is read either way, a fraction a
+  fold wrote whose divisor the answer merged into a quotient around it is read with that divisor,
+  and an integer beyond 2^53 held between folds is read like any other built number.
+- **The monitor holds a step as the rule it instantiates.** Where the judge refuses a step as an
+  instance, each subterm with a variable that its two sides share is read as a slot, and where the
+  judge holds that rule, the step holds: a slot ranges over every value, so the rule holds at every
+  instance. `1/exp(A) -> exp(-A)`, refused for an undecided measure of float64's extension inside
+  A, holds as `inv(exp(_0)) -> exp(-_0)`. Where the rule is not held, the instance's verdict stands.
 - **The engine records its folds beside its rule steps.** `_core.ac_simplify_trace` returns,
   beside the answer and the rule steps, every fold of the call as the ground rule
   `op(operands) -> written`: the literals a product's coefficient or a sum's constant term
