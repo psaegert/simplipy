@@ -1974,46 +1974,66 @@ def test_the_trace_records_each_fold_as_a_ground_rule() -> None:
 def test_the_monitor_reads_a_fold_as_a_step() -> None:
     # The answer distributes 27.94*(x1 + 0.2857*x2) and folds the two literals into float64's product
     # of their doubles, 7.981907865777503: refuted in the reals as written, it reads as the engine's
-    # exact algebra once the folded number is read as the numbers it was folded from, and the fold
-    # is the ground rule `27.94*0.2857 -> 7.981907865777503`, which f64 holds
+    # exact algebra once the folded number is read as one number, the exact product of the numbers
+    # it was folded from, and the fold is the ground rule `27.94*0.2857 -> 7.981907865777503`, which
+    # f64 holds
+    from fractions import Fraction
+
     from simplipy.verify import _contract, _monitor
 
     def held(rules):
         return [_contract.judged_reading(judge_rule(lhs, rhs), 'strict') for lhs, rhs in rules]
 
+    def exactly(v):
+        return f'{v.numerator}/{v.denominator}'
+
     lhs = '* 27.940055475362794 + ?1 * 0.2856797429345068 ?2'.split()
     rhs = '+ * 27.940055475362794 ?1 * 7.981907865777503 ?2'.split()
     fold = ('*', [['0.2856797429345068'], ['27.940055475362794']], ['7.981907865777503'])
-    read_lhs, read, used = _monitor._unfolded(lhs, rhs, [fold])
-    assert read_lhs == lhs and len(used) == 1, (read_lhs, used)
-    assert read == '+ * 27.940055475362794 ?1 * * 0.2856797429345068 27.940055475362794 ?2'.split()
+    [read] = _monitor._unfolded(lhs, rhs, [fold])
+    # each side as written, and as the reals read it
+    assert read.spelled(read.lhs, 'lhs') == lhs and read.spelled(read.rhs, 'rhs') == rhs
+    reals = read.spelled(read.rhs, 'reals')
+    product = Fraction('0.2856797429345068') * Fraction('27.940055475362794')
+    assert reals == ['+', '*', '27.940055475362794', '?1', '*', exactly(product), '?2'], reals
+    assert len(read.used) == 1, read.used
     assert judge_rule(lhs, rhs)['verdict'] == 'KILL'
-    assert judge_rule(lhs, read)['verdict'] in ('CERTIFIED', 'ENGINE-MISALIGN')
-    assert True in held(_monitor._fold_rules(used[0]))
+    assert judge_rule(lhs, reals)['verdict'] in ('CERTIFIED', 'ENGINE-MISALIGN')
+    assert True in held(_monitor._fold_rules(read.used[0]))
     # a number the fold did not write is no fold's
     assert True not in held(_monitor._fold_rules(('*', fold[1], ['7.981907865777504'])))
-    # a literal the engine read at its double is read so on the input's side too
+    # a literal the engine read at its double is read so on the input's side too: one number on
+    # both sides
     long = ('literal', [['5.8620137538424231e-5']], ['5.862013753842423e-5'])
-    read_lhs, read, used = _monitor._unfolded(['*', '5.8620137538424231e-5', '?0'],
-                                              ['*', '5.862013753842423e-5', '?0'], [long])
-    assert read_lhs == read == ['*', '5.862013753842423e-5', '?0'], (read_lhs, read)
+    [read] = _monitor._unfolded(['*', '5.8620137538424231e-5', '?0'],
+                                ['*', '5.862013753842423e-5', '?0'], [long])
+    assert read.lhs == read.rhs, (read.lhs, read.rhs)
+    assert read.spelled(read.lhs, 'reals') == ['*', '5.862013753842423e-5', '?0']
+    assert read.spelled(read.lhs, 'lhs') == ['*', '5.8620137538424231e-5', '?0']
     # a number the engine held exactly between two folds (the square's folded coefficient times
-    # 0.6483799169849713, written at its double by a fold of its own) is read as the product it is
+    # 0.6483799169849713, written at its double by a fold of its own) is read as the product it is,
+    # one number
     lhs = '* 0.6483799169849713 pow * 0.003403449125649549 ?0 2'.split()
     rhs = '* 7.51048669163285e-6 pow ?0 2'.split()
     folds = [('*', [['0.003403449125649549'], ['0.003403449125649549']], ['1.158346595088468e-5']),
              ('literal', [['7.510486691632850460235499409684e-6']], ['7.51048669163285e-6'])]
-    read_lhs, read, used = _monitor._unfolded(lhs, rhs, folds)
-    assert read == ('* * * 0.003403449125649549 0.003403449125649549 0.6483799169849713 '
-                    'pow ?0 2').split(), read
-    assert len(used) == 2 and all(True in held(_monitor._fold_rules(f)) for f in used)
-    assert judge_rule(lhs, read)['verdict'] in ('CERTIFIED', 'ENGINE-MISALIGN')
+    [read] = _monitor._unfolded(lhs, rhs, folds)
+    coefficient = Fraction('0.6483799169849713') * Fraction('0.003403449125649549') ** 2
+    assert read.spelled(read.rhs, 'reals') == ['*', exactly(coefficient), 'pow', '?0', '2']
+    assert len(read.used) == 2 and all(True in held(_monitor._fold_rules(f)) for f in read.used)
+    assert judge_rule(lhs, read.spelled(read.rhs, 'reals'))['verdict'] in ('CERTIFIED', 'ENGINE-MISALIGN')
+    # FX-83: the reading is the same whatever the fold log spells. The same answer, its coefficient
+    # logged as the fold of the two numbers it multiplies (`*`), reads as the same one number
+    folds = [folds[0], ('*', [['0.6483799169849713'], ['1.158346595088468e-5']], ['7.51048669163285e-6'])]
+    [spelled_apart] = _monitor._unfolded(lhs, rhs, folds)
+    assert spelled_apart.spelled(spelled_apart.rhs, 'reals') == read.spelled(read.rhs, 'reals')
     # an expansion's coefficient: the engine holds the signed sum of five products the folds wrote
-    # exactly, then writes it at its double; the coefficient reads as those five folds
+    # exactly, then writes it at its double; the coefficient reads as those five folds, one number,
+    # the exact sum of the exact products (no product, and not the sum, is a double)
     from decimal import Decimal, localcontext
-    from fractions import Fraction
-    pairs = [('0.1234567', '1.1'), ('0.2345678', '2.2'), ('0.3456789', '3.3'),
-             ('0.4567891', '4.4'), ('0.5678912', '5.5')]
+    pairs = [('0.1234567891234567', '1.123456789012345'), ('0.2345678912345678', '2.234567890123456'),
+             ('0.3456789123456789', '3.345678901234567'), ('0.4567891234567891', '4.456789012345678'),
+             ('0.5678912345678912', '5.567890123456789')]
     signs = [1, 1, -1, 1, 1]
     written = [repr(float(Fraction(float(a)) * Fraction(float(b)))) for a, b in pairs]
     with localcontext() as ctx:
@@ -2025,9 +2045,13 @@ def test_the_monitor_reads_a_fold_as_a_step() -> None:
     lhs, rhs = ['*'] + term + ['?0'], ['*', repr(float(exact)), '?0']
     folds = [('*', [[a], [b]], [w]) for (a, b), w in zip(pairs, written)]
     folds.append(('literal', [[format(exact, 'f')]], [repr(float(exact))]))
-    read_lhs, read, used = _monitor._unfolded(lhs, rhs, folds)
-    assert len(used) == 6 and all(True in held(_monitor._fold_rules(f)) for f in used), used
-    assert judge_rule(lhs, read)['verdict'] in ('CERTIFIED', 'ENGINE-MISALIGN'), read
+    [read] = _monitor._unfolded(lhs, rhs, folds)
+    assert len(read.used) == 6 and all(True in held(_monitor._fold_rules(f)) for f in read.used), read.used
+    reals = read.spelled(read.rhs, 'reals')
+    exact_sum = sum(s * Fraction(a) * Fraction(b) for s, (a, b) in zip(signs, pairs))
+    assert reals == ['*', exactly(exact_sum), '?0'], reals
+    assert judge_rule(lhs, rhs)['verdict'] == 'KILL'
+    assert judge_rule(lhs, reals)['verdict'] in ('CERTIFIED', 'ENGINE-MISALIGN'), reals
 
 
 def test_the_monitor_reads_a_quotient_fold_as_float64_divides() -> None:
@@ -2075,6 +2099,193 @@ def test_the_monitor_reads_a_number_by_the_first_fold_that_wrote_it() -> None:
     assert len(written) == len(set(written)), folds
     assert not any(f[0] in ('*', '+') and f[2][0].lstrip('-').isdigit() for f in folds), folds
     assert judge_pair(list(x), list(answer), mode='strict', engine=engine)[0] == 'OK'
+
+
+@pytest.fixture(scope='module')
+def census_engine():
+    """The census engine (acj-5-4-llm, legacy), whose strict answers FX-83's rows are."""
+    from simplipy.asset_manager import get_path
+    return legacy_from_config(get_path('acj-5-4-llm', install=True))
+
+
+def _census_answer(engine, x, expected):
+    x = x.split()
+    answer = engine.simplify(list(x), mode='strict')
+    assert answer == expected.split(), answer
+    return x, answer
+
+
+def test_the_monitor_reads_a_number_an_input_literal_and_a_fold_both_wrote(census_engine) -> None:
+    # FX-83, gt 5359: the fold 0.555392023459759*3.2419082809 writes 1.80053, which is also the
+    # input's literal. The answer's inner 1.80053 is the fold's and its outer one the input's; each
+    # occurrence is read either way, and the answer holds where one reading does. Read as the
+    # input's alone, the reals refute it (its inner number is no input literal there).
+    x, answer = _census_answer(
+        census_engine,
+        '/ + + / * 0.555392023459759 + * 1.80053 x1 3.2419082809 log x1 * 1.0 sin x1 1.80053 x1',
+        '/ + sin x1 + / + * 0.9999999999999999 x1 1.80053 log x1 1.80053 x1')
+    assert judge_pair(x, answer, mode='strict', engine=census_engine)[0] == 'OK'
+
+
+def test_the_monitor_reads_a_fraction_with_the_divisor_the_answer_merged(census_engine) -> None:
+    # FX-83, pred 14330: the fold `pow 8.130606883358005e-16 -1` writes the fraction
+    # 2459840979513677/2, and the answer merges its divisor 2 into a quotient around the product its
+    # numerator multiplies. The numerator is read with that divisor, the exact reciprocal times 2:
+    # so read, the reals no longer refute the answer (they reach no answer on its measure, so the
+    # monitor leaves it unscored rather than refused)
+    from fractions import Fraction
+
+    from simplipy.verify import _contract, _monitor
+    x, answer = _census_answer(
+        census_engine,
+        '* * 0.6461797148963758 neg rootn v2 4 pow log / / + v1 v2 pow * 9.333423834874512e-06 * v2 - v2 '
+        '-267.08498843343745 3 / pow * v1 pow * atan v1 pow atan v2 2 2 3 + -0.17488667330247237 v2 4',
+        '* -0.6461797148963758 * pow log / * 2459840979513677 * + v1 v2 * - v2 0.17488667330247237 * inv '
+        'pow v1 3 * inv pow v2 3 * inv pow atan v1 6 * inv pow atan v2 12 inv pow + v2 267.08498843343745 3 '
+        '2 4 rootn v2 4')
+    lhs, rhs = _monitor._as_rule(x, answer, census_engine)
+    _, folds = _monitor._trace(x, 'strict', census_engine)
+    [read] = _monitor._unfolded(lhs, rhs, folds)
+    reciprocal = 1 / Fraction('9.333423834874512e-6') ** 3
+    numerator = reciprocal * 2
+    assert f'{numerator.numerator}/{numerator.denominator}' in read.spelled(read.rhs, 'reals')
+    with _contract.limits_off():
+        assert judge_rule(read.spelled(read.lhs, 'reals'), read.spelled(read.rhs, 'reals'))['verdict'] != 'KILL'
+    assert judge_pair(x, answer, mode='strict', engine=census_engine)[0] == 'UNSCORED'
+
+
+def test_the_monitor_finds_an_answers_parts_whatever_its_folds_spell(census_engine) -> None:
+    # FX-83, pred 86250: the coefficient 0.03040136944083501, logged by base as one long literal and
+    # by the R3 engine as the fold of two literals, is one number either way, so the changed part
+    # that holds as a step is found alike: the answer is OK
+    x, answer = _census_answer(
+        census_engine,
+        '- + * -1.1392491720785511 x_1 / * 0.00536693177087456 - * 15.314313688945921 x_0 5.6645716283963499 '
+        '* - * 0.10863073424275958 x_1 3.355760915186863e-5 + + * -0.82403611173488419 x_1 * 0.8109348752801244 '
+        'x_2 0.005141612049957872 0.56197287571477456',
+        '- - * - 0.03040136944083501 * 0.08219087668634305 x_0 * inv - + * 0.8109348752801244 x_2 '
+        '0.005141612049957872 * 0.8240361117348842 x_1 inv - 3.355760915186863e-5 * 0.10863073424275958 x_1 '
+        '* 1.1392491720785511 x_1 0.5619728757147746')
+    verdict, detail = judge_pair(x, answer, mode='strict', engine=census_engine)
+    assert verdict == 'OK' and 'the changed part' in detail, detail
+
+
+def test_the_monitor_holds_a_steps_rule_where_its_instance_is_undecided(census_engine) -> None:
+    # FX-83, pred 104330: the step `inv exp A -> exp neg A` is refused as an instance (an undecided
+    # measure of float64's extension inside A) and holds as `inv exp _0 -> exp neg _0`, so the
+    # answer is no longer refused at the step: so read, the reals reach no answer on its measure
+    x, answer = _census_answer(
+        census_engine,
+        '/ * 0.002232634402094967 * * 0.04396188036343081 v1 * neg v1 pow v2 2 - / v2 exp neg * '
+        '-2.039584698817369 abs / + v1 / v2 pow * -4822.320738494476 pow v1 2 5 v2 v1',
+        '/ * -9.815080648017881e-5 * pow v1 2 pow v2 2 - * v2 exp * -2.039584698817369 abs - / inv pow v1 '
+        '10 2607837117150583000 / v1 v2 v1')
+    verdict, detail = judge_pair(x, answer, mode='strict', engine=census_engine)
+    assert verdict == 'UNSCORED' and 'the step' not in detail, detail
+
+
+def test_the_monitor_holds_pred_107910_under_ruling_24(census_engine) -> None:
+    # FX-83, pred 107910, held under ruling 24 ("the guarantee is per step"). Where the input's
+    # float64 divisor is exactly 0, on the run v1 = -8.564643120481014 ... -8.564643120481010, the
+    # input is +inf and the answer -inf: ruling 32 does not promise an infinity's sign at an
+    # isolated pole. At the neighbouring double -8.564643120481016 the input is finite (2.78e13) and
+    # the answer -inf: the folded constant 2.045988038522488 (1 + 1/0.956033877225357) moves the
+    # answer's pole by a double, a held step's rounding that the operation around the changed part
+    # turns into a change of kind. That is the answer's context, not a step's own points, so the
+    # changed part that holds as a step decides: OK
+    x, answer = _census_answer(
+        census_engine,
+        '/ + v1 / sin pow v1 2 / - rootn rootn pow v1 2 3 2 / + v1 / v1 0.956033877225357 v1 * '
+        '-0.013871801022398812 v1 v1',
+        '+ / * sin pow v1 2 inv - 2.045988038522488 abs rootn v1 3 72.08869262075623 1')
+    verdict, detail = judge_pair(x, answer, mode='strict', engine=census_engine)
+    assert verdict == 'OK' and 'the changed part' in detail, detail
+
+
+def test_the_monitor_gives_pred_79450_one_verdict_whatever_the_log_spells(census_engine) -> None:
+    # FX-83, pred 79450: base wrote 0.8522999005978709^3 as the exact value's nearest double,
+    # 0.619123535045346 (a `literal` fold of the 48-digit value), the R3 engine as float64's pow,
+    # 0.6191235350453459 (a `ground` fold). One double next to the answer's pole, v1 =
+    # 1.270899893520316, tells the two answers apart: base's is +4.66e14 against the input's
+    # -2.96e14 (a sign, which float64's rounding near a pole may give), the R3 answer +inf (a change
+    # of kind). Both read as the same exact number, and the R3 answer's +inf is no event the reading
+    # shares: one verdict, OK.
+    from simplipy.verify import _contract, _monitor
+    x = ('- * * 0.9999993313283403 exp v1 / + v1 / * -0.040201062539725815 rootn + v1 / v1 + v1 atan v1 4 + v1 '
+         'pow * -0.8522999005978709 v1 3 v1 cos * 77.48648765872737 * 181.84933613736328 v1')
+    shared = ('- * exp v1 + * 0.040201035658414604 * rootn * v1 + inv + v1 atan v1 1 4 * inv pow v1 2 inv - * '
+              '{} pow v1 2 1 0.9999993313283403 cos * 14090.866340355566 v1')
+    x, tip = _census_answer(census_engine, x, shared.format('0.6191235350453459'))
+    assert judge_pair(x, tip, mode='strict', engine=census_engine)[0] == 'OK'
+    base = shared.format('0.619123535045346').split()
+    product = ('*', [['77.48648765872737'], ['181.84933613736328']], ['14090.866340355566'])
+    coefficient = ('*', [['0.040201062539725815'], ['0.9999993313283403']], ['0.040201035658414604'])
+    base_folds = [('literal', [['-0.619123535045345953791942902756351290825905454829']], ['-0.619123535045346']),
+                  product, coefficient,
+                  ('literal', [['0.0402010356584146048580421010148445']], ['0.040201035658414604'])]
+    _, tip_folds = _monitor._trace(x, 'strict', census_engine)
+    assert ('ground', (('pow', '0.8522999005978709', '3'),), ('0.6191235350453459',)) in \
+        [(op, tuple(map(tuple, ops)), tuple(w)) for op, ops, w in tip_folds], tip_folds
+    lhs, rhs_tip = _monitor._as_rule(x, tip, census_engine)
+    _, rhs_base = _monitor._as_rule(x, base, census_engine)
+    [read_tip] = _monitor._unfolded(lhs, rhs_tip, tip_folds)
+    [read_base] = _monitor._unfolded(lhs, rhs_base, base_folds)
+    assert read_tip.spelled(read_tip.rhs, 'reals') == read_base.spelled(read_base.rhs, 'reals')
+    with _contract.limits_off():
+        written = _contract.judge_rule(lhs, rhs_base)
+    assert _monitor._with_folds(lhs, rhs_base, written, base_folds, 'strict', census_engine, True,
+                                'VIOLATION', '')[0] == 'OK'
+
+
+def test_the_monitor_refuses_an_algebra_event_the_reading_shares(census_engine) -> None:
+    # FX-83: an event of the answer as written refuses where the answer read with its numbers at
+    # their exact values has it too; that is the algebra's, not a fold's rounding. pred 51160: the
+    # engine distributes (1.997942621985803e-05*(x3 + 1325.97...))^4 to
+    # 1.593426542119883e-19*(x3 + 1325.97...)^4, which leaves float64's range past |x3| ~ 1.3e77
+    # where the input stays finite to ~6.5e81 (J-5). The reals hold the answer so read; float64's
+    # ANSWER-RANGE is in both readings, and the monitor refuses it (FX-84)
+    from simplipy.verify import _contract, _monitor
+    x, answer = _census_answer(
+        census_engine,
+        '* pow * 1.997942621985803e-05 - v3 -1325.9736634037247 4 * + -124.60935842111694 abs + '
+        '124.8139876254717 * -0.07875218061002014 - * -0.8202373048044367 v1 cos v1 - * v2 * v3 - - v1 '
+        '-6015.702601322397 v2 + 24514626310.076347 v3',
+        '* 1.593426542119883e-19 * pow + v3 1325.9736634037247 4 * - 124.60935842111694 abs + * '
+        '0.06459547637103513 v1 + * 0.07875218061002014 cos v1 124.8139876254717 + * v3 - + pow v2 2 1 * '
+        'v2 + v1 6015.702601322397 24514626310.076347')
+    lhs, rhs = _monitor._as_rule(x, answer, census_engine)
+    _, folds = _monitor._trace(x, 'strict', census_engine)
+    [read] = _monitor._unfolded(lhs, rhs, folds)
+    with _contract.limits_off():
+        written = judge_rule(lhs, rhs)
+        reals = judge_rule(read.spelled(read.lhs, 'reals'), read.spelled(read.rhs, 'reals'))
+    assert reals['verdict'] in _contract.HOLDS_IN_THE_REALS, reals['verdict']
+    assert 'ANSWER-RANGE' in written['f64_kinds'] and 'ANSWER-RANGE' in reals['f64_kinds']
+    verdict, detail = judge_pair(x, answer, mode='strict', engine=census_engine)
+    assert verdict == 'VIOLATION' and 'ANSWER-RANGE' in detail, detail
+
+
+def test_a_step_is_held_as_the_rule_it_instantiates() -> None:
+    # FX-83 (pred 104330): the instance `inv exp A -> exp neg A`, A spelled with a divisor
+    # `2607837117150583000`, is refused as an instance (float64's extension measure is undecided at
+    # the coincidence v1 = v2, inside A, which both sides share), and holds as the rule it
+    # instantiates, `inv exp _0 -> exp neg _0`: a slot ranges over every value, so a rule the judge
+    # holds holds at every instance. Only subterms with a variable that both sides share become
+    # slots; a number stays as written. Where the rule is not held, the instance's verdict stands.
+    from simplipy.verify import _contract, _monitor
+    a = '* 2.039584698817369 abs / - ?1 / * ?2 inv pow ?1 10 2607837117150583000 ?2'.split()
+    step = (['inv', 'exp'] + a, ['exp', 'neg'] + a)
+    instance = judge_rule(*step)
+    assert _contract.judged_reading(instance, 'strict') is not True, instance.get('tier')
+    assert _monitor._step_as_rule(*step) == (['inv', 'exp', '_0'], ['exp', 'neg', '_0'])
+    ruled = _monitor._rule_held(*step, 'strict')
+    assert ruled is not None and ruled['tier'] == 'core', ruled
+    assert _monitor._step_as_rule('pow * 2 ?0 3'.split(), '* 8 pow ?0 3'.split()) == \
+        ('pow * 2 _0 3'.split(), '* 8 pow _0 3'.split())
+    assert _monitor._step_as_rule('sin 2'.split(), 'cos 2'.split()) is None
+    # a rule the judge does not hold adds no hold: `sqrt((x0 + 1)^2) -> x0 + 1` is
+    # `rootn(_0^2, 2) -> _0`, false for _0 < 0
+    assert _monitor._rule_held('rootn pow + ?0 1 2 2'.split(), '+ ?0 1'.split(), 'strict') is None
 
 
 def test_the_monitor_passes_exact_algebra_float64_rounds_apart() -> None:
