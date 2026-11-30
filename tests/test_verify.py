@@ -2237,14 +2237,38 @@ def test_the_monitor_gives_pred_79450_one_verdict_whatever_the_log_spells(census
                                 'VIOLATION', '')[0] == 'OK'
 
 
-def test_the_monitor_refuses_an_algebra_event_the_reading_shares(census_engine) -> None:
-    # FX-83: an event of the answer as written refuses where the answer read with its numbers at
-    # their exact values has it too; that is the algebra's, not a fold's rounding. pred 51160: the
-    # engine distributes (1.997942621985803e-05*(x3 + 1325.97...))^4 to
-    # 1.593426542119883e-19*(x3 + 1325.97...)^4, which leaves float64's range past |x3| ~ 1.3e77
-    # where the input stays finite to ~6.5e81 (J-5). The reals hold the answer so read; float64's
-    # ANSWER-RANGE is in both readings, and the monitor refuses it (FX-84)
+def test_the_monitor_refuses_a_rule_step_ruling_44_binds() -> None:
+    # The monitor can still fail: a step that is not arithmetic (ruling 49) and whose answer alone
+    # leaves float64's range is refused, as ruling 44 binds it. The poisoned rule
+    # `exp(-0.1*x0) -> rootn(exp(x0), -10)`, which the engine writes `1/exp(x0)^0.1`, is +inf at
+    # x0 = -800 where the input is 5.5e34 (J-5): the judge refuses the instance in strict on that
+    # ground, the rule it instantiates (`_0` for x0) is refused too, and the answer is a VIOLATION
+    import yaml
+
     from simplipy.verify import _contract, _monitor
+    ops = yaml.safe_load(open(os.path.join(REPO, 'tests', 'fixtures', 'vocab32',
+                                           'config.yaml')))['operators']
+    eng = SimpliPyEngine(operators=ops, rules=[(('exp', '*', '-0.1', '?0'), ('rootn', 'exp', '?0', '-10'))])
+    src = ['exp', '*', '-0.1', 'x0']
+    answer = eng.simplify(list(src), mode='strict')
+    assert answer == ['inv', 'pow', 'exp', 'x0', '0.1'], answer
+    [(step_lhs, step_rhs)] = _monitor._trace(src, 'strict', eng)[0]
+    instance = judge_rule(list(step_lhs), list(step_rhs))
+    assert _contract.judged_reading(instance, 'strict') is not True, instance.get('tier')
+    assert instance.get('answer_range_refused') and 'ANSWER-RANGE' in instance['f64_kinds'], instance
+    assert _monitor._step_as_rule(step_lhs, step_rhs) == ('exp * -0.1 _0'.split(), 'inv pow exp _0 0.1'.split())
+    assert _monitor._rule_held(step_lhs, step_rhs, 'strict') is None
+    verdict, detail = judge_pair(src, answer, mode='strict', engine=eng)
+    assert verdict == 'VIOLATION' and 'the step' in detail, detail
+
+
+@pytest.mark.xfail(strict=True, reason="ruling 49: an arithmetic step's range point; the monitor reads it in 0.15.1")
+def test_the_monitor_admits_an_arithmetic_steps_range_point(census_engine) -> None:
+    # Ruling 49 (E1): pred 51160's answer distributes (1.997942621985803e-05*(x3 + 1325.97...))^4 to
+    # 1.593426542119883e-19*(x3 + 1325.97...)^4, which leaves float64's range past |x3| ~ 1.3e77
+    # where the input stays finite to ~6.5e81: a range point of an arithmetic step, where strict
+    # promises nothing of float64's value. The 0.15 monitor does not read ruling 49 and refuses it
+    # (stricter than the ruling); this flips when 0.15.1's judge reads the arithmetic step
     x, answer = _census_answer(
         census_engine,
         '* pow * 1.997942621985803e-05 - v3 -1325.9736634037247 4 * + -124.60935842111694 abs + '
@@ -2253,16 +2277,7 @@ def test_the_monitor_refuses_an_algebra_event_the_reading_shares(census_engine) 
         '* 1.593426542119883e-19 * pow + v3 1325.9736634037247 4 * - 124.60935842111694 abs + * '
         '0.06459547637103513 v1 + * 0.07875218061002014 cos v1 124.8139876254717 + * v3 - + pow v2 2 1 * '
         'v2 + v1 6015.702601322397 24514626310.076347')
-    lhs, rhs = _monitor._as_rule(x, answer, census_engine)
-    _, folds = _monitor._trace(x, 'strict', census_engine)
-    [read] = _monitor._unfolded(lhs, rhs, folds)
-    with _contract.limits_off():
-        written = judge_rule(lhs, rhs)
-        reals = judge_rule(read.spelled(read.lhs, 'reals'), read.spelled(read.rhs, 'reals'))
-    assert reals['verdict'] in _contract.HOLDS_IN_THE_REALS, reals['verdict']
-    assert 'ANSWER-RANGE' in written['f64_kinds'] and 'ANSWER-RANGE' in reals['f64_kinds']
-    verdict, detail = judge_pair(x, answer, mode='strict', engine=census_engine)
-    assert verdict == 'VIOLATION' and 'ANSWER-RANGE' in detail, detail
+    assert judge_pair(x, answer, mode='strict', engine=census_engine)[0] == 'OK'
 
 
 def test_a_step_is_held_as_the_rule_it_instantiates() -> None:
