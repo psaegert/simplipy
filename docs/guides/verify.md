@@ -370,11 +370,19 @@ comes from composing the two kinds of step, a built number's rounding magnified 
 around it, and the monitor does not check it: **events that only a built number's rounding
 produces are left to the fold**, which ruling 24 holds per step (near a pole, the double next to
 it can be finite in the input and infinite in the answer). An event both readings share is the
-algebra's and still refuses: the answer leaving float64's range where its input does not (J-5).
-A rule step the judge refuses as an instance holds where the judge holds the rule it
+algebra's and still refuses, as an answer leaving float64's range where its input does not
+(ruling 44). A rule step the judge refuses as an instance holds where the judge holds the rule it
 instantiates, each subterm with a variable that its two sides share a slot, which ranges over
 every value. Both the gate and the monitor carry poison self-tests (`selftest`) that must pass
 before their verdicts are trusted.
+
+**The monitor does not yet read ruling 49.** An arithmetic step keeps strict's float64 promise
+everywhere but at its exceptional points, a range point (E1) or a rounding pole (E2), where strict
+promises nothing about float64's value ([the formal semantics](../formal.md)). The 0.15 monitor
+does not tell an arithmetic step or its exceptional points apart, and refuses the events there as
+it refuses any other: pred 51160's answer, which leaves float64's range past |x3| ~ 1.3e77 where its
+input stays finite, and pred 40500's, whose pole a rounding zero moves, are refused. That is
+stricter than the ruling, never wider. 0.15.1 adds the reading.
 
 ## Promotion: `simplipy.promotion.promote`
 

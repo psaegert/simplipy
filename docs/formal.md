@@ -720,6 +720,48 @@ without the run. So $1/(-\sin x - 1) \to -1/(\sin x + 1)$ and $1/(-\cos x - 1) \
 f64 lane reads it; the deployed bar and the mint's rows read a point by its neighbouring doubles
 alone, a pre-filter that refuses more than the judge.
 
+**Arithmetic may move float64's exceptional points in `strict` (ruling 49)** [OPEN in 0.15 — the
+judge and the monitor do not yet read it; both refuse at these points, which is stricter, never
+wider]. An *arithmetic step* is a step true in the reals whose two sides differ only by the laws of
+arithmetic and of exponents applied to sums, differences, products, quotients, negations,
+reciprocals, absolute values, and powers and roots with numeric exponents (association and order,
+distribution and factoring, collecting like terms and powers, the power or root of a product or
+quotient, clearing or placing divisors); every other operation is applied on both sides to
+arguments equal in the reals. Who takes it does not matter: an engine law, a search move or a mined
+rule. A power with a symbolic exponent is an exponential, not arithmetic. An arithmetic step keeps
+`strict`'s float64 promise everywhere except at its *exceptional points*, which may fill regions
+near the range's edges:
+
+- (E1) a *range point*: an operation of either side gives an infinite result from finite operands
+  (overflow) or a zero from nonzero operands (underflow), with every value computed from such a
+  result (an infinity, a zero, a NaN such as $0 \cdot \infty$ or $\infty - \infty$). A value the
+  step is given (a slot, a variable, a fitted constant) that is infinite, zero or NaN is no range
+  point.
+- (E2) a *rounding pole*: a double at which float64 evaluates a divisor of either side (the second
+  argument of `/`, the argument of `inv`, the base of a power or root with a negative exponent) to
+  $\pm 0$ while the reals give that divisor a nonzero value there (the run around a real zero of the
+  divisor, above, less that zero's own double).
+
+At an exceptional point `strict` promises nothing about float64's value (an infinity, a NaN, a
+zero's sign included); the step stays true in the reals. Where the reals give a side no value at a
+double, the limit's reading above still decides, so an arithmetic step keeps a one-signed pole's
+infinity. Any regrouping of a product moves where float64 leaves its range
+($10^{200}\cdot(10^{200}\cdot 10^{-200})$ is $10^{200}$, $(10^{200}\cdot 10^{200})\cdot 10^{-200}$ is
+$+\infty$), and any rearrangement of a sum moves where cancellation makes an exact zero: a promise
+against it would forbid the algebra itself, as the rounding of a step's input, magnified around
+it, is no step's promise either. So $(0.25 x_0)^4 \to x_0^4/256$ holds ($+\infty$ against
+$1.63 \cdot 10^{308}$ at $x_0 = 4.52 \cdot 10^{77}$, on a band of $|x_0|$ in $(1.16 \cdot 10^{77},
+4.6 \cdot 10^{77})$), as do $(x_0 x_1)^3 \to x_0^3 x_1^3$ (NaN against $10^{-150}$ at $(10^{-200},
+10^{150})$) and $(x_0 x_1)^{-3} \to x_0^{-3} x_1^{-3}$, while a step that is not arithmetic stays
+bound: $\exp(-0.1 x_0) \to 1/\exp(x_0)^{0.1}$ ($+\infty$ against $5.5 \cdot 10^{34}$ at
+$x_0 = -800$, where only the answer overflows) is refused. No engine law that is not arithmetic
+moves float64's range: each keeps a subset of its input's intermediates (the inverse pairs, the
+parity and sign laws) or was probed at float64's range edges without a witness
+(`exp(a)*exp(b) = exp(a + b)`, `t^y*t^y = t^(2*y)`, `r^(-t) = (1/r)^t`). In 0.15 the judge tiers
+8 arithmetic rules on an answer's own range event, `inv(rootn(_0, k)) -> rootn(inv(_0), k)` for
+k = 3, 5, 7, 9 (both sides price alike, so neither direction is mined), and the monitor refuses an
+arithmetic step's exceptional points (`verify` guide); both read ruling 49 from 0.15.1.
+
 **The judge loop** [THEOREM]. Let $J$ be the contract judge and $L_m$ the tiers $m$
 licenses. For each source, start with $E = \emptyset$; while $p = \mathrm{pick}(s, E)$
 exists and some spelling of $p$ (its pattern, or an entry $m$ serves from it) has

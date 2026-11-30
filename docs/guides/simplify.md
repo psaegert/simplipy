@@ -545,6 +545,19 @@ engine.simplify('x0*x1/x1')               # -> 'x0'   (x0*x1 can overflow first)
 engine.simplify('x0*exp(1000)/exp(1000)')  # -> 'x0'   (exp(1000)/exp(1000) is 1, float64's inf/inf nan)
 ```
 
+Arithmetic is the exception (ruling 49). A step whose two sides differ only by the laws of
+arithmetic and of exponents (sums, differences, products, quotients, negations, reciprocals,
+absolute values, and powers and roots with numeric exponents; every other operation applied to
+arguments equal in the reals) promises nothing about float64's value at its exceptional points:
+where an operation of either side overflows or underflows from finite, nonzero operands, with
+every value computed from it (E1), and where float64 rounds a divisor of either side to ±0 while
+its real value is not zero (E2). Any regrouping of a product moves where float64 leaves its range,
+and these points may fill regions near the range's edges: `(0.25*x0)^4` is written `x0^4/256`,
+`inf` against 1.63e308 at x0 = 4.52e77, and `(x0*x1)^3` is written `x0^3*x1^3`, NaN against
+1e-150 at (1e-200, 1e150). The rule above still binds every other step: `exp(-0.1*x0)` is not
+rewritten to `1/exp(x0)^0.1`. The 0.15 judge and monitor do not yet read this exception and
+refuse at these points, which is stricter ([the formal semantics](../formal.md)).
+
 A fully numeric part is valued whole, and its value is the cheapest the mode admits: float64's
 `inf` for `rootn(exp(800.5), 2)` (its true value, `exp(1601/4)`, is admitted too, and dearer).
 The test reads the maximal fully numeric part alone, and a part written as its real value keeps that

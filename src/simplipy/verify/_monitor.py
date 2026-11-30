@@ -70,10 +70,21 @@ produces, which ruling 24 leaves to the fold. pred 79450's `inv(0.61912353504534
 +inf at x1 = 1.270899893520316, where the input is finite and the answer read at the exact value's
 double, 0.619123535045346, is too: OK. An event both share is the algebra's and refuses: pred
 51160's `1.593426542119883e-19*(x3 + 1325.97...)^4` leaves float64's range past |x3| ~ 1.3e77, where
-its input stays finite to ~6.5e81 (J-5), at every spelling of its coefficient. A judgment of the
+its input stays finite to ~6.5e81, at every spelling of its coefficient. A judgment of the
 answer as written reads an input's own overflow beside the reals' agreement there, which the
 answer as written lacks; the reading has it, and so an input's range event where the answer gives
 the true value is no event the two share (ruling 44's excuse).
+
+THE MONITOR DOES NOT YET READ RULING 49. An arithmetic step (sums, differences, products, quotients,
+negations, reciprocals, absolute values, powers and roots with numeric exponents, rearranged by the
+laws of arithmetic and of exponents) keeps strict's float64 promise everywhere but at its
+exceptional points: (E1) a range point, where an operation of either side overflows or underflows
+from finite, nonzero operands, with every value computed from it; (E2) a rounding pole, a double
+where float64 rounds a divisor of either side to +-0 while the reals give it a nonzero value. There
+strict promises nothing about float64's value. The monitor does not tell an arithmetic step or its
+exceptional points apart: it refuses the events there as it refuses any other (pred 51160's range
+point above, pred 40500's rounding pole), which is stricter than the ruling, never wider. 0.15.1 adds
+the reading, with the judge's reading of an arithmetic step and of E1/E2 at each point.
 
 A STEP IS HELD AS THE RULE IT INSTANTIATES (`_rule_held`). A rule step the judge refuses as an
 instance holds where the judge holds the rule with each subterm that has a variable and that its
