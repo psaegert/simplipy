@@ -341,6 +341,24 @@ organised by who you are, then the highlights, then every change in detail.
   sum or a product of three to six of the recorded fold outputs and input literals (the 64 most
   recent in the trace, three a side): an expansion's coefficient, the exact sum of five products
   the folds wrote, reads as those five folds.
+- **Arithmetic may move float64's exceptional points in `strict` (ruling 49).** An arithmetic step,
+  one whose two sides differ only by the laws of arithmetic and of exponents applied to sums,
+  differences, products, quotients, negations, reciprocals, absolute values, and powers and roots
+  with numeric exponents (every other operation applied on both sides to arguments equal in the
+  reals), keeps `strict`'s float64 promise everywhere except at its exceptional points, which may
+  fill regions near the range's edges: a range point, where an operation of either side overflows
+  or underflows from finite, nonzero operands, with every value computed from it (E1); and a
+  rounding pole, a double where float64 rounds a divisor of either side to ±0 while the reals give
+  it a nonzero value (E2). There `strict` promises nothing about float64's value; the step stays
+  true in the reals, and where the reals give a side no value, its limit still decides. Any
+  regrouping of a product moves where float64 leaves its range: `(0.25*x0)^4 -> x0^4/256` (`inf`
+  against 1.63e308 at x0 = 4.52e77) and `(x0*x1)^3 -> x0^3*x1^3` (NaN against 1e-150 at
+  (1e-200, 1e150)) hold. Every other step stays bound by ruling 44: `exp(-0.1*x0) ->
+  1/exp(x0)^0.1` is refused. No engine law that is not arithmetic moves float64's range. 0.15 is
+  stricter than the ruling in two checks, both refusing, never admitting: the judge tiers 8
+  arithmetic rules on an answer's own range event (`inv(rootn(_0, k)) -> rootn(inv(_0), k)`, k = 3,
+  5, 7, 9; both sides price alike, so neither direction is mined), and the monitor refuses an
+  arithmetic step's exceptional points. Both read the ruling from 0.15.1.
 - **The monitor's reading of a fold is the same whatever the fold log spells (FX-83).** Each number a
   fold wrote is read as one number, the exact value of the operations that built it, so a fold that
   writes a product of two literals and one that writes the product's exact value as a long literal
@@ -350,8 +368,10 @@ organised by who you are, then the highlights, then every change in detail.
   value. The reals are read on the answer so read, float64's events on the answer as written, and an
   event refuses only where the answer so read, its numbers at the doubles of their exact values, has
   it too: events that only a built number's rounding produces are left to the fold. An event both
-  share still refuses (pred 51160, whose answer leaves float64's range where its input does not,
-  J-5). A number that is both an input literal and a fold's output is read either way, a fraction a
+  share still refuses: a step ruling 44 binds (a poisoned rule `exp(-0.1*x0) -> rootn(exp(x0), -10)`
+  is refused), and in 0.15 an arithmetic step's exceptional points too, which ruling 49 admits (pred
+  51160, whose answer leaves float64's range where its input does not, is refused until 0.15.1).
+  A number that is both an input literal and a fold's output is read either way, a fraction a
   fold wrote whose divisor the answer merged into a quotient around it is read with that divisor,
   and an integer beyond 2^53 held between folds is read like any other built number.
 - **The monitor holds a step as the rule it instantiates.** Where the judge refuses a step as an
