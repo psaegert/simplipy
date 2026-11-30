@@ -14,6 +14,14 @@
 //! round there; a round that accepts nothing ends the search. `effort=k` is the first `k`
 //! descents of that walk.
 //!
+//! WHERE IT ENDS (FX-85): the uncapped search ends at the first landed state it has already
+//! searched from. It starts another round only from a state no round has started from, and it
+//! decides that by asking whether a round has already started from that state -- never by
+//! comparing a landed state with a read-back one, which differ wherever the root's landing
+//! releases a sum the constructors hold (`expr::release_unread`). The states rounds start from
+//! are one set per call (`searched`), shared by the restarts inside the search ([`search`]) and
+//! the rounds the call runs from each landed endpoint (`engine::ac`).
+//!
 //! MEASURE-AGNOSTIC by construction: no measure number appears anywhere in this module --
 //! acceptance is the `ordered_below` predicate, the same Knuth-Bendix orientation the chain
 //! and the miner judge in. The numeric caps below are CANDIDATE-SIZE guards (budget-class,
@@ -36,7 +44,9 @@
 //!   ordered by price, single thread), and a reached valley re-explores to nothing: its own
 //!   expansions all settle at or above it. That holds for the answer only when the search ran
 //!   until a whole round of the answer's candidates found nothing (the default,
-//!   `effort=None`): a cap can stop it between two accepted valleys, and a second call then
+//!   `effort=None`), and the call ends at the first landed state it has already searched from
+//!   (WHERE IT ENDS above), the state a second call would start its search from: a cap can stop
+//!   it between two accepted valleys, and a second call then
 //!   continues from the first one's answer. It also needs the answer
 //!   to re-read to itself (L6a, docs/formal.md) and the step cap not to bind.
 //!
@@ -95,11 +105,20 @@ const POW_EXPAND_CAP: i128 = 6;
 /// is tried first, and one whose payoff appears only in its descent (a rule that fires on the
 /// factored sum) is still tried. `budget` counts descents: `effort=k` is the first `k` of them.
 ///
-pub fn explore(fix: Ex, pass: &PassCtx, max_passes: usize, budget: usize) -> Ex {
+/// `searched` holds every state a round of this call has started from: the search adds each
+/// round's start and restarts only from a state not in it, and the caller ends its rounds at the
+/// first landed endpoint in it (WHERE IT ENDS, module docs).
+pub fn explore(
+    fix: Ex,
+    pass: &PassCtx,
+    max_passes: usize,
+    budget: usize,
+    searched: &mut rustc_hash::FxHashSet<Ex>,
+) -> Ex {
     if budget == 0 {
         return fix;
     }
-    search(fix, pass, max_passes, budget)
+    search(fix, pass, max_passes, budget, searched)
 }
 
 /// The descent of a candidate to its fixpoint under `pass` (or the `max_passes` truncation
@@ -141,18 +160,26 @@ pub(crate) enum Groups {
 }
 
 /// The search of [`explore`]. Returns the best state.
-fn search(fix: Ex, pass: &PassCtx, max_passes: usize, budget: usize) -> Ex {
+fn search(
+    fix: Ex,
+    pass: &PassCtx,
+    max_passes: usize,
+    budget: usize,
+    searched: &mut rustc_hash::FxHashSet<Ex>,
+) -> Ex {
     let view = pass.cx.view;
     // `best` is the state the moves start from and are compared against; `answer` the cheapest
     // state any accepted one reads back as ([`read_back`]), which the search returns. Where the
-    // search ends at a state that is not its own answer, it goes on from the answer, once per
-    // answer (answers only fall, so the restarts end), so the answer is a valley a second call
-    // finds nothing below.
+    // search ends at a state that is not its own answer, it goes on from the answer, so the
+    // answer is a valley a second call finds nothing below -- but only from an answer no round of
+    // this call has started from (`searched`, WHERE IT ENDS in the module docs): a round from a
+    // state already searched from repeats that round. Answers only fall, so the restarts end.
     let mut answer = read_back(&fix, pass, max_passes);
     let mut best = fix;
     let mut spent = 0usize;
-    let mut restarted: rustc_hash::FxHashSet<Ex> = rustc_hash::FxHashSet::default();
     loop {
+        // This round starts from `best`.
+        searched.insert(best.clone());
         // The whole states, cheapest first; a state two moves rebuild alike is tried once, and
         // a move that rebuilds the best itself not at all. A round's pairs of terms come in its
         // second phase, after every other move found nothing ([`Groups`]).
@@ -225,7 +252,9 @@ fn search(fix: Ex, pass: &PassCtx, max_passes: usize, budget: usize) -> Ex {
                     answer = read;
                 }
             }
-            None if answer != best && restarted.insert(answer.clone()) => best = answer.clone(),
+            // `best` is in `searched` (this round started from it), so a new answer is one that
+            // differs from it.
+            None if !searched.contains(&answer) => best = answer.clone(),
             None => return answer,
         }
     }

@@ -1688,6 +1688,15 @@ model predictions.
   so do permissive's one walk, the canonical-form fixes above
   and, in `real` and `permissive`, the refused common-factor rules). Code that
   compares `DEFAULT_EFFORT` with an int now sees `None`.
+- **The uncapped search ends at the first landed state it has already searched from** (FX-85).
+  After the search, the call lands its answer and descends it, and searches again only from a new
+  landed state. It used to end only where the landed state equalled the search's read-back
+  answer, which in `strict` never happens where the landing releases a sum the constructors
+  hold: such a call searched again from the same state until `max_passes` (48) stopped it, and
+  reported the `max_passes` cap. The search's own restarts follow the same rule. No answer changes
+  (srbf's ground truths, a tenth of its predictions and a tenth of the training-data inputs, in
+  both modes); such calls now end without a cap. srbf's 12 Friedman random-function ground truths
+  took 33 to 519 s each in `strict` and take 1 to 13 s, 32 to 44 times less.
 - **Faster products.** Building a product decides where its sign goes by pricing every
   orientation of its sign-carrying factors. It now negates each such factor once instead of once
   per orientation (each negation builds products of its own, so the waste compounded with

@@ -863,8 +863,13 @@ rebuilt through the constructors, so it is the **whole state**; it is descended 
 relation to its fixpoint and accepted **iff** that endpoint is strictly below the current state
 in $<_o$ — the one acceptance for every move kind. A round tries the current state's candidates
 cheapest rebuilt state first (ties in pre-order), steps to the first accepted one and starts
-again there; a round that accepts nothing ends the search. `effort=k` is the first $k$ descents
-of this walk, and `effort=0` is the chain alone (rules and constructors), which does not factor.
+again there; a round that accepts nothing ends the search. Uncapped, the call then lands the
+search's answer and descends it, and searches again only from a new landed state: **it ends at
+the first landed state it has already searched from**, deciding that by whether a round has
+started from that state, never by comparing a landed state with a read-back one (in `strict` the
+two differ wherever the landing releases a sum the constructors hold, FX-85). `effort=k` is the
+first $k$ descents of this walk, and `effort=0` is the chain alone (rules and constructors), which
+does not factor.
 Whole-state acceptance is what the law needs: factoring is not confluent (`x1*x2 + x1*x3 + x2*x4`
 has two factorings, and which pays is decided by the merges it enables in the enclosing product),
 so it is not a rule, whose acceptance is local to its node.

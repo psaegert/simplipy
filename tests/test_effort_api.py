@@ -135,6 +135,50 @@ class TestTheCallSaysWhenACapStoppedIt:
         assert e.simplify(expr, effort=0, return_status=True)[1].interrupted is False
 
 
+# FX-85: in strict, the root's landing releases a sum the constructors hold, and the search reads
+# its answer back with that sum held again, so a landed answer and its read-back differ. The
+# uncapped search used to end only where the two were equal: from such an answer it searched again
+# from the same landed state until `max_passes` (48) stopped it, and reported that cap. srbf ground
+# truths 2229 and 5334 did under this rules-less engine; each pair is (input, the answer the capped
+# call returned at 79c50f2). The uncapped search now ends at the first landed state it has already
+# searched from.
+RELEASED = {
+    'gt2229': ('+ - * -2 rootn x1 2 / * 2 x1 log x1 exp rootn x1 2',
+               '- exp rootn x1 2 * 2 + rootn x1 2 / x1 log x1'),
+    'gt5334': ('/ + + + * * -1.17035 x1 + log x3 / + + x2 x3 / x3 x2 x2 x2 x3 / x3 x2 x1',
+               '- / + x2 * x3 + inv x2 1 x1 * 1.17035 + log x3 + / * x3 + inv x2 1 x2 1'),
+}
+
+
+class TestTheUncappedSearchEndsWhereItRepeats:
+    """The uncapped search ends at the first landed state it has already searched from, and starts
+    another round only from a new landed state (FX-85)."""
+
+    @pytest.mark.parametrize('name', sorted(RELEASED))
+    def test_a_released_answer_ends_without_the_passes_cap(self, engine, name) -> None:
+        source, _ = RELEASED[name]
+        _, status = engine.simplify(source.split(), mode=Mode.strict, return_status=True)
+        assert status == SimplifyStatus(interrupted=False, caps=())
+
+    @pytest.mark.parametrize('name', sorted(RELEASED))
+    def test_its_answer_is_the_answer_the_capped_call_returned(self, engine, name) -> None:
+        source, capped = RELEASED[name]
+        answer = engine.simplify(source.split(), mode=Mode.strict)
+        assert ' '.join(answer) == capped
+        # one search from the chain's fixpoint (a finite budget ends after it) reaches it too
+        assert answer == engine.simplify(source.split(), mode=Mode.strict, effort=2 ** 63 - 1)
+
+    def test_a_friedman_sum_ends_after_one_search(self, engine) -> None:
+        # srbf's friedman-random-100d-1pct: 37 products of shifted variables and linear forms. The
+        # capped call took about 25 s; ending where it repeats, it takes under a second.
+        import os
+        with open(os.path.join(os.path.dirname(__file__), 'fixtures', 'fx85_friedman_100d_1pct.json')) as f:
+            case = json.load(f)
+        answer, status = engine.simplify(case['input'], mode=Mode.strict, return_status=True)
+        assert status == SimplifyStatus(interrupted=False, caps=())
+        assert answer == case['answer']
+
+
 # An srbf model prediction (f64): exact folds let the search multiply the 17-digit
 # coefficients out, which takes more than 4 candidate descents. Capped at 4, the first call
 # stopped between two improvements and a second call continued (473.8 -> 275.8 bits).

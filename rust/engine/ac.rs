@@ -2440,11 +2440,27 @@ impl Engine {
             // released state can offer a move the held one did not, which a second call would
             // take: so the search runs again from it. Each round descends the reduction ordering
             // or stops; `max_passes` bounds the rounds as it bounds the chain's passes.
+            //
+            // WHERE IT ENDS (FX-85): the uncapped search ends at the first landed state it has
+            // already searched from; it starts another round only from a new landed state. It
+            // asks whether a round has started from the landed endpoint (`searched`: every state a
+            // round of this call started from, the search's own restarts included) and never
+            // compares the landed endpoint with the search's read-back answer: in strict the two
+            // differ wherever the landing releases a sum `canon` holds again, and that comparison
+            // re-ran the same search 48 times on every such answer. Where the search's last round
+            // started from its own answer and that answer lands as itself, the endpoint is in
+            // `searched`, so the call ends exactly where it ended before.
+            let mut searched: rustc_hash::FxHashSet<Ex> = rustc_hash::FxHashSet::default();
             let mut ended = false;
             for _ in 0..max_passes.max(1) {
-                let explored =
-                    crate::ac::search::explore(current, &pass, max_passes, explore_budget);
-                current = land_root(explored.clone(), &cx);
+                let explored = crate::ac::search::explore(
+                    current,
+                    &pass,
+                    max_passes,
+                    explore_budget,
+                    &mut searched,
+                );
+                current = land_root(explored, &cx);
                 // The explored endpoint, landed, descends to the pass fixpoint as the chain's
                 // does.
                 let mut settled = max_passes == 0;
@@ -2458,7 +2474,7 @@ impl Engine {
                 if !settled {
                     crate::ac::rules::note_cap(crate::ac::rules::CAP_PASSES);
                 }
-                if current == explored || explore_budget != usize::MAX {
+                if searched.contains(&current) || explore_budget != usize::MAX {
                     ended = true;
                     break;
                 }

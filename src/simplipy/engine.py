@@ -80,7 +80,8 @@ DEFAULT_ENGINE_REVISION: str | None = None
 
 #: The exploration budget ``simplify()`` runs under when ``effort`` is not given.
 #: ``None``: the search runs until a round finds nothing, so a second call returns the
-#: answer unchanged. The previous default, 4, stops searches between
+#: answer unchanged; it ends at the first landed state it has already searched from, and
+#: starts another round only from a new landed state. The previous default, 4, stops searches between
 #: two improvements: on srbf's 125,127 model predictions 1,632 answers change on a second
 #: call in strict at cap 4 (none uncapped).
 #: Callers on throughput-critical paths pin ``effort=0``
@@ -731,7 +732,9 @@ class SimpliPyEngine(_Evaluation):
             STRICTLY below it in the serve-time reduction ordering.
             ``None`` (the default, ``DEFAULT_EFFORT``) searches until a round finds
             nothing, so a second call returns the answer unchanged (up to the residual
-            classes listed in ``docs/formal.md``);
+            classes listed in ``docs/formal.md``): the search ends at the first landed
+            state it has already searched from, and starts another round only from a new
+            landed state;
             an int caps the search at that many candidate descents, after which
             a second call can continue it; ``0`` never enters the phase and is byte-identical to the plain chain
             (rules and constructors), which does not factor.
