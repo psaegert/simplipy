@@ -265,7 +265,18 @@ class TestMonitorPoisonSelftest:
     subset: the FULL production poison list against a rules-empty clean engine on the
     adversarial rows alone (the catches are driven by them), plus a NEGATIVE control: a
     sound rule presented as poison must NOT be 'caught' -- a selftest that cannot
-    fail would launder a broken sweep as verified."""
+    fail would launder a broken sweep as verified.
+
+    The question is whether the sweep convicts, not how fast: the production sweep's
+    per-expression alarm (`JUDGE_TIMEOUT_S`, 10 s) keeps one expression from eating a
+    long sweep and records a timeout as unresolved, which a self-test can only read as a
+    miss. So here the alarm is set far above any judgment's time, and the verdict no longer
+    depends on the machine: `x0*(x1 + x2) -> x1 + x2` is judged in about 5 s on one core,
+    and past 10 s on a hosted runner whose four cores the suite's workers share (missed
+    there twice at cfc646e)."""
+
+    # far above any single judgment of the poison rows; a hang still ends the test
+    JUDGE_TIMEOUT_S = 600
 
     @pytest.fixture(scope='class')
     def setup(self):
@@ -278,13 +289,15 @@ class TestMonitorPoisonSelftest:
     def test_all_production_poisons_caught(self, setup):
         from simplipy.verify._monitor import selftest
         baseline, corpus = setup
-        assert selftest([], ACJ_CONFIG, corpus, baseline, seed=3) is True
+        assert selftest([], ACJ_CONFIG, corpus, baseline, seed=3,
+                        judge_timeout_s=self.JUDGE_TIMEOUT_S) is True
 
     def test_sound_rule_is_not_laundered_as_caught(self, setup):
         from simplipy.verify._monitor import selftest
         baseline, corpus = setup
         sound = [(('+', '?0', '0'), ('?0',))]
-        assert selftest([], ACJ_CONFIG, corpus, baseline, seed=3, poison=sound) is False
+        assert selftest([], ACJ_CONFIG, corpus, baseline, seed=3, poison=sound,
+                        judge_timeout_s=self.JUDGE_TIMEOUT_S) is False
 
 
 @pytest.mark.integration
