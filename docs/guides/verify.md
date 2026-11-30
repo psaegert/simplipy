@@ -371,7 +371,9 @@ around it, and the monitor does not check it: **events that only a built number'
 produces are left to the fold**, which ruling 24 holds per step (near a pole, the double next to
 it can be finite in the input and infinite in the answer). An event both readings share is the
 algebra's and still refuses: the answer leaving float64's range where its input does not (J-5).
-Both the gate and the monitor carry poison self-tests (`selftest`) that must pass
+A rule step the judge refuses as an instance holds where the judge holds the rule it
+instantiates, each subterm with a variable that its two sides share a slot, which ranges over
+every value. Both the gate and the monitor carry poison self-tests (`selftest`) that must pass
 before their verdicts are trusted.
 
 ## Promotion: `simplipy.promotion.promote`

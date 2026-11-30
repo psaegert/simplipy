@@ -75,6 +75,11 @@ answer as written reads an input's own overflow beside the reals' agreement ther
 answer as written lacks; the reading has it, and so an input's range event where the answer gives
 the true value is no event the two share (ruling 44's excuse).
 
+A STEP IS HELD AS THE RULE IT INSTANTIATES (`_rule_held`). A rule step the judge refuses as an
+instance holds where the judge holds the rule with each subterm that has a variable and that its
+two sides share as a slot: a slot ranges over every value, the infinities, NaN and the two zeros
+included (ruling 34), so the rule holds at every instance. Where the rule is not held, the
+instance's verdict stands.
 
 A WHOLE ANSWER IS READ AT ITS ROOT. A zero's sign is a value where an operation reads it (F7),
 and no operation of the answer reads its root's: there two zeros of opposite sign are one value,
@@ -997,15 +1002,83 @@ def judge_pair(inp, out, rng=None, *, mode='strict', engine=None):
             step_tier = effective_tier(step)
             said = f'{" ".join(step_lhs)} -> {" ".join(step_rhs)}'
             if step_tier not in MODE_TIERS[name] and _reading(step, name) is not True:
-                if _reading(step, name) is None:
+                # the step held as the rule it instantiates, where the judge holds that rule
+                ruled = _rule_held(step_lhs, step_rhs, name)
+                if ruled is not None:
+                    step = ruled
+                elif _reading(step, name) is None:
                     return 'UNSCORED', f'F8: the step {said}: {name} reaches no answer ' \
                                        f'({step.get("verdict")})'
-                return 'VIOLATION', f'F8: the step {said} is {step_tier}, not {name}\'s'
+                else:
+                    return 'VIOLATION', f'F8: the step {said} is {step_tier}, not {name}\'s'
             exact_steps = exact_steps and step.get('verdict') in _contract.HOLDS_IN_THE_REALS
     verdict, why = _whole_answer(lhs, rhs, detail, name, engine, exact_steps)
     if verdict == 'OK' or name != 'strict' or not folds:
         return verdict, why
     return _with_folds(lhs, rhs, detail, folds, name, engine, exact_steps, verdict, why)
+
+
+#: The judgments of the rules step instances abstract to (`_step_as_rule`), by the rule.
+_RULES_JUDGED = {}
+
+
+def _step_as_rule(step_lhs, step_rhs):
+    """THE RULE A STEP INSTANTIATES: each subterm with a variable that the step's two sides share
+    identically, the largest first, a slot `_k` of its own (one slot per distinct subterm; numbers
+    and fully numeric subterms stay as written), so `inv exp A -> exp neg A` is
+    `inv exp _0 -> exp neg _0`. -> `(lhs, rhs)` as prefix tokens, or None where the sides share no
+    such subterm."""
+    try:
+        tl, tr = _contract._term(step_lhs), _contract._term(step_rhs)
+    except (ValueError, IndexError):
+        return None
+    in_rhs = set(_contract._nodes(tr))
+    slots = {}
+
+    def numeric(node):
+        return all(_contract._leaf(n[0])[0] is not None and _contract._leaf(n[0])[0][0] != 'var'
+                   for n in _contract._nodes(node) if not n[1])
+
+    def abstract(node, share):
+        if node in slots:
+            return (slots[node], ())
+        if share and node in in_rhs and not numeric(node):
+            slots[node] = f'_{len(slots)}'
+            return (slots[node], ())
+        head, kids = node
+        return (head, tuple(abstract(k, share) for k in kids))
+
+    rule_lhs = abstract(tl, True)
+    if not slots:
+        return None
+    rule_rhs = abstract(tr, False)
+    return _contract._tokens_of(rule_lhs), _contract._tokens_of(rule_rhs)
+
+
+def _rule_held(step_lhs, step_rhs, name):
+    """A STEP HELD AS THE RULE IT INSTANTIATES (`_step_as_rule`). A slot ranges over every value,
+    the infinities, NaN and the two zeros included (ruling 34: a slot guards no point), so where
+    the judge holds the rule in the mode, the step holds at every instance: at its own points,
+    whatever the subterm it binds does in float64 (`inv exp A -> exp neg A`, A's float64 extension
+    measure undecided at a coincidence of its variables, holds as `inv exp _0 -> exp neg _0`).
+    Where the judge does not hold the rule, the instance's verdict stands, so this reading adds a
+    hold only where the rule earns it. -> the rule's judgment where the mode holds it, else
+    None."""
+    from . import MODE_TIERS, effective_tier
+    rule = _step_as_rule(step_lhs, step_rhs)
+    if rule is None:
+        return None
+    key = (tuple(rule[0]), tuple(rule[1]))
+    if key not in _RULES_JUDGED:
+        try:
+            _RULES_JUDGED[key] = _contract.judge_rule(list(rule[0]), list(rule[1]))
+        except Exception:  # noqa: BLE001  (a rule the judge cannot read holds nothing)
+            _RULES_JUDGED[key] = None
+    ruled = _RULES_JUDGED[key]
+    if ruled is None or not (effective_tier(ruled) in MODE_TIERS[name]
+                             or _reading(ruled, name) is True):
+        return None
+    return ruled
 
 
 def _with_folds(lhs, rhs, detail, folds, name, engine, exact_steps, verdict, why):
