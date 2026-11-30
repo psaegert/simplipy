@@ -439,6 +439,10 @@ def _unfolded(lhs, rhs, folds):
                 for t in trees[1:]:
                     expr = (op, (expr, t))
             exact = _exact_value(expr)
+            if exact is None and len(fold[2]) == 1:
+                # an operation the reading has no exact value of (`pow`, a power the engine logs as
+                # the call on its base's magnitude): the written number's sign
+                exact = value(fold[2][0])
             if exact is not None and exact != 0 and (exact < 0) != (v < 0):
                 expr = ('neg', (expr,))
             used.append(fold)

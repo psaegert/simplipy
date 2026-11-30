@@ -877,14 +877,30 @@ pub(crate) fn strict_built(exact: Rat, float: Option<f64>) -> Rat {
 /// fold.
 pub(crate) fn built_sum(members: &[Rat], exact: Rat, cx: &Cx) -> Rat {
     let written = if strict_walk(cx) {
-        strict_built(exact, Some(float_sum(members)))
+        strict_built(exact.clone(), Some(float_sum(members)))
     } else {
-        exact
+        exact.clone()
     };
-    if crate::ac::rules::folds_logged() {
+    if logs_built(&written, &exact, cx) {
         log_partition("+", Some(members.to_vec()), std::slice::from_ref(&written));
     }
     written
+}
+
+/// Does a fire log record the fold of a number built as `written`, exactly `exact`? Where a log is
+/// open; in the strict walk, not for exact integer arithmetic (an integer written as the
+/// operation's exact value rounds nothing: `1 + 1 + 1`, `3*(1/3)`), and not where a fold of the
+/// call already wrote the number: the monitor reads a number by the fold that wrote it, and a later
+/// step writing it again (a reciprocal inverted twice, `pow(89.04865622109415, -1)` after
+/// `pow(4.465558571422166, -3)`) would read it as that step. Nothing the call computes changes.
+fn logs_built(written: &Rat, exact: &Rat, cx: &Cx) -> bool {
+    if !crate::ac::rules::folds_logged() {
+        return false;
+    }
+    if !strict_walk(cx) {
+        return true;
+    }
+    !(written.is_integer() && written == exact) && !crate::ac::rules::fold_wrote(written)
 }
 
 /// A PRODUCT STRICT BUILDS from the numbers `members`, whose exact product is `exact`
@@ -892,11 +908,11 @@ pub(crate) fn built_sum(members: &[Rat], exact: Rat, cx: &Cx) -> Rat {
 /// log records it as a `*` fold.
 pub(crate) fn built_product(members: &[Rat], exact: Rat, cx: &Cx) -> Rat {
     let written = if strict_walk(cx) {
-        strict_built(exact, Some(float_product(members)))
+        strict_built(exact.clone(), Some(float_product(members)))
     } else {
-        exact
+        exact.clone()
     };
-    if crate::ac::rules::folds_logged() {
+    if logs_built(&written, &exact, cx) {
         log_partition("*", Some(members.to_vec()), std::slice::from_ref(&written));
     }
     written
@@ -942,8 +958,8 @@ pub(crate) fn built_power(base: &Rat, k: &Rat, exact: Rat, cx: &Cx) -> Rat {
         return exact;
     }
     let float = crate::numeric::apply_op("pow", &[strict_reading(base), k.to_f64_nearest()]);
-    let written = strict_built(exact, float);
-    if crate::ac::rules::folds_logged() {
+    let written = strict_built(exact.clone(), float);
+    if logs_built(&written, &exact, cx) {
         // the magnitudes: float64's pow of a negative base and an integer power is the power of
         // its magnitude with the power's sign, and the reals read `pow` on a positive base
         crate::ac::rules::log_fold(

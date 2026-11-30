@@ -2046,6 +2046,24 @@ def test_the_monitor_reads_a_quotient_fold_as_float64_divides() -> None:
     assert True not in held(_monitor._fold_rules(('literal', [landed], ['0.04222899247769445'])))
 
 
+def test_the_monitor_reads_a_number_by_the_first_fold_that_wrote_it() -> None:
+    # t81 40560's shape: strict raises 4.465558571422166 to -3 (float64's pow, logged as the call on
+    # the base's magnitude), inverts that number and inverts it back, and writes it negative. Only the
+    # first fold that wrote a number is logged (a second inversion writing it again, or exact integer
+    # arithmetic such as `1 + 1 + 1`, would be the fold the monitor reads it by), and the reading
+    # takes the sign from the answer's number: the monitor holds the answer.
+    engine = legacy_from_config(acj_config_path())
+    x = ('+ / x2 / x2 + pow 3.437396846912752 -2 tan / x16 / - x4 + x6 atan x7 pow / 4.465558571422166 + x10 x15 -3 '
+         '- abs x17 x11').split()
+    answer = engine.simplify(list(x), mode='strict')
+    assert '-0.011229815725878597' in answer, answer
+    _, _, folds = engine._core.ac_simplify_trace(list(x), rule_mode='strict')
+    written = [f[2][0].lstrip('-') for f in folds if len(f[2]) == 1]
+    assert len(written) == len(set(written)), folds
+    assert not any(f[0] in ('*', '+') and f[2][0].lstrip('-').isdigit() for f in folds), folds
+    assert judge_pair(list(x), list(answer), mode='strict', engine=engine)[0] == 'OK'
+
+
 def test_the_monitor_passes_exact_algebra_float64_rounds_apart() -> None:
     # F8: no promise of 8 units in the last place for a whole answer, only the engine's algebra
     # exact in the reals; a zero's sign is float64's own event and is held (F7)

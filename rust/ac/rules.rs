@@ -1166,6 +1166,18 @@ pub(crate) fn folds_logged() -> bool {
     FOLD_LOG.with(|l| l.borrow().is_some())
 }
 
+/// Did a fold of the open log already write the number `r`, up to its sign?
+pub(crate) fn fold_wrote(r: &Rat) -> bool {
+    let a = r.abs();
+    FOLD_LOG.with(|l| {
+        l.borrow().as_ref().is_some_and(|folds| {
+            folds
+                .iter()
+                .any(|f| matches!(&f.written, Ex::Num(w) if w.abs() == a))
+        })
+    })
+}
+
 /// Record a fold where a [`FireLog`] is open.
 pub(crate) fn log_fold(op: &'static str, operands: Vec<Ex>, written: Ex) {
     FOLD_LOG.with(|l| {
