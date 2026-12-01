@@ -100,6 +100,21 @@ mod imp {
         });
     }
 
+    thread_local! {
+        /// Are the witness search's probe cells skipped (to read what the bisection alone finds)?
+        static PROBE_SUPPRESSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    /// Are the probe cells skipped on this thread?
+    pub fn probe_suppressed() -> bool {
+        PROBE_SUPPRESSED.with(std::cell::Cell::get)
+    }
+
+    /// Skip the probe cells on this thread (or not); the previous mark.
+    pub fn set_probe_suppressed(on: bool) -> bool {
+        PROBE_SUPPRESSED.with(|c| c.replace(on))
+    }
+
     /// Is a classification's own work running?
     pub fn classifying() -> bool {
         CLASSIFYING.with(std::cell::Cell::get)
@@ -163,7 +178,7 @@ macro_rules! count {
     };
 }
 
-/// Is the FX-85 piece `name` switched off for measurement (`FX85_OFF=rootn,c2,c3`)? Read once per
+/// Is the FX-85 piece `name` switched off for measurement (`FX85_OFF=rootn,c1,c2,c3`)? Read once per
 /// process; feature `search-counters` only.
 #[cfg(feature = "search-counters")]
 pub fn off(name: &str) -> bool {

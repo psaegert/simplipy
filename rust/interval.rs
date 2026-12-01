@@ -6442,11 +6442,11 @@ fn analytic_nonzero_witness_searched(t: &[String], ops: &Operators, far: bool) -
 }
 
 /// FX-85 MEASUREMENT (feature `search-counters`, under `FX85_CLASSIFY`): a witness search that ran
-/// its budget out, classified -- (a) a witness exists: one of the cells a cheaper certificate would
-/// try first finds it (`a_probe`: sixteen cells of relative width 2^-20 at four scales of the
-/// horizon), or the bisection at ten times the budget does (`a_10x`); (b) neither (`b`). Counted
-/// with the time the exhausted search spent (`exh_ns_*`); `FX85_DUMP` prints the first examples,
-/// `FX85_DUMP=all` every one with its time (tab-separated).
+/// its budget out, classified -- (a) a witness exists: the bisection at ten times the budget finds
+/// it (`a_10x`; the probe cells, which found `a_probe` before C1 served them, are read first by
+/// every search now, so none is left to them); (b) not (`b`). Counted with the time the exhausted
+/// search spent (`exh_ns_*`); `FX85_DUMP` prints the first examples, `FX85_DUMP=all` every one
+/// with its time (tab-separated).
 #[cfg(feature = "search-counters")]
 fn classify_exhausted_witness(t: &[String], ops: &Operators, far: bool, spent: u64) {
     if std::env::var_os("FX85_CLASSIFY").is_none() {
@@ -6454,9 +6454,7 @@ fn classify_exhausted_witness(t: &[String], ops: &Operators, far: bool, spent: u
     }
     let classifying = crate::counters::thread_cpu_ns();
     let was = crate::counters::set_classifying(true);
-    let kind = if witness_probe(t, ops, far) {
-        "a_probe"
-    } else if matches!(
+    let kind = if matches!(
         analytic_witness_bisection(t, ops, far, 20_000),
         Some((true, _))
     ) {
@@ -6495,10 +6493,23 @@ fn classify_exhausted_witness(t: &[String], ops: &Operators, far: bool, spent: u
     }
 }
 
-/// The cells a cheaper witness would try first (FX-85 C1, measured, not served): sixteen cells of
-/// relative width 2^-20 around Halton points at the scales r, r/4, r/16, r/64 of the horizon `r`.
-#[cfg(feature = "search-counters")]
-fn witness_probe(t: &[String], ops: &Operators, far: bool) -> bool {
+/// THE PROBE CELLS (FX-85 C1), read before the bisection: sixteen cells of relative width 2^-20,
+/// four at each of the scales r, r/4, r/16, r/64 of the box (-r, r)^n, centred on the Halton
+/// points of bases 2, 3, 5, ... (index 1 to 16, coordinate j in the j-th prime base, the eight
+/// bases repeating past eight variables). A cell on which the entire function is certainly nonzero
+/// is the bisection's proof (one cell of positive measure anywhere proves the zero set null), found
+/// where the depth-first bisection, halving the widest side from the whole box, would not reach a
+/// cell that small before its budget: a function whose enclosure over any cell wider than the
+/// probe's holds 0 (`sin(x2^4)` far out, a derivative's sum of large cancelling terms). The search
+/// finds every witness it found before and these.
+fn witness_probe(
+    t: &[String],
+    ops: &Operators,
+    r: f64,
+    used: &[usize],
+    width: usize,
+    memo: &mut PointMemo,
+) -> bool {
     fn halton(mut i: u32, b: u32) -> f64 {
         let (mut f, mut r) = (1.0, 0.0);
         while i > 0 {
@@ -6509,14 +6520,7 @@ fn witness_probe(t: &[String], ops: &Operators, far: bool) -> bool {
         r
     }
     const PRIMES: [u32; 8] = [2, 3, 5, 7, 11, 13, 17, 19];
-    let (r, _, decidable) = horizon(&[t], &[&[]], ops);
-    if !decidable && !far {
-        return false;
-    }
-    let used = distinct_vars(&[t]);
-    let width = n_var_slots(&[t]);
     let n = used.len().max(1);
-    let mut memo = PointMemo::default();
     for scale in 0..4 {
         let s = r / 4f64.powi(scale);
         for k in 1..=4u32 {
@@ -6527,12 +6531,12 @@ fn witness_probe(t: &[String], ops: &Operators, far: bool) -> bool {
                     (c - h, c + h)
                 })
                 .collect();
-            let doms = doms_from_box(&bx, &used, width, (-r, r));
-            if let Some(v) = value_set_p_cells(t, ops, &doms, &[], &mut memo) {
+            let doms = doms_from_box(&bx, used, width, (-r, r));
+            if let Some(v) = value_set_p_cells(t, ops, &doms, &[], memo) {
                 let zero_in = (v.lo < 0.0 || (v.lo == 0.0 && !v.lo_open))
                     && (v.hi > 0.0 || (v.hi == 0.0 && !v.hi_open));
                 if v.fin_pm() && !zero_in {
-                    return true;
+                    return true; // positive-measure values, all nonzero
                 }
             }
         }
@@ -6540,8 +6544,10 @@ fn witness_probe(t: &[String], ops: &Operators, far: bool) -> bool {
     false
 }
 
-/// The bisection of [`analytic_nonzero_witness_searched`] under `budget` cells: the verdict and the
-/// cells left, or `None` where it refuses before searching (no entire composition, no horizon).
+/// The search of [`analytic_nonzero_witness_searched`]: the probe cells ([`witness_probe`]), then the
+/// bisection under `budget` cells. The verdict and the bisection's cells left (all of them where a
+/// probe cell is the witness), or `None` where it refuses before searching (no entire composition,
+/// no horizon).
 fn analytic_witness_bisection(
     t: &[String],
     ops: &Operators,
@@ -6560,6 +6566,28 @@ fn analytic_witness_bisection(
     let used = distinct_vars(&[t]);
     let width = n_var_slots(&[t]);
     let n = used.len().max(1);
+    // The cell-free subtrees (the literals, read exactly) are read once for all the cells.
+    let mut memo = PointMemo::default();
+    #[cfg(feature = "search-counters")]
+    let probe_on = !crate::fx85_off!("c1") && !crate::counters::probe_suppressed();
+    #[cfg(not(feature = "search-counters"))]
+    let probe_on = true;
+    if probe_on && witness_probe(t, ops, r, &used, width, &mut memo) {
+        crate::count!("witness_probe_found", 1);
+        // FX-85 measurement: the witnesses the bisection alone does not find, printed
+        #[cfg(feature = "search-counters")]
+        if crate::counters::armed() && crate::counters::dump_all() {
+            let was = crate::counters::set_probe_suppressed(true);
+            let was_c = crate::counters::set_classifying(true);
+            let bisected = analytic_witness_bisection(t, ops, far, budget);
+            crate::counters::set_classifying(was_c);
+            crate::counters::set_probe_suppressed(was);
+            if !matches!(bisected, Some((true, _))) {
+                eprintln!("PROBE_ONLY\t{far}\t{}", t.join(" "));
+            }
+        }
+        return Some((true, budget));
+    }
     let mut bx = vec![(-r, r); n];
     let mut budget = budget;
     let depth_max = depth_per_dim * n as u32;
@@ -6611,8 +6639,6 @@ fn analytic_witness_bisection(
         bx[i] = (lo, hi);
         left || right
     }
-    // The cell-free subtrees (the literals, read exactly) are read once for all the cells.
-    let mut memo = PointMemo::default();
     let found = rec(
         t,
         ops,
@@ -9666,6 +9692,32 @@ mod tests {
             &["inv", "-", "atan", "x1", "x1"],
         ] {
             assert!(finnz(t, false) && finnz(t, true), "{t:?}");
+        }
+    }
+
+    /// FX-85 C1: the witness search reads its probe cells before it bisects. In the largest box
+    /// (`far`) `sin(x2^4)` and `1 + tanh(x2)` hold 0 in their enclosure over every cell the
+    /// bisection reaches within its budget (`sin` of a quartic over a wide cell, `tanh` reaching
+    /// -1 on a float64 tail), and a probe cell of relative width 2^-20 near the origin is a
+    /// witness: both searches ran their 2,000 cells out before the probe was served.
+    #[test]
+    fn the_probe_cells_find_what_the_bisection_budget_does_not() {
+        let Some(e) = crate::test_engine() else {
+            return;
+        };
+        let ops = e.operators_ref();
+        for t in [&["sin", "pow", "x2", "4"][..], &["+", "1", "tanh", "x2"]] {
+            for reading in [false, true] {
+                let _r = ReadingScope::open(reading);
+                assert!(
+                    analytic_nonzero_witness_in(&s(t), ops, true),
+                    "{t:?} {reading}"
+                );
+            }
+        }
+        // no cell is a witness of a function that vanishes: the probe cannot mint one
+        for t in [&["-", "x1", "x1"][..], &["*", "0", "sin", "x1"]] {
+            assert!(!analytic_nonzero_witness_in(&s(t), ops, true), "{t:?}");
         }
     }
 

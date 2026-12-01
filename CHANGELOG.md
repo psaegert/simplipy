@@ -1702,7 +1702,19 @@ model predictions.
   to a half of its zero-set questions again, among them searches that run their budget out), and
   the engine keeps zero-set verdicts across calls for spellings of its own tokens, as it keeps its
   finiteness verdicts. No answer changes; seven of srbf's slowest predictions in `strict` (0.1 to
-  4.4 s each) take 7-81% less time (`71850` 110 ms -> 21 ms, `109400` 1.37 s -> 0.46 s, `101490` 4.35 s -> 4.04 s).
+  4.4 s each) take 7-81% less time (`71850` 110 ms -> 21 ms, `109400` 1.37 s -> 0.46 s,
+  `101490` 4.35 s -> 4.04 s).
+- **The zero-set certificate reads sixteen small cells before it bisects** (FX-85). A witness of
+  an entire function, one cell on which it is certainly nonzero, is now searched first among
+  sixteen cells of relative width 2^-20 at four scales of the search box, then by the bisection
+  as before. Either cell is the same proof; the small cells find the witnesses of functions
+  whose enclosure over every wider cell holds 0 (`sin(x2^4)` far out, a derivative's sum of large
+  cancelling terms), where the bisection ran its 2,000 cells out. `strict` takes steps the
+  certificate licensed all along and had not found: 5 of srbf's answers change in `strict` and 1
+  in `permissive` (a tenth of the predictions; the ground truths and a tenth of the training
+  inputs keep theirs), 3 of them cheaper and 2 read at their new price by the old answer too.
+  `109400` takes 7.6 ms where it took 0.47 s, `102040` 24 ms (0.16 s), `82320` 0.14 s (0.78 s)
+  and `101490` 1.8 s (4.1 s).
 - **Evidence of a root with a varying index is decided at once** (FX-85). `rootn(a, n)` is finite
   only where its index is a nonzero integer; where the index is a nonconstant entire composition
   of the variables and constants (a bare `<constant>` among them), that is a null set, and the

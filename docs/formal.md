@@ -211,7 +211,11 @@ times the sum of its cofactors wherever $g$ is finite, and infinite or NaN where
 zero set is null where both are: `-10.7*cos(u) - 8.9*x2*cos(u)` is null wherever `cos(u)` is,
 although interval evaluation loses it where `u` moves fast. An entire function's witness cell is
 searched in the largest box when its literals put the horizon past it, since one cell anywhere
-proves the zero set null. These readings serve the certificate the core reads; the plain one
+proves the zero set null. The search reads sixteen small cells first (relative width $2^{-20}$,
+four at each of the scales $r$, $r/4$, $r/16$, $r/64$ of its box $(-r, r)^n$, at Halton points),
+then bisects the box: a cell either finds is the same proof, and the small cells find the
+witnesses of functions whose enclosure over any wider cell holds 0, such as `sin(x2^4)` far out
+or a derivative's sum of large cancelling terms, which the bisection's budget does not reach. These readings serve the certificate the core reads; the plain one
 keeps its strength. They fail closed on a sum mixing directions whose derivative needs a second
 derivative to read (`x1 + 1/log(x1)`, `log(log(x1)) - x1`), and on two parts that move whose
 product has neither a certain sign nor a readable derivative.
