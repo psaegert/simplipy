@@ -71,8 +71,8 @@
 
 use super::expr::{
     add, atan2_of, complexity, distributes_power, fun, keeps_zero_sign, mul, orient_term_classes,
-    orientation_near_miss, pow, product_members, spread_groups, vanishes_with_a_sign,
-    zero_read_below, BagSummary, Cx, Ex,
+    orientation_near_miss, pow, product_members, remember_sign_trade_flip, spread_groups,
+    vanishes_with_a_sign, zero_read_below, BagSummary, Cx, Ex,
 };
 use super::laws::Law;
 use super::rat::Rat;
@@ -216,7 +216,7 @@ fn search(
             let nested = crate::ac::expr::own_power_nestings(&best, pass.cx);
             crate::count!("search_sites", sites.len());
             for (path, moved) in sites {
-                let rebuilt = rebuild(&best, &path, moved, pass.cx, Some(&bags));
+                let rebuilt = rebuild(&best, &path, moved, pass.cx, Some(&bags), false);
                 crate::count!("search_rebuilds", 1);
                 if rebuilt != best
                     && crate::ac::expr::own_power_nestings(&rebuilt, pass.cx) <= nested
@@ -329,9 +329,9 @@ fn site_list(
                 for (rel, moved) in inner {
                     let (old, new) = match (arg, rel.split_first()) {
                         (Ex::Mul(w), Some((&j, rest))) => {
-                            (&w[j], rebuild(&w[j], rest, moved.clone(), cx, None))
+                            (&w[j], rebuild(&w[j], rest, moved.clone(), cx, None, false))
                         }
-                        _ => (arg, rebuild(arg, &rel, moved.clone(), cx, None)),
+                        _ => (arg, rebuild(arg, &rel, moved.clone(), cx, None, false)),
                     };
                     if vanishes_with_a_sign(old, cx) || vanishes_with_a_sign(&new, cx) {
                         continue;
@@ -444,26 +444,52 @@ impl RoundBags {
 /// `e` with the node at `path` replaced by `moved`: the WHOLE STATE the candidate is, its
 /// ancestors rebuilt through the canonical constructors under `cx`. A sum of the best state
 /// (`bags`: the round's) is rebuilt at the cost of its change where the summary decides it
-/// ([`BagSummary::replace`]), else by [`add`].
-fn rebuild(e: &Ex, path: &[usize], moved: Ex, cx: &Cx, bags: Option<&RoundBags>) -> Ex {
+/// ([`BagSummary::replace`]), else by [`add`]; where it is a `factor` of a product rebuilt around
+/// it, the summary also decides the sum's trade flip, which the product's sign placement asks
+/// (`expr::remember_sign_trade_flip`).
+fn rebuild(
+    e: &Ex,
+    path: &[usize],
+    moved: Ex,
+    cx: &Cx,
+    bags: Option<&RoundBags>,
+    factor: bool,
+) -> Ex {
     let Some((&i, rest)) = path.split_first() else {
         return moved;
     };
     match e {
         Ex::Add(v) => {
-            let new = rebuild(&v[i], rest, moved, cx, bags);
+            let new = rebuild(&v[i], rest, moved, cx, bags, false);
             crate::count!("rebuild_add_calls", 1);
             crate::count!("rebuild_add_members", v.len());
             if let Some(bags) =
                 bags.filter(|_| v.len() >= b1_min_members() && !crate::fx85_off!("b1"))
             {
-                match bags.summary(e, v, cx).replace(v, i, &new, cx) {
-                    Ok(out) => {
+                let summary = bags.summary(e, v, cx);
+                match summary.replace(v, i, &new, cx) {
+                    Ok(r) => {
                         crate::count!("b1_fast", 1);
                         crate::count!("b1_fast_members", v.len());
                         #[cfg(feature = "b1-differential")]
-                        b1_differential(v, i, &new, &out, cx);
-                        return out;
+                        b1_differential(v, i, &new, &r.sum, cx);
+                        if factor && !crate::fx85_off!("b1trade") {
+                            let decided = summary.trade_flip(&r, cx);
+                            crate::count!(
+                                if decided.is_some() {
+                                    "b1_trade_decided"
+                                } else {
+                                    "b1_trade_undecided"
+                                },
+                                1
+                            );
+                            if let Some(flip) = decided {
+                                #[cfg(feature = "b1-differential")]
+                                b1_trade_differential(&r.sum, &flip, cx);
+                                remember_sign_trade_flip(r.sum.clone(), flip, cx);
+                            }
+                        }
+                        return r.sum;
                     }
                     Err(_why) => {
                         crate::count!(_why.counter(), 1);
@@ -483,7 +509,7 @@ fn rebuild(e: &Ex, path: &[usize], moved: Ex, cx: &Cx, bags: Option<&RoundBags>)
         }
         Ex::Mul(v) => {
             let mut items = v.clone();
-            items[i] = rebuild(&v[i], rest, moved, cx, bags);
+            items[i] = rebuild(&v[i], rest, moved, cx, bags, true);
             crate::count!("rebuild_mul_calls", 1);
             crate::count!("rebuild_mul_members", v.len());
             mul(items, cx)
@@ -494,9 +520,9 @@ fn rebuild(e: &Ex, path: &[usize], moved: Ex, cx: &Cx, bags: Option<&RoundBags>)
             let mut members: Vec<Vec<Ex>> = v.iter().map(|a| product_members(a.clone())).collect();
             match (&v[i], rest.split_first()) {
                 (Ex::Mul(w), Some((&j, deeper))) => {
-                    members[i][j] = rebuild(&w[j], deeper, moved, cx, bags);
+                    members[i][j] = rebuild(&w[j], deeper, moved, cx, bags, false);
                 }
-                _ => members[i] = product_members(rebuild(&v[i], rest, moved, cx, bags)),
+                _ => members[i] = product_members(rebuild(&v[i], rest, moved, cx, bags, false)),
             }
             let xm = members.pop().expect("two arguments");
             let ym = members.pop().expect("two arguments");
@@ -504,14 +530,14 @@ fn rebuild(e: &Ex, path: &[usize], moved: Ex, cx: &Cx, bags: Option<&RoundBags>)
         }
         Ex::Fun(f, v) => {
             let mut items = v.clone();
-            items[i] = rebuild(&v[i], rest, moved, cx, bags);
+            items[i] = rebuild(&v[i], rest, moved, cx, bags, false);
             fun(*f, items, cx)
         }
         Ex::Pow(b, x) => {
             if i == 0 {
-                pow(rebuild(b, rest, moved, cx, bags), (**x).clone(), cx)
+                pow(rebuild(b, rest, moved, cx, bags, false), (**x).clone(), cx)
             } else {
-                pow((**b).clone(), rebuild(x, rest, moved, cx, bags), cx)
+                pow((**b).clone(), rebuild(x, rest, moved, cx, bags, false), cx)
             }
         }
         _ => moved,
@@ -537,6 +563,22 @@ fn b1_differential(v: &[Ex], i: usize, new: &Ex, out: &Ex, cx: &Cx) {
         }
         if cfg!(test) {
             panic!("B1 differential mismatch: the incremental rebuild is not add's");
+        }
+    }
+}
+
+/// B1'S DIFFERENTIAL GATE for the trade flips (feature `b1-differential`): the summary's trade flip
+/// `flip` of the sum `sum` against `sign_trade_flip`'s own, computed afresh. A mismatch panics in
+/// tests and is counted (`b1_diff_trade_mismatch`) in measurement runs.
+#[cfg(feature = "b1-differential")]
+fn b1_trade_differential(sum: &Ex, flip: &Option<Ex>, cx: &Cx) {
+    let full = crate::ac::expr::sign_trade_flip_fresh(sum, cx);
+    crate::counters::bump("b1_diff_trade_checked", 1);
+    if full != *flip {
+        crate::counters::bump("b1_diff_trade_mismatch", 1);
+        eprintln!("B1 DIFFERENTIAL TRADE FLIP MISMATCH\n  sum={sum:?}\n  summary={flip:?}\n  fresh={full:?}");
+        if cfg!(test) {
+            panic!("B1 differential mismatch: the summary's trade flip is not sign_trade_flip's");
         }
     }
 }
@@ -995,7 +1037,7 @@ pub(crate) fn is_factoring(lhs: &Ex, rhs: &Ex, cx: &Cx) -> bool {
         if let Ex::Add(v) = e {
             // A pattern has no region, so no zero's sign is held (`read` moot).
             for cand in factor_moves(v, cx, power, false, Groups::All) {
-                if rebuild(root, path, cand, cx, None) == *rhs {
+                if rebuild(root, path, cand, cx, None, false) == *rhs {
                     return true;
                 }
             }

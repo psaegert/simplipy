@@ -787,6 +787,39 @@ pub(super) fn sign_trade_flip(f: &Ex, cx: &Cx) -> Option<Ex> {
     trade_flip(f, cx, false)
 }
 
+/// A TRADE FLIP DECIDED ELSEWHERE (FX-85 B1): the search's incremental sums
+/// (`BagSummary::trade_flip`) decide the flip of a candidate sum that a product rebuilt around it
+/// asks next, and it is remembered as [`trade_flip`] remembers its own: among the call's decisions,
+/// where the context lives as long as the call (elsewhere it is not remembered, and the product
+/// decides it). `r` is [`sign_trade_flip`]'s value of `f` (the differential gate compares them).
+pub(crate) fn remember_sign_trade_flip(f: Ex, r: Option<Ex>, cx: &Cx) {
+    let key = (trade_cx_key(cx), f, false);
+    if !call_lived(&key.0) {
+        return;
+    }
+    CALL_DECISIONS.with(|m| {
+        if let Some(d) = m.borrow_mut().as_mut() {
+            d.flips.insert(key, r);
+        }
+    });
+}
+
+/// [`sign_trade_flip`] decided afresh, past the memos of the flip itself (B1's differential gate).
+#[cfg(feature = "b1-differential")]
+pub(crate) fn sign_trade_flip_fresh(f: &Ex, cx: &Cx) -> Option<Ex> {
+    let outer = FLIP_MEMO.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.is_none() {
+            *m = Some(rustc_hash::FxHashMap::default());
+            true
+        } else {
+            false
+        }
+    });
+    let _scope = FlipScope(outer);
+    sign_trade_flip_raw(f, cx, false)
+}
+
 /// The flip of `f` as a factor of a product that holds a bare `Const` (`sign_place`). A
 /// `<constant>` absorbs every constant factor of its product, and a class's orientation sign is
 /// one, the constant factor -1: beside one, the orientation of EVERY class is free, so the classes

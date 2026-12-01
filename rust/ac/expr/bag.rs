@@ -131,6 +131,61 @@ struct Elem {
     neg: Option<Ex>,
     /// Not ground (`in_ground`).
     non_ground: bool,
+    /// What the trade flip of a sum holding it reads of its negation, built at the first read.
+    negd: std::cell::OnceCell<Option<NegData>>,
+}
+
+/// What a sum's trade flip (`sign_trade_flip_raw`) reads of a term's negation `n`: `add_term_cmp`'s
+/// split of `n`, and the reads of the flipped sum's orientation (`orientation_decided` over the
+/// negated terms): the price of `n`'s negation over `n`'s (`None` where it does not negate), its
+/// sign key, and whether that negation is the term again.
+#[derive(Clone)]
+struct NegData {
+    constlike: bool,
+    okey: Ex,
+    ocoef: Coef,
+    dnn: Option<i128>,
+    sknn: (u32, u32),
+    back: bool,
+}
+
+impl NegData {
+    fn cmp(&self, o: &NegData, view: &TokenView) -> Ordering {
+        (self.constlike as u8)
+            .cmp(&(o.constlike as u8))
+            .then_with(|| cmp_ex(&self.okey, &o.okey, view))
+            .then_with(|| self.ocoef.order(&o.ocoef))
+    }
+}
+
+/// The reads of a flipped sum's orientation, summed over its terms (`orientation_decided` over the
+/// negated terms, the wrapper of a content-1 sum and the tie kept).
+#[derive(Clone, Copy, Default)]
+struct TradeSums {
+    none: i64,
+    delta: i128,
+    c: i64,
+    s1: i64,
+    cn: i64,
+    s2: i64,
+    not_back: i64,
+}
+
+impl TradeSums {
+    fn add(&mut self, e: &Elem, n: &NegData, k: i64) {
+        match n.dnn {
+            Some(d) => self.delta += d * k as i128,
+            None => self.none += k,
+        }
+        // the flipped sum's terms are the negations `n` (sign keys `skn`), their negations `nn`
+        let (c, s) = (e.skn.0 as i64, e.skn.1 as i64);
+        let (cn, sn) = (n.sknn.0 as i64, n.sknn.1 as i64);
+        self.c += k * c;
+        self.s1 += k * (s + c);
+        self.cn += k * cn;
+        self.s2 += k * (sn + 2 * cn);
+        self.not_back += k * (!n.back) as i64;
+    }
 }
 
 impl Elem {
@@ -158,7 +213,36 @@ impl Elem {
             skn,
             neg,
             ex,
+            negd: std::cell::OnceCell::new(),
         }
+    }
+
+    /// What a trade flip reads of its negation ([`NegData`]); `None` where it does not negate.
+    fn neg_data(&self, cx: &Cx) -> Option<&NegData> {
+        self.negd
+            .get_or_init(|| {
+                let view = cx.view;
+                let n = self.neg.as_ref()?;
+                let (ocoef, okey) = term_split(n.clone(), view);
+                let nn = negate_term(n, cx);
+                let (dnn, sknn, back) = match &nn {
+                    Some(m) => (
+                        Some(complexity(m, view) as i128 - complexity(n, view) as i128),
+                        sign_key(m, view),
+                        *m == self.ex,
+                    ),
+                    None => (None, (0, 0), false),
+                };
+                Some(NegData {
+                    constlike: is_constlike(&okey),
+                    okey,
+                    ocoef,
+                    dnn,
+                    sknn,
+                    back,
+                })
+            })
+            .as_ref()
     }
 
     /// [`add_term_cmp`] of the two terms.
@@ -374,6 +458,8 @@ pub(crate) struct BagSummary {
     wmags: FxHashMap<Coef, i64>,
     /// Permissive's strict side, built at its first use in the round.
     strict: RefCell<Option<std::rc::Rc<StrictSide>>>,
+    /// The trade flips' base, built at its first use in the round.
+    trade: RefCell<Option<std::rc::Rc<TradeBase>>>,
 }
 
 impl BagSummary {
@@ -407,6 +493,7 @@ impl BagSummary {
             sums: Sums::default(),
             wmags: FxHashMap::default(),
             strict: RefCell::new(None),
+            trade: RefCell::new(None),
         };
         let flags: Vec<(bool, bool, bool, bool)> = v
             .iter()
@@ -565,14 +652,26 @@ impl BagSummary {
 
     /// [`add`] of the members `v` (the ones this summary was built from) with member `i` replaced
     /// by `new`, or the reason it goes to [`add`].
-    pub(crate) fn replace(&self, v: &[Ex], i: usize, new: &Ex, cx: &Cx) -> Result<Ex, Fallback> {
+    pub(crate) fn replace(
+        &self,
+        v: &[Ex],
+        i: usize,
+        new: &Ex,
+        cx: &Cx,
+    ) -> Result<Replaced, Fallback> {
         self.replace_many(v, &[i], std::slice::from_ref(new), cx)
     }
 
     /// [`add`] of the members `v` without the members `gone` (ascending) and with the addends
     /// `new`, or the reason it goes to [`add`]. Where the addends stand among the members does
     /// not matter: [`add`] reads the members as a multiset wherever this path decides.
-    fn replace_many(&self, v: &[Ex], gone: &[usize], new: &[Ex], cx: &Cx) -> Result<Ex, Fallback> {
+    fn replace_many(
+        &self,
+        v: &[Ex],
+        gone: &[usize],
+        new: &[Ex],
+        cx: &Cx,
+    ) -> Result<Replaced, Fallback> {
         let view = cx.view;
         let is_gone = |j: usize| gone.binary_search(&j).is_ok();
         let gone_members = gone.iter().map(|&j| &self.members[j]);
@@ -858,6 +957,8 @@ impl BagSummary {
         if same == n_fin as i64 && !probe.is_one() {
             return Err(Fallback::Content);
         }
+        // strict's two sums of the candidate (permissive's tie breaks), built at the first read
+        let strict: RefCell<Option<(Ex, Ex)>> = RefCell::new(None);
         if sums.absorbs == 0 && sums.none == 0 {
             let delta = mu_sign() as i128 + sums.delta;
             if delta < 0 {
@@ -865,13 +966,13 @@ impl BagSummary {
             }
             if delta == 0 {
                 // permissive's tie: the orientation strict prices lower (`strict_price`)
-                let strict = if matches!(cx.mode, RuleMode::Permissive) {
-                    let (a, b) = self.strict_prices(&removed, &placed, cx);
+                let tie = if matches!(cx.mode, RuleMode::Permissive) {
+                    let (a, b) = self.strict_prices(&removed, &placed, &strict, false, cx);
                     a.cmp(&b)
                 } else {
                     Ordering::Equal
                 };
-                match strict {
+                match tie {
                     Ordering::Greater => return Err(Fallback::StrictFlip),
                     Ordering::Less => {}
                     Ordering::Equal => {
@@ -886,45 +987,32 @@ impl BagSummary {
         }
         // the sum, in its order
         let mut out: Vec<Ex> = Vec::with_capacity(n_fin);
-        let mut next = placed.into_iter().peekable();
+        let mut next = placed.iter().peekable();
         for (k, &f) in self.fin.iter().enumerate() {
-            while next.peek().is_some_and(|(at, _)| *at == k) {
-                out.push(next.next().expect("peeked").1.ex);
+            while let Some((_, e)) = next.next_if(|(at, _)| *at == k) {
+                out.push(e.ex.clone());
             }
             if !removed.contains(&f) {
                 out.push(self.fin_elem(f).ex.clone());
             }
         }
-        out.extend(next.map(|(_, e)| e.ex));
-        Ok(Ex::Add(out))
+        out.extend(next.map(|(_, e)| e.ex.clone()));
+        Ok(Replaced {
+            sum: Ex::Add(out),
+            removed,
+            placed,
+            sums,
+            strict,
+        })
     }
 
-    /// PERMISSIVE'S TIE BREAK (`orientation_decided`, `strict_price`) for the candidate sum: the
-    /// base's finished terms without `removed` and with `placed`, priced as strict's constructors
-    /// read the sum and its negation (`-1 * (negated terms)`), certificate-free. The terms are
-    /// read by strict's constructors one by one (`canon`, once per round for the base's), and
-    /// each sum is built by the incremental path in strict's bare context ([`StrictSide`]), by
-    /// [`add`] where that hands it back. `(strict price of the sum, of its negation)`.
-    fn strict_prices(
+    /// The candidate's terms in its order: the base's finished terms without `removed` (`false`,
+    /// their place in `fin`) and `placed` (`true`, their index).
+    fn candidate_order(
         &self,
         removed: &FxHashSet<Fin>,
         placed: &[(usize, Elem)],
-        cx: &Cx,
-    ) -> (u64, u64) {
-        let view = cx.view;
-        let bare = Cx::bare(view);
-        // one scope for the re-walks, as `canon` holds one for the whole sum
-        let _memo = FlipScope::open();
-        let side = self.strict_side(&bare);
-        let mut gone: Vec<usize> = removed.iter().map(|f| self.fin_index[f] as usize).collect();
-        gone.sort_unstable();
-        let read = |e: &Ex| canon(e.clone(), &bare);
-        let plain: Vec<Ex> = placed.iter().map(|(_, e)| read(&e.ex)).collect();
-        let negated: Vec<Ex> = placed
-            .iter()
-            .map(|(_, e)| read(e.neg.as_ref().expect("a negatable term")))
-            .collect();
-        // the candidate's terms in its order (base `false`, placed `true`), as the sum is read
+    ) -> Vec<(bool, usize)> {
         let mut order: Vec<(bool, usize)> = Vec::with_capacity(self.fin.len() + placed.len());
         let mut next = placed.iter().enumerate().peekable();
         for (k, f) in self.fin.iter().enumerate() {
@@ -936,12 +1024,63 @@ impl BagSummary {
             }
         }
         order.extend(next.map(|(j, _)| (true, j)));
+        order
+    }
+
+    /// STRICT'S TWO SUMS of the candidate (the base's finished terms without `removed` and with
+    /// `placed`): the sum of the terms and the sum of their negations, each term read by strict's
+    /// constructors (`canon` in the bare strict context, once per round for the base's) and each
+    /// sum built by the incremental path in that context ([`StrictSide`]), by [`add`] where that
+    /// hands it back. Kept in `cache` for the candidate.
+    fn strict_sums(
+        &self,
+        removed: &FxHashSet<Fin>,
+        placed: &[(usize, Elem)],
+        cache: &RefCell<Option<(Ex, Ex)>>,
+        cx: &Cx,
+    ) -> (Ex, Ex) {
+        if let Some(sums) = cache.borrow().as_ref() {
+            return sums.clone();
+        }
+        let bare = Cx::bare(cx.view);
+        // one scope for the re-walks, as `canon` holds one for the whole sum
+        let _memo = FlipScope::open();
+        let side = self.strict_side(&bare);
+        let mut gone: Vec<usize> = removed.iter().map(|f| self.fin_index[f] as usize).collect();
+        gone.sort_unstable();
+        let read = |e: &Ex| canon(e.clone(), &bare);
+        let plain: Vec<Ex> = placed.iter().map(|(_, e)| read(&e.ex)).collect();
+        let negated: Vec<Ex> = placed
+            .iter()
+            .map(|(_, e)| read(e.neg.as_ref().expect("a negatable term")))
+            .collect();
+        let order = self.candidate_order(removed, placed);
         let sum = |s: &BagSummary, base: &[Ex], new: Vec<Ex>| {
             crate::count!("b1_strict_sums", 1);
             match s.replace_many(base, &gone, &new, &bare) {
-                Ok(sum) => sum,
+                // the sum is a factor of `-1 * (sum)` next, whose sign placement asks its trade
+                // flip: decided here too, from the strict summary
+                Ok(r) => {
+                    if let Some(flip) = s.trade_flip(&r, &bare) {
+                        #[cfg(feature = "b1-differential")]
+                        {
+                            let full = sign_trade_flip_fresh(&r.sum, &bare);
+                            crate::counters::bump("b1_diff_trade_checked", 1);
+                            if full != flip {
+                                crate::counters::bump("b1_diff_trade_mismatch", 1);
+                                eprintln!("B1 DIFFERENTIAL STRICT TRADE FLIP MISMATCH {:?}", r.sum);
+                                if cfg!(test) {
+                                    panic!("B1 differential mismatch: a strict trade flip");
+                                }
+                            }
+                        }
+                        remember_sign_trade_flip(r.sum.clone(), flip, &bare);
+                    }
+                    r.sum
+                }
                 Err(_) => {
                     crate::count!("b1_strict_sums_full", 1);
+                    // in the candidate's order, as the whole sum is read
                     let items: Vec<Ex> = order
                         .iter()
                         .map(|&(p, k)| if p { new[k].clone() } else { base[k].clone() })
@@ -950,12 +1089,41 @@ impl BagSummary {
                 }
             }
         };
-        let a = complexity(&sum(&side.plain_sum, &side.plain, plain), view);
-        let flipped = sum(&side.negated_sum, &side.negated, negated);
-        let b = complexity(&mul(vec![Ex::Num(Rat::NEG_ONE), flipped], &bare), view);
+        let sums = (
+            sum(&side.plain_sum, &side.plain, plain),
+            sum(&side.negated_sum, &side.negated, negated),
+        );
+        *cache.borrow_mut() = Some(sums.clone());
+        sums
+    }
+
+    /// PERMISSIVE'S TIE BREAK (`orientation_decided`, `strict_price`) for the candidate sum, priced
+    /// from strict's two sums ([`BagSummary::strict_sums`]), certificate-free: the sum and its
+    /// negation `-1 * (negated terms)` (`flipped` false), or, for the sum of the negated terms (a
+    /// trade flip's orientation, `flipped` true, every negated term's negation the term again),
+    /// that sum and `-1 * (terms)`. `(price of the one, of the other)`.
+    fn strict_prices(
+        &self,
+        removed: &FxHashSet<Fin>,
+        placed: &[(usize, Elem)],
+        cache: &RefCell<Option<(Ex, Ex)>>,
+        flipped: bool,
+        cx: &Cx,
+    ) -> (u64, u64) {
+        let view = cx.view;
+        let bare = Cx::bare(view);
+        let (plain, negated) = self.strict_sums(removed, placed, cache, cx);
+        let (one, other) = if flipped {
+            (negated, plain)
+        } else {
+            (plain, negated)
+        };
+        let a = complexity(&one, view);
+        let b = complexity(&mul(vec![Ex::Num(Rat::NEG_ONE), other], &bare), view);
         // B1's differential gate: the two prices against `strict_price`'s own
         #[cfg(feature = "b1-differential")]
         {
+            let order = self.candidate_order(removed, placed);
             let term = |&(p, k): &(bool, usize)| {
                 if p {
                     &placed[k].1
@@ -964,19 +1132,26 @@ impl BagSummary {
                 }
             };
             let terms: Vec<Ex> = order.iter().map(|o| term(o).ex.clone()).collect();
-            let flipped: Vec<Ex> = order
+            let negs: Vec<Ex> = order
                 .iter()
                 .map(|o| term(o).neg.clone().expect("a negatable term"))
                 .collect();
-            let full = (
-                strict_price(&terms, false, cx),
-                strict_price(&flipped, true, cx),
-            );
+            let full = if flipped {
+                (
+                    strict_price(&negs, false, cx),
+                    strict_price(&terms, true, cx),
+                )
+            } else {
+                (
+                    strict_price(&terms, false, cx),
+                    strict_price(&negs, true, cx),
+                )
+            };
             crate::counters::bump("b1_diff_strict_checked", 1);
             if full != (a, b) {
                 crate::counters::bump("b1_diff_strict_mismatch", 1);
                 eprintln!(
-                    "B1 DIFFERENTIAL STRICT PRICE MISMATCH {:?} vs {full:?}",
+                    "B1 DIFFERENTIAL STRICT PRICE MISMATCH (flipped {flipped}) {:?} vs {full:?}",
                     (a, b)
                 );
                 if cfg!(test) {
@@ -985,6 +1160,129 @@ impl BagSummary {
             }
         }
         (a, b)
+    }
+
+    /// THE TRADE FLIP OF THE CANDIDATE SUM (`sign_trade_flip` of `r.sum`, as a product the sum is a
+    /// factor of asks it), decided from the summary: the sum's terms negated one by one, in the
+    /// sum's order, where the negated sum's own orientation files it bare and a sign may enter
+    /// the sum (`Law::ClassSignTrade`), else no flip. The negated sum's orientation is read as
+    /// [`add`]'s ([`TradeSums`]: the price of each negated term's negation, the sign keys, and in
+    /// `permissive` strict's prices from strict's two sums of the candidate). `None` where the
+    /// summary cannot decide it: a tie in the negated terms' order, or a negated term whose
+    /// negation is not the term again where permissive's tie needs strict's prices.
+    pub(crate) fn trade_flip(&self, r: &Replaced, cx: &Cx) -> Option<Option<Ex>> {
+        let view = cx.view;
+        // no flip of a sum holding a member that absorbs a negation (the sum holds no constant and
+        // no infinity here), nor of one with a term that does not negate
+        if r.sums.absorbs > 0 || r.sums.none > 0 {
+            return Some(None);
+        }
+        let tb = self.trade_base(cx);
+        let mut ts = tb.sums;
+        for &f in &r.removed {
+            let e = self.fin_elem(f);
+            if let Some(n) = e.neg_data(cx) {
+                ts.add(e, n, -1);
+            }
+        }
+        for (_, e) in &r.placed {
+            ts.add(e, e.neg_data(cx)?, 1);
+        }
+        // does the negated sum's own orientation turn it back (`flipped_orientation_wins`)?
+        let wins = if ts.none > 0 {
+            false
+        } else {
+            let delta = mu_sign() as i128 + ts.delta;
+            if delta != 0 {
+                delta < 0
+            } else {
+                let tie = if matches!(cx.mode, RuleMode::Permissive) {
+                    if ts.not_back > 0 {
+                        return None;
+                    }
+                    let (a, b) = self.strict_prices(&r.removed, &r.placed, &r.strict, true, cx);
+                    a.cmp(&b)
+                } else {
+                    Ordering::Equal
+                };
+                match tie {
+                    Ordering::Greater => true,
+                    Ordering::Less => false,
+                    Ordering::Equal => (ts.cn + 1, ts.s2 + 1) < (ts.c, ts.s1),
+                }
+            }
+        };
+        if wins || !Law::ClassSignTrade.holds(&r.sum, cx) {
+            return Some(None);
+        }
+        // the negated terms in the sum's order: the base's, and each placed one at its place
+        if tb.tie {
+            return None;
+        }
+        let key = |k: u32| self.fin_elem(self.fin[k as usize]).neg_data(cx);
+        let mut at: Vec<(usize, &Elem, &NegData)> = Vec::with_capacity(r.placed.len());
+        for (_, e) in &r.placed {
+            let n = e.neg_data(cx)?;
+            let p = tb
+                .order
+                .partition_point(|&k| key(k).is_some_and(|m| m.cmp(n, view) == Ordering::Less));
+            if p < tb.order.len()
+                && !r.removed.contains(&self.fin[tb.order[p] as usize])
+                && key(tb.order[p]).is_some_and(|m| m.cmp(n, view) == Ordering::Equal)
+            {
+                return None;
+            }
+            at.push((p, e, n));
+        }
+        at.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.2.cmp(b.2, view)));
+        if at
+            .windows(2)
+            .any(|w| w[0].0 == w[1].0 && w[0].2.cmp(w[1].2, view) == Ordering::Equal)
+        {
+            return None;
+        }
+        let mut out: Vec<Ex> = Vec::with_capacity(self.fin.len() + at.len());
+        let mut next = at.iter().peekable();
+        for (p, &k) in tb.order.iter().enumerate() {
+            while let Some((_, e, _)) = next.next_if(|(q, _, _)| *q == p) {
+                out.push(e.neg.clone().expect("a negatable term"));
+            }
+            let f = self.fin[k as usize];
+            if !r.removed.contains(&f) {
+                out.push(self.fin_elem(f).neg.clone().expect("a negatable term"));
+            }
+        }
+        out.extend(next.map(|(_, e, _)| e.neg.clone().expect("a negatable term")));
+        Some(Some(Ex::Add(out)))
+    }
+
+    /// The round's base of the trade flips ([`TradeBase`]), built at its first use.
+    fn trade_base(&self, cx: &Cx) -> std::rc::Rc<TradeBase> {
+        if let Some(t) = self.trade.borrow().as_ref() {
+            return t.clone();
+        }
+        let view = cx.view;
+        let mut sums = TradeSums::default();
+        let mut order: Vec<u32> = Vec::with_capacity(self.fin.len());
+        for (k, &f) in self.fin.iter().enumerate() {
+            let e = self.fin_elem(f);
+            if let Some(n) = e.neg_data(cx) {
+                sums.add(e, n, 1);
+                order.push(k as u32);
+            }
+        }
+        let key = |k: u32| {
+            self.fin_elem(self.fin[k as usize])
+                .neg_data(cx)
+                .expect("a negated term")
+        };
+        order.sort_by(|&a, &b| key(a).cmp(key(b), view));
+        let tie = order
+            .windows(2)
+            .any(|w| key(w[0]).cmp(key(w[1]), view) == Ordering::Equal);
+        let t = std::rc::Rc::new(TradeBase { sums, order, tie });
+        *self.trade.borrow_mut() = Some(t.clone());
+        t
     }
 
     /// The round's strict side of the sum ([`StrictSide`]), built at its first use.
@@ -1017,6 +1315,25 @@ impl BagSummary {
         *self.strict.borrow_mut() = Some(side.clone());
         side
     }
+}
+
+/// A REPLACEMENT THE SUMMARY DECIDED ([`BagSummary::replace`]): the sum [`add`] returns, and what
+/// the trade flip of that sum reads ([`BagSummary::trade_flip`]).
+pub(crate) struct Replaced {
+    pub(crate) sum: Ex,
+    removed: FxHashSet<Fin>,
+    placed: Vec<(usize, Elem)>,
+    sums: Sums,
+    strict: RefCell<Option<(Ex, Ex)>>,
+}
+
+/// THE TRADE FLIPS' BASE of a sum for one round: the reads of the negated sum's orientation summed
+/// over the base's finished terms that negate ([`TradeSums`]), those terms' places in `fin` in the
+/// order of their negations, and whether that order holds a tie.
+struct TradeBase {
+    sums: TradeSums,
+    order: Vec<u32>,
+    tie: bool,
 }
 
 /// PERMISSIVE'S STRICT SIDE of a sum for one round: the base's finished terms (in the sum's order)
