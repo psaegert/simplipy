@@ -51,7 +51,7 @@ _TABLE = _guide_table()
 
 def test_the_guide_table_is_read_whole() -> None:
     # the parser above must not silently read nothing (or half the table)
-    assert len(_TABLE) == 18
+    assert len(_TABLE) == 21
     assert _TABLE[0] == ('x0 + 0', 11000, 6000)
     assert _TABLE[-1] == ('x0*x1/(4*np.pi*x2*x3**2)', 45907, 47907)
 
