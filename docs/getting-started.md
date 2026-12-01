@@ -60,22 +60,27 @@ budget, and the guarantee the engine actually makes.
 Available engines can be browsed and downloaded from Hugging Face. The
 asset manager handles listing, installing, and uninstalling:
 
-<!-- PENDING the release: the manifest's own descriptions of the 0.15 assets. -->
 ```python
 sp.list_assets("engine")
 # --- Available engine assets ---
 # - acj-4-llm_0.15 [installed] Complete AC-judged rule mine of the 36-operator 0.15
 #                         vocabulary (sources and targets to length 4) plus the LLM and
-#                         manual proposal lane ... Pairs with simplipy 0.15.
-# - base                  Bare 23-operator engine configuration (no rules): the clean-vocabulary
-#                         starting point for fresh mining. Pairs with simplipy >= 0.12.
-# - ...                   (older assets remain listed for older installs; a rule file mined
+#                         manual proposal lane: 3,963 strict rules (rules.json) and 4,616
+#                         permissive rules (rules_permissive.json), both files verified by
+#                         verify-mine. The default engine of simplipy 0.15. Pairs with
+#                         simplipy 0.15.
+# - base_0.15             Bare 36-operator engine configuration of simplipy 0.15 (no rules):
+#                         acj-4-llm_0.15's operator table and defined functions, the
+#                         starting point for fresh mining. Pairs with simplipy >= 0.15.
+# - ...                   (older assets remain listed for older installs, among them `base`,
+#                         the 23-operator configuration of 0.12 to 0.14; a rule file mined
 #                         before 0.15 refuses to load on >= 0.15, a generation-1 artifact
 #                         on >= 0.12)
 ```
 
-`base` loads with a warning: an engine without rules parses, evaluates and
-returns canonical forms, but no simplification rule ever fires.
+`base_0.15` loads with a warning: an engine without rules parses, evaluates and
+returns canonical forms, but no simplification rule ever fires. On 0.15, start a mine of
+your own from `base_0.15`: `base` cannot read the thirteen operators 0.15 added.
 
 Every published artifact is identity-pinned (a manifest revision plus
 per-file sha256 digests, enforced at install and at cache resolution) — see

@@ -5,7 +5,9 @@ configuration), the rule sets that config names. A mine produces one file per mo
 `rules_strict.json` and `rules_permissive.json`, and `mine.yaml` (the exact mine
 configuration). Each artifact is byte-deterministically reproducible from the config with one
 `simplipy find-rules` command at the recorded environment
-(see [environment qualification](../method/environment-qualification.md)).
+(see [environment qualification](../method/environment-qualification.md)). The rule-free
+`base_0.15` carries its `config.yaml` alone: the operator table and defined functions of
+`acj-4-llm_0.15`, naming no rule files, the starting point for a mine of your own.
 
 
 ## The rule files

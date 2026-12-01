@@ -207,7 +207,9 @@ at apply time.
 simplipy find-rules -e "path/to/my_config.yaml" -c "path/to/create_my_config.yaml" -o "path/to/my_rules_strict.json" -v --reset-rules
 ```
 
-- `-e` is the path to the engine configuration file to use as a backend
+- `-e` is the path to the engine configuration file to use as a backend, or the name of a
+  published engine: `base_0.15` is the operator table and defined functions of 0.15 with no
+  rules, the starting point for a mine of your own
 - `-c` is the path to the configuration file containing parameters for finding rules
 - `-o` is the output path for the collected rules
 - `-v` enables verbose output
@@ -600,16 +602,20 @@ meaningful fraction of outputs got longer.
 List the engines (and test-data assets) available on Hugging Face and which are
 already installed locally:
 
-<!-- PENDING the release: the manifest's own descriptions of the 0.15 assets. -->
 ```sh
 simplipy list --type engine
 # --- Available engine assets ---
 # - acj-4-llm_0.15 [installed] Complete AC-judged rule mine of the 36-operator 0.15
 #                         vocabulary (sources and targets to length 4) plus the LLM and
-#                         manual proposal lane ... Pairs with simplipy 0.15.
-# - base                  Bare 23-operator engine configuration (no rules): the clean-vocabulary
-#                         starting point for fresh mining. Pairs with simplipy >= 0.12.
-# - ...                   (older assets remain listed for older installs; a rule file mined
+#                         manual proposal lane: 3,963 strict rules (rules.json) and 4,616
+#                         permissive rules (rules_permissive.json), both files verified by
+#                         verify-mine. The default engine of simplipy 0.15. Pairs with
+#                         simplipy 0.15.
+# - base_0.15             Bare 36-operator engine configuration of simplipy 0.15 (no rules):
+#                         acj-4-llm_0.15's operator table and defined functions, the
+#                         starting point for fresh mining. Pairs with simplipy >= 0.15.
+# - ...                   (older assets remain listed for older installs, among them `base`,
+#                         the 23-operator configuration of 0.12 to 0.14; a rule file mined
 #                         before 0.15 refuses to load on >= 0.15, a generation-1 artifact
 #                         on >= 0.12)
 

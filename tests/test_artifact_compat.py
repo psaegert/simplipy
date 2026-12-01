@@ -45,6 +45,7 @@ class TestNameAllowlist:
         from simplipy.compat import check_asset_name
         check_asset_name('acj-4-3')
         check_asset_name('base')
+        check_asset_name('base_0.15')
         check_asset_name('acj-4-llm_0.15')
         check_asset_name('acj-5-4-llm_0.15')
 

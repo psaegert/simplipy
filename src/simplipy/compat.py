@@ -9,8 +9,9 @@ An engine ARTIFACT (a config + mined ruleset) belongs to a GENERATION:
   representation makes spellings reachable on which those rules are unsound --
   serving them on this engine is exactly the configuration the compatibility
   matrix forbids.
-* **Generation 2** -- the AC-engine era (the clean 23-operator vocabulary): the
-  ``acj-*`` family and the ``base`` config, mined by simplipy >= 0.12.
+* **Generation 2** -- the AC-engine era (the clean vocabulary, 23 operators through
+  0.14 and 36 from 0.15): the ``acj-*`` family, mined by simplipy >= 0.12, and the
+  rule-free ``base`` and ``base_0.15`` configs.
 
 The rule is MUTUAL: this package loads only the generations in
 :data:`SUPPORTED_ENGINE_GENERATIONS`, and an artifact declaring a NEWER generation

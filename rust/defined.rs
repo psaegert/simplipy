@@ -361,6 +361,7 @@ mod tests {
         for shipped in [
             include_str!("../assets/engines/acj-4-llm_0.15/config.yaml"),
             include_str!("../assets/engines/acj-5-4-llm_0.15/config.yaml"),
+            include_str!("../assets/engines/base_0.15/config.yaml"),
             include_str!("../assets/engines/acj-4/config.yaml"),
             include_str!("../assets/engines/acj-4-3/config.yaml"),
         ] {

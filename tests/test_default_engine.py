@@ -91,3 +91,17 @@ class TestTheDefaultIsPinnedAndAnnounced:
             config = yaml.safe_load(f)
         assert config['rules'] == './rules.json'
         assert config['rules_permissive'] == './rules_permissive.json'
+
+    def test_base_0_15_is_the_default_config_without_rule_files(self):
+        # The rule-free engine of 0.15: the default's operator table and defined functions,
+        # and no key that names a rule file, so a mine of one's own starts from what 0.15 reads.
+        import os
+        import yaml
+        root = os.path.join(os.path.dirname(__file__), '..', 'assets', 'engines')
+        configs = {}
+        for name in ('base_0.15', simplipy.DEFAULT_ENGINE):
+            with open(os.path.join(root, name, 'config.yaml')) as f:
+                configs[name] = yaml.safe_load(f)
+        assert not [key for key in configs['base_0.15'] if key.startswith('rules')]
+        assert configs['base_0.15'] == {key: value for key, value in configs[simplipy.DEFAULT_ENGINE].items()
+                                        if not key.startswith('rules')}
