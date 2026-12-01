@@ -231,8 +231,21 @@ def _exact_value(node, tags=None):
 
 
 def _spelled_exactly(v):
-    """A rational as one literal token the judge reads exactly (`p/q`, or an integer)."""
+    """A rational as one literal token the judge reads exactly (`p/q`, or an integer). Only for a
+    rational one token holds (`_one_literal`)."""
     return str(v.numerator) if v.denominator == 1 else f'{v.numerator}/{v.denominator}'
+
+
+def _one_literal(v):
+    """Does one literal token hold the rational `v`? Each of its two integers within the digits
+    Python spells an integer with (`sys.get_int_max_str_digits`, 4,300 by default) and the token
+    within the judge's longest literal (`_contract._MAX_LITERAL_CHARS`), both read off the
+    integers' bit lengths, never by spelling them: pred 76410's coefficient, built by four powers
+    and a reciprocal of 0.8516954007329246, is a rational of about 4,800 digits."""
+    import sys
+    digits = [int(abs(n).bit_length() * 0.30103) + 1 for n in (v.numerator, v.denominator)]
+    limit = sys.get_int_max_str_digits() if hasattr(sys, 'get_int_max_str_digits') else 0
+    return (not limit or max(digits) < limit) and sum(digits) + 2 <= _contract._MAX_LITERAL_CHARS
 
 
 def _fold_rules(fold):
@@ -300,7 +313,8 @@ def _fold_rules(fold):
                         total = total * Fraction(float(a)) / Fraction(float(b)) if b else total * Fraction(float(v))
             else:
                 total = sum((double(t, v) for t, v in zip(trees, values)), Fraction(0))
-            rules.append(([_spelled_exactly(total)], written))
+            if _one_literal(total):
+                rules.append(([_spelled_exactly(total)], written))
         return rules
     if op == 'literal' and trees:
         v = _exact_value(trees[0])
@@ -308,10 +322,12 @@ def _fold_rules(fold):
         if q is not None and v is not None:
             rules = [(list(operands[0]), written)]
             a, b = (_exact_value(k) for k in q)
-            if a is not None and b is not None and a.denominator == 1 and b.denominator == 1:
+            if a is not None and b is not None and a.denominator == 1 and b.denominator == 1 \
+                    and _one_literal(v):
                 rules.append(([_spelled_exactly(v)], written))
             return rules
-        return [([_spelled_exactly(v)] if v is not None else list(operands[0]), written)]
+        return [([_spelled_exactly(v)] if v is not None and _one_literal(v) else list(operands[0]),
+                 written)]
     return [(list(operands[0]) if operands else [], written)]
 
 
@@ -524,6 +540,7 @@ def _unfolded(lhs, rhs, folds):
         """The rewrite read, each occurrence of a number both an input literal and a fold's output
         read as the fold's where `choice` says so (in the answer's order). -> `_Read` or None."""
         tags, exact_of, used, by_double, cache = {}, {}, [], {}, {}
+        too_long = set()  # numbers kept as written because no literal holds their exact value
 
         def tagged(reals, exact, **sides):
             tag = f'@{len(tags)}'
@@ -565,11 +582,24 @@ def _unfolded(lhs, rhs, folds):
         def built(v, node, expr, negate, scale=1):
             """`v`, written as `node`, read as the number `expr` (times `scale`) with `v`'s sign;
             `node` where that is `v` itself."""
+            if any((u := value(t)) is not None and abs(u) in too_long
+                   for t in _contract._tokens_of(expr)):
+                # built from a number kept as written below: kept as written too
+                too_long.add(abs(v))
+                return node
             exact = _exact_value(expr, exact_of)
             if exact is not None:
                 r = abs(exact) * scale
                 r = r if v > 0 else -r
                 if r == v:
+                    return node
+                if not _one_literal(r):
+                    # no literal the judge reads holds it (pred 76410's coefficient, four powers
+                    # and a reciprocal of 0.8516954007329246, about 4,800 digits): the number,
+                    # and every number built from it, stays as written, so the reading reads
+                    # nothing apart there (the operations that built it, spelled out, hold
+                    # numbers too long for the judge's exact polynomial reading)
+                    too_long.add(abs(v))
                     return node
                 return tagged([_spelled_exactly(r)], r, rhs=_contract._tokens_of(node))
             if scale != 1:

@@ -2054,6 +2054,32 @@ def test_the_monitor_reads_a_fold_as_a_step() -> None:
     assert judge_rule(lhs, reals)['verdict'] in ('CERTIFIED', 'ENGINE-MISALIGN'), reals
 
 
+def test_the_monitor_keeps_a_number_no_literal_holds_as_written() -> None:
+    # FX-83, pred 76410's shape: strict raises 0.8516954007329246 to the 5th, 5th, 3rd and 4th
+    # powers, inverts it and multiplies by 8.363219267555319e-07, each a fold. The exact value of
+    # the answer's coefficient, 8.363219267555319e-07/0.8516954007329246^300, has about 4,800
+    # digits: no literal the judge reads holds it, and Python spells no integer that long
+    # (`sys.get_int_max_str_digits`). The reading keeps it as written, never spelling it, and the
+    # fold rules read the operands at their doubles without spelling a number that long either
+    from fractions import Fraction
+
+    from simplipy.verify import _monitor
+    folds = [('ground', [['pow', '0.8516954007329246', '5']], ['0.4481480489469973']),
+             ('ground', [['pow', '0.4481480489469973', '5']], ['0.018076217159772742']),
+             ('ground', [['pow', '0.018076217159772742', '3']], ['5.906397211042779e-6']),
+             ('ground', [['pow', '5.906397211042779e-6', '4']], ['1.2170000648584121e-21']),
+             ('ground', [['pow', '1.2170000648584121e-21', '-1']], ['8.21692643144059e20']),
+             ('*', [['8.363219267555319e-7'], ['8.21692643144059e20']], ['687199574515085.1'])]
+    lhs = '* ?0 * 8.363219267555319e-07 inv pow pow pow pow 0.8516954007329246 5 5 3 4'.split()
+    rhs = '* 687199574515085.1 ?0'.split()
+    exact = Fraction('8.363219267555319e-7') / Fraction('0.8516954007329246') ** 300
+    assert not _monitor._one_literal(exact)
+    assert _monitor._one_literal(Fraction('0.8516954007329246') ** 5)
+    assert _monitor._unfolded(lhs, rhs, folds) is None
+    for fold in folds:
+        assert _monitor._fold_rules(fold)
+
+
 def test_the_monitor_reads_a_quotient_fold_as_float64_divides() -> None:
     # R3 (a): strict writes the coefficient of x1*a/b as float64's quotient a/b and the constant of a
     # spread c*(x1 + t) as float64's product c*t. The monitor holds those folds, a reciprocal
