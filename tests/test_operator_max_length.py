@@ -121,7 +121,7 @@ def test_a_mine_reads_the_setting_wherever_it_builds_the_universe(tmp_path, monk
 
     cells: list = []
     monkeypatch.setattr(mining, '_overlap_gate',
-                        lambda *args, **kwargs: cells.append(kwargs) or ([], [], [], []))
+                        lambda *args, **kwargs: cells.append(kwargs) or ([], [], [], [], []))
     mining.verify_mine(str(out), 'strict', _OPERATORS,
                        judge=lambda pairs: ['core'] * len(pairs))
     assert cells and cells[0]['max_source'] == 3
@@ -239,7 +239,7 @@ def test_an_unmined_operator_is_in_no_rule_and_verify_mine_checks_it(tmp_path, m
         assert 'exp' in sidecar['operators'] and 'exp' not in sidecar['mined_operators']
         rules = json.load(open(tmp_path / 'u' / name))
         assert not any('exp' in lhs + rhs for lhs, rhs in rules)
-    monkeypatch.setattr(mining, '_overlap_gate', lambda *args, **kwargs: ([], [], [], []))
+    monkeypatch.setattr(mining, '_overlap_gate', lambda *args, **kwargs: ([], [], [], [], []))
 
     def judge(pairs):
         return ['core'] * len(pairs)

@@ -1073,50 +1073,113 @@ def _prefilter_reading(engine: Any, X: Any, var_names: Any, rtol: float,
         list(completion[0]), list(completion[1]), names, flat, n, rtol=rtol, atol=atol)
 
 
+def _undecided_reading(engine: Any, var_names: Any, node_budget: int | None = None) -> Callable:
+    """THE MINT'S UNDECIDED SOURCE (the specification's 4.10), as the overlap gate reads it
+    (``_core.mint_undecided``: the predicate the mint's scan reads, ``worker::variable_free_reading``,
+    under the mine's scan budget ``node_budget``): a function of a completion ``[lhs, rhs]`` (the
+    mine's variables ``var_names``) -> True where the mint refuses its source as one it cannot
+    decide, a variable-free source holding a head the interval layer cannot enclose
+    (`besselj(<constant>, acos(0))`). The mint mints no such completion in either mode, and counts
+    the refusal as undecided; the gate lists it as undecided, never as missing."""
+    names = list(var_names)
+    return lambda completion: engine._core.mint_undecided(
+        list(completion[0]), names, node_budget=node_budget)
+
+
 def _overlap_gate(engine: Any, rule_mode: str, rules: Any, judge: Callable,
                   verdicts: Callable | None = None, max_source: int | None = None,
                   prog: Any = None,
                   operator_max_length: dict | None = None,
                   prefilter: Callable | None = None,
-                  literals: Collection[str] | None = None) -> tuple[list, list, list, list]:
+                  literals: Collection[str] | None = None,
+                  undecided: Callable | None = None) -> tuple[list, list, list, list, list]:
     """THE OVERLAP GATE: every overlap that does not join (``_unjoined_overlaps``) within the
     mine's cell (``_in_cell``: ``max_source``, ``operator_max_length``, ``literals``) is asked
-    about as the rule completion would add:
-    ``verify.licensed`` in the mode, the judge's tier and the named policies. -> ``(missing,
-    refused, beyond, prefiltered)``: the completions the mode licenses, which the file lacks
-    (expected empty), those it does not, each with the judge's tier, the policies that refuse it
-    (``refused_by``) and, with ``verdicts`` (``judge_verdicts``), the judge's verdict where the
-    tier does not hold, the overlaps whose completion lies beyond the cell, unjudged, and the
-    licensed completions the strict mint's row agreement refuses on the mine's rows (``prefilter``,
-    ``_prefilter_reading``), left unjoined by the prefilter. The prefilter stays, and strict has
-    no high-precision rescue: an identity whose rounding a function magnifies past it is no rule
-    the strict file holds, and stays permissive's, whose file joins it (``abs(atan(sinh(x0))) ->
-    acos(1/cosh(x0))``, 3.80e-8 against 3.94e-8 at x0 = 17.8). Each keeps its instance and both
-    paths."""
+    about as the rule completion would add its completion, and the completion is demanded exactly
+    where the completion step would add it. Where a ruling names why the step would not, the
+    overlap is listed under that name; only a completion missing for no named reason fails.
+    In the completion step's order:
+
+    - ``refused``: ``verify.licensed`` refuses the completion in the mode -- the judge's tier
+      (with ``verdicts``, ``judge_verdicts``, the judge's verdict where the tier does not hold) or
+      the named policies (``refused_by``);
+    - ``undecided``: licensed, and the mint refuses its source as one it cannot decide
+      (``undecided``, ``_undecided_reading``; 4.10: a variable-free source holding a head the
+      interval layer cannot enclose is not scanned, in either mode). `besselj(<constant>,
+      acos(0)) -> <constant>` holds, and the judge proves it, but the layer encloses `besselj`
+      with a free order in neither reading;
+    - ``prefiltered``: licensed, and in strict the mint's row agreement refuses it on the mine's
+      rows (``prefilter``, ``_prefilter_reading``; ruling 23: the prefilter stays, and strict has
+      no high-precision rescue, so an identity whose rounding a function magnifies past it is no
+      rule the strict file holds, and stays permissive's, whose file joins it:
+      `abs(atan(sinh(x0))) -> acos(1/cosh(x0))`, 3.80e-8 against 3.94e-8 at x0 = 17.8);
+    - ``refused`` again: licensed, and the mine's acceptance refuses it (``RuleMiner._refusals``,
+      the one acceptance of picks, proposals and completions, with the file's rules beside it),
+      ``refused_by`` the check's name: ``not_served``, ``served_entry``, or ``dead`` (4.8's
+      liveness). `cos(atan2(-1, x0)) -> sin(atan(x0))` holds, but permissive's load reads its
+      left side as `cos(atan2(1, ?0))`, a state permissive's walk never reaches, so it never
+      fires on its own instance;
+    - ``missing``: the rest, licensed and accepted, which the file lacks (expected empty).
+
+    The overlaps whose completion lies beyond the cell are ``beyond``, unjudged. -> ``(missing,
+    refused, beyond, prefiltered, undecided)``; each overlap keeps its instance, both paths and the
+    judge's tier, and ``_overlap_refusal_counts`` counts ``refused`` by name."""
     started = time.monotonic()
     unjoined = _unjoined_overlaps(engine, rule_mode, rules)
     within = [_in_cell(o, max_source, operator_max_length, literals) for o in unjoined]
     beyond = [o for o, inside in zip(unjoined, within) if not inside]
     unjoined = [o for o, inside in zip(unjoined, within) if inside]
     pairs = [_completion_pattern(o) for o in unjoined]
-    licence = _licences(engine, rule_mode, pairs, judge, max_source=max_source,
+    judged: dict = {}
+    licence = _licences(engine, rule_mode, pairs, judge, judged, max_source=max_source,
                         operator_max_length=operator_max_length, literals=literals)
+    # the mint's refusals a ruling names, in the mint's order (the undecided source before the
+    # rows), then the rest of the acceptance, on what is left of the licensed completions
+    left: dict[int, str] = {}
+    for k, o in enumerate(unjoined):
+        if not licence[pairs[k]]['licensed']:
+            continue
+        if undecided is not None and undecided(o['completion']):
+            left[k] = 'undecided'
+        elif prefilter is not None and prefilter(o['completion']) is False:
+            left[k] = 'prefilter'
+    asked = list(dict.fromkeys(pairs[k] for k in range(len(unjoined))
+                               if licence[pairs[k]]['licensed'] and k not in left))
+    refusal = RuleMiner(engine)._refusals(
+        asked, rule_mode, judge, judged,
+        context=[(tuple(lhs), tuple(rhs)) for lhs, rhs in rules])
+    accepted = {pair: refusal.get(i) for i, pair in enumerate(asked)}
     if prog is not None:
         prog.stage('overlap gate', unjoined=len(unjoined), beyond_the_cell=len(beyond),
                    judged=len(licence), seconds=round(time.monotonic() - started, 1))
     off = [pair for pair, lic in licence.items() if not lic['holds']]
     verdict_of = dict(zip(off, verdicts(off))) if verdicts is not None and off else {}
-    missing, refused, prefiltered = [], [], []
-    for o, pair in zip(unjoined, pairs):
+    missing, refused, prefiltered, undecided_ = [], [], [], []
+    for k, (o, pair) in enumerate(zip(unjoined, pairs)):
         lic = licence[pair]
-        if lic['licensed'] and prefilter is not None and prefilter(o['completion']) is False:
-            prefiltered.append({**o, 'tier': lic['tier']})
-        elif lic['licensed']:
-            missing.append({**o, 'tier': lic['tier']})
-        else:
+        if not lic['licensed']:
             refused.append({**o, 'tier': lic['tier'], 'refused_by': lic['refused_by'],
                             'verdict': verdict_of.get(pair)})
-    return missing, refused, beyond, prefiltered
+        elif left.get(k) == 'undecided':
+            undecided_.append({**o, 'tier': lic['tier']})
+        elif left.get(k) == 'prefilter':
+            prefiltered.append({**o, 'tier': lic['tier']})
+        elif accepted[pair] is not None:
+            refused.append({**o, 'tier': lic['tier'], 'refused_by': [accepted[pair]],
+                            'verdict': None})
+        else:
+            missing.append({**o, 'tier': lic['tier']})
+    return missing, refused, beyond, prefiltered, undecided_
+
+
+def _overlap_refusal_counts(refused: list) -> dict[str, int]:
+    """``overlaps_refused`` counted by what refused each: every named policy or acceptance check
+    in its ``refused_by``, or ``the judge`` where the judge's tier alone refuses it."""
+    counts: dict[str, int] = {}
+    for overlap in refused:
+        for name in overlap.get('refused_by') or ['the judge']:
+            counts[name] = counts.get(name, 0) + 1
+    return dict(sorted(counts.items()))
 
 
 def _split_run_checks(shard: Any, merge: Any, stop_after_length: Any, checkpoint_file: Any,
@@ -2260,7 +2323,7 @@ class RuleMiner:
             # refused ones with the judge's reason, recorded, not dropped.
             from .progress import Progress
             gate['overlaps'], gate['overlaps_refused'], _beyond, \
-                gate['overlaps_prefilter'] = _overlap_gate(
+                gate['overlaps_prefilter'], gate['overlaps_undecided'] = _overlap_gate(
                     self.engine, rule_mode, final, judge,
                     functools.partial(judge_verdicts, processes=judge_processes,
                                       warn_s=judge_warn_s, fail_s=judge_fail_s),
@@ -2270,7 +2333,8 @@ class RuleMiner:
                     prefilter=(_prefilter_reading(
                         self.engine, X_data if X_confirm is None
                         else np.vstack([X_data, X_confirm]), dummy_variables, rtol, atol)
-                        if rule_mode == 'default' else None))
+                        if rule_mode == 'default' else None),
+                    undecided=_undecided_reading(self.engine, dummy_variables, node_budget))
             gate['overlaps_beyond_cell'] = len(_beyond)
             # THE COVERAGE GATE on what ships (permissive includes strict, expected empty): every
             # rule of the strict cell the file was offered is covered by permissive's answer,
@@ -2292,7 +2356,9 @@ class RuleMiner:
                 print(f'Final gate ({file_mode}): {len(gate["unlicensed"])} unlicensed, '
                       f'{len(gate["preempted"])} preempted, {len(gate["dead"])} dead, '
                       f'{len(gate["overlaps"])} unjoined overlaps '
-                      f'({len(gate["overlaps_refused"])} more not licensed, '
+                      f'({len(gate["overlaps_refused"])} more refused: '
+                      f'{_overlap_refusal_counts(gate["overlaps_refused"])}, '
+                      f'{len(gate["overlaps_undecided"])} left undecided by the mint, '
                       f'{len(gate["overlaps_prefilter"])} left by the prefilter, '
                       f'{gate["overlaps_beyond_cell"]} beyond the cell), '
                       + (f'{len(gate["covers_strict"])} strict rules not covered, '
@@ -2343,6 +2409,7 @@ class RuleMiner:
                                      'overlaps': gate['overlaps'],
                                      'overlaps_refused': gate['overlaps_refused'],
                                      'overlaps_prefilter': gate['overlaps_prefilter'],
+                                     'overlaps_undecided': gate['overlaps_undecided'],
                                      'overlaps_beyond_cell': gate['overlaps_beyond_cell'],
                                      **({'covers_strict': gate['covers_strict']}
                                         if 'covers_strict' in gate else {}),
@@ -3951,8 +4018,12 @@ def verify_mine(rules_path: str, mode: Any, operators: dict, *,
       its ``operator_max_length`` keeps out of that length and no literal but the universe's
       leaves, its ``dummy_variables`` and ``extra_internal_terms``); the completions it
       does not license are listed under ``overlaps_refused`` with the judge's tier, the policies
-      that refuse it and the judge's verdict, those beyond the cell are counted under
-      ``overlaps_beyond_cell``, and neither fails;
+      that refuse it and the judge's verdict, and so are those the mine's acceptance refuses, by
+      the check's name (``dead``: 4.8's liveness; ``overlaps_refused_by`` counts them by name);
+      those whose source the mint refuses as undecided (4.10) are listed under
+      ``overlaps_undecided``, in strict those its row agreement refuses on the mine's rows under
+      ``overlaps_prefilter`` (ruling 23), those beyond the cell are counted under
+      ``overlaps_beyond_cell``, and none of these fails;
     - ``translation``: the mode's load subsumes and drops nothing;
     - ``fingerprint``: the sidecar's measure record is of ``mode``, holds every probe, and
       prices each as this engine does;
@@ -4043,14 +4114,19 @@ def _verify_mine(rules_path: str, mode: Any, operators: dict, *,
     # none bounds no literal)
     leaves = None if 'extra_internal_terms' not in params else \
         list(params.get('dummy_variables') or []) + list(params['extra_internal_terms'] or [])
-    gates['overlaps'], overlaps_refused, beyond, overlaps_prefilter = _overlap_gate(
+    names = params.get('dummy_variables')
+    gates['overlaps'], overlaps_refused, beyond, overlaps_prefilter, overlaps_undecided = _overlap_gate(
         engine, rule_mode, rules,
         judge if judge is not None else functools.partial(judge_tiers, processes=judge_processes),
         functools.partial(judge_verdicts, processes=judge_processes),
         max_source=params.get('max_source_pattern_length'),
         operator_max_length=params.get('operator_max_length'),
         prefilter=_sidecar_prefilter(engine, sidecar) if rule_mode == 'default' else None,
-        literals=None if leaves is None else _cell_literals(engine, leaves, rule_mode))
+        literals=None if leaves is None else _cell_literals(engine, leaves, rule_mode),
+        # the mint's undecided reading over the mine's variables and scan budget; a sidecar
+        # recording no variables excuses nothing
+        undecided=(_undecided_reading(engine, names, params.get('interval_node_budget'))
+                   if names else None))
     gates['translation'] = load_gates['translation']
     recorded = sidecar.get('measure')
     if isinstance(recorded, dict):
@@ -4112,7 +4188,9 @@ def _verify_mine(rules_path: str, mode: Any, operators: dict, *,
               for name, found in gates.items()}
     return {'file': rules_path, 'mode': mode, 'ok': all(g['ok'] for g in report.values()),
             'gates': report, 'overlaps_refused': overlaps_refused,
+            'overlaps_refused_by': _overlap_refusal_counts(overlaps_refused),
             'overlaps_prefilter': overlaps_prefilter,
+            'overlaps_undecided': overlaps_undecided,
             'overlaps_beyond_cell': len(beyond),
             'basis': ({b: labels.count(b) for b in ('proved', 'evidence')}
                       if isinstance(labels, list) else None)}

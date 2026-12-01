@@ -235,13 +235,10 @@ def main(argv: list[str] | None = None) -> None:
             for name, gate in report['gates'].items():
                 print(f'{"ok  " if gate["ok"] else "FAIL"} {name}: {gate["count"]}'
                       + ('' if gate['ok'] else f'  e.g. {gate["examples"][:3]}'))
-            refused = report['overlaps_refused']
-            by_policy: dict = {}
-            for overlap in refused:
-                for policy in overlap.get('refused_by') or ['the judge']:
-                    by_policy[policy] = by_policy.get(policy, 0) + 1
-            print(f'     overlaps not licensed: {len(refused)} '
-                  f'({", ".join(f"{k} {v}" for k, v in sorted(by_policy.items())) or "none"}); '
+            by_name = report['overlaps_refused_by']
+            print(f'     overlaps refused: {len(report["overlaps_refused"])} '
+                  f'({", ".join(f"{k} {v}" for k, v in by_name.items()) or "none"}); '
+                  f'left undecided by the mint: {len(report["overlaps_undecided"])}; '
                   f'beyond the cell: {report["overlaps_beyond_cell"]}; '
                   f'left unjoined by the prefilter: {len(report["overlaps_prefilter"])}')
             if report['basis']:

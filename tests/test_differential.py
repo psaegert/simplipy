@@ -660,7 +660,7 @@ def test_the_overlap_gate_demands_only_what_the_mint_mints(monkeypatch, lhs, rhs
     monkeypatch.setattr(mining, '_unjoined_overlaps', lambda *a, **k: [
         {'rule': completion, 'instance': completion[0], 'other_path': completion[0],
          'rhs_path': completion[1], 'completion': completion}])
-    missing, _, _, _ = mining._overlap_gate(bare(), RULE_MODE[mode], [], mining.judge_tiers)
+    missing, _, _, _, _ = mining._overlap_gate(bare(), RULE_MODE[mode], [], mining.judge_tiers)
     assert bool(missing) == mint_accepts(lhs, rhs, mode), (missing, judged(lhs, rhs))
 
 
@@ -690,16 +690,16 @@ def test_the_overlap_gate_leaves_to_the_prefilter_only_what_it_refuses(monkeypat
     X = mine_rows()
     prefilter = mining._prefilter_reading(bare(), X, ['x0', 'x1'], 1e-11, 1e-12)
     assert admits(' '.join(lhs), ' '.join(rhs), 'strict'), judged(' '.join(lhs), ' '.join(rhs))
-    missing, _, _, prefiltered = mining._overlap_gate(bare(), 'default', [], mining.judge_tiers,
-                                                      prefilter=prefilter)
+    missing, _, _, prefiltered, _ = mining._overlap_gate(bare(), 'default', [], mining.judge_tiers,
+                                                         prefilter=prefilter)
     want = (1, 0) if left else (0, 1)
     assert (len(prefiltered), len(missing)) == want, (missing, prefiltered)
     if left:
         assert prefiltered[0]['instance'] == overlap['instance']
         assert {'other_path', 'rhs_path', 'completion'} <= set(prefiltered[0])
         # permissive's file joins it: no prefilter reads its gate
-        missing, _, _, prefiltered = mining._overlap_gate(bare(), 'permissive', [],
-                                                          mining.judge_tiers)
+        missing, _, _, prefiltered, _ = mining._overlap_gate(bare(), 'permissive', [],
+                                                             mining.judge_tiers)
         assert missing and not prefiltered
 
 

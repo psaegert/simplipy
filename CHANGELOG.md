@@ -605,6 +605,18 @@ organised by who you are, then the highlights, then every change in detail.
   deduplication keeps the target lower in that mode's serve ordering, not the shorter one.
 - The sidecar's `gates.unlicensed` rows are `[lhs, rhs, tier, refused_by]` and each of its
   `gates.overlaps_refused` carries `refused_by`, the named policies that refuse it.
+- The overlap gate demands a completion exactly where the mine's completion step would add it.
+  A completion whose source the mint refuses as undecided (4.10: a variable-free source holding a
+  head the interval layer cannot enclose) is recorded under `gates.overlaps_undecided`:
+  `besselj(<constant>, acos(0)) -> <constant>` holds, and the judge proves it, but the layer
+  encloses `besselj` with a free order in neither reading. A completion the mine's acceptance
+  refuses is recorded under `gates.overlaps_refused` with the check's name in `refused_by`
+  (`dead`, liveness: `cos(atan2(-1, x0)) -> sin(atan(x0))` holds, but permissive's load reads its
+  left side as `cos(atan2(1, ?0))`, a state permissive's walk never reaches, so it never fires).
+  Neither fails; `verify-mine` reports both, counts the refused overlaps by name
+  (`overlaps_refused_by`), and fails on a licensed completion missing for no named reason, as
+  before. The mint and the gate read the undecided source from one function of the core
+  (`_core.mint_undecided`).
 - The sidecar records `gates`, `per_length`, `acceptance` and `code_digest`; the `triple` record,
   `soundness.kill_switches` and `soundness.node_budget_env` are gone.
 - The mode-less entries of the compiled core are gone: every `_core` entry that reads a mode takes

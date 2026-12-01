@@ -173,8 +173,10 @@ def test_the_overlaps_gate(tmp_path, mine) -> None:
              (('sin', 'acos', 'tanh', '_0'), ('inv', 'cosh', '_0'))]
     ops = _acj_operators()
     path = _plant(tmp_path, mine, 'permissive', rules, _length_4)
-    gate = _gate(verify_mine(path, 'permissive', ops, judge=core_judge), 'overlaps')
-    assert not gate['ok'], gate
+    report = verify_mine(path, 'permissive', ops, judge=core_judge)
+    gate = _gate(report, 'overlaps')
+    # licensed, decided by the mint and accepted: missing for no named reason, so it fails
+    assert not gate['ok'] and report['overlaps_undecided'] == [], gate
     assert {(' '.join(e['completion'][0]), ' '.join(e['completion'][1]))
             for e in gate['examples']} == {('cos asin tanh x0', 'inv cosh x0')}, gate
     completed = rules + [(('cos', 'asin', 'tanh', '_0'), ('inv', 'cosh', '_0'))]
@@ -187,6 +189,7 @@ def test_the_overlaps_gate(tmp_path, mine) -> None:
     path = _plant(tmp_path, mine, 'permissive', rules, _length_4)
     report = verify_mine(path, 'permissive', ops, judge=refuse)
     assert _gate(report, 'overlaps')['ok'] and len(report['overlaps_refused']) == 1, report
+    assert report['overlaps_refused_by'] == {'the judge': 1}, report['overlaps_refused_by']
     path = _plant(tmp_path, mine, 'permissive', rules)
     report = verify_mine(path, 'permissive', ops, judge=core_judge)
     assert _gate(report, 'overlaps')['ok'] and report['overlaps_beyond_cell'] == 1, report
