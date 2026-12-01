@@ -630,6 +630,24 @@ impl Engine {
         ))
     }
 
+    /// The overlap gate's undecided reading (the specification's 4.10): does the mint refuse
+    /// `src` as a source it cannot decide (`worker::variable_free_reading`), under the mine's
+    /// scan budget (`node_budget`, `MineSpec::scan_budget`; `None`: the process's)? It reads
+    /// the predicate the mint's `SourceCtx` reads, and counts nothing: the undecided count is
+    /// the mint's.
+    pub fn mint_undecided(
+        &self,
+        src: &[String],
+        var_names: &[String],
+        node_budget: Option<u32>,
+    ) -> bool {
+        let read = || crate::worker::variable_free_reading(src, &self.operators, var_names).1;
+        match node_budget {
+            Some(budget) => crate::interval::with_node_budget(budget, read),
+            None => read(),
+        }
+    }
+
     /// The pair judgment on caller rows (`worker::judge_pair`) under `spec`'s tolerances.
     #[allow(clippy::too_many_arguments)]
     pub fn judge_pair(

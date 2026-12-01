@@ -293,6 +293,15 @@ class Engine:
         # the interval node budget of the scan (the mine's; None: the process's)
         node_budget: int | None = ...,
     ) -> tuple[bool, str]: ...
+    #: The overlap gate's undecided reading (4.10): does the mint refuse ``source`` as a
+    #: variable-free source the interval layer cannot read (``worker::variable_free_reading``)?
+    def mint_undecided(
+        self,
+        source: list[str],
+        var_names: list[str],
+        *,
+        node_budget: int | None = ...,
+    ) -> bool: ...
     def prefilter_agrees(
         self,
         source: list[str],

@@ -1887,6 +1887,26 @@ impl PyEngine {
         .map_err(PyValueError::new_err)
     }
 
+    /// THE OVERLAP GATE'S UNDECIDED READING (`worker::variable_free_reading`, the
+    /// specification's 4.10): does the mint refuse the completion source `source` (over the
+    /// mine's variables `var_names`) as one it cannot decide, under the mine's scan budget
+    /// (`node_budget`; `None`: the process's)? The predicate the mint's scan reads, so the gate
+    /// never demands a completion the mint is barred from minting.
+    #[pyo3(signature = (source, var_names, *, node_budget=None))]
+    fn mint_undecided(
+        &self,
+        py: Python<'_>,
+        source: Vec<String>,
+        var_names: Vec<String>,
+        node_budget: Option<u32>,
+    ) -> PyResult<bool> {
+        ensure_tokens_are_tokens(&source)?;
+        Ok(py.detach(|| {
+            self.inner()
+                .mint_undecided(&source, &var_names, node_budget)
+        }))
+    }
+
     /// OFFLINE miner: THE PAIR JUDGMENT -- one (source, target) pair through the scan's
     /// per-candidate certification on the given rows (no library, no token bound, no
     /// short-circuit), then the selection guards. It answers exactly the question asked:

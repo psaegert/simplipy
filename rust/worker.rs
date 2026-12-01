@@ -1983,6 +1983,34 @@ fn owed_at(
     )
 }
 
+/// THE MINT'S READING OF A VARIABLE-FREE SOURCE: `(reach, undecided)`. `reach` is the interval
+/// layer's value set of the source with every `<constant>` ranging over the reals, which the
+/// REACHABILITY gate reads (the finite values the source owes over its constants must be
+/// reachable by the candidate over its own, `interval::reaches_finite_of`); `None` for a source
+/// with a variable (the class the interval engine is validated on is the variable-free one) and
+/// where the layer cannot enclose it. `undecided` is the specification's 4.10 for such a source:
+/// variable-free, no value set, and a head whose arm may refuse (`interval::holds_partial_head`),
+/// so its reachability and class gates cannot run and the mint refuses every candidate of it,
+/// fail closed (`SourceCtx::blind`, counted in `MINT_UNDECIDED`). The one definition: the mint
+/// reads it per source, and the overlap gate reads it for a completion's source
+/// (`Engine::mint_undecided`), so a completion the mint cannot decide is left undecided there
+/// and never demanded. `besselj(<constant>, acos(0)) -> <constant>` holds, and the layer
+/// encloses `besselj` with a free order in neither reading.
+pub fn variable_free_reading(
+    source: &[String],
+    ops: &Operators,
+    var_names: &[String],
+) -> (Option<crate::interval::Vs>, bool) {
+    let var_free = !source.iter().any(|t| var_names.contains(t));
+    let reach = if var_free {
+        crate::interval::value_set(source, ops, &crate::interval::Vs::reals())
+    } else {
+        None
+    };
+    let undecided = var_free && reach.is_none() && crate::interval::holds_partial_head(source, ops);
+    (reach, undecided)
+}
+
 /// The sources the mint could not judge and refused, fail closed (the specification's 4.10): a
 /// source with evidence whose rows fall short of the evidence floor and cannot be topped up from
 /// a certified cell (`evidence_rows`), and a variable-free source the interval layer cannot read
@@ -2345,7 +2373,8 @@ struct SourceCtx<'s> {
     reach: Option<crate::interval::Vs>,
     /// A variable-free source the interval layer could not analyze because it holds a head
     /// whose arm may refuse (`interval::holds_partial_head`): its reachability and class gates
-    /// cannot run, so every candidate is refused (fail closed).
+    /// cannot run, so every candidate is refused (fail closed). `variable_free_reading`'s
+    /// `undecided`, the one definition the overlap gate reads too.
     blind: bool,
     battery: Option<crate::battery::SpecialBattery>,
 }
@@ -2452,17 +2481,9 @@ impl<'s> SourceCtx<'s> {
         } else {
             Vec::new()
         };
-        // REACHABILITY gate (exact, interval-analytic) for a VARIABLE-FREE source: the finite
-        // values the source owes over its constants must be reachable by the candidate over its
-        // own (see `interval::reaches_finite_of`). Scoped to variable-free sources, the class the
-        // interval engine is validated on. Computed ONCE per source, outside the scan.
-        let var_free = !source.iter().any(|t| var_names.contains(t));
-        let reach = if var_free {
-            crate::interval::value_set(source, ops, &crate::interval::Vs::reals())
-        } else {
-            None
-        };
-        let blind = var_free && reach.is_none() && crate::interval::holds_partial_head(source, ops);
+        // REACHABILITY gate (exact, interval-analytic) for a VARIABLE-FREE source, and its
+        // undecided case (`variable_free_reading`). Computed ONCE per source, outside the scan.
+        let (reach, blind) = variable_free_reading(source, ops, var_names);
         if blind {
             MINT_UNDECIDED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
