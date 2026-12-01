@@ -2109,12 +2109,13 @@ def test_the_monitor_reads_a_quotient_fold_as_float64_divides() -> None:
     assert True not in held(_monitor._fold_rules(('literal', [landed], ['0.04222899247769445'])))
 
 
-def test_the_monitor_reads_a_number_by_the_first_fold_that_wrote_it() -> None:
+def test_the_monitor_reads_a_number_by_the_folds_before_it() -> None:
     # t81 40560's shape: strict raises 4.465558571422166 to -3 (float64's pow, logged as the call on
-    # the base's magnitude), inverts that number and inverts it back, and writes it negative. Only the
-    # first fold that wrote a number is logged (a second inversion writing it again, or exact integer
-    # arithmetic such as `1 + 1 + 1`, would be the fold the monitor reads it by), and the reading
-    # takes the sign from the answer's number: the monitor holds the answer.
+    # the base's magnitude), inverts that number and inverts it back, and writes it negative. The
+    # second inversion writes the number again and is logged (its operation rounds); the monitor
+    # reads each fold's operands by the folds before it, so the number reads back through the first
+    # power, never in a cycle, and the reading takes the sign from the answer's number: the monitor
+    # holds the answer. Exact integer arithmetic (`1 + 1 + 1`) is still no fold
     engine = legacy_from_config(acj_config_path())
     x = ('+ / x2 / x2 + pow 3.437396846912752 -2 tan / x16 / - x4 + x6 atan x7 pow / 4.465558571422166 + x10 x15 -3 '
          '- abs x17 x11').split()
@@ -2122,9 +2123,62 @@ def test_the_monitor_reads_a_number_by_the_first_fold_that_wrote_it() -> None:
     assert '-0.011229815725878597' in answer, answer
     _, _, folds = engine._core.ac_simplify_trace(list(x), rule_mode='strict')
     written = [f[2][0].lstrip('-') for f in folds if len(f[2]) == 1]
-    assert len(written) == len(set(written)), folds
+    assert written.count('0.011229815725878597') == 2, folds
     assert not any(f[0] in ('*', '+') and f[2][0].lstrip('-').isdigit() for f in folds), folds
     assert judge_pair(list(x), list(answer), mode='strict', engine=engine)[0] == 'OK'
+
+
+def test_the_monitor_reads_a_number_written_again_with_what_was_added() -> None:
+    # pred 20240's shape: strict writes 0.5120379106968524*150612322.46298198^2 as
+    # 11615104667943704, then adds -0.5229420101197773, below that number's last place, and writes
+    # 11615104667943704 again. The second fold is logged (its operation rounds), and the answer's
+    # number reads as the last fold that wrote it, its operand by the fold before: the exact
+    # 0.5120379106968524*150612322.46298198^2 - 0.5229420101197773, the addend included
+    from fractions import Fraction
+
+    from simplipy.verify import _monitor
+    folds = [('*', [['-150612322.46298198'], ['-150612322.46298198']], ['22684071677693264']),
+             ('*', [['22684071677693264'], ['-0.5120379106968524']], ['-11615104667943704']),
+             ('+', [['-11615104667943704'], ['0.5229420101197773']], ['-11615104667943704'])]
+    lhs = '* ?0 - * 0.5120379106968524 pow 150612322.46298198 2 0.5229420101197773'.split()
+    rhs = '* 11615104667943704 ?0'.split()
+    [read] = _monitor._unfolded(lhs, rhs, folds)
+    exact = Fraction('0.5120379106968524') * Fraction('150612322.46298198') ** 2 - Fraction('0.5229420101197773')
+    assert read.spelled(read.rhs, 'reals') == ['*', f'{exact.numerator}/{exact.denominator}', '?0']
+    assert len(read.used) == 3, read.used
+    assert judge_rule(lhs, read.spelled(read.rhs, 'reals'))['verdict'] in ('CERTIFIED', 'ENGINE-MISALIGN')
+    # read by the first fold alone, the addend is missing and the reals refute the answer so read
+    [first] = _monitor._unfolded(lhs, rhs, folds[:2])
+    assert judge_rule(lhs, first.spelled(first.rhs, 'reals'))['verdict'] == 'KILL'
+
+
+def test_the_monitor_reads_pred_20240s_addend(census_engine) -> None:
+    # pred 20240 itself: the census engine's log holds the sum that writes 11615104667943704 again,
+    # and the answer, read with its addend, is no longer refuted in the reals (they reach no answer
+    # on its measure)
+    from simplipy.verify import _monitor
+    x, answer = _census_answer(
+        census_engine,
+        '* + -23.59052996893887 / 0.7078580680102569 * - * 157775831.32180669 x_2 409936488.2187906 - + * '
+        '969453.0204945107 x_1 * 8.428110441868457 cos + + * -14869558.39178192 x_1 * - 5.941247165238648 * '
+        '3.0034560630147387 sin - * 0.8302389185495049 pow + 8.048788058299573 / 9.267940344982788 - * '
+        '0.16718817103697092 pow - * 383186.82626832885 x_2 995595.10839088529 2 65.29487800996982 2 '
+        '74.10308032007923 - * 0.5120379106968524 pow - * 19248831.358922445 x_1 150612322.46298198 2 '
+        '0.5229420101197773 116346738.26040744 7585477.4301026797 - -1.0639096547216733 / 1.33836399782927 - * '
+        '5.438572144480956 cos - 1.3479698627325907 / 0.04141254787254836 - * 71.05792233817903 x_0 '
+        '320.3860580776841 2.519358885276882',
+        '* + * 0.7078580680102569 * inv - 409936488.2187906 * 157775831.3218067 x_2 inv - + * 969453.0204945107 '
+        'x_1 * 8.428110441868457 cos - + * - + * 189719011023279.13 pow x_1 2 11615104667943704 / * '
+        '5937819358025843 x_1 2 + * 3.0034560630147387 sin - 74.10308032007923 * 0.8302389185495049 pow + / '
+        '9.267940344982788 - + * 24548597575.6386 pow x_2 2 165718523391.9886 * 127564216662.54025 x_2 '
+        '8.048788058299573 2 5.941247165238648 116346738.26040744 * 14869558.39178192 x_1 7585477.43010268 '
+        '23.59052996893887 + / 1.33836399782927 - * 5.438572144480956 cos + / 0.04141254787254836 - '
+        '320.3860580776841 * 71.05792233817903 x_0 1.3479698627325907 2.519358885276882 1.0639096547216733')
+    _, folds = _monitor._trace(x, 'strict', census_engine)
+    assert ('+', (('-11615104667943704',), ('0.5229420101197773',)), ('-11615104667943704',)) in \
+        [(op, tuple(map(tuple, ops)), tuple(w)) for op, ops, w in folds], folds
+    verdict, detail = judge_pair(x, answer, mode='strict', engine=census_engine)
+    assert verdict == 'UNSCORED' and 'KILL' not in detail, detail
 
 
 @pytest.fixture(scope='module')
