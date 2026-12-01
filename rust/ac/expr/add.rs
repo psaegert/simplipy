@@ -1084,7 +1084,7 @@ fn orientation_decided(terms: &[Ex], wrapper: Wrapper, tie: Tie, cx: &Cx) -> boo
 /// gives strict's answers), priced. Permissive breaks a tie between two equally priced spellings
 /// by it ([`flipped_orientation_wins`]). Remembered for the simplify call where one holds the
 /// memo open (`RegionScope`): the sums a search visits recur from state to state.
-fn strict_price(terms: &[Ex], negated: bool, cx: &Cx) -> u64 {
+pub(super) fn strict_price(terms: &[Ex], negated: bool, cx: &Cx) -> u64 {
     let sum = Ex::Add(terms.to_vec());
     let e = if negated {
         Ex::Mul(vec![Ex::Num(Rat::NEG_ONE), sum])

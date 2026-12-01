@@ -398,6 +398,25 @@ fn refused_sites(e: &Ex, refused: &[(Ex, Ex)], path: &mut Vec<usize>, out: &mut 
 /// about what a summary does.
 const B1_MIN_MEMBERS: usize = 6;
 
+/// [`B1_MIN_MEMBERS`]; in measurement builds (`search-counters`) `FX85_B1_MIN` sets it, so the
+/// differential gate's coverage runs can summarize every sum.
+#[cfg(feature = "search-counters")]
+fn b1_min_members() -> usize {
+    static MIN: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *MIN.get_or_init(|| {
+        std::env::var("FX85_B1_MIN")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(B1_MIN_MEMBERS)
+    })
+}
+
+/// [`B1_MIN_MEMBERS`].
+#[cfg(not(feature = "search-counters"))]
+fn b1_min_members() -> usize {
+    B1_MIN_MEMBERS
+}
+
 /// THE ROUND'S SUMS (FX-85 B1): the summary of each sum of the best state a candidate rebuilds
 /// ([`BagSummary`]), built at its first rebuild in the round, by the sum's place in the state (the
 /// address of its node: the best state stands still through the round). A rebuild of the sum with
@@ -436,12 +455,14 @@ fn rebuild(e: &Ex, path: &[usize], moved: Ex, cx: &Cx, bags: Option<&RoundBags>)
             crate::count!("rebuild_add_calls", 1);
             crate::count!("rebuild_add_members", v.len());
             if let Some(bags) =
-                bags.filter(|_| v.len() >= B1_MIN_MEMBERS && !crate::fx85_off!("b1"))
+                bags.filter(|_| v.len() >= b1_min_members() && !crate::fx85_off!("b1"))
             {
                 match bags.summary(e, v, cx).replace(v, i, &new, cx) {
                     Ok(out) => {
                         crate::count!("b1_fast", 1);
                         crate::count!("b1_fast_members", v.len());
+                        #[cfg(feature = "b1-differential")]
+                        b1_differential(v, i, &new, &out, cx);
                         return out;
                     }
                     Err(_why) => {
@@ -494,6 +515,29 @@ fn rebuild(e: &Ex, path: &[usize], moved: Ex, cx: &Cx, bags: Option<&RoundBags>)
             }
         }
         _ => moved,
+    }
+}
+
+/// B1'S DIFFERENTIAL GATE (feature `b1-differential`): the incremental rebuild `out` of the sum
+/// `v` with member `i` replaced by `new` against [`add`]'s. A mismatch panics in tests and is
+/// counted (`b1_diff_mismatch`) in measurement runs, the first ones printed.
+#[cfg(feature = "b1-differential")]
+fn b1_differential(v: &[Ex], i: usize, new: &Ex, out: &Ex, cx: &Cx) {
+    let mut items = v.to_vec();
+    items[i] = new.clone();
+    let full = add(items, cx);
+    crate::counters::bump("b1_diff_checked", 1);
+    if full != *out {
+        crate::counters::bump("b1_diff_mismatch", 1);
+        static SHOWN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        if cfg!(test) || SHOWN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 8 {
+            eprintln!(
+                "B1 DIFFERENTIAL MISMATCH i={i}\n  bag={v:?}\n  new={new:?}\n  incremental={out:?}\n  add={full:?}"
+            );
+        }
+        if cfg!(test) {
+            panic!("B1 differential mismatch: the incremental rebuild is not add's");
+        }
     }
 }
 

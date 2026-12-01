@@ -104,6 +104,11 @@ mimalloc-allocator = ["dep:mimalloc"]
 # the certificates, read by `_core.search_counters()`. OFF in every default, test and wheel build;
 # without it every counting site expands to nothing.
 search-counters = []
+# FX-85 B1's differential gate (`ac::search::rebuild`): every incremental rebuild of a sum
+# (`expr::BagSummary::replace`) is compared with the full constructor's; a mismatch panics in
+# tests and is counted (`b1_diff_mismatch`, `_core.search_counters()`) in measurement runs. OFF
+# in every default, test and wheel build.
+b1-differential = ["search-counters"]
 # (The `stats-counters`/`stats-timers`/`profiling` gates were removed in D3, 2026-08-05:
 # they gated the deleted binary kernel's hot-path counters, whose bump sites went with
 # the kernel -- every read was 0 under any build. See engine/stats.rs.)

@@ -25,7 +25,9 @@
 //! prices of the two spellings, the sums built by this path in strict's bare context from the
 //! terms strict's constructors read once per round ([`StrictSide`]). Every other case is handed
 //! to [`add`] ([`Fallback`]), as is a decision the summary cannot make alone: a content other than
-//! one, a flip of the orientation (its premise reads the whole sum), a tie in the order.
+//! one, a flip of the orientation (its premise reads the whole sum), a tie in the order. The
+//! differential gate (feature `b1-differential`) runs [`add`] beside every incremental result,
+//! `strict_price` beside every strict price, and compares.
 
 use super::*;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -951,6 +953,37 @@ impl BagSummary {
         let a = complexity(&sum(&side.plain_sum, &side.plain, plain), view);
         let flipped = sum(&side.negated_sum, &side.negated, negated);
         let b = complexity(&mul(vec![Ex::Num(Rat::NEG_ONE), flipped], &bare), view);
+        // B1's differential gate: the two prices against `strict_price`'s own
+        #[cfg(feature = "b1-differential")]
+        {
+            let term = |&(p, k): &(bool, usize)| {
+                if p {
+                    &placed[k].1
+                } else {
+                    self.fin_elem(self.fin[k])
+                }
+            };
+            let terms: Vec<Ex> = order.iter().map(|o| term(o).ex.clone()).collect();
+            let flipped: Vec<Ex> = order
+                .iter()
+                .map(|o| term(o).neg.clone().expect("a negatable term"))
+                .collect();
+            let full = (
+                strict_price(&terms, false, cx),
+                strict_price(&flipped, true, cx),
+            );
+            crate::counters::bump("b1_diff_strict_checked", 1);
+            if full != (a, b) {
+                crate::counters::bump("b1_diff_strict_mismatch", 1);
+                eprintln!(
+                    "B1 DIFFERENTIAL STRICT PRICE MISMATCH {:?} vs {full:?}",
+                    (a, b)
+                );
+                if cfg!(test) {
+                    panic!("B1 differential mismatch: the strict prices are not strict_price's");
+                }
+            }
+        }
         (a, b)
     }
 
