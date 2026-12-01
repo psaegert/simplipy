@@ -371,9 +371,10 @@ def _unfolded(lhs, rhs, folds):
     algebra then acts on that double: such a literal of `lhs` (up to its sign) is read as the
     double. Each number of `rhs` that the input so read does not hold (up to its sign) is read as
     the exact value of the operations that built it, one number: where a fold wrote it (as one
-    literal, or as a quotient of two, `/ 2459840979513677 2`), the exact value of the fold's
-    operation (`*`, `+`) on its operands, or of the one number it folded (`literal`, `ground`), each
-    operand read the same way, the sign the written number's; where it is the numerator of a
+    literal, or as a quotient of two, `/ 2459840979513677 2`), the exact value of the operation
+    (`*`, `+`) of the last fold that wrote it, on its operands, or of the one number it folded
+    (`literal`, `ground`), each operand read the same way by the folds before that one, the sign
+    the written number's; where it is the numerator of a
     quotient a fold wrote whose divisor the answer merged into a quotient around it, that exact
     value times the divisor; where no fold wrote it and it is no integer float64 holds exactly
     (beyond 2^53 an integer is a built number like any other), the exact product or sum of two
@@ -434,20 +435,33 @@ def _unfolded(lhs, rhs, folds):
         d = value(at_double[abs(v)][1])
         return d if v > 0 else -d
 
-    # the numbers a fold wrote, by their magnitude (the last fold that wrote one), and the
-    # numerators of those written as a quotient of two integers, each with its divisor
-    wrote, numerators = {}, {}
-    for fold in folds:
+    # the folds that wrote each number, by its magnitude, in the log's order, and the numerators
+    # of those written as a quotient of two integers, each with its divisor. A number is read by
+    # the last fold that wrote it before the place it is read at: the answer's after every fold, a
+    # fold's operand before that fold. So a number written again (a sum that adds a constant below
+    # its last place, pred 20240) reads with what was added, and a reciprocal inverted twice (t81
+    # 40560) reads back through its first power, never in a cycle
+    writers, numerators = {}, {}
+    for i, fold in enumerate(folds):
         written = list(fold[2])
         v = written_value(written)
         if v is None or v == 0:
             continue
-        wrote[abs(v)] = fold
+        writers.setdefault(abs(v), []).append(i)
         if len(written) == 3 and v.denominator != 1:
             p, q = value(written[1]), value(written[2])
             if p is not None and q is not None and p.denominator == 1 and q.denominator == 1 \
                     and abs(q) > 1:
-                numerators[abs(p)] = (fold, abs(q))
+                numerators.setdefault(abs(p), []).append((i, abs(q)))
+    after_all = len(folds)
+
+    def last_before(entries, before):
+        """The last of `entries` (fold indices, or `(index, divisor)`) before the fold `before`."""
+        found = None
+        for e in entries:
+            if (e[0] if isinstance(e, tuple) else e) < before:
+                found = e
+        return found
     leaves = [n[0] for n in _contract._nodes(tl) if not n[1]]
     held = {abs(as_read(v)) for t in leaves if (v := value(t)) is not None}
     # every number the engine held, signed, by its spelling
@@ -568,9 +582,9 @@ def _unfolded(lhs, rhs, folds):
             return [s for t in _contract._tokens_of(node)
                     for s in (tags[t]['reals'] if t in tags else [t])]
 
-        def fold_expr(fold):
-            op, operands, _ = fold
-            trees = [read(_contract._term(o)) for o in operands]
+        def fold_expr(index):
+            op, operands, _ = folds[index]
+            trees = [read(_contract._term(o), index) for o in operands]
             if not trees:
                 return None
             expr = trees[0]
@@ -607,9 +621,10 @@ def _unfolded(lhs, rhs, folds):
             return tagged((['neg'] if negate else []) + spell(expr), None,
                           rhs=_contract._tokens_of(node))
 
-        def number(v, node, choose=None):
+        def number(v, node, choose=None, before=after_all):
             a = abs(v)
-            as_fold = bool(choose) and a in wrote
+            writer = last_before(writers.get(a, ()), before)
+            as_fold = bool(choose) and writer is not None
             if not as_fold:
                 if v in by_double:
                     tag = by_double[v]
@@ -617,42 +632,42 @@ def _unfolded(lhs, rhs, folds):
                     return tag
                 if a in held:
                     return node
-            key = (v, as_fold)
+            key = (v, as_fold, before)
             if key in cache:
                 return cache[key] or node  # a number read in its own reading stays as written
             cache[key] = None
             mark, out = len(used), node
-            if a in wrote:
-                fold = wrote[a]
-                expr = fold_expr(fold)
+            divided = last_before(numerators.get(a, ()), before) if v.denominator == 1 else None
+            if writer is not None:
+                expr = fold_expr(writer)
                 if expr is not None:
-                    w = written_value(list(fold[2]))
+                    w = written_value(list(folds[writer][2]))
                     out = built(v, node, expr, w is not None and (w < 0) != (v < 0))
-                    used.append(fold)
-            elif v.denominator == 1 and a in numerators:
-                fold, q = numerators[a]
-                expr = fold_expr(fold)
+                    used.append(folds[writer])
+            elif divided is not None:
+                index, q = divided
+                expr = fold_expr(index)
                 if expr is not None:
                     out = built(v, node, expr, False, scale=q)
-                    used.append(fold)
+                    used.append(folds[index])
             elif v.denominator != 1 or a > 2 ** 53:
                 made = made_of(v)
                 if made is not None:
-                    out = built(v, node, read(made), False)
+                    out = built(v, node, read(made, before), False)
             if out is node:
                 del used[mark:]
             cache[key] = out
             return out
 
-        def read(node):
+        def read(node, before=after_all):
             head, kids = node
             if kids:
                 v = quotient_value(node)
-                if v is not None and abs(v) in wrote:
-                    return number(v, node)
-                return (head, tuple(read(k) for k in kids))
+                if v is not None and last_before(writers.get(abs(v), ()), before) is not None:
+                    return number(v, node, before=before)
+                return (head, tuple(read(k, before) for k in kids))
             v = value(head)
-            return node if v is None or v == 0 else number(v, node)
+            return node if v is None or v == 0 else number(v, node, before=before)
 
         occurrence = [0]
 
@@ -660,7 +675,7 @@ def _unfolded(lhs, rhs, folds):
             head, kids = node
             if kids:
                 v = quotient_value(node)
-                if v is not None and abs(v) in wrote:
+                if v is not None and abs(v) in writers:
                     return number(v, node)
                 return (head, tuple(walk(k) for k in kids))
             v = value(head)
@@ -681,7 +696,7 @@ def _unfolded(lhs, rhs, folds):
                                         for op, ops, w in used)))
 
     # a number both an input literal and a fold's output (a literal read at its double apart)
-    ambiguous = (held & set(wrote)) - {abs(as_read(v)) for t in leaves
+    ambiguous = (held & set(writers)) - {abs(as_read(v)) for t in leaves
                                        if (v := value(t)) is not None and abs(v) in at_double}
     n = sum(1 for t in _contract._tokens_of(tr) if (v := value(t)) is not None and abs(v) in ambiguous)
     choices = itertools.islice((set(c) for k in range(n + 1)
