@@ -30,6 +30,7 @@ pub(crate) fn ex_hash(e: &Ex) -> u64 {
 pub fn add(items: Vec<Ex>, cx: &Cx) -> Ex {
     crate::count!("add_calls", 1);
     crate::count!("add_items", items.len());
+    count_members(items.len());
     // a fully numeric sum is valued whole: its literals combine exactly
     let ground_bag = in_ground(&items, cx);
     // `x + (-0)` is `x` bit for bit in float64, the sign of a zero and NaN included: the written
@@ -1049,7 +1050,10 @@ pub(super) fn flipped_orientation_wins(terms: &[Ex], wrapper: Wrapper, tie: Tie,
     }) {
         return hit;
     }
-    let r = orientation_decided(terms, wrapper, tie, cx);
+    let r = crate::timed!(
+        "t_orientation",
+        orientation_decided(terms, wrapper, tie, cx)
+    );
     CALL_DECISIONS.with(|m| {
         if let Some(d) = m.borrow_mut().as_mut() {
             d.orientations.insert(key, r);
@@ -1159,7 +1163,11 @@ pub(super) fn strict_price(terms: &[Ex], negated: bool, cx: &Cx) -> u64 {
     {
         return p;
     }
-    let p = complexity(&canon(key.0.clone(), &Cx::bare(cx.view)), cx.view);
+    crate::count!("strict_price_misses", 1);
+    let p = crate::timed!(
+        "t_strict_price",
+        complexity(&canon(key.0.clone(), &Cx::bare(cx.view)), cx.view)
+    );
     STRICT_PRICE_MEMO.with(|m| {
         if let Some(m) = m.borrow_mut().as_mut() {
             m.insert(key, p);

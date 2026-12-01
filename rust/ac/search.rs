@@ -22,6 +22,26 @@
 //! are one set per call (`searched`), shared by the restarts inside the search ([`search`]) and
 //! the rounds the call runs from each landed endpoint (`engine::ac`).
 //!
+//! THE ALLOWANCE (FX-85): the default search (`effort=None`) does at most `A(n) = b + n` units of
+//! work, `n` the nodes of the input as read, `b` the mode's ([`ALLOWANCE_STRICT`] 10,000,
+//! [`ALLOWANCE_PERMISSIVE`] 25,000: permissive's candidates cost more members, its sums' orientation
+//! read by strict's prices). The units: for every
+//! candidate, the members of each bag on the path from the root to the move's place, and every
+//! member the sum and product constructors are handed ([`add`], [`mul`]:
+//! `expr::members_processed`) while the candidate is rebuilt and valued; for every descent of the
+//! search (the candidates', the confined ones', the read-back states'), each node the rewrite walk
+//! visits (`rules::visit`). Nothing else is counted: not the chain before the search, not the
+//! listing of the moves, not the landing descents between the search's rounds. The count is a
+//! function of the input and the engine alone, never of time or the machine. Where the work
+//! reaches the allowance, the search stops before its next rebuild or descent and returns the
+//! cheapest state an accepted candidate read back as, as an `effort` cap does, and the call says
+//! so (`rules::CAP_ALLOWANCE`). The constants were set from srbf's census, where no search does
+//! more than 7,284 units in strict and 19,827 in permissive (both t81_train 61780, n = 52), and
+//! its 12 Friedman random functions, which search 14,000 to 77,000 units in strict and 19,000 to
+//! 256,000 in permissive without finding anything: at the allowance each whole call takes under a
+//! second on the reference machine. The unbounded search (`effort=UNBOUNDED`) and an `effort=k` cap
+//! read no allowance.
+//!
 //! MEASURE-AGNOSTIC by construction: no measure number appears anywhere in this module --
 //! acceptance is the `ordered_below` predicate, the same Knuth-Bendix orientation the chain
 //! and the miner judge in. The numeric caps below are CANDIDATE-SIZE guards (budget-class,
@@ -83,6 +103,102 @@ use super::rules::{no_nested_bags, ordered_below, rewrite_pass, PassCtx};
 /// not a measure: candidates past it are simply not proposed.
 const EXPAND_TERM_CAP: usize = 64;
 
+/// The constant of the search's work allowance in `strict` (THE ALLOWANCE, module docs).
+pub const ALLOWANCE_STRICT: u64 = 10_000;
+
+/// The constant of the search's work allowance in `permissive` (THE ALLOWANCE, module docs).
+pub const ALLOWANCE_PERMISSIVE: u64 = 25_000;
+
+/// The allowance's units per node of the input (THE ALLOWANCE, module docs).
+pub const ALLOWANCE_PER_NODE: u64 = 1;
+
+/// The `explore_budget` of the default search: no cap on the descents, the work allowance
+/// [`allowance_of`] the input instead (`engine::ac`). Every other budget is a cap on the descents
+/// alone, `usize::MAX` the unbounded search.
+pub const BUDGET_ALLOWANCE: usize = usize::MAX - 1;
+
+/// The default search's work allowance in `mode` for an input read as `input` (THE ALLOWANCE).
+pub fn allowance_of(input: &Ex, mode: crate::engine::RuleMode) -> u64 {
+    fn nodes(e: &Ex) -> u64 {
+        1 + match e {
+            Ex::Add(v) | Ex::Mul(v) | Ex::Fun(_, v) => v.iter().map(nodes).sum(),
+            Ex::Pow(b, x) => nodes(b) + nodes(x),
+            _ => 0,
+        }
+    }
+    allowance_base(mode) + ALLOWANCE_PER_NODE * nodes(input)
+}
+
+/// The mode's constant ([`ALLOWANCE_STRICT`], [`ALLOWANCE_PERMISSIVE`]); a measurement build reads
+/// `FX85_BASE` instead where it is set.
+fn allowance_base(mode: crate::engine::RuleMode) -> u64 {
+    #[cfg(feature = "search-counters")]
+    {
+        static BASE: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+        if let Some(b) =
+            *BASE.get_or_init(|| std::env::var("FX85_BASE").ok().and_then(|v| v.parse().ok()))
+        {
+            return b;
+        }
+    }
+    match mode {
+        crate::engine::RuleMode::Strict => ALLOWANCE_STRICT,
+        crate::engine::RuleMode::Permissive => ALLOWANCE_PERMISSIVE,
+    }
+}
+
+/// The search's work so far in the call, in the allowance's units (THE ALLOWANCE, `PassCtx::work`).
+pub fn search_work(pass: &PassCtx) -> u64 {
+    pass.work.get()
+}
+
+/// Add `units` to the search's work (THE ALLOWANCE).
+fn spend(pass: &PassCtx, units: u64) {
+    pass.work.set(pass.work.get() + units);
+}
+
+/// The work a candidate's rebuild path costs: the members of every node on the path from the root
+/// to the move's place (a power: its base and exponent).
+fn rebuild_work(e: &Ex, path: &[usize]) -> u64 {
+    let mut work = 0u64;
+    let mut cur = e;
+    for &i in path {
+        match cur {
+            Ex::Add(v) | Ex::Mul(v) | Ex::Fun(_, v) => {
+                work += v.len() as u64;
+                cur = &v[i];
+            }
+            Ex::Pow(b, x) => {
+                work += 2;
+                cur = if i == 0 { b } else { x };
+            }
+            _ => break,
+        }
+    }
+    work
+}
+
+/// Are the constructors' members counted in a candidate's rebuild (THE ALLOWANCE)? Always; a
+/// measurement build reads `FX85_UNIT=1` as no (FX-85's first design).
+fn counts_rebuild_members() -> bool {
+    #[cfg(feature = "search-counters")]
+    {
+        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ON.get_or_init(|| std::env::var("FX85_UNIT").map_or(true, |v| v != "1"))
+    }
+    #[cfg(not(feature = "search-counters"))]
+    true
+}
+
+/// Has the search's work reached its allowance? Then it records the cap.
+fn allowance_spent(pass: &PassCtx) -> bool {
+    let spent = search_work(pass) >= pass.allowance.get();
+    if spent {
+        super::rules::note_cap(super::rules::CAP_ALLOWANCE);
+    }
+    spent
+}
+
 /// pow-expand opens `(sum)^n` for integer `2 <= n <= POW_EXPAND_CAP` only -- the
 /// candidate's size is exponential in `n`, and `EXPAND_TERM_CAP` above already
 /// bounds the width; this keeps the factor list itself small.
@@ -124,6 +240,9 @@ pub fn explore(
 /// The descent of a candidate to its fixpoint under `pass` (or the `max_passes` truncation
 /// the chain itself accepts; 0 runs no pass, as in the chain).
 fn descend(mut cur: Ex, pass: &PassCtx, max_passes: usize) -> Ex {
+    let visits = pass.visits.get();
+    #[cfg(feature = "search-counters")]
+    let fires = pass.fires.get();
     let mut settled = max_passes == 0;
     for _ in 0..max_passes {
         let next = rewrite_pass(cur.clone(), pass);
@@ -136,6 +255,10 @@ fn descend(mut cur: Ex, pass: &PassCtx, max_passes: usize) -> Ex {
     if !settled {
         super::rules::note_cap(super::rules::CAP_PASSES);
     }
+    // the descent's work (THE ALLOWANCE)
+    spend(pass, pass.visits.get() - visits);
+    crate::count!("work_visits", pass.visits.get() - visits);
+    crate::count!("work_fires", pass.fires.get() - fires);
     debug_assert!(
         no_nested_bags(&cur),
         "explored endpoint has nested bags: {cur:?}"
@@ -175,7 +298,7 @@ fn search(
     // this call has started from (`searched`, WHERE IT ENDS in the module docs): a round from a
     // state already searched from repeats that round. Answers only fall, so the restarts end.
     crate::count!("search_calls", 1);
-    let mut answer = read_back(&fix, pass, max_passes);
+    let mut answer = crate::timed!("t_read_back", read_back(&fix, pass, max_passes));
     let mut best = fix;
     let mut spent = 0usize;
     loop {
@@ -196,14 +319,17 @@ fn search(
         for groups in [Groups::Whole, Groups::Pairs] {
             let mut sites: Vec<Site> = Vec::new();
             // Nothing reads the zero of the answer itself (`expr::land_root`).
-            site_list(
-                &best,
-                pass.cx,
-                groups,
-                None,
-                false,
-                &mut Vec::new(),
-                &mut sites,
+            crate::timed!(
+                "t_sites",
+                site_list(
+                    &best,
+                    pass.cx,
+                    groups,
+                    None,
+                    false,
+                    &mut Vec::new(),
+                    &mut sites,
+                )
             );
             // The composite step: a rebuild the settling refused, at every place that holds its
             // node.
@@ -219,14 +345,30 @@ fn search(
             let nested = best_vals.nest;
             crate::count!("search_sites", sites.len());
             for (path, moved) in sites {
+                // The work allowance (THE ALLOWANCE, module docs), read before every rebuild.
+                if allowance_spent(pass) {
+                    return answer;
+                }
+                crate::count!("moved_nodes", crate::counters::nodes(&moved));
                 // The candidate and what the search reads of it (B2): from its sum's summary where
                 // the move rebuilt the best state's sum (`BagSummary::vals`), else walked.
-                let (rebuilt, known) = rebuild_root(&best, &path, moved, pass.cx, &bags);
+                spend(pass, rebuild_work(&best, &path));
+                let members = super::expr::members_processed();
+                let (rebuilt, known) = crate::timed!(
+                    "t_rebuild",
+                    rebuild_root(&best, &path, moved, pass.cx, &bags)
+                );
                 crate::count!("search_rebuilds", 1);
                 let vals = match known {
                     Some(v) => v,
-                    None => crate::ac::expr::vals(&rebuilt, pass.cx),
+                    None => crate::timed!("t_vals", crate::ac::expr::vals(&rebuilt, pass.cx)),
                 };
+                // the members the constructors processed in the rebuild and its valuation
+                let members = super::expr::members_processed() - members;
+                crate::count!("rebuild_ctor_members", members);
+                if counts_rebuild_members() {
+                    spend(pass, members);
+                }
                 #[cfg(feature = "b1-differential")]
                 b2_differential(&rebuilt, &vals, pass.cx);
                 if (vals.hash != best_vals.hash || rebuilt != best)
@@ -243,20 +385,27 @@ fn search(
                     super::rules::note_cap(super::rules::CAP_EFFORT);
                     return answer;
                 }
+                // ... and before every descent.
+                if allowance_spent(pass) {
+                    return answer;
+                }
                 spent += 1;
                 crate::count!("search_descents", 1);
-                let cur = descend(rebuilt, pass, max_passes);
+                let cur = crate::timed!("t_descend", descend(rebuilt, pass, max_passes));
                 // A candidate is compared as the root's landing reads it (`confine.sibling`): a
                 // move that multiplies out `rootn(x1, 2)*(rootn(x1, 2) + 1)` reaches
                 // `x1 + rootn(x1, 2)` only there.
-                let confined = crate::ac::expr::release_confined(cur.clone(), pass.cx);
+                let confined = crate::timed!(
+                    "t_confine",
+                    crate::ac::expr::release_confined(cur.clone(), pass.cx)
+                );
                 let cur = if confined == cur {
                     cur
                 } else {
-                    descend(confined, pass, max_passes)
+                    crate::timed!("t_descend", descend(confined, pass, max_passes))
                 };
                 if ordered_below(&cur, &best, view) {
-                    let read = read_back(&cur, pass, max_passes);
+                    let read = crate::timed!("t_read_back", read_back(&cur, pass, max_passes));
                     accepted = Some((cur, read));
                     break;
                 }
@@ -432,17 +581,21 @@ fn rebuild_root(
     if v.len() < b1_min_members() || crate::fx85_off!("b1") || crate::fx85_off!("b2") {
         return (rebuild(best, path, moved, cx, Some(bags), false), None);
     }
-    let new = rebuild(&v[i], rest, moved, cx, Some(bags), false);
+    let new = crate::timed!(
+        "t_rebuild_inner",
+        rebuild(&v[i], rest, moved, cx, Some(bags), false)
+    );
     crate::count!("rebuild_add_calls", 1);
     crate::count!("rebuild_add_members", v.len());
-    let summary = bags.summary(best, v, cx);
-    match summary.replace(v, i, &new, cx) {
+    crate::count!("work_rebuild", v.len());
+    let summary = crate::timed!("t_summary", bags.summary(best, v, cx));
+    match crate::timed!("t_replace", summary.replace(v, i, &new, cx)) {
         Ok(r) => {
             crate::count!("b1_fast", 1);
             crate::count!("b1_fast_members", v.len());
             #[cfg(feature = "b1-differential")]
             b1_differential(v, i, &new, &r.sum, cx);
-            let vals = summary.vals(&r, cx);
+            let vals = crate::timed!("t_summary_vals", summary.vals(&r, cx));
             (r.sum, Some(vals))
         }
         Err(_why) => {
@@ -451,7 +604,7 @@ fn rebuild_root(
             crate::count!("b1_fallback_members", v.len());
             let mut items = v.clone();
             items[i] = new;
-            (add(items, cx), None)
+            (crate::timed!("t_add", add(items, cx)), None)
         }
     }
 }
@@ -545,6 +698,7 @@ fn rebuild(
             let new = rebuild(&v[i], rest, moved, cx, bags, false);
             crate::count!("rebuild_add_calls", 1);
             crate::count!("rebuild_add_members", v.len());
+            crate::count!("work_rebuild", v.len());
             if let Some(bags) =
                 bags.filter(|_| v.len() >= b1_min_members() && !crate::fx85_off!("b1"))
             {
@@ -584,7 +738,7 @@ fn rebuild(
             items[i] = new;
             #[cfg(feature = "search-counters")]
             let new = items[i].clone();
-            let out = add(items, cx);
+            let out = crate::timed!("t_rebuild_add", add(items, cx));
             #[cfg(feature = "search-counters")]
             crate::ac::expr::b1_classify(v, i, &new, &out, cx);
             out
@@ -594,7 +748,8 @@ fn rebuild(
             items[i] = rebuild(&v[i], rest, moved, cx, bags, true);
             crate::count!("rebuild_mul_calls", 1);
             crate::count!("rebuild_mul_members", v.len());
-            mul(items, cx)
+            crate::count!("work_rebuild", v.len());
+            crate::timed!("t_rebuild_mul", mul(items, cx))
         }
         // `atan2` is rebuilt from its arguments' members (`expr::atan2_of`), as the parse and the
         // rule pass build it: a rewritten member is not re-decided with the others as a product.

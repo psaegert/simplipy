@@ -6,6 +6,7 @@ operators and rewrite rules. The engine dispatches all simplification, conversio
 validation, and mining work to the compiled Rust extension (``simplipy._core``);
 the compiled core is REQUIRED; there is no pure-Python fallback.
 """
+import math
 import logging
 import os
 import threading
@@ -49,7 +50,7 @@ from .mining import (  # noqa: E402,F401
 
 # ARTIFACT_ENV_SWITCHES is the
 # documented machine-readable registry of artifact-affecting env switches.
-__all__ = ['SimpliPyEngine', 'Mode', 'SimplifyStatus', 'ARTIFACT_ENV_SWITCHES', 'DEFAULT_EFFORT']
+__all__ = ['SimpliPyEngine', 'Mode', 'SimplifyStatus', 'ARTIFACT_ENV_SWITCHES', 'DEFAULT_EFFORT', 'UNBOUNDED']
 
 
 #: THE ARTIFACT THIS VERSION WAS BUILT AND TESTED AGAINST, resolved when `load()` is
@@ -79,14 +80,24 @@ DEFAULT_ENGINE = 'acj-4-llm_0.15'
 DEFAULT_ENGINE_REVISION: str | None = None
 
 #: The exploration budget ``simplify()`` runs under when ``effort`` is not given.
-#: ``None``: the search runs until a round finds nothing, so a second call returns the
-#: answer unchanged; it ends at the first landed state it has already searched from, and
-#: starts another round only from a new landed state. The previous default, 4, stops searches between
-#: two improvements: on srbf's 125,127 model predictions 1,632 answers change on a second
-#: call in strict at cap 4 (none uncapped).
-#: Callers on throughput-critical paths pin ``effort=0``
-#: explicitly; ``effort=k`` caps the search at ``k`` candidate descents.
+#: ``None``: the search runs until a round finds nothing or its work reaches the ALLOWANCE its
+#: input's size sets, ``b + n`` units for an input of ``n`` nodes as read, ``b`` 10,000 in strict and
+#: 25,000 in permissive (``docs/formal.md``, the search's allowance). On srbf's census no search
+#: reaches it (at most 7,284 units in strict, 19,827 in permissive); a search that reaches it returns
+#: the cheapest state it accepted and reports the ``'allowance'`` cap, and a second call can
+#: continue it. :data:`UNBOUNDED` searches without it.
+#: Callers on throughput-critical paths pin ``effort=0`` explicitly; ``effort=k`` caps the search
+#: at ``k`` candidate descents.
 DEFAULT_EFFORT: int | None = None
+
+#: The UNBOUNDED search: ``effort=UNBOUNDED`` (it is ``math.inf``, so ``effort=float('inf')`` is
+#: the same) searches until a round finds nothing, however long that takes, with no allowance:
+#: its answer re-explores to nothing on a second call. The library's own checks call it so (the
+#: mine's gates, verification, the refund, the monitor, dominance).
+UNBOUNDED: float = math.inf
+
+# The core's wire for the unbounded search (a usize the core reads as no cap).
+_UNBOUNDED_WIRE = 2 ** 64 - 1
 
 
 class SimplifyStatus(NamedTuple):
@@ -97,8 +108,10 @@ class SimplifyStatus(NamedTuple):
     the walk reached by sound steps, never costlier than the input, but possibly not where the
     walk ends: a second call may simplify it further. ``caps`` names the caps that bound:
     ``'steps'`` (the step cap, 10^6 accepted rewrite steps per call), ``'max_passes'`` (the passes
-    ran out before one confirmed the fixpoint) and ``'effort'`` (the search budget ran out with
-    candidates left to try). Every call is finite (Theorem T6 in ``docs/formal.md``), but not
+    ran out before one confirmed the fixpoint), ``'effort'`` (the search budget ran out with
+    candidates left to try) and ``'allowance'`` (the default search's work reached the allowance
+    its input's size sets, with candidates left: ``effort=UNBOUNDED`` would go on). Every call is
+    finite (Theorem T6 in ``docs/formal.md``), but not
     short: a chain of n rules can take 2^n - 1 steps, so a binding cap is a resource limit.
     """
 
@@ -107,7 +120,7 @@ class SimplifyStatus(NamedTuple):
 
 
 #: The caps the core reports (`ac_call_status`'s bits), in order.
-_CAPS = (('steps', 1), ('max_passes', 2), ('effort', 4))
+_CAPS = (('steps', 1), ('max_passes', 2), ('effort', 4), ('allowance', 8))
 
 
 def _status(bits: int) -> SimplifyStatus:
@@ -681,7 +694,7 @@ class SimpliPyEngine(_Evaluation):
             *,
             max_passes: int | None = None,
             mode: Mode | str = Mode.strict,
-            effort: int | None = None,
+            effort: int | float | None = None,
             return_status: bool = False) -> Any:
         """Simplify through the AC CORE: the n-ary associative-commutative engine.
 
@@ -700,8 +713,9 @@ class SimpliPyEngine(_Evaluation):
         computation rather than mined rules. Every mode runs one walk: its chain of rules and
         constructors, then the search, in its own canonical form and rules. The output is
         idempotent (``simplify(simplify(x)) == simplify(x)``) when the search runs until a
-        round finds nothing, the default in every mode; a search that an ``effort`` cap
-        stops can continue on a second call.
+        round finds nothing, which the default does on every input whose search stays within
+        its allowance (every row of srbf's census); a search that an ``effort`` cap or the
+        allowance stops can continue on a second call.
 
         .. note::
             Pair this engine with sort-promoted rulesets, which every published engine
@@ -724,7 +738,7 @@ class SimpliPyEngine(_Evaluation):
             fixpoint is reached in finitely many passes: Theorem T6 in ``docs/formal.md``),
             not a tuning knob. Must be at least 1; ``0`` raises ``ValueError``.
 
-        effort : int or None, optional
+        effort : int, UNBOUNDED or None, optional
             The SEARCH BUDGET: after the chain reaches its fixpoint, an
             exploration phase proposes the moves of the distributive law the strict
             descent refuses (distributing a product over its sums, expanding an integer
@@ -733,10 +747,20 @@ class SimpliPyEngine(_Evaluation):
             first, and replaces the result only when the candidate's endpoint lands
             STRICTLY below it in the serve-time reduction ordering.
             ``None`` (the default, ``DEFAULT_EFFORT``) searches until a round finds
-            nothing, so a second call returns the answer unchanged (up to the residual
+            nothing or its work reaches the ALLOWANCE the input's size sets: ``b + n``
+            units for an input of ``n`` nodes as read, ``b`` 10,000 in strict and 25,000 in
+            permissive, a unit being one member a bag constructor processes while a candidate
+            is rebuilt or one node the search's descents visit (counted, never timed, so the
+            bound is the same on every machine; ``docs/formal.md``).
+            Within it, a second call returns the answer unchanged (up to the residual
             classes listed in ``docs/formal.md``): the search ends at the first landed
             state it has already searched from, and starts another round only from a new
-            landed state;
+            landed state. Where the work reaches the allowance, the search returns the
+            cheapest state it accepted and the call reports the ``'allowance'`` cap. No
+            row of srbf's census reaches it; its 12 Friedman random functions, which search
+            without finding anything, stop at it.
+            ``UNBOUNDED`` (``math.inf``) searches without the allowance until a round finds
+            nothing, however long that takes;
             an int caps the search at that many candidate descents, after which
             a second call can continue it; ``0`` never enters the phase and is byte-identical to the plain chain
             (rules and constructors), which does not factor.
@@ -746,8 +770,9 @@ class SimpliPyEngine(_Evaluation):
             independent of the budget) and deterministic output.
         return_status : bool, optional
             Return ``(answer, status)``, where ``status`` is a :class:`SimplifyStatus` that says
-            whether a resource cap interrupted the call (the step cap, ``max_passes`` or the
-            ``effort`` budget). Default ``False``: the answer alone.
+            whether a resource cap interrupted the call (the step cap, ``max_passes``, the
+            ``effort`` budget or the default search's allowance). Default ``False``: the
+            answer alone.
 
         Returns
         -------
@@ -826,23 +851,26 @@ class SimpliPyEngine(_Evaluation):
         max_passes = min(max_passes, 2 ** 63 - 1)
         if effort is None:
             effort = DEFAULT_EFFORT
-        # None stays None: the core then searches until a round finds nothing.
-        if effort is not None:
+        # None stays None: the core then searches within the allowance the input's size sets.
+        # UNBOUNDED (math.inf) is the core's no-cap wire; any other float is no count.
+        if isinstance(effort, float) and effort == UNBOUNDED:
+            effort = _UNBOUNDED_WIRE
+        elif effort is not None:
             if isinstance(effort, bool):
                 # bool is an int subclass and would silently mean 0 or 1 candidate
                 # descents -- a type error, not a budget.
                 raise TypeError(f"effort must be None or an int >= 0, not bool ({effort!r})")
-            try:
-                # __index__: plain and numpy ints alike (max_passes takes numpy ints
-                # through pyo3's __index__ extraction; the two int knobs agree).
-                effort = effort.__index__()
-            except AttributeError:
-                raise TypeError(
-                    f"effort must be None or an int >= 0, not {type(effort).__name__} ({effort!r})") from None
+            # __index__: plain and numpy ints alike (max_passes takes numpy ints
+            # through pyo3's __index__ extraction; the two int knobs agree).
+            index = getattr(effort, '__index__', None)
+            if index is None:
+                raise TypeError(f"effort must be None, UNBOUNDED or an int >= 0, not "
+                                f"{type(effort).__name__} ({effort!r})")
+            effort = index()
             if effort < 0:
                 raise ValueError(f"effort must be non-negative, got {effort}")
             if effort > 2 ** 63 - 1:
-                effort = None  # beyond the index range no cap binds: the uncapped search
+                effort = _UNBOUNDED_WIRE  # beyond the index range no cap binds: the unbounded search
         mode = _coerce_mode(mode)
 
         # DIALECT-PRESERVING: `simplify` only simplifies and

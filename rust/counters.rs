@@ -160,6 +160,28 @@ mod imp {
     }
 }
 
+/// `timed!(name, expr)`: `expr`, its thread CPU added to the counter `name` in nanoseconds (feature
+/// `search-counters`; `expr` alone without it). Nested timings each count their whole time.
+#[cfg(feature = "search-counters")]
+#[macro_export]
+macro_rules! timed {
+    ($name:expr, $e:expr) => {{
+        let started = $crate::counters::thread_cpu_ns();
+        let r = $e;
+        $crate::counters::bump($name, $crate::counters::thread_cpu_ns() - started);
+        r
+    }};
+}
+
+/// `timed!(name, expr)`: `expr` (feature `search-counters` off).
+#[cfg(not(feature = "search-counters"))]
+#[macro_export]
+macro_rules! timed {
+    ($name:expr, $e:expr) => {
+        $e
+    };
+}
+
 /// `count!(name, n)`: add `n` to the counter `name` (feature `search-counters`; `()` without it).
 #[cfg(feature = "search-counters")]
 #[macro_export]

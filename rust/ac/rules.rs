@@ -832,6 +832,14 @@ pub struct PassCtx<'a> {
     /// the cap is a resource limit, and `rewrite_pass` stops accepting steps -- soundly -- if
     /// the counter reaches it, and the call says it was interrupted ([`take_caps`]).
     pub fires: Cell<u64>,
+    /// Count of nodes the rewrite walk has visited in the call (every [`visit`]), the unit the
+    /// search's work allowance counts its descents in (FX-85).
+    pub visits: Cell<u64>,
+    /// THE SEARCH'S WORK in the call, in the allowance's units (`ac::search`, THE ALLOWANCE).
+    pub work: Cell<u64>,
+    /// The search's work allowance for the call (`u64::MAX`: none, the unbounded search and an
+    /// `effort=k` cap).
+    pub allowance: Cell<u64>,
     /// Normal-form memo: subtrees this pass already walked to a fixpoint cannot fire and are
     /// returned untouched. Keyed by the subtree's id ([`NodeIds`]), so it holds no copy of one.
     pub normal: RefCell<FxHashSet<u32>>,
@@ -1533,6 +1541,8 @@ pub const CAP_STEPS: u8 = 1;
 pub const CAP_PASSES: u8 = 2;
 /// The search's budget (`effort`) bound with candidates left to descend.
 pub const CAP_EFFORT: u8 = 4;
+/// The search's work allowance (the default search, `ac::search`) bound with candidates left.
+pub const CAP_ALLOWANCE: u8 = 8;
 
 thread_local! {
     /// The caps that bound in the current call on this thread ([`CAP_STEPS`], ...).
@@ -1706,6 +1716,9 @@ pub fn is_pass_fixpoint(e: &Ex, p: &PassCtx) -> bool {
         mcx: p.mcx,
         fold: p.fold,
         fires: Cell::new(0),
+        visits: Cell::new(0),
+        work: Cell::new(0),
+        allowance: Cell::new(u64::MAX),
         normal: RefCell::new(FxHashSet::default()),
         contextual: Cell::new(0),
         normal_at: RefCell::new(FxHashMap::default()),
@@ -1741,6 +1754,7 @@ enum Visit {
 /// the walk's recursion keeps the frame layout of the former two copies.
 #[inline(always)]
 fn visit(node: &Ex, p: &PassCtx, up: Option<&Up>) -> Visit {
+    p.visits.set(p.visits.get() + 1);
     if matches!(
         node,
         Ex::Pi | Ex::E | Ex::PosInf | Ex::NegInf | Ex::NaN | Ex::Const(_)

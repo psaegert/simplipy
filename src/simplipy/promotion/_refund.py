@@ -34,7 +34,7 @@ the rule order are those of the reference loop, byte for byte.
 """
 import re
 
-from ..engine import (_CORE_SERIALIZATION_ARITIES, _TAGGED_DIALECT_TOKENS, DEFAULT_EFFORT,
+from ..engine import (_CORE_SERIALIZATION_ARITIES, _TAGGED_DIALECT_TOKENS, _UNBOUNDED_WIRE, UNBOUNDED,
                       SimpliPyEngine)
 from ..progress import Progress
 from ..utils import _dedup_fold, _dedup_keyed_rules
@@ -251,12 +251,12 @@ def refund(rules, operators, promote_set, progress=None, *, rule_mode):
                     rule_mode, [(list(l), list(r)) for l, r in e2.simplification_rules])
             try:
                 if rule_mode == 'default':
-                    got = list(e2.simplify(fresh(lhs)))
+                    got = list(e2.simplify(fresh(lhs), effort=UNBOUNDED))
                 else:
                     probe = fresh(lhs)
                     form = 'tagged' if _TAGGED_DIALECT_TOKENS.intersection(probe) else 'explicit'
                     got = list(e2._core.ac_simplify_suppressed(
-                        probe, 48, form, DEFAULT_EFFORT, [], rule_mode=rule_mode))
+                        probe, 48, form, _UNBOUNDED_WIRE, [], rule_mode=rule_mode))
             except Exception:
                 keep.append((lhs, rhs))
                 continue
@@ -265,7 +265,7 @@ def refund(rules, operators, promote_set, progress=None, *, rule_mode):
             form = 'tagged' if _TAGGED_DIALECT_TOKENS.intersection(probe) else 'explicit'
             try:
                 got = list(state['engine']._core.ac_simplify_suppressed(
-                    probe, 48, form, DEFAULT_EFFORT, sorted(suppress), rule_mode=rule_mode))
+                    probe, 48, form, _UNBOUNDED_WIRE, sorted(suppress), rule_mode=rule_mode))
             except Exception:
                 keep.append((lhs, rhs))
                 continue

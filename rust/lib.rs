@@ -150,13 +150,13 @@ fn parse_ac_form(name: &str) -> PyResult<engine::AcForm> {
     }
 }
 
-/// The public `effort=` wire. `None` explores until a round finds nothing:
-/// the search stops when a whole round of the answer's candidates finds
-/// nothing, which the well-founded
-/// ordering bounds, so its answer re-explores to nothing on a second call. `Some(k)` caps
-/// it at `k` candidate descents; `Some(0)` never enters it.
+/// The public `effort=` wire. `None` is the default search: it explores until a round finds
+/// nothing or its work reaches the allowance the input's size sets (`ac::search`, THE ALLOWANCE).
+/// `Some(usize::MAX)` is the unbounded search (`simplipy.UNBOUNDED`), which ends only where a whole
+/// round of the answer's candidates finds nothing, so its answer re-explores to nothing on a
+/// second call. `Some(k)` caps it at `k` candidate descents; `Some(0)` never enters it.
 fn explore_budget_of(effort: Option<usize>) -> usize {
-    effort.unwrap_or(usize::MAX)
+    effort.unwrap_or(crate::ac::search::BUDGET_ALLOWANCE)
 }
 
 /// THE ONE simplify implementation behind the FFI: `ac_simplify_in_mode` lands here, so
@@ -836,7 +836,7 @@ impl PyEngine {
     }
 
     /// OFFLINE miner: the MARK a mine of `rule_mode` sets for `source` -- the mode's serve
-    /// answer (`simplify(source, mode)` at the default effort, with the
+    /// answer (`simplify(source, mode, effort=UNBOUNDED)`, with the
     /// mode's rules installed) in the explicit projection (`Engine::mine_mark`).
     #[pyo3(signature = (source, *, rule_mode))]
     fn mine_mark(

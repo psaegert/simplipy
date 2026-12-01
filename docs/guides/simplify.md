@@ -236,10 +236,19 @@ and the reverse); a rebuild that rises in the whole too is proposed to the searc
 builds (the composite step), and kept where that state's descent ends cheaper.
 
 The budget is the `effort` parameter. The default, `effort=None`
-(`simplipy.DEFAULT_EFFORT`), searches until a round finds nothing, so a second call
-has nothing left to continue. `simplify(expr, effort=64)` caps the search at 64 candidate
-descents, and `effort=0` never enters the phase — byte-identical to the chain alone. Pass
-`effort=0` on throughput-critical paths.
+(`simplipy.DEFAULT_EFFORT`), searches until a round finds nothing or its work reaches the
+ALLOWANCE the input's size sets: `b + n` units for an input of `n` nodes, `b` 10,000 in `strict`
+and 25,000 in `permissive`, a unit being one member a bag constructor processes while a candidate
+is rebuilt or one node the search's descents visit. The units are counted, never timed, so the
+bound is the same on every machine. No row of srbf's census reaches it (the largest searches do
+7,284 units in `strict` and 19,827 in `permissive`), so there a second call has nothing left to
+continue; srbf's 12 Friedman random functions search up to 77,000 units in `strict` and 256,000
+in `permissive` without finding anything and stop at it, which keeps each call under a second. A search the allowance stops
+returns the cheapest state it accepted and reports the `'allowance'` cap (`return_status=True`).
+`effort=simplipy.UNBOUNDED` (`math.inf`, so `float('inf')` is the same) searches without it, until
+a round finds nothing however long that takes. `simplify(expr, effort=64)` caps the search at 64
+candidate descents, and `effort=0` never enters the phase — byte-identical to the chain alone.
+Pass `effort=0` on throughput-critical paths.
 
 A cap counts every candidate tried, refused ones included, over the whole expression, so
 the cap a search needs grows with the expression: one of srbf's model predictions needs 5
@@ -255,9 +264,10 @@ walk. A round tries a sum's pairs of terms only once every other move found noth
 grows with the square of the terms, and a factor every term shares goes first
 (`x0*x1 + ... + x0*x64` factors `x0` out in 13 ms, where reading its 2,016 pairs took a second;
 past 64 terms the pairs are not read, and a longer sum still factors what all its terms share). On srbf's predictions it spends 15% more matcher steps and constructor calls than
-`effort=4` in `strict`. Every internal caller that passes no
-`effort` (normalization, masking, mining, the verification monitor, the promotion refund)
-follows the default.
+`effort=4` in `strict`. The library's own checks search unbounded (`effort=UNBOUNDED`): the
+mine's gates (the preempted gate, the overlap gate, the marks), the promotion refund, the
+verification monitor and the dominance check. The user-facing helpers (normalization, masking)
+follow the default, as `simplify` does.
 
 `permissive` is one walk, like every mode: its chain to a fixpoint, then the search, in its own
 canon and rules. No constructor folds a transcendental, so a constructor identity always
@@ -589,7 +599,8 @@ proof of a bug: a valid terminating descent can take more steps (a chain of n ru
 not be minimal, and the call says so: `simplify(x, return_status=True)` returns the answer with
 a `SimplifyStatus` whose `interrupted` is true and whose `caps` names the cap that bound
 (`'steps'`; `'max_passes'` where the passes ran out before one confirmed the fixpoint, and
-`'effort'` where the search budget ran out with candidates left). The process-wide count of
+`'effort'` where the search budget ran out with candidates left, and `'allowance'` where the
+default search's work reached its allowance). The process-wide count of
 step-cap bindings stays readable (`engine._core.step_cap_binds()`).
 
 **The float64 realizations.** `strict` means the shipped realizations, `simplipy.operators`, each the

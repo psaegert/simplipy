@@ -20,8 +20,9 @@ pub type MinedRule = (u64, Vec<String>, Vec<String>);
 /// What one mine mints FOR. Everything mode-dependent is derived from `mode`, once, here.
 ///
 /// THE MARK IS THE SERVE ANSWER (`Engine::mine_mark`): a mode's mine asks the engine that
-/// will serve its file, `simplify(s, mode)` exactly as a user calls it -- the mode's canon,
-/// folds and number domain, its rules so far and the default effort.
+/// will serve its file, `simplify(s, mode, effort=UNBOUNDED)` -- the mode's canon, folds and
+/// number domain, its rules so far and the unbounded search (the default's allowance never moves
+/// a mark).
 ///
 /// THE NUMERIC ACCEPTANCE PER MODE (`rescue`). A const-free pair agrees relatively,
 /// `|s - c| <= rtol*|c|`, so zero agrees only with zero; a FITTED constant keeps the
@@ -485,8 +486,8 @@ impl<'a> Acceptor<'a> {
 
 impl Engine {
     /// The MARK for a source in `mode`: the engine's own SERVE answer, priced -- the
-    /// entry `simplify(s, mode)` takes (`effort=None`), with the mode's rules installed so
-    /// far. `None` on malformed input.
+    /// entry `simplify(s, mode, effort=UNBOUNDED)` takes (the unbounded search, `usize::MAX`), with
+    /// the mode's rules installed so far. `None` on malformed input.
     pub fn mine_mark(&self, src: &[String], mode: RuleMode) -> Option<Mark> {
         let tokens =
             self.ac_explore_proj(src, 48, mode, crate::engine::AcForm::Explicit, usize::MAX)?;

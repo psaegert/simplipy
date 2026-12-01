@@ -116,7 +116,7 @@ import re
 import numpy as np
 import yaml
 
-from ..engine import _TAGGED_DIALECT_TOKENS, SimpliPyEngine
+from ..engine import _TAGGED_DIALECT_TOKENS, _UNBOUNDED_WIRE, UNBOUNDED, SimpliPyEngine
 from ..utils import count_expressions, sample_expression
 from . import _contract
 from ._modes import RULE_MODES, judge_mode
@@ -174,7 +174,8 @@ def _trace(inp, mode, engine):
     reads a rule (`_as_rule`) -- and its folds of numbers into one number (`ac_simplify_trace`:
     `(op, [operand], written)`, each operand and the written number as prefix tokens)."""
     rule_mode = RULE_MODES[judge_mode(mode)]
-    _, fires, folds = engine._core.ac_simplify_trace(list(inp), rule_mode=rule_mode)
+    _, fires, folds = engine._core.ac_simplify_trace(list(inp), explore_budget=_UNBOUNDED_WIRE,
+                                                     rule_mode=rule_mode)
     steps = list(dict.fromkeys(tuple(map(tuple, _as_rule(lhs, rhs, engine)))
                                for lhs, rhs in fires))
     return steps, folds
@@ -1425,7 +1426,7 @@ def _sweep_inner(rules, corpus, rng, baseline_engine, config_path, tag,
             print(f'  [{tag} {i+1}/{len(corpus)}] changed={changed} viol={len(viol)} '
                   f'timeouts={timeouts}', flush=True)
         try:
-            out = list(eng.simplify(list(expr)))
+            out = list(eng.simplify(list(expr), effort=UNBOUNDED))
         except Exception as ex:
             viol.append((expr, ['<RAISED>'], f'simplify raised {type(ex).__name__}'))
             continue
@@ -1442,7 +1443,7 @@ def _sweep_inner(rules, corpus, rng, baseline_engine, config_path, tag,
             unscored += 1
         elif v == 'VIOLATION':
             try:
-                base_out = list(baseline_engine.simplify(list(expr)))
+                base_out = list(baseline_engine.simplify(list(expr), effort=UNBOUNDED))
             except Exception:
                 base_out = None
             if base_out == out:
@@ -1480,7 +1481,7 @@ def selftest(rules, config_path, corpus, baseline, seed, poison=None,
         attributed = []
         for expr, out, detail in v:
             try:
-                clean_out = list(clean_eng.simplify(list(expr)))
+                clean_out = list(clean_eng.simplify(list(expr), effort=UNBOUNDED))
             except Exception:
                 clean_out = ['<RAISED>']
             # attribution = the poisoned engine BEHAVES DIFFERENTLY from the clean one on

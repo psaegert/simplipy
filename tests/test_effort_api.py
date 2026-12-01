@@ -11,11 +11,14 @@ import json
 import pytest
 import yaml
 
-from simplipy import Mode, SimpliPyEngine, SimplifyStatus
+from simplipy import UNBOUNDED, Mode, SimpliPyEngine, SimplifyStatus
 
 # The pow-expand hill: the chain keeps the square, the search expands it and recollects.
 HILL = '(x1 + 1)**2 - x1**2'
 BUDGET = 64
+# How many products of two sums the synthetic input of the allowance's test sums (its work
+# passes the allowance; three do not).
+SYNTHETIC_PRODUCTS = 160
 
 
 @pytest.fixture(scope='module')
@@ -92,8 +95,15 @@ class TestEffortValidation:
             engine.simplify(HILL, effort=bad)
 
     def test_a_cap_beyond_the_index_range_is_no_cap(self, engine) -> None:
-        # pyo3 cannot carry it as a usize; any such cap is the uncapped search.
-        assert engine.simplify(HILL, effort=2 ** 70) == engine.simplify(HILL, effort=None)
+        # pyo3 cannot carry it as a usize; any such cap is the unbounded search.
+        assert engine.simplify(HILL, effort=2 ** 70) == engine.simplify(HILL, effort=UNBOUNDED)
+
+    def test_the_unbounded_search_has_one_spelling(self, engine) -> None:
+        import math
+        assert UNBOUNDED == math.inf
+        assert engine.simplify(HILL, effort=float('inf')) == engine.simplify(HILL, effort=UNBOUNDED)
+        with pytest.raises(TypeError, match='effort'):
+            engine.simplify(HILL, effort=-math.inf)
 
 
 class TestTheCallSaysWhenACapStoppedIt:
@@ -171,12 +181,61 @@ class TestTheUncappedSearchEndsWhereItRepeats:
     def test_a_friedman_sum_ends_after_one_search(self, engine) -> None:
         # srbf's friedman-random-100d-1pct: 37 products of shifted variables and linear forms. The
         # capped call took about 25 s; ending where it repeats, it takes under a second.
-        import os
-        with open(os.path.join(os.path.dirname(__file__), 'fixtures', 'fx85_friedman_100d_1pct.json')) as f:
-            case = json.load(f)
-        answer, status = engine.simplify(case['input'], mode=Mode.strict, return_status=True)
+        answer, status = engine.simplify(_friedman()['input'], mode=Mode.strict, effort=UNBOUNDED,
+                                         return_status=True)
         assert status == SimplifyStatus(interrupted=False, caps=())
-        assert answer == case['answer']
+        assert answer == _friedman()['answer']
+
+
+def _friedman():
+    import os
+    with open(os.path.join(os.path.dirname(__file__), 'fixtures', 'fx85_friedman_100d_1pct.json')) as f:
+        return json.load(f)
+
+
+class TestTheDefaultSearchHasAnAllowance:
+    """The default search (``effort=None``) does at most ``b + n`` units of work for an input of
+    ``n`` nodes (``b`` 10,000 in strict, 25,000 in permissive), counted, never timed (FX-85, option
+    B). srbf's friedman-random-100d-1pct searches without finding anything and spends more in strict:
+    the default stops it at its allowance, with the answer the unbounded search returns, and says
+    so."""
+
+    def test_the_allowance_binds_on_a_large_input_and_says_so(self, engine) -> None:
+        mode = Mode.strict
+        source = _friedman()['input']
+        answer, status = engine.simplify(source, mode=mode, return_status=True)
+        assert status == SimplifyStatus(interrupted=True, caps=('allowance',))
+        # deterministic: the same answer and the same cap on every call
+        assert engine.simplify(source, mode=mode, return_status=True) == (answer, status)
+        # the search found nothing to accept, so stopping it changed nothing
+        assert answer == engine.simplify(source, mode=mode, effort=UNBOUNDED)
+
+    @pytest.mark.parametrize('mode', [Mode.strict, Mode.permissive])
+    def test_an_unbounded_call_reads_no_allowance(self, engine, mode) -> None:
+        _, status = engine.simplify(_friedman()['input'], mode=mode, effort=UNBOUNDED,
+                                    return_status=True)
+        assert 'allowance' not in status.caps
+
+    @pytest.mark.parametrize('mode', [Mode.strict, Mode.permissive])
+    def test_a_synthetic_sum_reaches_the_allowance(self, engine, mode) -> None:
+        # Products of two sums over fresh variables: each is a distribution the search tries, so the
+        # work grows with the number of products. A few stay within the allowance; many reach it,
+        # deterministically, and the call says so.
+        def products(k):
+            return ' + '.join(f'(x{2 * i} + {i + 2})*(x{2 * i + 1} - {i + 3})' for i in range(k))
+        _, few = engine.simplify(products(3), mode=mode, return_status=True)
+        assert few == SimplifyStatus(interrupted=False, caps=())
+        answer, many = engine.simplify(products(SYNTHETIC_PRODUCTS), mode=mode, return_status=True)
+        assert many == SimplifyStatus(interrupted=True, caps=('allowance',))
+        assert engine.simplify(products(SYNTHETIC_PRODUCTS), mode=mode, return_status=True) == (answer, many)
+        _, unbounded = engine.simplify(products(SYNTHETIC_PRODUCTS), mode=mode, effort=UNBOUNDED,
+                                       return_status=True)
+        assert unbounded == SimplifyStatus(interrupted=False, caps=())
+
+    def test_an_effort_cap_reads_no_allowance(self, engine) -> None:
+        # effort=k keeps its meaning: k descents, whatever work they take
+        _, status = engine.simplify(_friedman()['input'], effort=3, return_status=True)
+        assert status == SimplifyStatus(interrupted=True, caps=('effort',))
 
 
 # An srbf model prediction (f64): exact folds let the search multiply the 17-digit

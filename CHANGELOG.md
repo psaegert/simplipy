@@ -1795,6 +1795,19 @@ model predictions.
   `strict` (a tenth of the predictions), 2 of them cheaper and 2 spelled with a distribution the
   certificate now licenses, and 3 of 8,000 masked priors. srbf's prediction `101490` takes 57 ms
   where it took 2.3 s, `50260` 18 ms (0.11 s) and `17770` 0.12 s (0.25 s).
+- **The default search has a work allowance** (FX-85, option B). `simplify`'s default
+  (`effort=None`) now searches at most `b + n` units of work for an input of `n` nodes, `b`
+  10,000 in `strict` and 25,000 in `permissive`: one unit per member a bag constructor processes
+  while a candidate is rebuilt and per node the search's descents visit, counted, never timed, so
+  the bound is the same on every machine. Where the work reaches
+  it, the search returns the cheapest state it accepted, as an `effort` cap does, and
+  `return_status=True` reports the new cap `'allowance'`. No row of srbf's census reaches it (its
+  largest searches do 7,284 units in `strict` and 19,827 in `permissive`), and their answers do
+  not change; srbf's 12 Friedman random functions, which search up to 77,000 units in `strict` and
+  256,000 in `permissive` without finding anything, stop at it with their answers unchanged, each
+  call under a second. `effort=simplipy.UNBOUNDED` (`math.inf`) is the new name of the unbounded
+  search the default ran before; the mine's gates, verification, the promotion refund, the monitor
+  and the dominance check use it. `effort=k` keeps its meaning.
 - **The zero-set certificate does not search a function that is NaN everywhere, or zero on a
   piece** (FX-85). A ground part that is NaN, below operations that all carry NaN through
   (`x1 + acos(1.5707963267948966)`, `x10 + rootn(-1, 2)`), makes the function NaN at every point;

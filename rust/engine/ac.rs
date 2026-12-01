@@ -2270,11 +2270,11 @@ impl Engine {
         let _reading = crate::interval::ReadingScope::open(!f64);
         // The witness searches' verdicts are kept for the call (`interval::WitnessScope`, FX-85).
         let _witnesses = crate::interval::WitnessScope::open();
-        let cf = |e: &Ex| self.ac_cert(e, &ctx, false, f64);
-        let cfz = |e: &Ex| self.ac_cert(e, &ctx, true, f64);
-        let czn = |e: &Ex| self.ac_zsn(e, &ctx, f64);
-        let cnc = |e: &Ex| self.ac_nce(e, &ctx, f64);
-        let cen = |e: &Ex| self.ac_encl(e, &ctx);
+        let cf = |e: &Ex| crate::timed!("t_cert_fin", self.ac_cert(e, &ctx, false, f64));
+        let cfz = |e: &Ex| crate::timed!("t_cert_finnz", self.ac_cert(e, &ctx, true, f64));
+        let czn = |e: &Ex| crate::timed!("t_cert_zsn", self.ac_zsn(e, &ctx, f64));
+        let cnc = |e: &Ex| crate::timed!("t_cert_nce", self.ac_nce(e, &ctx, f64));
+        let cen = |e: &Ex| crate::timed!("t_cert_encl", self.ac_encl(e, &ctx));
         let cx = Cx {
             view: &view,
             cert_fin: Some(&cf),
@@ -2328,6 +2328,14 @@ impl Engine {
         let Some(e0) = from_prefix(&toks, &pbare) else {
             return (ctx, None);
         };
+        crate::count!("input_nodes", crate::counters::nodes(&e0));
+        // The default search's work allowance, read off the input as read (`ac::search`, THE
+        // ALLOWANCE); every other budget caps the descents alone.
+        let (explore_budget, allowance) = if explore_budget == crate::ac::search::BUDGET_ALLOWANCE {
+            (usize::MAX, crate::ac::search::allowance_of(&e0, mode))
+        } else {
+            (explore_budget, u64::MAX)
+        };
         let mcx = MCx {
             view: &view,
             cert_fin: Some(&cf),
@@ -2340,7 +2348,10 @@ impl Engine {
         // a float the fold writes is landed, as a landed literal is (`expr::CallNumbers`); an
         // exact number it writes (a fraction) is no landing
         let fold = |e: &Ex| {
-            let folded = self.ac_fold(e, &ctx, wildcard_all, fold_tr, &class_memo);
+            let folded = crate::timed!(
+                "t_fold",
+                self.ac_fold(e, &ctx, wildcard_all, fold_tr, &class_memo)
+            );
             if let Some(Ex::Num(n)) = &folded {
                 if n.float_bracket().is_some_and(|(y, _)| {
                     crate::ac::rat::Rat::parse_decimal(&format!("{y:?}")).as_ref() == Some(n)
@@ -2357,6 +2368,9 @@ impl Engine {
             mcx: &mcx,
             fold: &fold,
             fires: Cell::new(0),
+            visits: Cell::new(0),
+            work: Cell::new(0),
+            allowance: Cell::new(u64::MAX),
             normal: RefCell::new(FxHashSet::default()),
             contextual: Cell::new(0),
             normal_at: RefCell::new(FxHashMap::default()),
@@ -2366,6 +2380,7 @@ impl Engine {
             suppressed,
             ground_step: Some(&ground_step),
         };
+        pass.allowance.set(allowance);
 
         let stable_in = |e: &Ex, pb: &Cx, cxx: &Cx| {
             // Print in the SPELLING context every consumer prints in (`project`, the
@@ -2498,6 +2513,10 @@ impl Engine {
             // `searched`, so the call ends exactly where it ended before.
             let mut searched: rustc_hash::FxHashSet<Ex> = rustc_hash::FxHashSet::default();
             let mut ended = false;
+            // THE SEARCH'S WORK starts here (`ac::search`, THE ALLOWANCE).
+            pass.work.set(0);
+            #[cfg(feature = "search-counters")]
+            let search_started = crate::counters::thread_cpu_ns();
             for _ in 0..max_passes.max(1) {
                 crate::count!("outer_rounds", 1);
                 let explored = crate::ac::search::explore(
@@ -2521,7 +2540,11 @@ impl Engine {
                 if !settled {
                     crate::ac::rules::note_cap(crate::ac::rules::CAP_PASSES);
                 }
-                if searched.contains(&current) || explore_budget != usize::MAX {
+                // A spent allowance ends the rounds as a cap on the descents does.
+                if searched.contains(&current)
+                    || explore_budget != usize::MAX
+                    || crate::ac::search::search_work(&pass) >= pass.allowance.get()
+                {
                     ended = true;
                     break;
                 }
@@ -2529,6 +2552,11 @@ impl Engine {
             if !ended {
                 crate::ac::rules::note_cap(crate::ac::rules::CAP_PASSES);
             }
+            crate::count!(
+                "search_ns",
+                crate::counters::thread_cpu_ns() - search_started
+            );
+            crate::count!("search_work", crate::ac::search::search_work(&pass));
             debug_assert!(
                 stable(&current),
                 "explored endpoint is not serialization-stable: {current:?}"

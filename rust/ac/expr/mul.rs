@@ -108,6 +108,7 @@ pub(crate) fn mul_undecided(items: Vec<Ex>, cx: &Cx) -> Ex {
 }
 
 fn mul_with(items: Vec<Ex>, cx: &Cx, decide: bool) -> Ex {
+    super::count_members(items.len());
     let e = host_partition_sign(mul_assembled(items, cx, decide));
     // A product about to be raised to a negative power (`mul_undecided`) is a divisor, which
     // keeps the form it comes in.

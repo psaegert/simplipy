@@ -637,7 +637,9 @@ def _preempted_by(engine: Any, lhs: Any, rhs: Any, mode: str) -> bool:
         engine._ruleless_twin = bare
     # No error is read as "not preempted": a ground rule side the engine cannot read is a
     # defect of the rule set, and the gate reports it by raising instead of keeping the rule.
-    return tuple(bare.simplify(list(lhs), mode=mode)) == tuple(bare.simplify(list(rhs), mode=mode))
+    from .engine import UNBOUNDED
+    return tuple(bare.simplify(list(lhs), mode=mode, effort=UNBOUNDED)) == \
+        tuple(bare.simplify(list(rhs), mode=mode, effort=UNBOUNDED))
 
 
 def _dead_rules(engine: Any, rule_mode: str, rules: Any) -> list:
@@ -868,7 +870,7 @@ def _unjoined_overlaps(engine: Any, rule_mode: str, rules: Any, prog: Any = None
     ``{rule, instance, other_path, rhs_path, completion}``, once per completion. An instance
     no other path moves (``A`` is the rule-less answer) is no overlap. ``prog`` (a
     :class:`~simplipy.progress.Progress`) reports the instances as they are read."""
-    from .engine import _coverage_variants
+    from .engine import _UNBOUNDED_WIRE, _coverage_variants
     core = engine._core
     rules = [(tuple(lhs), tuple(rhs)) for lhs, rhs in rules]
     arity = engine._effective_arity
@@ -883,9 +885,9 @@ def _unjoined_overlaps(engine: Any, rule_mode: str, rules: Any, prog: Any = None
         if (i, tuple(instance)) in seen:
             continue
         seen.add((i, tuple(instance)))
-        other = core.ac_simplify_suppressed(list(instance), 48, 'explicit', None, [i],
+        other = core.ac_simplify_suppressed(list(instance), 48, 'explicit', _UNBOUNDED_WIRE, [i],
                                             rule_mode=rule_mode)
-        bare = core.ac_simplify_suppressed(list(instance), 48, 'explicit', None, every_row,
+        bare = core.ac_simplify_suppressed(list(instance), 48, 'explicit', _UNBOUNDED_WIRE, every_row,
                                            rule_mode=rule_mode)
         if other == bare:
             continue
@@ -4237,12 +4239,12 @@ def assert_permissive_dominates(engine: Any, expressions: Any) -> list:
     an answer cannot be priced is a violation too, reported with its error: a crash never
     reads as dominance.
     """
-    from .engine import Mode
+    from .engine import UNBOUNDED, Mode
     bad: list[dict[str, Any]] = []
     for expr in expressions:
         try:
-            strict = engine.simplify(list(expr), mode=Mode.strict)
-            permissive = engine.simplify(list(expr), mode=Mode.permissive)
+            strict = engine.simplify(list(expr), mode=Mode.strict, effort=UNBOUNDED)
+            permissive = engine.simplify(list(expr), mode=Mode.permissive, effort=UNBOUNDED)
             mu = {'strict': cross_mode_complexity(engine, strict, Mode.strict),
                   'permissive': cross_mode_complexity(engine, permissive, Mode.permissive),
                   'strict_as_permissive': cross_mode_complexity(engine, strict, Mode.permissive)}
@@ -4271,7 +4273,9 @@ def _strict_answer_rests_on_a_strict_step(engine: Any, expr: Any) -> bool:
     ``-log(x1)/2 -> log(1/x1^(1/2))`` (+inf on both sides at x1 = 0 in float64, where 0^(-1/2) has
     no value in permissive) against permissive's ``-log(x1)/2``."""
     from .verify import _judgment, effective_tier
-    _answer, fires = engine._core.ac_simplify_fires(list(expr), rule_mode='default')
+    from .engine import _UNBOUNDED_WIRE
+    _answer, fires = engine._core.ac_simplify_fires(list(expr), explore_budget=_UNBOUNDED_WIRE,
+                                                    rule_mode='default')
     return any(effective_tier(_judgment(list(lhs), list(rhs))) == 'strict' for lhs, rhs in fires)
 
 
@@ -4299,7 +4303,9 @@ def _strict_literals_outside_the_bracket(engine: Any, expr: Any, strict: Any, pe
     pairs = [(s, p) for s, p in zip(strict, permissive) if s != p]
     if not pairs or not all(_FLOAT_LITERAL.match(s) and _FLOAT_LITERAL.match(p) for s, p in pairs):
         return False
-    _answer, _fires, folds = engine._core.ac_simplify_trace(list(expr), rule_mode='permissive')
+    from .engine import _UNBOUNDED_WIRE
+    _answer, _fires, folds = engine._core.ac_simplify_trace(list(expr), explore_budget=_UNBOUNDED_WIRE,
+                                                            rule_mode='permissive')
     arity = dict(_contract.ARITY)
     exact: dict[float, list] = {}
     with mpmath.workdps(60):
