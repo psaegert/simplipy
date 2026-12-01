@@ -21,10 +21,11 @@
 //! are a function of the member (computed once), and the finishing stage is decided from the
 //! summary: the shared numbers group by magnitude (a group the replacement does not touch keeps its
 //! decision, a touched one is decided again from its members), and the content and orientation add
-//! up over the finished terms. Every other case is handed to [`add`] ([`Fallback`]), as is a
-//! decision the summary cannot make alone: a content other than one, a flip of the orientation (its
-//! premise reads the whole sum), permissive's tie of the two orientations (broken by strict's
-//! prices of the whole sum), a tie in the order.
+//! up over the finished terms. Permissive's tie of the two orientations is broken by strict's
+//! prices of the two spellings, the sums built by this path in strict's bare context from the
+//! terms strict's constructors read once per round ([`StrictSide`]). Every other case is handed
+//! to [`add`] ([`Fallback`]), as is a decision the summary cannot make alone: a content other than
+//! one, a flip of the orientation (its premise reads the whole sum), a tie in the order.
 
 use super::*;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -70,8 +71,8 @@ pub(crate) enum Fallback {
     Content,
     /// The orientation flips (its premise reads the whole sum).
     Flip,
-    /// Permissive's tie of the two orientations (`strict_price`).
-    StrictPrice,
+    /// Permissive's tie of the two orientations, broken by strict's price toward the flip.
+    StrictFlip,
 }
 
 impl Fallback {
@@ -101,7 +102,7 @@ impl Fallback {
             Fallback::Tie => "b1_fb_tie",
             Fallback::Content => "b1_fb_content",
             Fallback::Flip => "b1_fb_flip",
-            Fallback::StrictPrice => "b1_fb_strict_price",
+            Fallback::StrictFlip => "b1_fb_strict_flip",
         }
     }
 }
@@ -124,6 +125,8 @@ struct Elem {
     sk: (u32, u32),
     skn: (u32, u32),
     absorbs: bool,
+    /// Its negation (`negate_term`), read by permissive's tie break.
+    neg: Option<Ex>,
     /// Not ground (`in_ground`).
     non_ground: bool,
 }
@@ -132,10 +135,11 @@ impl Elem {
     fn new(ex: Ex, cx: &Cx) -> Elem {
         let view = cx.view;
         let (ocoef, okey) = term_split(ex.clone(), view);
-        let (d, skn) = match negate_term(&ex, cx) {
+        let neg = negate_term(&ex, cx);
+        let (d, skn) = match &neg {
             Some(n) => (
-                Some(complexity(&n, view) as i128 - complexity(&ex, view) as i128),
-                sign_key(&n, view),
+                Some(complexity(n, view) as i128 - complexity(&ex, view) as i128),
+                sign_key(n, view),
             ),
             None => (None, (0, 0)),
         };
@@ -150,6 +154,7 @@ impl Elem {
             ocoef,
             d,
             skn,
+            neg,
             ex,
         }
     }
@@ -360,10 +365,13 @@ pub(crate) struct BagSummary {
     written: Vec<Elem>,
     /// The finished terms in the sum's order, and their position.
     fin: Vec<Fin>,
+    fin_index: FxHashMap<Fin, u32>,
     /// A tie in the base order.
     tie: bool,
     sums: Sums,
     wmags: FxHashMap<Coef, i64>,
+    /// Permissive's strict side, built at its first use in the round.
+    strict: RefCell<Option<std::rc::Rc<StrictSide>>>,
 }
 
 impl BagSummary {
@@ -392,9 +400,11 @@ impl BagSummary {
             decisions: FxHashMap::default(),
             written: Vec::new(),
             fin: Vec::new(),
+            fin_index: FxHashMap::default(),
             tie: false,
             sums: Sums::default(),
             wmags: FxHashMap::default(),
+            strict: RefCell::new(None),
         };
         let flags: Vec<(bool, bool, bool, bool)> = v
             .iter()
@@ -510,6 +520,11 @@ impl BagSummary {
             sums.add(e, 1);
             *wmags.entry(e.wmag.clone()).or_default() += 1;
         }
+        s.fin_index = fin
+            .iter()
+            .enumerate()
+            .map(|(k, &f)| (f, k as u32))
+            .collect();
         s.fin = fin;
         s.sums = sums;
         s.wmags = wmags;
@@ -847,13 +862,23 @@ impl BagSummary {
                 return Err(Fallback::Flip);
             }
             if delta == 0 {
-                if matches!(cx.mode, RuleMode::Permissive) {
-                    return Err(Fallback::StrictPrice);
-                }
-                let current = (sums.c, sums.s1);
-                let flip = (sums.cn + 1, sums.s2 + 1);
-                if flip < current {
-                    return Err(Fallback::Flip);
+                // permissive's tie: the orientation strict prices lower (`strict_price`)
+                let strict = if matches!(cx.mode, RuleMode::Permissive) {
+                    let (a, b) = self.strict_prices(&removed, &placed, cx);
+                    a.cmp(&b)
+                } else {
+                    Ordering::Equal
+                };
+                match strict {
+                    Ordering::Greater => return Err(Fallback::StrictFlip),
+                    Ordering::Less => {}
+                    Ordering::Equal => {
+                        let current = (sums.c, sums.s1);
+                        let flip = (sums.cn + 1, sums.s2 + 1);
+                        if flip < current {
+                            return Err(Fallback::Flip);
+                        }
+                    }
                 }
             }
         }
@@ -871,6 +896,104 @@ impl BagSummary {
         out.extend(next.map(|(_, e)| e.ex));
         Ok(Ex::Add(out))
     }
+
+    /// PERMISSIVE'S TIE BREAK (`orientation_decided`, `strict_price`) for the candidate sum: the
+    /// base's finished terms without `removed` and with `placed`, priced as strict's constructors
+    /// read the sum and its negation (`-1 * (negated terms)`), certificate-free. The terms are
+    /// read by strict's constructors one by one (`canon`, once per round for the base's), and
+    /// each sum is built by the incremental path in strict's bare context ([`StrictSide`]), by
+    /// [`add`] where that hands it back. `(strict price of the sum, of its negation)`.
+    fn strict_prices(
+        &self,
+        removed: &FxHashSet<Fin>,
+        placed: &[(usize, Elem)],
+        cx: &Cx,
+    ) -> (u64, u64) {
+        let view = cx.view;
+        let bare = Cx::bare(view);
+        // one scope for the re-walks, as `canon` holds one for the whole sum
+        let _memo = FlipScope::open();
+        let side = self.strict_side(&bare);
+        let mut gone: Vec<usize> = removed.iter().map(|f| self.fin_index[f] as usize).collect();
+        gone.sort_unstable();
+        let read = |e: &Ex| canon(e.clone(), &bare);
+        let plain: Vec<Ex> = placed.iter().map(|(_, e)| read(&e.ex)).collect();
+        let negated: Vec<Ex> = placed
+            .iter()
+            .map(|(_, e)| read(e.neg.as_ref().expect("a negatable term")))
+            .collect();
+        // the candidate's terms in its order (base `false`, placed `true`), as the sum is read
+        let mut order: Vec<(bool, usize)> = Vec::with_capacity(self.fin.len() + placed.len());
+        let mut next = placed.iter().enumerate().peekable();
+        for (k, f) in self.fin.iter().enumerate() {
+            while let Some((j, _)) = next.next_if(|(_, (at, _))| *at == k) {
+                order.push((true, j));
+            }
+            if !removed.contains(f) {
+                order.push((false, k));
+            }
+        }
+        order.extend(next.map(|(j, _)| (true, j)));
+        let sum = |s: &BagSummary, base: &[Ex], new: Vec<Ex>| {
+            crate::count!("b1_strict_sums", 1);
+            match s.replace_many(base, &gone, &new, &bare) {
+                Ok(sum) => sum,
+                Err(_) => {
+                    crate::count!("b1_strict_sums_full", 1);
+                    let items: Vec<Ex> = order
+                        .iter()
+                        .map(|&(p, k)| if p { new[k].clone() } else { base[k].clone() })
+                        .collect();
+                    add(items, &bare)
+                }
+            }
+        };
+        let a = complexity(&sum(&side.plain_sum, &side.plain, plain), view);
+        let flipped = sum(&side.negated_sum, &side.negated, negated);
+        let b = complexity(&mul(vec![Ex::Num(Rat::NEG_ONE), flipped], &bare), view);
+        (a, b)
+    }
+
+    /// The round's strict side of the sum ([`StrictSide`]), built at its first use.
+    fn strict_side(&self, bare: &Cx) -> std::rc::Rc<StrictSide> {
+        if let Some(s) = self.strict.borrow().as_ref() {
+            return s.clone();
+        }
+        crate::count!("b1_strict_sides", 1);
+        let read = |e: &Ex| canon(e.clone(), bare);
+        let plain: Vec<Ex> = self
+            .fin
+            .iter()
+            .map(|&f| read(&self.fin_elem(f).ex))
+            .collect();
+        // a term that does not negate leaves the orientation to its `None` (no tie is broken)
+        let negated: Vec<Ex> = self
+            .fin
+            .iter()
+            .map(|&f| match &self.fin_elem(f).neg {
+                Some(n) => read(n),
+                None => read(&self.fin_elem(f).ex),
+            })
+            .collect();
+        let side = std::rc::Rc::new(StrictSide {
+            plain_sum: BagSummary::build(&plain, bare),
+            negated_sum: BagSummary::build(&negated, bare),
+            plain,
+            negated,
+        });
+        *self.strict.borrow_mut() = Some(side.clone());
+        side
+    }
+}
+
+/// PERMISSIVE'S STRICT SIDE of a sum for one round: the base's finished terms (in the sum's order)
+/// and their negations, each read by strict's constructors (`canon` in the bare strict context),
+/// and the summaries of the two sums they build there.
+struct StrictSide {
+    plain: Vec<Ex>,
+    negated: Vec<Ex>,
+    plain_sum: BagSummary,
+    negated_sum: BagSummary,
 }
 
 /// A group of terms sharing a number, decided as [`group_shared_numbers`] decides it: the written
