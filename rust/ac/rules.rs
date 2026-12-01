@@ -1803,7 +1803,7 @@ fn visit(node: &Ex, p: &PassCtx, up: Option<&Up>) -> Visit {
     if step_allowed(p) {
         REFUSED_FIRES.with(|r| r.borrow_mut().clear());
         PART_GATE.with(|g| *g.borrow_mut() = gate.clone());
-        let fired = try_rules_at(node, p);
+        let fired = crate::timed!("t_rules", try_rules_at(node, p));
         if let Some(next) = fired {
             PART_GATE.with(|g| *g.borrow_mut() = None);
             p.fires.set(p.fires.get() + 1);
@@ -1817,10 +1817,11 @@ fn visit(node: &Ex, p: &PassCtx, up: Option<&Up>) -> Visit {
             p.contextual.set(p.contextual.get() + 1);
         }
         for next in refused {
-            if up.is_none() || !ground_step_admitted(node, &next, p) {
+            if up.is_none() || !crate::timed!("t_ground_step", ground_step_admitted(node, &next, p))
+            {
                 continue;
             }
-            if let Some(t) = whole_falls(next.clone(), up, p) {
+            if let Some(t) = crate::timed!("t_whole_falls", whole_falls(next.clone(), up, p)) {
                 if step_allowed(p) {
                     PART_GATE.with(|g| *g.borrow_mut() = None);
                     p.fires.set(p.fires.get() + 1);
@@ -1999,7 +2000,8 @@ fn visit(node: &Ex, p: &PassCtx, up: Option<&Up>) -> Visit {
         // above this node, or where the whole expression's price falls, else REFUSED and
         // proposed to the search as the state it builds (`PassCtx::refused`).
         Some(rebuilt) if rebuilt != *node => {
-            let admitted = ground_step_admitted(node, &rebuilt, p) && gated(&rebuilt);
+            let admitted = crate::timed!("t_ground_step", ground_step_admitted(node, &rebuilt, p))
+                && gated(&rebuilt);
             if oriented(&rebuilt, node, p) && admitted && step_allowed(p) {
                 p.fires.set(p.fires.get() + 1);
                 return Visit::Step(rebuilt);
@@ -2008,7 +2010,8 @@ fn visit(node: &Ex, p: &PassCtx, up: Option<&Up>) -> Visit {
                 if let Some(t) = carry.filter(|&t| t < depth) {
                     return Visit::Carry(rebuilt, t);
                 }
-                if let Some(t) = whole_falls(rebuilt.clone(), up, p) {
+                if let Some(t) = crate::timed!("t_whole_falls", whole_falls(rebuilt.clone(), up, p))
+                {
                     if step_allowed(p) {
                         p.fires.set(p.fires.get() + 1);
                         if trace_fires() {
