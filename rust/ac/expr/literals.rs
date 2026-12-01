@@ -889,10 +889,14 @@ pub(crate) fn built_sum(members: &[Rat], exact: Rat, cx: &Cx) -> Rat {
 
 /// Does a fire log record the fold of a number built as `written`, exactly `exact`? Where a log is
 /// open; in the strict walk, not for exact integer arithmetic (an integer written as the
-/// operation's exact value rounds nothing: `1 + 1 + 1`, `3*(1/3)`), and not where a fold of the
-/// call already wrote the number: the monitor reads a number by the fold that wrote it, and a later
-/// step writing it again (a reciprocal inverted twice, `pow(89.04865622109415, -1)` after
-/// `pow(4.465558571422166, -3)`) would read it as that step. Nothing the call computes changes.
+/// operation's exact value rounds nothing: `1 + 1 + 1`, `3*(1/3)`), and, where a fold of the call
+/// already wrote the number, only if the operation rounds (its exact value is not the number
+/// written): a sum that adds a constant below the number's last place writes it again
+/// (`11615104667943704 - 0.5229420101197773` is `11615104667943704`, pred 20240), and its addend is
+/// part of the answer's exact value, which the monitor reads, each fold's operands by the folds
+/// before it, so a reciprocal inverted twice (`pow(89.04865622109415, -1)` after
+/// `pow(4.465558571422166, -3)`) reads back as the first power. Permissive logs every fold.
+/// Nothing the call computes changes.
 fn logs_built(written: &Rat, exact: &Rat, cx: &Cx) -> bool {
     if !crate::ac::rules::folds_logged() {
         return false;
@@ -900,7 +904,8 @@ fn logs_built(written: &Rat, exact: &Rat, cx: &Cx) -> bool {
     if !strict_walk(cx) {
         return true;
     }
-    !(written.is_integer() && written == exact) && !crate::ac::rules::fold_wrote(written)
+    !(written.is_integer() && written == exact)
+        && (written != exact || !crate::ac::rules::fold_wrote(written))
 }
 
 /// A PRODUCT STRICT BUILDS from the numbers `members`, whose exact product is `exact`
