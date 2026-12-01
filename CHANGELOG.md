@@ -1723,6 +1723,16 @@ model predictions.
   expression is read on one cell, since every cell reads it alike. No answer changes; on srbf's
   inputs that ran a witness search out, 401 of the 432 searches on such expressions now end at
   once, and srbf's prediction `71850` takes 5 ms where it took 32 ms in `strict`.
+- **The zero-set certificate reads cells near the origin, and the domain's pieces their probe
+  cells** (FX-85). After the sixteen small cells, a witness search reads 104 cells near the origin
+  (scales 16 to 4^-10) and 16 at it (scales 2^-50 to 2^-200); the identity theorem on a
+  function's domain reads the sixteen and the near ones inside each of its pieces. Each cell is
+  the same proof as a bisected one; they find the witnesses of `sin(11343013.5*x1)`,
+  `cos(8e32*x1 - 24.85)` and `x2*x1 - (x2^(5/2) + x1*x2)`, which no cell the bisection reaches
+  holds. `strict` takes steps the certificate licensed all along: 4 of srbf's answers change in
+  `strict` (a tenth of the predictions), 2 of them cheaper and 2 spelled with a distribution the
+  certificate now licenses, and 3 of 8,000 masked priors. srbf's prediction `101490` takes 57 ms
+  where it took 2.3 s, `50260` 18 ms (0.11 s) and `17770` 0.12 s (0.25 s).
 - **Evidence of a root with a varying index is decided at once** (FX-85). `rootn(a, n)` is finite
   only where its index is a nonzero integer; where the index is a nonconstant entire composition
   of the variables and constants (a bare `<constant>` among them), that is a null set, and the

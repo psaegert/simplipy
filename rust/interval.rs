@@ -6437,14 +6437,19 @@ fn analytic_nonzero_witness_searched(t: &[String], ops: &Operators, far: bool) -
         }
     }
     #[cfg(feature = "search-counters")]
-    crate::counters::frame_exit(frame);
+    {
+        if !crate::counters::classifying() {
+            crate::counters::bump("witness_own_ns", crate::counters::frame_exclusive(frame));
+        }
+        crate::counters::frame_exit(frame);
+    }
     searched.is_some_and(|(found, _)| found)
 }
 
 /// FX-85 MEASUREMENT (feature `search-counters`, under `FX85_CLASSIFY`): a witness search that ran
 /// its budget out, classified -- (a) a witness exists: the bisection at ten times the budget finds
-/// it (`a_10x`; the probe cells, which found `a_probe` before C1 served them, are read first by
-/// every search now, so none is left to them); (b) not (`b`). Counted with the time the exhausted
+/// it (`a_10x`; the probe cells, horizon, near and origin, are read by every search before it
+/// bisects, so none is left to them); (b) not (`b`). Counted with the time the exhausted
 /// search spent (`exh_ns_*`); `FX85_DUMP` prints the first examples, `FX85_DUMP=all` every one
 /// with its time (tab-separated).
 #[cfg(feature = "search-counters")]
@@ -6459,8 +6464,6 @@ fn classify_exhausted_witness(t: &[String], ops: &Operators, far: bool, spent: u
         Some((true, _))
     ) {
         "a_10x"
-    } else if near_probe(t, ops) {
-        "b_near"
     } else {
         "b"
     };
@@ -6472,7 +6475,6 @@ fn classify_exhausted_witness(t: &[String], ops: &Operators, far: bool, spent: u
     let (n, ns) = match kind {
         "a_probe" => ("exh_a_probe", "exh_ns_a_probe"),
         "a_10x" => ("exh_a_10x", "exh_ns_a_10x"),
-        "b_near" => ("exh_b_near", "exh_ns_b_near"),
         _ => ("exh_b", "exh_ns_b"),
     };
     crate::counters::bump(n, 1);
@@ -6496,10 +6498,25 @@ fn classify_exhausted_witness(t: &[String], ops: &Operators, far: bool, spent: u
     }
 }
 
-/// FX-85 MEASUREMENT: the probe cells as boxes -- C1's sixteen horizon cells (`near` false), or the near ones:
-/// the same Halton points at the absolute scales 4^2 .. 4^-10, relative widths 2^-20 and 2^-40.
-#[cfg(feature = "search-counters")]
-fn probe_boxes(r: f64, n: usize, near: bool) -> Vec<Vec<(f64, f64)>> {
+/// The probe cell sets the witness searches read before they bisect (FX-85).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Probe {
+    /// C1's sixteen cells: four at each of the scales r, r/4, r/16, r/64 of the box (-r, r)^n,
+    /// relative width 2^-20.
+    Horizon,
+    /// D2's 104 cells near the origin: four at each of the absolute scales 4^2 .. 4^-10, relative
+    /// widths 2^-20 and 2^-40 (the same centres).
+    Near,
+    /// D2''s sixteen cells at the origin: four at each of the absolute scales 2^-50, 2^-100, 2^-150,
+    /// 2^-200, relative width 2^-20.
+    Origin,
+}
+
+/// The cells of `set` in `n` dimensions, `r` the search box's half-width: centred on the Halton
+/// points of bases 2, 3, 5, ... (index 1, 2, ... in the order of the scales, four a scale;
+/// coordinate j in the j-th prime base, the eight bases repeating past eight variables), at the
+/// scale s spread over (-s, s)^n, each of half-width s times its relative width.
+fn probe_cells(r: f64, n: usize, set: Probe) -> Vec<Vec<(f64, f64)>> {
     fn halton(mut i: u32, b: u32) -> f64 {
         let (mut f, mut r) = (1.0, 0.0);
         while i > 0 {
@@ -6511,19 +6528,21 @@ fn probe_boxes(r: f64, n: usize, near: bool) -> Vec<Vec<(f64, f64)>> {
     }
     const PRIMES: [u32; 8] = [2, 3, 5, 7, 11, 13, 17, 19];
     let mut out = Vec::new();
-    let scales: Vec<(u32, f64, i32)> = if near {
-        (0..13u32)
+    let scales: Vec<(u32, f64, i32)> = match set {
+        Probe::Horizon => (0..4u32)
+            .map(|k| (k, r / 4f64.powi(k as i32), -20))
+            .collect(),
+        Probe::Near => (0..13u32)
             .flat_map(|k| {
                 [
                     (k, 4f64.powi(2 - k as i32), -20),
                     (k, 4f64.powi(2 - k as i32), -40),
                 ]
             })
-            .collect()
-    } else {
-        (0..4u32)
-            .map(|k| (k, r / 4f64.powi(k as i32), -20))
-            .collect()
+            .collect(),
+        Probe::Origin => (0..4u32)
+            .map(|k| (13 + k, 2f64.powi(-50 * (k as i32 + 1)), -20))
+            .collect(),
     };
     for (scale, sc, w) in scales {
         for k in 1..=4u32 {
@@ -6541,32 +6560,15 @@ fn probe_boxes(r: f64, n: usize, near: bool) -> Vec<Vec<(f64, f64)>> {
     out
 }
 
-/// FX-85 MEASUREMENT: is one of the near cells a witness of the entire `t`?
-#[cfg(feature = "search-counters")]
-fn near_probe(t: &[String], ops: &Operators) -> bool {
-    let (r, _, _) = horizon(&[t], &[&[]], ops);
-    let used = distinct_vars(&[t]);
-    let width = n_var_slots(&[t]);
-    let mut memo = PointMemo::default();
-    probe_boxes(r, used.len().max(1), true).iter().any(|bx| {
-        let doms = doms_from_box(bx, &used, width, (-r, r));
-        value_set_p_cells(t, ops, &doms, &[], &mut memo).is_some_and(|v| {
-            let zero_in = (v.lo < 0.0 || (v.lo == 0.0 && !v.lo_open))
-                && (v.hi > 0.0 || (v.hi == 0.0 && !v.hi_open));
-            v.fin_pm() && !zero_in
-        })
-    })
-}
-
-/// THE PROBE CELLS (FX-85 C1), read before the bisection: sixteen cells of relative width 2^-20,
-/// four at each of the scales r, r/4, r/16, r/64 of the box (-r, r)^n, centred on the Halton
-/// points of bases 2, 3, 5, ... (index 1 to 16, coordinate j in the j-th prime base, the eight
-/// bases repeating past eight variables). A cell on which the entire function is certainly nonzero
+/// THE PROBE CELLS (FX-85 C1, D2, D2'), read before the bisection: is a cell of `set`
+/// ([`probe_cells`]) a witness of the entire `t`? A cell on which the function is certainly nonzero
 /// is the bisection's proof (one cell of positive measure anywhere proves the zero set null), found
 /// where the depth-first bisection, halving the widest side from the whole box, would not reach a
-/// cell that small before its budget: a function whose enclosure over any cell wider than the
-/// probe's holds 0 (`sin(x2^4)` far out, a derivative's sum of large cancelling terms). The search
-/// finds every witness it found before and these.
+/// cell that small, or that place, before its budget: a function whose enclosure over any cell
+/// wider than the probe's holds 0 (`sin(x2^4)` far out, a derivative's sum of large cancelling
+/// terms), or holds it everywhere but near the origin (`sin(11343013.5*x1)`, whose argument moves
+/// by more than a period over any cell the far box's scales reach; `cos(8e32*x1 - 24.85)`, read at
+/// the origin's scale 2^-50). The search finds every witness it found before and these.
 fn witness_probe(
     t: &[String],
     ops: &Operators,
@@ -6574,39 +6576,16 @@ fn witness_probe(
     used: &[usize],
     width: usize,
     memo: &mut PointMemo,
+    set: Probe,
 ) -> bool {
-    fn halton(mut i: u32, b: u32) -> f64 {
-        let (mut f, mut r) = (1.0, 0.0);
-        while i > 0 {
-            f /= b as f64;
-            r += f * (i % b) as f64;
-            i /= b;
-        }
-        r
-    }
-    const PRIMES: [u32; 8] = [2, 3, 5, 7, 11, 13, 17, 19];
-    let n = used.len().max(1);
-    for scale in 0..4 {
-        let s = r / 4f64.powi(scale);
-        for k in 1..=4u32 {
-            let bx: Vec<(f64, f64)> = (0..n)
-                .map(|j| {
-                    let c = -s + 2.0 * s * halton(k + 4 * scale as u32, PRIMES[j % PRIMES.len()]);
-                    let h = s * 2f64.powi(-20);
-                    (c - h, c + h)
-                })
-                .collect();
-            let doms = doms_from_box(&bx, used, width, (-r, r));
-            if let Some(v) = value_set_p_cells(t, ops, &doms, &[], memo) {
-                let zero_in = (v.lo < 0.0 || (v.lo == 0.0 && !v.lo_open))
-                    && (v.hi > 0.0 || (v.hi == 0.0 && !v.hi_open));
-                if v.fin_pm() && !zero_in {
-                    return true; // positive-measure values, all nonzero
-                }
-            }
-        }
-    }
-    false
+    probe_cells(r, used.len().max(1), set).iter().any(|bx| {
+        let doms = doms_from_box(bx, used, width, (-r, r));
+        value_set_p_cells(t, ops, &doms, &[], memo).is_some_and(|v| {
+            let zero_in = (v.lo < 0.0 || (v.lo == 0.0 && !v.lo_open))
+                && (v.hi > 0.0 || (v.hi == 0.0 && !v.hi_open));
+            v.fin_pm() && !zero_in // positive-measure values, all nonzero
+        })
+    })
 }
 
 /// DOES `t` VANISH WHEREVER IT IS DEFINED, read as a polynomial? (FX-85.) The expression is read
@@ -6806,9 +6785,9 @@ fn vanishes_read(t: &[String], ops: &Operators) -> bool {
     vanishes
 }
 
-/// The search of [`analytic_nonzero_witness_searched`]: the probe cells ([`witness_probe`]), then,
+/// The search of [`analytic_nonzero_witness_searched`]: C1's probe cells ([`witness_probe`]), then,
 /// unless the expression vanishes as a polynomial over its atoms ([`vanishes_as_polynomial`]), the
-/// bisection under `budget` cells. The verdict and the bisection's cells left (all of them where a
+/// near and origin cells (D2, D2') and the bisection under `budget` cells. The verdict and the bisection's cells left (all of them where a
 /// probe cell is the witness or no cell can be one), or `None` where it refuses before searching
 /// (no entire composition, no horizon).
 fn analytic_witness_bisection(
@@ -6838,7 +6817,11 @@ fn analytic_witness_bisection(
     let probe_on = !ground && !crate::fx85_off!("c1") && !crate::counters::probe_suppressed();
     #[cfg(not(feature = "search-counters"))]
     let probe_on = !ground;
-    if probe_on && witness_probe(t, ops, r, &used, width, &mut memo) {
+    #[cfg(feature = "search-counters")]
+    let near_on = !ground && !crate::fx85_off!("d2") && !crate::counters::probe_suppressed();
+    #[cfg(not(feature = "search-counters"))]
+    let near_on = !ground;
+    if probe_on && witness_probe(t, ops, r, &used, width, &mut memo, Probe::Horizon) {
         crate::count!("witness_probe_found", 1);
         // FX-85 measurement: the witnesses the bisection alone does not find, printed
         #[cfg(feature = "search-counters")]
@@ -6859,6 +6842,13 @@ fn analytic_witness_bisection(
     if vanishes_as_polynomial(t, ops) {
         crate::count!("witness_vanishes", 1);
         return Some((false, budget));
+    }
+    if near_on
+        && (witness_probe(t, ops, r, &used, width, &mut memo, Probe::Near)
+            || witness_probe(t, ops, r, &used, width, &mut memo, Probe::Origin))
+    {
+        crate::count!("witness_near_found", 1);
+        return Some((true, budget));
     }
     let mut bx = vec![(-r, r); n];
     let mut budget = budget;
@@ -7123,6 +7113,9 @@ fn domain_witness_searched(t: &[String], ops: &Operators, scale: u32) -> bool {
     {
         let frame = crate::counters::frame_enter();
         let all = domain_witness_bisection(t, ops, scale, frame);
+        if !crate::counters::classifying() {
+            crate::counters::bump("domain_own_ns", crate::counters::frame_exclusive(frame));
+        }
         crate::counters::frame_exit(frame);
         all
     }
@@ -7287,6 +7280,30 @@ fn domain_witness_bisection(
         width,
         depth_max: depth_per_dim * n as u32,
     };
+    // D1, D2 (FX-85): the probe cells, C1's horizon cells and the near ones, each read as the
+    // bisection reads a cell (its pieces' restrictions, then the value where it lies inside one),
+    // at the depth where it splits no further, on a budget of their own. A cell inside a piece on
+    // which the function is certainly nonzero is that piece's witness, as a bisected cell is.
+    #[cfg(feature = "search-counters")]
+    let d1_on = !crate::fx85_off!("d1");
+    #[cfg(not(feature = "search-counters"))]
+    let d1_on = true;
+    #[cfg(feature = "search-counters")]
+    let before = found.clone();
+    if d1_on {
+        for set in [Probe::Horizon, Probe::Near] {
+            for mut cell in probe_cells(r, n, set) {
+                let mut cells = u32::MAX;
+                rec(&s, &mut cell, s.depth_max, &mut cells, &mut found);
+            }
+        }
+    }
+    // FX-85 measurement: the searches whose pieces the probe cells found witnesses for
+    #[cfg(feature = "search-counters")]
+    if found != before && crate::counters::armed() && crate::counters::dump_all() {
+        let all = found.iter().all(|&f| f);
+        eprintln!("DPROBE\t{all}\t{}", t.join(" "));
+    }
     rec(&s, &mut bx, 0, &mut budget, &mut found);
     let all = found.iter().all(|&f| f);
     #[cfg(feature = "search-counters")]
@@ -7316,23 +7333,8 @@ fn domain_witness_bisection(
                 let spent = crate::counters::frame_exclusive(frame);
                 let classifying = crate::counters::thread_cpu_ns();
                 let was = crate::counters::set_classifying(true);
-                // a cell set's verdict: every piece holds a witness among its cells (each cell read
-                // as the bisection reads one, at the depth where it splits no further)
-                let cells = |near: bool| {
-                    let mut f = found.clone();
-                    let mut b = u32::MAX;
-                    for cell in probe_boxes(r, n, near) {
-                        let mut cell = cell;
-                        rec(&s, &mut cell, s.depth_max, &mut b, &mut f);
-                    }
-                    f.iter().all(|&x| x)
-                };
                 let (kind, n, ns) = if domain_witness_searched(t, ops, 10) {
                     ("a_10x", "dexh_a_10x", "dexh_ns_a_10x")
-                } else if cells(false) {
-                    ("b_probe", "dexh_b_probe", "dexh_ns_b_probe")
-                } else if cells(true) {
-                    ("b_near", "dexh_b_near", "dexh_ns_b_near")
                 } else {
                     ("b", "dexh_b", "dexh_ns_b")
                 };
@@ -10010,6 +10012,38 @@ mod tests {
         // no cell is a witness of a function that vanishes: the probe cannot mint one
         for t in [&["-", "x1", "x1"][..], &["*", "0", "sin", "x1"]] {
             assert!(!analytic_nonzero_witness_in(&s(t), ops, true), "{t:?}");
+        }
+    }
+
+    /// FX-85 D1, D2, D2': the near cells (`sin(11343013.5*x1)`, whose argument moves by more than a
+    /// period over every cell the far box's scales reach), the origin cells (`cos(8e32*x1 - 24.85)`
+    /// at the scale 2^-50) and the probe cells inside the domain search's pieces
+    /// (`x2*x1 - (x2^(5/2) + x1*x2)`, which is `-x2^(5/2)` where x2 > 0, its two `x1*x2` holding a
+    /// wide enclosure over every cell the bisection reaches) are witnesses where the 2,000 bisected
+    /// cells held none.
+    #[test]
+    fn the_near_origin_and_piece_probes_find_witnesses() {
+        let Some(e) = crate::test_engine() else {
+            return;
+        };
+        let ops = e.operators_ref();
+        let split = |t: &str| s(&t.split(' ').collect::<Vec<_>>());
+        for t in [
+            "sin * 11343013.54807739 x1",
+            "cos - * 8.0067625987852835e32 x1 24.85156540123526",
+        ] {
+            for reading in [false, true] {
+                let _r = ReadingScope::open(reading);
+                assert!(
+                    analytic_nonzero_witness_in(&split(t), ops, true),
+                    "{t} {reading}"
+                );
+            }
+        }
+        for reading in [false, true] {
+            let _r = ReadingScope::open(reading);
+            let t = split("- * x2 x1 + pow x2 / 5 2 * x1 x2");
+            assert!(domain_witness(&t, ops), "{reading}");
         }
     }
 

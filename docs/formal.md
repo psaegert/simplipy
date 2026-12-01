@@ -216,15 +216,20 @@ four at each of the scales $r$, $r/4$, $r/16$, $r/64$ of its box $(-r, r)^n$, at
 then bisects the box: a cell either finds is the same proof, and the small cells find the
 witnesses of functions whose enclosure over any wider cell holds 0, such as `sin(x2^4)` far out
 or a derivative's sum of large cancelling terms, which the bisection's budget does not reach.
+It then reads cells near the origin (four at each of the scales $4^2, \dots, 4^{-10}$, relative
+widths $2^{-20}$ and $2^{-40}$) and at it (four at each of the scales $2^{-50}, \dots, 2^{-200}$),
+where `sin(11343013.5*x1)` or `cos(8e32*x1 - 24.85)` has a witness that no cell of the far box
+holds. The domain's search reads the sixteen cells and the near ones inside each of its pieces
+before it bisects.
 Before it bisects, a search reads the expression as a polynomial with exact rational coefficients
 over its atoms (every subtree other than a sum, a product, a negation, a division by a constant
 or a natural power, each literal the rational it denotes); where that polynomial is zero
 (`0*x13*atanh(x15) + 0*x15`, `log(x1) - log(x1)`, a polynomial identity) no cell can be a
 witness, and the search ends without one, as it would after its last cell. A ground expression
 is read on one cell, since every cell reads it alike. These readings serve the certificate the
-core reads; the plain one keeps its strength. They fail closed on a sum mixing directions whose derivative needs a second
-derivative to read (`x1 + 1/log(x1)`, `log(log(x1)) - x1`), and on two parts that move whose
-product has neither a certain sign nor a readable derivative.
+core reads; the plain one keeps its strength. They fail closed on a sum mixing directions whose
+derivative needs a second derivative to read (`x1 + 1/log(x1)`, `log(log(x1)) - x1`), and on two
+parts that move whose product has neither a certain sign nor a readable derivative.
 
 **In `strict` the zero-set certificate reads each function on its float64 range.** Two functions of
 the vocabulary are exactly constant on a whole tail in float64: `tanh(u)` is ±1 for every
