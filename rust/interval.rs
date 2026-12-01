@@ -6459,6 +6459,8 @@ fn classify_exhausted_witness(t: &[String], ops: &Operators, far: bool, spent: u
         Some((true, _))
     ) {
         "a_10x"
+    } else if near_probe(t, ops) {
+        "b_near"
     } else {
         "b"
     };
@@ -6470,6 +6472,7 @@ fn classify_exhausted_witness(t: &[String], ops: &Operators, far: bool, spent: u
     let (n, ns) = match kind {
         "a_probe" => ("exh_a_probe", "exh_ns_a_probe"),
         "a_10x" => ("exh_a_10x", "exh_ns_a_10x"),
+        "b_near" => ("exh_b_near", "exh_ns_b_near"),
         _ => ("exh_b", "exh_ns_b"),
     };
     crate::counters::bump(n, 1);
@@ -6491,6 +6494,68 @@ fn classify_exhausted_witness(t: &[String], ops: &Operators, far: bool, spent: u
             eprintln!("EXHAUSTED {kind} far={far}: {}", t.join(" "));
         }
     }
+}
+
+/// FX-85 MEASUREMENT: the probe cells as boxes -- C1's sixteen horizon cells (`near` false), or the near ones:
+/// the same Halton points at the absolute scales 4^2 .. 4^-10, relative widths 2^-20 and 2^-40.
+#[cfg(feature = "search-counters")]
+fn probe_boxes(r: f64, n: usize, near: bool) -> Vec<Vec<(f64, f64)>> {
+    fn halton(mut i: u32, b: u32) -> f64 {
+        let (mut f, mut r) = (1.0, 0.0);
+        while i > 0 {
+            f /= b as f64;
+            r += f * (i % b) as f64;
+            i /= b;
+        }
+        r
+    }
+    const PRIMES: [u32; 8] = [2, 3, 5, 7, 11, 13, 17, 19];
+    let mut out = Vec::new();
+    let scales: Vec<(u32, f64, i32)> = if near {
+        (0..13u32)
+            .flat_map(|k| {
+                [
+                    (k, 4f64.powi(2 - k as i32), -20),
+                    (k, 4f64.powi(2 - k as i32), -40),
+                ]
+            })
+            .collect()
+    } else {
+        (0..4u32)
+            .map(|k| (k, r / 4f64.powi(k as i32), -20))
+            .collect()
+    };
+    for (scale, sc, w) in scales {
+        for k in 1..=4u32 {
+            out.push(
+                (0..n)
+                    .map(|j| {
+                        let c = -sc + 2.0 * sc * halton(k + 4 * scale, PRIMES[j % PRIMES.len()]);
+                        let h = sc * 2f64.powi(w);
+                        (c - h, c + h)
+                    })
+                    .collect(),
+            );
+        }
+    }
+    out
+}
+
+/// FX-85 MEASUREMENT: is one of the near cells a witness of the entire `t`?
+#[cfg(feature = "search-counters")]
+fn near_probe(t: &[String], ops: &Operators) -> bool {
+    let (r, _, _) = horizon(&[t], &[&[]], ops);
+    let used = distinct_vars(&[t]);
+    let width = n_var_slots(&[t]);
+    let mut memo = PointMemo::default();
+    probe_boxes(r, used.len().max(1), true).iter().any(|bx| {
+        let doms = doms_from_box(bx, &used, width, (-r, r));
+        value_set_p_cells(t, ops, &doms, &[], &mut memo).is_some_and(|v| {
+            let zero_in = (v.lo < 0.0 || (v.lo == 0.0 && !v.lo_open))
+                && (v.hi > 0.0 || (v.hi == 0.0 && !v.hi_open));
+            v.fin_pm() && !zero_in
+        })
+    })
 }
 
 /// THE PROBE CELLS (FX-85 C1), read before the bisection: sixteen cells of relative width 2^-20,
@@ -6544,10 +6609,208 @@ fn witness_probe(
     false
 }
 
-/// The search of [`analytic_nonzero_witness_searched`]: the probe cells ([`witness_probe`]), then the
+/// DOES `t` VANISH WHEREVER IT IS DEFINED, read as a polynomial? (FX-85.) The expression is read
+/// as a polynomial with exact rational coefficients over its ATOMS: `+`, `-`, `*` and `neg` are the
+/// ring's, a division by a subtree that reads as a nonzero constant is a multiplication by its
+/// inverse, and `pow` to a literal natural (at most 64) a power; a decimal literal is the rational
+/// it denotes (a literal whose float64 parse is not finite, or 0 for a nonzero denotation, is an
+/// atom); every other subtree and every other leaf is an atom, one indeterminate per spelling.
+/// `true` only for the zero polynomial; `false` past the polynomial bounds (`ac::poly`), for an
+/// expression of more than `POLY_TOKENS` (256) tokens, or past `POLY_WORK` (1,000) units of work (a
+/// node read, an atom compared, a sum's terms, a product's term pairs), so the reading costs a
+/// bounded amount on any expression (on srbf's census rows the searches' vanishing readings have
+/// at most 127 tokens and take at most 675 units), and not at all where the expression's
+/// enclosure at one point excludes 0.
+///
+/// Where it is `true`, no cell is a witness, so the searches answer `false` without reading one,
+/// as they would after reading all of theirs. At a point where every atom has a finite value the
+/// expression's value is the polynomial's, 0: each arm encloses the exact result of its
+/// operands (outward-rounded), and a literal's enclosure holds what it denotes (`leaf_vs`), so
+/// every cell's enclosure holds 0 there. At a point where an atom is infinite or NaN the value is
+/// infinite or NaN (`0 * inf`, `inf - inf`), or the polynomial's again where only a power 0 reads
+/// that atom. So every cell's enclosure holds 0 or is not finite, and none is a witness:
+/// `0*x13*atanh(x15) + 0*x15`, `log(x1) - log(x1)`, a polynomial identity among the terms of a
+/// derivative.
+fn vanishes_as_polynomial(t: &[String], ops: &Operators) -> bool {
+    #[cfg(feature = "search-counters")]
+    {
+        let started = crate::counters::thread_cpu_ns();
+        let v = vanishes_read(t, ops);
+        crate::counters::bump("vanish_calls", 1);
+        crate::counters::bump("vanish_ns", crate::counters::thread_cpu_ns() - started);
+        crate::counters::bump("vanish_true", u64::from(v));
+        v
+    }
+    #[cfg(not(feature = "search-counters"))]
+    vanishes_read(t, ops)
+}
+
+/// [`vanishes_as_polynomial`]'s reading.
+fn vanishes_read(t: &[String], ops: &Operators) -> bool {
+    use crate::ac::poly::Poly;
+    use crate::ac::rat::Rat;
+    const MAX_POWER: i64 = 64;
+    const POLY_TOKENS: usize = 256;
+    const POLY_WORK: usize = 1_000;
+    if t.len() > POLY_TOKENS {
+        return false;
+    }
+    // One point first: where the expression's enclosure at a point excludes 0, it does not vanish,
+    // and the exact reading is not paid for (a vanishing expression's enclosure holds 0 at every
+    // point where its atoms are finite). Each variable slot its own value, so `x1 - x2` is no zero.
+    let point: Vec<Vs> = (0..n_var_slots(&[t]).max(1))
+        .map(|k| {
+            Vs::constant(
+                0.3 + 0.618_033_988_749_894_9 * (k as f64 * 0.754_877_666_246_692_7).fract(),
+            )
+        })
+        .collect();
+    if value_set_p(t, ops, &point, &[]).is_some_and(|v| {
+        let zero_in = (v.lo < 0.0 || (v.lo == 0.0 && !v.lo_open))
+            && (v.hi > 0.0 || (v.hi == 0.0 && !v.hi_open));
+        v.fin_pm() && !zero_in && !v.nan
+    }) {
+        return false;
+    }
+    struct Reader<'a> {
+        t: &'a [String],
+        ops: &'a Operators,
+        /// each token's subtree end
+        ends: Vec<usize>,
+        atoms: Vec<&'a [String]>,
+        work: usize,
+    }
+    impl Reader<'_> {
+        fn charge(&mut self, n: usize) -> Option<()> {
+            self.work = self.work.checked_add(n).filter(|&w| w <= POLY_WORK)?;
+            Some(())
+        }
+        fn add(&mut self, a: &Poly, b: &Poly) -> Option<Poly> {
+            self.charge(a.0.len() + b.0.len())?;
+            a.add(b)
+        }
+        fn mul(&mut self, a: &Poly, b: &Poly) -> Option<Poly> {
+            self.charge(a.0.len().max(1) * b.0.len().max(1))?;
+            a.mul(b)
+        }
+    }
+    let mut ends = vec![0usize; t.len()];
+    let mut starts: Vec<usize> = Vec::new();
+    for i in (0..t.len()).rev() {
+        let mut end = i + 1;
+        for _ in 0..ops.arity_of(&t[i]).unwrap_or(0) {
+            match starts.pop() {
+                Some(c) => end = ends[c],
+                None => return false,
+            }
+        }
+        ends[i] = end;
+        starts.push(i);
+    }
+    if starts.len() != 1 {
+        return false;
+    }
+    fn read<'a>(r: &mut Reader<'a>, i: usize) -> Option<(Poly, usize)> {
+        let t = r.t;
+        let ops = r.ops;
+        let tok = t.get(i)?.as_str();
+        let end = r.ends[i];
+        r.charge(1)?;
+        let atom = |r: &mut Reader<'a>| -> Option<(Poly, usize)> {
+            r.charge(r.atoms.len())?;
+            let a = match r.atoms.iter().position(|a| *a == &t[i..end]) {
+                Some(a) => a,
+                None => {
+                    r.atoms.push(&t[i..end]);
+                    r.atoms.len() - 1
+                }
+            };
+            Some((Poly::atom(u16::try_from(a).ok()?, 1), end))
+        };
+        if !ops.is_operator(tok) {
+            let denoted = Rat::parse_decimal(tok).filter(|q| {
+                tok.parse::<f64>()
+                    .is_ok_and(|v| v.is_finite() && (v != 0.0 || q.is_zero()))
+            });
+            return match denoted {
+                Some(q) => Some((Poly::constant(q), i + 1)),
+                None => atom(r),
+            };
+        }
+        let minus = Poly::constant(Rat::NEG_ONE);
+        match (tok, ops.arity_of(tok)?) {
+            ("+" | "-" | "*", 2) => {
+                let (a, j) = read(r, i + 1)?;
+                let (b, k) = read(r, j)?;
+                let p = match tok {
+                    "+" => r.add(&a, &b)?,
+                    "-" => {
+                        let nb = r.mul(&b, &minus)?;
+                        r.add(&a, &nb)?
+                    }
+                    _ => r.mul(&a, &b)?,
+                };
+                Some((p, k))
+            }
+            ("neg", 1) => {
+                let (a, j) = read(r, i + 1)?;
+                Some((r.mul(&a, &minus)?, j))
+            }
+            ("/", 2) => {
+                // a division by what reads as a nonzero constant, with no atom of its own
+                let ja = r.ends[i + 1];
+                let held = r.atoms.len();
+                let q = read(r, ja)
+                    .and_then(|(b, _)| b.as_constant())
+                    .filter(|q| r.atoms.len() == held && !q.is_zero());
+                r.atoms.truncate(held);
+                match q {
+                    Some(q) => {
+                        let (a, _) = read(r, i + 1)?;
+                        let inv = Poly::constant(q.checked_inv()?);
+                        Some((r.mul(&a, &inv)?, end))
+                    }
+                    None => atom(r),
+                }
+            }
+            ("pow", 2) => {
+                let ja = r.ends[i + 1];
+                match int_literal(&t[ja..end]) {
+                    Some(k) if (0..=MAX_POWER).contains(&k) => {
+                        let (a, _) = read(r, i + 1)?;
+                        let mut acc = Poly::constant(Rat::ONE);
+                        for _ in 0..k {
+                            acc = r.mul(&acc, &a)?;
+                        }
+                        Some((acc, end))
+                    }
+                    _ => atom(r),
+                }
+            }
+            _ => atom(r),
+        }
+    }
+    let mut r = Reader {
+        t,
+        ops,
+        ends,
+        atoms: Vec::new(),
+        work: 0,
+    };
+    let vanishes = matches!(read(&mut r, 0), Some((p, j)) if j == t.len() && p.0.is_empty());
+    // FX-85 measurement: the work each verdict took
+    #[cfg(feature = "search-counters")]
+    if crate::counters::armed() && crate::counters::dump_all() {
+        eprintln!("VANISH\t{vanishes}\t{}\t{}", r.work, t.len());
+    }
+    vanishes
+}
+
+/// The search of [`analytic_nonzero_witness_searched`]: the probe cells ([`witness_probe`]), then,
+/// unless the expression vanishes as a polynomial over its atoms ([`vanishes_as_polynomial`]), the
 /// bisection under `budget` cells. The verdict and the bisection's cells left (all of them where a
-/// probe cell is the witness), or `None` where it refuses before searching (no entire composition,
-/// no horizon).
+/// probe cell is the witness or no cell can be one), or `None` where it refuses before searching
+/// (no entire composition, no horizon).
 fn analytic_witness_bisection(
     t: &[String],
     ops: &Operators,
@@ -6566,12 +6829,15 @@ fn analytic_witness_bisection(
     let used = distinct_vars(&[t]);
     let width = n_var_slots(&[t]);
     let n = used.len().max(1);
+    // A GROUND expression (no variable, no `<constant>`) reads no cell's bounds: every cell reads
+    // it alike, so the first cell's verdict is the search's (`depth_max` 0 below, no probe).
+    let ground = used.is_empty() && !t.iter().any(|s| s == "<constant>");
     // The cell-free subtrees (the literals, read exactly) are read once for all the cells.
     let mut memo = PointMemo::default();
     #[cfg(feature = "search-counters")]
-    let probe_on = !crate::fx85_off!("c1") && !crate::counters::probe_suppressed();
+    let probe_on = !ground && !crate::fx85_off!("c1") && !crate::counters::probe_suppressed();
     #[cfg(not(feature = "search-counters"))]
-    let probe_on = true;
+    let probe_on = !ground;
     if probe_on && witness_probe(t, ops, r, &used, width, &mut memo) {
         crate::count!("witness_probe_found", 1);
         // FX-85 measurement: the witnesses the bisection alone does not find, printed
@@ -6588,9 +6854,15 @@ fn analytic_witness_bisection(
         }
         return Some((true, budget));
     }
+    // No cell is a witness of a function that vanishes as a polynomial over its atoms: the search
+    // ends here with the verdict its cells would reach.
+    if vanishes_as_polynomial(t, ops) {
+        crate::count!("witness_vanishes", 1);
+        return Some((false, budget));
+    }
     let mut bx = vec![(-r, r); n];
     let mut budget = budget;
-    let depth_max = depth_per_dim * n as u32;
+    let depth_max = if ground { 0 } else { depth_per_dim * n as u32 };
     #[allow(clippy::too_many_arguments)]
     fn rec(
         e: &[String],
@@ -6910,6 +7182,11 @@ fn domain_witness_bisection(
     if !decidable {
         return false;
     }
+    // No piece of a function that vanishes wherever it is defined holds a witness.
+    if vanishes_as_polynomial(t, ops) {
+        crate::count!("domain_witness_vanishes", 1);
+        return false;
+    }
     let used = distinct_vars(&[t]);
     let width = n_var_slots(&[t]);
     let n = used.len().max(1);
@@ -7039,8 +7316,23 @@ fn domain_witness_bisection(
                 let spent = crate::counters::frame_exclusive(frame);
                 let classifying = crate::counters::thread_cpu_ns();
                 let was = crate::counters::set_classifying(true);
+                // a cell set's verdict: every piece holds a witness among its cells (each cell read
+                // as the bisection reads one, at the depth where it splits no further)
+                let cells = |near: bool| {
+                    let mut f = found.clone();
+                    let mut b = u32::MAX;
+                    for cell in probe_boxes(r, n, near) {
+                        let mut cell = cell;
+                        rec(&s, &mut cell, s.depth_max, &mut b, &mut f);
+                    }
+                    f.iter().all(|&x| x)
+                };
                 let (kind, n, ns) = if domain_witness_searched(t, ops, 10) {
                     ("a_10x", "dexh_a_10x", "dexh_ns_a_10x")
+                } else if cells(false) {
+                    ("b_probe", "dexh_b_probe", "dexh_ns_b_probe")
+                } else if cells(true) {
+                    ("b_near", "dexh_b_near", "dexh_ns_b_near")
                 } else {
                     ("b", "dexh_b", "dexh_ns_b")
                 };
@@ -9719,6 +10011,48 @@ mod tests {
         for t in [&["-", "x1", "x1"][..], &["*", "0", "sin", "x1"]] {
             assert!(!analytic_nonzero_witness_in(&s(t), ops, true), "{t:?}");
         }
+    }
+
+    /// FX-85: an expression that vanishes as a polynomial over its atoms has no witness, and the
+    /// searches say so without reading a cell; a ground expression is read on one cell.
+    #[test]
+    fn what_vanishes_as_a_polynomial_has_no_witness() {
+        let Some(e) = crate::test_engine() else {
+            return;
+        };
+        let ops = e.operators_ref();
+        let vanishes = |t: &str| vanishes_as_polynomial(&s(&t.split(' ').collect::<Vec<_>>()), ops);
+        for t in [
+            "- 1 1",
+            "+ * 0 * x13 atanh x15 * 0 x15",
+            "+ log x1 neg log x1",
+            "- 0.3 + 0.1 0.2",
+            "- / * x1 x2 4 * 0.25 * x2 x1",
+            "- pow + x1 x2 2 + + pow x1 2 * 2 * x1 x2 pow x2 2",
+            // srbf prediction 71850's question in `strict`
+            "* - * * * 16.939929723263276 + * * x2 pow 1 2 pow 1 2 * pow x2 2 pow x2 2 x1 * x2 \
+             pow 1 2 * * 16.939929723263276 + * x1 pow 1 2 * * x1 pow x2 2 x2 * pow x2 2 pow 1 2 \
+             pow 1 2",
+        ] {
+            let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+            assert!(vanishes(&t), "{t}");
+            let t = s(&t.split(' ').collect::<Vec<_>>());
+            assert!(!analytic_nonzero_witness_in(&t, ops, false), "{t:?}");
+            assert!(!domain_witness(&t, ops), "{t:?}");
+        }
+        for t in [
+            "+ x1 abs x1",
+            "- * x2 x1 + pow x2 / 5 2 * x1 x2",
+            "sin x1",
+            "- x1 / x1 x1",
+            "- 1 / 1 3",
+            "- pow x1 2 * x1 x2",
+        ] {
+            assert!(!vanishes(t), "{t}");
+        }
+        // a ground expression's one cell: nonzero where it reads so, no witness where it holds 0
+        assert!(analytic_nonzero_witness_in(&s(&["exp", "1"]), ops, false));
+        assert!(!analytic_nonzero_witness_in(&s(&["sin", "0"]), ops, false));
     }
 
     /// The symbolic-exponent merge certificate reads float64's tails in f64: on a tail the

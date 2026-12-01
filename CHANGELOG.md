@@ -1715,6 +1715,14 @@ model predictions.
   inputs keep theirs), 3 of them cheaper and 2 read at their new price by the old answer too.
   `109400` takes 7.6 ms where it took 0.47 s, `102040` 24 ms (0.16 s), `82320` 0.14 s (0.78 s)
   and `101490` 1.8 s (4.1 s).
+- **The zero-set certificate does not search where no witness can exist** (FX-85). Before it
+  bisects, a witness search reads the expression as a polynomial with exact rational
+  coefficients over its atoms; where the polynomial is zero (`0*x13*atanh(x15) + 0*x15`,
+  `log(x1) - log(x1)`, a polynomial identity among a derivative's terms) every cell holds 0 or no
+  number, and the search ends with the verdict its last cell would have given. A ground
+  expression is read on one cell, since every cell reads it alike. No answer changes; on srbf's
+  inputs that ran a witness search out, 401 of the 432 searches on such expressions now end at
+  once, and srbf's prediction `71850` takes 5 ms where it took 32 ms in `strict`.
 - **Evidence of a root with a varying index is decided at once** (FX-85). `rootn(a, n)` is finite
   only where its index is a nonzero integer; where the index is a nonconstant entire composition
   of the variables and constants (a bare `<constant>` among them), that is a null set, and the

@@ -215,8 +215,14 @@ proves the zero set null. The search reads sixteen small cells first (relative w
 four at each of the scales $r$, $r/4$, $r/16$, $r/64$ of its box $(-r, r)^n$, at Halton points),
 then bisects the box: a cell either finds is the same proof, and the small cells find the
 witnesses of functions whose enclosure over any wider cell holds 0, such as `sin(x2^4)` far out
-or a derivative's sum of large cancelling terms, which the bisection's budget does not reach. These readings serve the certificate the core reads; the plain one
-keeps its strength. They fail closed on a sum mixing directions whose derivative needs a second
+or a derivative's sum of large cancelling terms, which the bisection's budget does not reach.
+Before it bisects, a search reads the expression as a polynomial with exact rational coefficients
+over its atoms (every subtree other than a sum, a product, a negation, a division by a constant
+or a natural power, each literal the rational it denotes); where that polynomial is zero
+(`0*x13*atanh(x15) + 0*x15`, `log(x1) - log(x1)`, a polynomial identity) no cell can be a
+witness, and the search ends without one, as it would after its last cell. A ground expression
+is read on one cell, since every cell reads it alike. These readings serve the certificate the
+core reads; the plain one keeps its strength. They fail closed on a sum mixing directions whose derivative needs a second
 derivative to read (`x1 + 1/log(x1)`, `log(log(x1)) - x1`), and on two parts that move whose
 product has neither a certain sign nor a readable derivative.
 
