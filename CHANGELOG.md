@@ -384,7 +384,12 @@ organised by who you are, then the highlights, then every change in detail.
   `op(operands) -> written`: the literals a product's coefficient or a sum's constant term
   combines (`*`, `+`), in the order they are combined, one number written as another (`literal`),
   and a fully numeric node written as its value (`ground`), so the monitor can judge a fold as it
-  judges a step. Recording changes no answer.
+  judges a step. Recording changes no answer. In `strict` exact integer arithmetic (`1 + 1 + 1`) is
+  no fold, nor a fold that writes a number a fold of the call already wrote without rounding; one
+  that writes it again and rounds is recorded (pred 20240 adds -0.5229420101197773 to
+  11615104667943704, below its last place, and writes 11615104667943704 again), and the monitor
+  reads each fold's operands by the folds before it, so a reciprocal inverted twice reads back
+  through its first power. `permissive` records every fold, as before.
 - **The precision ladder no longer refutes `log` of a value within 1e-99 of 1.** Where the
   coarse rung reads the two sides as one value, the judge measures the decay between the two finer
   rungs that both see a separation. `log(atanh(tanh(erf(x)))) -> log(erf(x))` was refuted at
