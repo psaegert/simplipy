@@ -195,6 +195,8 @@ pub(crate) fn mul_keeping_sums(items: Vec<Ex>, cx: &Cx) -> Ex {
 }
 
 /// How many products of `e`, at any depth, nest a quantity's own powers ([`nests_own_powers`]).
+/// (The search reads it as `expr::Vals`; walked whole by the differential gate.)
+#[cfg_attr(not(feature = "b1-differential"), allow(dead_code))]
 pub(crate) fn own_power_nestings(e: &Ex, cx: &Cx) -> usize {
     let own = usize::from(matches!(e, Ex::Mul(_)) && nests_own_powers(e, cx));
     own + match e {

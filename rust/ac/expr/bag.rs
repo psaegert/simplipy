@@ -133,6 +133,8 @@ struct Elem {
     non_ground: bool,
     /// What the trade flip of a sum holding it reads of its negation, built at the first read.
     negd: std::cell::OnceCell<Option<NegData>>,
+    /// What the search reads of it ([`Vals`]), built at the first read.
+    vals: std::cell::OnceCell<Vals>,
 }
 
 /// What a sum's trade flip (`sign_trade_flip_raw`) reads of a term's negation `n`: `add_term_cmp`'s
@@ -214,6 +216,7 @@ impl Elem {
             neg,
             ex,
             negd: std::cell::OnceCell::new(),
+            vals: std::cell::OnceCell::new(),
         }
     }
 
@@ -243,6 +246,11 @@ impl Elem {
                 })
             })
             .as_ref()
+    }
+
+    /// What the search reads of the term ([`Vals`]).
+    fn vals(&self, cx: &Cx) -> Vals {
+        *self.vals.get_or_init(|| vals(&self.ex, cx))
     }
 
     /// [`add_term_cmp`] of the two terms.
@@ -1256,6 +1264,23 @@ impl BagSummary {
         Some(Some(Ex::Add(out)))
     }
 
+    /// B2 (FX-85): what the search reads of the candidate sum ([`Vals`]), from its terms' (each term
+    /// read once: the base's once per round), not by walking the sum.
+    pub(crate) fn vals(&self, r: &Replaced, cx: &Cx) -> Vals {
+        let order = self.candidate_order(&r.removed, &r.placed);
+        let terms: Vec<Vals> = order
+            .iter()
+            .map(|&(p, k)| {
+                if p {
+                    r.placed[k].1.vals(cx)
+                } else {
+                    self.fin_elem(self.fin[k]).vals(cx)
+                }
+            })
+            .collect();
+        vals_by(&r.sum, cx, &mut |k| terms[k])
+    }
+
     /// The round's base of the trade flips ([`TradeBase`]), built at its first use.
     fn trade_base(&self, cx: &Cx) -> std::rc::Rc<TradeBase> {
         if let Some(t) = self.trade.borrow().as_ref() {
@@ -1344,6 +1369,97 @@ struct StrictSide {
     negated: Vec<Ex>,
     plain_sum: BagSummary,
     negated_sum: BagSummary,
+}
+
+/// B2 (FX-85): WHAT THE SEARCH READS OF A CANDIDATE, each a fold over the node's children: its
+/// price and whether it is a piece of a literal ([`priced`], `complexity`), how many of its products
+/// nest a quantity's own powers ([`own_power_nestings`]) and the hash of its shape
+/// ([`shape_hash_by`]). The search reads them of a candidate from the terms its sum's summary
+/// already read ([`BagSummary::vals`]), instead of walking the whole state three times.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Vals {
+    pub(crate) price: u64,
+    pub(crate) piece: bool,
+    pub(crate) nest: usize,
+    pub(crate) hash: u64,
+}
+
+/// A bit mixer (splitmix64's finalizer) for [`shape_hash_by`].
+fn mix(h: u64) -> u64 {
+    let mut z = h.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+/// THE HASH OF A NODE'S SHAPE from its children's (`child`, by their place): a sum's children
+/// combined without their order (a canonical sum's order is a function of its members), every other
+/// node's in order, a leaf by its value. Equal expressions hash alike; the search's set of states
+/// compares the states a hash meets.
+pub(crate) fn shape_hash_by(e: &Ex, child: &mut dyn FnMut(usize) -> u64) -> u64 {
+    match e {
+        Ex::Add(v) => mix((0..v.len()).fold(0xADD0, |h, k| h.wrapping_add(mix(child(k))))),
+        Ex::Mul(v) => (0..v.len()).fold(mix(0x3A1), |h, k| mix(h ^ child(k))),
+        Ex::Fun(f, v) => {
+            let head = {
+                use std::hash::{Hash, Hasher};
+                let mut h = rustc_hash::FxHasher::default();
+                f.hash(&mut h);
+                h.finish()
+            };
+            (0..v.len()).fold(mix(head ^ 0xF0), |h, k| mix(h ^ child(k)))
+        }
+        Ex::Pow(..) => mix(mix(0x90 ^ child(0)) ^ child(1)),
+        leaf => mix(ex_hash(leaf)),
+    }
+}
+
+/// The children of a node, in their place.
+fn children(e: &Ex) -> Vec<&Ex> {
+    match e {
+        Ex::Add(v) | Ex::Mul(v) | Ex::Fun(_, v) => v.iter().collect(),
+        Ex::Pow(b, x) => vec![&**b, &**x],
+        _ => Vec::new(),
+    }
+}
+
+/// [`Vals`] of the node `e`, its children's read by `child` (by their place).
+pub(crate) fn vals_by(e: &Ex, cx: &Cx, child: &mut dyn FnMut(usize) -> Vals) -> Vals {
+    let kids = children(e);
+    let kv: Vec<Vals> = (0..kids.len()).map(&mut *child).collect();
+    // a child's place, read off its address among the node's children
+    let place = |c: &Ex| {
+        kids.iter()
+            .position(|k| std::ptr::eq(*k, c))
+            .expect("a child of the node")
+    };
+    let (price, piece) = match e {
+        Ex::Add(v) | Ex::Mul(v) | Ex::Fun(_, v) => {
+            let base = v.as_ptr() as usize;
+            let at = |c: &Ex| (c as *const Ex as usize - base) / std::mem::size_of::<Ex>();
+            priced_by(e, cx.view, &mut |c| {
+                let k = at(c);
+                (kv[k].price, kv[k].piece)
+            })
+        }
+        _ => priced_by(e, cx.view, &mut |c| {
+            let k = place(c);
+            (kv[k].price, kv[k].piece)
+        }),
+    };
+    let own = usize::from(matches!(e, Ex::Mul(_)) && nests_own_powers(e, cx));
+    Vals {
+        price,
+        piece,
+        nest: own + kv.iter().map(|v| v.nest).sum::<usize>(),
+        hash: shape_hash_by(e, &mut |k| kv[k].hash),
+    }
+}
+
+/// [`Vals`] of `e`, walked whole.
+pub(crate) fn vals(e: &Ex, cx: &Cx) -> Vals {
+    let kids = children(e);
+    vals_by(e, cx, &mut |k| vals(kids[k], cx))
 }
 
 /// A group of terms sharing a number, decided as [`group_shared_numbers`] decides it: the written

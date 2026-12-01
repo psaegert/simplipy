@@ -70,7 +70,7 @@
 //! is sound (candidates then settle high and are refused by the ordering test).
 
 use super::expr::{
-    add, atan2_of, complexity, distributes_power, fun, keeps_zero_sign, mul, orient_term_classes,
+    add, atan2_of, distributes_power, fun, keeps_zero_sign, mul, orient_term_classes,
     orientation_near_miss, pow, product_members, remember_sign_trade_flip, spread_groups,
     vanishes_with_a_sign, zero_read_below, BagSummary, Cx, Ex,
 };
@@ -186,10 +186,13 @@ fn search(
         // The whole states, cheapest first; a state two moves rebuild alike is tried once, and
         // a move that rebuilds the best itself not at all. A round's pairs of terms come in its
         // second phase, after every other move found nothing ([`Groups`]).
-        let mut seen: rustc_hash::FxHashSet<Ex> = rustc_hash::FxHashSet::default();
+        // (by the hash of their shape, `expr::shape_hash_by`, the states that meet one compared)
+        let mut seen: rustc_hash::FxHashMap<u64, Vec<Ex>> = rustc_hash::FxHashMap::default();
         let mut accepted: Option<(Ex, Ex)> = None;
-        // The round's summaries of the best state's sums (B1).
+        // The round's summaries of the best state's sums (B1), and what the search reads of the
+        // best state itself: its price, its nestings and its shape's hash (B2, `expr::Vals`).
         let bags = RoundBags::default();
+        let best_vals = crate::ac::expr::vals(&best, pass.cx);
         for groups in [Groups::Whole, Groups::Pairs] {
             let mut sites: Vec<Site> = Vec::new();
             // Nothing reads the zero of the answer itself (`expr::land_root`).
@@ -213,16 +216,24 @@ fn search(
             // (`expr::own_power_nestings`): a factor is never left out of a sum in which it still
             // stands as a factor of a term, `x1^2 + 3*x1 + 2` offers no `x1*(x1 + 3) + 2`, while a factoring whose
             // sum cancels across a quotient is the state it is rebuilt into.
-            let nested = crate::ac::expr::own_power_nestings(&best, pass.cx);
+            let nested = best_vals.nest;
             crate::count!("search_sites", sites.len());
             for (path, moved) in sites {
-                let rebuilt = rebuild(&best, &path, moved, pass.cx, Some(&bags), false);
+                // The candidate and what the search reads of it (B2): from its sum's summary where
+                // the move rebuilt the best state's sum (`BagSummary::vals`), else walked.
+                let (rebuilt, known) = rebuild_root(&best, &path, moved, pass.cx, &bags);
                 crate::count!("search_rebuilds", 1);
-                if rebuilt != best
-                    && crate::ac::expr::own_power_nestings(&rebuilt, pass.cx) <= nested
-                    && seen.insert(rebuilt.clone())
+                let vals = match known {
+                    Some(v) => v,
+                    None => crate::ac::expr::vals(&rebuilt, pass.cx),
+                };
+                #[cfg(feature = "b1-differential")]
+                b2_differential(&rebuilt, &vals, pass.cx);
+                if (vals.hash != best_vals.hash || rebuilt != best)
+                    && vals.nest <= nested
+                    && seen_first(&mut seen, vals.hash, &rebuilt)
                 {
-                    round.push((complexity(&rebuilt, view), rebuilt));
+                    round.push((vals.price, rebuilt));
                 }
             }
             crate::count!("search_candidates", round.len());
@@ -391,6 +402,77 @@ fn refused_sites(e: &Ex, refused: &[(Ex, Ex)], path: &mut Vec<usize>, out: &mut 
         path.push(i);
         refused_sites(c, refused, path, out);
         path.pop();
+    }
+}
+
+/// Is `state` the first of the round's states with its shape's hash `hash` to be met (the states
+/// a hash meets compared)? It is remembered.
+fn seen_first(seen: &mut rustc_hash::FxHashMap<u64, Vec<Ex>>, hash: u64, state: &Ex) -> bool {
+    let met = seen.entry(hash).or_default();
+    if met.contains(state) {
+        return false;
+    }
+    met.push(state.clone());
+    true
+}
+
+/// [`rebuild`] of the best state itself, and what the search reads of the candidate (B2,
+/// `expr::Vals`) where the best state is a sum the round's summary rebuilds: read from the summary
+/// (`BagSummary::vals`), else `None` (the caller walks the candidate).
+fn rebuild_root(
+    best: &Ex,
+    path: &[usize],
+    moved: Ex,
+    cx: &Cx,
+    bags: &RoundBags,
+) -> (Ex, Option<crate::ac::expr::Vals>) {
+    let (Ex::Add(v), Some((&i, rest))) = (best, path.split_first()) else {
+        return (rebuild(best, path, moved, cx, Some(bags), false), None);
+    };
+    if v.len() < b1_min_members() || crate::fx85_off!("b1") || crate::fx85_off!("b2") {
+        return (rebuild(best, path, moved, cx, Some(bags), false), None);
+    }
+    let new = rebuild(&v[i], rest, moved, cx, Some(bags), false);
+    crate::count!("rebuild_add_calls", 1);
+    crate::count!("rebuild_add_members", v.len());
+    let summary = bags.summary(best, v, cx);
+    match summary.replace(v, i, &new, cx) {
+        Ok(r) => {
+            crate::count!("b1_fast", 1);
+            crate::count!("b1_fast_members", v.len());
+            #[cfg(feature = "b1-differential")]
+            b1_differential(v, i, &new, &r.sum, cx);
+            let vals = summary.vals(&r, cx);
+            (r.sum, Some(vals))
+        }
+        Err(_why) => {
+            crate::count!(_why.counter(), 1);
+            crate::count!("b1_fallback", 1);
+            crate::count!("b1_fallback_members", v.len());
+            let mut items = v.clone();
+            items[i] = new;
+            (add(items, cx), None)
+        }
+    }
+}
+
+/// B2'S DIFFERENTIAL GATE (feature `b1-differential`): what the search read of a candidate
+/// (`vals`) against its walk: `complexity`, `own_power_nestings` and the shape's hash walked whole.
+#[cfg(feature = "b1-differential")]
+fn b2_differential(rebuilt: &Ex, vals: &crate::ac::expr::Vals, cx: &Cx) {
+    let full = crate::ac::expr::vals(rebuilt, cx);
+    let walked = (
+        crate::ac::expr::complexity(rebuilt, cx.view),
+        crate::ac::expr::own_power_nestings(rebuilt, cx),
+        full.hash,
+    );
+    crate::counters::bump("b2_diff_checked", 1);
+    if walked != (vals.price, vals.nest, vals.hash) || full != *vals {
+        crate::counters::bump("b2_diff_mismatch", 1);
+        eprintln!("B2 DIFFERENTIAL MISMATCH {vals:?} vs {walked:?} {full:?}\n  {rebuilt:?}");
+        if cfg!(test) {
+            panic!("B2 differential mismatch: the candidate's values are not its walk's");
+        }
     }
 }
 

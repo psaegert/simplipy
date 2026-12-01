@@ -1119,7 +1119,19 @@ pub(super) fn mu_numeric_leaf(s: &str) -> u64 {
 }
 
 /// [`complexity`], and whether `e` is a piece of a literal ([`is_piece`]).
-fn priced(e: &Ex, view: &TokenView) -> (u64, bool) {
+pub(crate) fn priced(e: &Ex, view: &TokenView) -> (u64, bool) {
+    priced_by(e, view, &mut |c| priced(c, view))
+}
+
+/// [`priced`] of the node `e`, its children priced by `child` (FX-85 B2: the search reads the
+/// price of a child it already knows instead of walking it again). `child` is asked of each
+/// child of a sum, a product (but its literal coefficients), a power and a call, once, in order;
+/// [`priced`] itself walks them.
+pub(crate) fn priced_by(
+    e: &Ex,
+    view: &TokenView,
+    child: &mut dyn FnMut(&Ex) -> (u64, bool),
+) -> (u64, bool) {
     match e {
         Ex::Num(r) => (mu_rat(r), true),
         Ex::Pi => (mu_pi(), false),
@@ -1148,7 +1160,7 @@ fn priced(e: &Ex, view: &TokenView) -> (u64, bool) {
             let mut total = mu_add();
             let (mut lit, mut lit_nodes, mut pieces) = (0u64, 0u64, 0usize);
             for x in v {
-                let (p, piece) = priced(x, view);
+                let (p, piece) = child(x);
                 if piece {
                     lit = lit.saturating_add(p);
                     lit_nodes += piece_nodes(x);
@@ -1193,7 +1205,7 @@ fn priced(e: &Ex, view: &TokenView) -> (u64, bool) {
                         pieces += 1;
                     }
                     _ => {
-                        let (p, piece) = priced(f, view);
+                        let (p, piece) = child(f);
                         if piece {
                             lit = lit.saturating_add(p);
                             lit_nodes += piece_nodes(f);
@@ -1237,7 +1249,7 @@ fn priced(e: &Ex, view: &TokenView) -> (u64, bool) {
                 } else {
                     mu_rat(r)
                 };
-                let (base, piece) = priced(b, view);
+                let (base, piece) = child(b);
                 let structural = head.saturating_add(base).saturating_add(mag);
                 if piece && r.is_integer() {
                     // An integer power of a piece is a piece: the literal it denotes.
@@ -1253,8 +1265,7 @@ fn priced(e: &Ex, view: &TokenView) -> (u64, bool) {
                 return (structural, false);
             }
             (
-                head.saturating_add(complexity(b, view))
-                    .saturating_add(complexity(ex, view)),
+                head.saturating_add(child(b).0).saturating_add(child(ex).0),
                 false,
             )
         }
@@ -1264,7 +1275,7 @@ fn priced(e: &Ex, view: &TokenView) -> (u64, bool) {
             let head = view.with_str(*t, |s| sym_bits(mu_fun_bits(s)));
             (
                 args.iter()
-                    .fold(head, |acc, x| acc.saturating_add(complexity(x, view))),
+                    .fold(head, |acc, x| acc.saturating_add(child(x).0)),
                 false,
             )
         }
