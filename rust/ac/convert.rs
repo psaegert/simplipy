@@ -34,6 +34,35 @@ use num_traits::{One, Zero};
 /// Parse a prefix token sequence into a canonical AC expression. `None` on malformed input
 /// (arity underflow / trailing tokens).
 pub fn from_prefix(tokens: &[Tok], cx: &Cx) -> Option<Ex> {
+    let e = prefix_read(tokens, cx);
+    // the differential gate (feature `b1-differential`): the sum chains read binary, against
+    #[cfg(feature = "b1-differential")]
+    if SUM_CHAINS.with(std::cell::Cell::get) {
+        SUM_CHAINS.with(|c| c.set(false));
+        let binary = prefix_read(tokens, cx);
+        SUM_CHAINS.with(|c| c.set(true));
+        crate::counters::bump("sum_chain_diff_checked", 1);
+        if binary != e {
+            crate::counters::bump("sum_chain_diff_mismatch", 1);
+            eprintln!(
+                "SUM CHAIN DIFFERENTIAL MISMATCH {:?}\n  at once: {e:?}\n  binary: {binary:?}",
+                tokens
+                    .iter()
+                    .map(|&t| cx.view.resolve_owned(t))
+                    .collect::<Vec<_>>()
+            );
+            if cfg!(test) {
+                panic!(
+                    "sum chain differential mismatch: the reading at once is not the binary one"
+                );
+            }
+        }
+    }
+    e
+}
+
+/// [`from_prefix`]'s reading.
+fn prefix_read(tokens: &[Tok], cx: &Cx) -> Option<Ex> {
     // Literals parse in the thread's number domain (`rat::number_domain`): in the f64 domain a
     // literal that is not admissible (subnormal, beyond float64's range) stays a leaf as written.
     // One scope for the whole parse: a product met again is decided once (`FlipScope`).
@@ -297,11 +326,20 @@ pub(crate) fn recognised_number(
 fn parse_one(tokens: &[Tok], idx: usize, cx: &Cx) -> Option<(Ex, usize)> {
     let member = PRODUCT_MEMBER_AT.with(|m| m.replace(usize::MAX)) == idx;
     let (e, at) = parse_node(tokens, idx, cx)?;
+    Some((read_as_part(tokens, idx, at, e, member, cx), at))
+}
+
+/// The node spelled at `tokens[idx..at]`, built as `e`, as the ground evaluator reads it
+/// ([`parse_one`]): a maximal fully numeric part its whole value where the evaluator writes one
+/// (`ground_part_built`; `member`: a product spelling around it reads its members), a part written
+/// with a variable that the constructors built fully numeric the atom the evaluator reads from its
+/// print, else `e`.
+fn read_as_part(tokens: &[Tok], idx: usize, at: usize, e: Ex, member: bool, cx: &Cx) -> Ex {
     let Some(value) = cx.ground_first else {
-        return Some((e, at));
+        return e;
     };
     if let Some(whole) = ground_part_built(tokens, idx, at, &e, !member, cx) {
-        return Some((whole, at));
+        return whole;
     }
     let view = cx.view;
     let built_ground = matches!(e, Ex::Add(_) | Ex::Mul(_) | Ex::Fun(..) | Ex::Pow(..))
@@ -317,10 +355,104 @@ fn parse_one(tokens: &[Tok], idx: usize, cx: &Cx) -> Option<(Ex, usize)> {
     };
     if built_ground && !written_ground() {
         if let Some(atom) = value(&to_prefix(&e, &Cx::bare(view)), GroundAsk::Atom) {
-            return Some((atom, at));
+            return atom;
         }
     }
-    Some((e, at))
+    e
+}
+
+thread_local! {
+    /// Does the reader build a sum chain from all its addends at once (`parse_sum`)? Off only for
+    /// the differential gate's second reading (feature `b1-differential`).
+    static SUM_CHAINS: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// A SUM CHAIN's shape (`parse_sum`): an addend (its index), or a binary `+` or `-` node of the
+/// chain with the span it is written over (a `-` node's subtrahend is one addend, negated).
+enum Chain {
+    Addend(usize),
+    Plus(Box<Chain>, Box<Chain>, usize, usize),
+    Minus(Box<Chain>, usize, usize, usize),
+}
+
+/// A SUM SPELLED AS A CHAIN of binary `+` and `-` (FX-85): `+ a + b + c d` is read from its addends
+/// `a, b, c, d` at once, as a product spelling is (`parse_members`), where nothing makes the chain's
+/// bracketing matter: the addends stay apart (`expr::addends_apart`: no two of their terms can meet
+/// in a sum of some of them, so each sum the binary reading builds keeps a variable, is valued by
+/// no evaluator and is spread again by the next), and `add` makes its decisions once, on the whole
+/// bag, either way. Each addend is read as a node of its own (`parse_one`), a `-` node's subtrahend
+/// negated as the binary reading negates it, and a maximal fully numeric part is one addend, read
+/// as written. Elsewhere the chain is built binary from the addends it read, every inner node
+/// read as a part (`read_as_part`), as the node-by-node reading builds it. The binary reading of a
+/// long chain re-collected the whole sum at every node: quadratic in its addends.
+fn parse_sum(tokens: &[Tok], idx: usize, cx: &Cx) -> Option<(Ex, usize)> {
+    let mut addends: Vec<Ex> = Vec::new();
+    let (shape, at) = sum_chain(tokens, idx, true, cx, &mut addends)?;
+    if SUM_CHAINS.with(std::cell::Cell::get)
+        && !crate::fx85_off!("sumchain")
+        && super::expr::addends_apart(&addends, cx)
+    {
+        crate::count!("sum_chains_at_once", 1);
+        return Some((add(addends, cx), at));
+    }
+    crate::count!("sum_chains_binary", 1);
+    let mut addends: Vec<Option<Ex>> = addends.into_iter().map(Some).collect();
+    Some((chain_built(shape, true, tokens, cx, &mut addends), at))
+}
+
+/// The chain node at `idx` (`parse_sum`): its addends pushed to `out`, its shape, and the index
+/// after it. A binary `+` or `-` is a node of the chain where it is the chain's `root` or no
+/// maximal fully numeric part starts there.
+fn sum_chain(
+    tokens: &[Tok],
+    idx: usize,
+    root: bool,
+    cx: &Cx,
+    out: &mut Vec<Ex>,
+) -> Option<(Chain, usize)> {
+    let view = cx.view;
+    let t = *tokens.get(idx)?;
+    let node = view.arity(t) == Some(2)
+        && (view.tok_is(t, "+") || view.tok_is(t, "-"))
+        && (root || ground_part_end(idx).is_none());
+    if !node {
+        let (e, at) = parse_one(tokens, idx, cx)?;
+        out.push(e);
+        return Some((Chain::Addend(out.len() - 1), at));
+    }
+    let (left, at) = sum_chain(tokens, idx + 1, false, cx, out)?;
+    if view.tok_is(t, "+") {
+        let (right, at) = sum_chain(tokens, at, false, cx, out)?;
+        Some((Chain::Plus(Box::new(left), Box::new(right), idx, at), at))
+    } else {
+        let (b, at) = parse_one(tokens, at, cx)?;
+        out.push(negated(b, cx));
+        Some((Chain::Minus(Box::new(left), out.len() - 1, idx, at), at))
+    }
+}
+
+/// A chain built binary from its addends, node by node, as `desugar` builds `+` and `-`; an inner
+/// node read as a part ([`read_as_part`]), as [`parse_one`] reads it.
+fn chain_built(c: Chain, root: bool, tokens: &[Tok], cx: &Cx, addends: &mut [Option<Ex>]) -> Ex {
+    let (pair, idx, at) = match c {
+        Chain::Addend(k) => return addends[k].take().expect("an addend read once"),
+        Chain::Plus(l, r, idx, at) => {
+            let a = chain_built(*l, false, tokens, cx, addends);
+            let b = chain_built(*r, false, tokens, cx, addends);
+            (vec![a, b], idx, at)
+        }
+        Chain::Minus(l, k, idx, at) => {
+            let a = chain_built(*l, false, tokens, cx, addends);
+            let b = addends[k].take().expect("an addend read once");
+            (vec![a, b], idx, at)
+        }
+    };
+    let e = add(pair, cx);
+    if root {
+        e
+    } else {
+        read_as_part(tokens, idx, at, e, false, cx)
+    }
 }
 
 fn parse_node(tokens: &[Tok], idx: usize, cx: &Cx) -> Option<(Ex, usize)> {
@@ -432,6 +564,10 @@ fn parse_node(tokens: &[Tok], idx: usize, cx: &Cx) -> Option<(Ex, usize)> {
         let mut xm = Vec::new();
         let at = parse_members(tokens, at, cx, &mut xm)?;
         return Some((atan2_of(t, ym, xm, cx), at));
+    }
+    // A SUM CHAIN of binary `+` and `-` is read from all its addends (`parse_sum`).
+    if view.arity(t) == Some(2) && (s == "+" || s == "-") {
+        return parse_sum(tokens, idx, cx);
     }
     let arity = view.arity(t);
     match arity {

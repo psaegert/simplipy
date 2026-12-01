@@ -606,6 +606,68 @@ pub(super) fn content_magnitude(t: &Ex, view: &TokenView) -> Coef {
     .abs()
 }
 
+/// THE ADDENDS OF A SUM CHAIN STAY APART (FX-85, the reader's sum chains, `convert::parse_sum`):
+/// no two of the terms the addends give a sum (a sum's members, a factored sum's terms, else the
+/// addend) can meet in any sum of some of them, so each such sum keeps a term with a variable
+/// and none is valued whole: every term other than one literal holds a variable (or a wildcard
+/// is none: a pattern is read as written), none is a zero product, an infinity, NaN, the written
+/// -0 or holds a fitted constant, and no two have one key (`term_split`) or one sign-blind
+/// signature ([`sign_blind_sig`]); at most one literal among them, which no partition meets.
+pub(crate) fn addends_apart(addends: &[Ex], cx: &Cx) -> bool {
+    let view = cx.view;
+    let mut literals = 0usize;
+    let mut keys: rustc_hash::FxHashMap<u64, Vec<Ex>> = rustc_hash::FxHashMap::default();
+    let mut sigs: rustc_hash::FxHashSet<u64> = rustc_hash::FxHashSet::default();
+    // the terms an addend gives a sum: a sum's and a factored sum's, at any depth
+    fn terms_of<'e>(e: &'e Ex, out: &mut Vec<&'e Ex>) {
+        match e {
+            Ex::Add(v) => v.iter().for_each(|m| terms_of(m, out)),
+            Ex::Mul(v) => match factored_sum(v) {
+                Some((_, inner)) => inner.iter().for_each(|m| terms_of(m, out)),
+                None => out.push(e),
+            },
+            _ => out.push(e),
+        }
+    }
+    let mut terms: Vec<&Ex> = Vec::with_capacity(addends.len());
+    for a in addends {
+        terms_of(a, &mut terms);
+    }
+    {
+        for t in terms {
+            if matches!(t, Ex::Num(_)) {
+                literals += 1;
+                if literals > 1 {
+                    return false;
+                }
+                continue;
+            }
+            if !t.has_measure_space(view)
+                || t.contains_wildcard(view)
+                || t.contains_const()
+                || t.contains_infinity()
+                || matches!(t, Ex::NaN)
+                || is_neg_zero(t, view)
+                || zero_product(t, cx)
+            {
+                return false;
+            }
+            let key = term_split(t.clone(), view).1;
+            if let Some(g) = sign_blind_sig(&key) {
+                if !sigs.insert(g) {
+                    return false;
+                }
+            }
+            let slot = keys.entry(ex_hash(&key)).or_default();
+            if slot.contains(&key) {
+                return false;
+            }
+            slot.push(key);
+        }
+    }
+    true
+}
+
 /// The TERMS OF A SUM AS ITS FLATTEN READS THEM: where a sum writes the number its terms share
 /// once ([`group_shared_numbers`]), each group `c*(a + b)` is its terms `c*a`, `c*b`, which is how
 /// `add` reads it on entering a sum. The search proposes its factorings on these terms, so a group
