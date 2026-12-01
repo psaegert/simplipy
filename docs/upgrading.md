@@ -27,8 +27,9 @@ criterion. Loading one raises:
   `acj-5-4-llm` and `acj-4` as published for 0.14 name one, but their rule files' version is
   checked first, so they raise the `IncompatibleArtifactError` above.
 
-What to do: load the engines published for 0.15 (`acj-4-llm_0.15`, the default, and
-`acj-5-4-llm_0.15`), or pin `simplipy<0.15` to keep serving a 0.14 artifact. A rule file without
+What to do: load the engine published for 0.15, `acj-4-llm_0.15`, the default
+(`acj-5-4-llm_0.15`, with sources to length 5, follows in 0.15.1), or pin `simplipy<0.15` to
+keep serving a 0.14 artifact. A rule file without
 a sidecar is treated as hand-written and still loads. A 0.15 artifact holds two rule files,
 `rules_strict.json` and `rules_permissive.json`, and its `config.yaml` names them; a config may
 still call its strict file `rules.json`. To mine rules of your own, start from `base_0.15`, the

@@ -60,7 +60,7 @@ __all__ = ['SimpliPyEngine', 'Mode', 'SimplifyStatus', 'ARTIFACT_ENV_SWITCHES', 
 #: WHICH ones.
 #:
 #: ONE CONSTANT. 0.15 ships `acj-4-llm_0.15` (sources and targets to length 4) as its
-#: default rule set, and `acj-5-4-llm_0.15` (sources to length 5) follows; switching the
+#: default rule set; `acj-5-4-llm_0.15` (sources to length 5) follows in 0.15.1. Switching the
 #: default is this line alone: the refusals that name the engine to load instead
 #: (:mod:`simplipy.compat`) read it.
 #:

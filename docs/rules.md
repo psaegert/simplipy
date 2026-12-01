@@ -219,8 +219,8 @@ simplipy find-rules -e "path/to/my_config.yaml" -c "path/to/create_my_config.yam
 The published `acj-4-llm_0.15` artifact, the default rule set of 0.15, is this machinery at
 its shipped scale: complete sources and targets through length 4 over the 36-operator
 vocabulary, plus the LLM and manual proposal lane, certified by the same gates as the mined
-rules; `acj-5-4-llm_0.15` is the same mine with sources through length 5. Their rule counts are
-recorded in their provenance sidecars.
+rules; `acj-5-4-llm_0.15`, the same mine with sources through length 5, follows in 0.15.1. Its
+rule counts are recorded in its provenance sidecars.
 <!-- PENDING the release (RE-MEASURE after the 0.15 re-mine): the rule counts and gate results of the published files. -->
 The 0.14 artifact `acj-5-4-llm`, as mined by simplipy 0.14.0, held 138,651 rules in its f64 file
 (`rules.json`) and 139,299 in its permissive file (`rules_corpus.json`); 0.15 refuses those files.

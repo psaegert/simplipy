@@ -26,8 +26,8 @@ is retired.
 
 From 0.15 the loader refuses a rule file mined before 0.15, by the simplipy version its
 provenance sidecar records: 0.15 changed the canonical forms, the measure and the rule judge,
-and serves only the rule sets mined for it (`acj-4-llm_0.15`, the default, and
-`acj-5-4-llm_0.15`). The error names the version that mined the file. A rule file without a
+and serves only the rule sets mined for it (`acj-4-llm_0.15`, the default; `acj-5-4-llm_0.15`
+follows in 0.15.1). The error names the version that mined the file. A rule file without a
 sidecar is a hand-made set and loads.
 
 Loading is per-mode on request: `SimpliPyEngine.load(..., modes=('strict',))` builds only the

@@ -107,7 +107,7 @@ def _instrument(body: str) -> tuple[str, list[str]]:
 #: `acj-5-4-llm`, the 0.14.0 mine their printed outputs were measured on. Self-retiring: a name the
 #: manifest lists loads itself, so from that release step on the examples run on the published set
 #: and an output that differs there fails here until the docs are re-measured.
-_STAND_INS = {'acj-4-llm_0.15': 'acj-5-4-llm', 'acj-5-4-llm_0.15': 'acj-5-4-llm'}
+_STAND_INS = {'acj-4-llm_0.15': 'acj-5-4-llm'}
 
 
 @functools.lru_cache(maxsize=1)

@@ -227,7 +227,7 @@ def test_abs_of_an_array_like_is_an_array() -> None:
     assert ops.abs([3 + 4j]).tolist() == [5.0]
 
 
-@pytest.mark.parametrize('asset', ['acj-4-llm_0.15', 'acj-5-4-llm_0.15', 'base_0.15'])
+@pytest.mark.parametrize('asset', ['acj-4-llm_0.15', 'base_0.15'])
 def test_the_shipped_0_15_config_is_acj_4_plus_the_new_operators(asset: str) -> None:
     """The vocabulary of each shipped 0.15 config is acj-4's plus the thirteen 0.15 operators,
     every realization one of `simplipy.operators`; it loads (the rule files a config names are

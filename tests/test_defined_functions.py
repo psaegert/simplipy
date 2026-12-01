@@ -258,7 +258,7 @@ class TestTheRecipe:
         with pytest.raises(ValueError, match=message):
             SimpliPyEngine(operators=operators, rules=[], defined_functions=section)
 
-    @pytest.mark.parametrize('asset', ['acj-4', 'acj-4-3', 'acj-4-llm_0.15', 'acj-5-4-llm_0.15', 'base_0.15'])
+    @pytest.mark.parametrize('asset', ['acj-4', 'acj-4-3', 'acj-4-llm_0.15', 'base_0.15'])
     def test_the_section_is_outside_the_mines_identity(self, asset: str) -> None:
         """A mine is identified by its operator table (`_operators_digest`, which a sidecar records
         and verify-mine compares); the defined functions are not in it, so a shipped config with or

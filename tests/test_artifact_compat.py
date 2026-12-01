@@ -47,7 +47,7 @@ class TestNameAllowlist:
         check_asset_name('base')
         check_asset_name('base_0.15')
         check_asset_name('acj-4-llm_0.15')
-        check_asset_name('acj-5-4-llm_0.15')
+        check_asset_name('acj-5-4-llm_0.15')  # follows in 0.15.1; the gate must let it through
 
 
 class TestConfigGate:
