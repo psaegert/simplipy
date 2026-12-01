@@ -6588,6 +6588,100 @@ fn witness_probe(
     })
 }
 
+/// IS `t` NaN AT EVERY POINT? (FX-85.) A ground subterm (no variable, no `<constant>`) whose
+/// enclosure holds NaN and nothing else is NaN in the reading (an enclosure holds the value);
+/// where every operation above it propagates NaN in both readings -- `+`, `-`, `*`, `/`, `neg`,
+/// `inv`, `abs`, `rootn` and the elementary functions, not `pow`, whose `pow(NaN, 0)` and
+/// `pow(1, NaN)` are 1 in float64 -- the expression is NaN at every point (`x1 + acos(1.5707963)`,
+/// `x10 + rootn(-1, 2)`). Then no cell holds a finite value, and no cell is a witness. Each
+/// largest ground subterm is read once.
+fn nan_everywhere(t: &[String], ops: &Operators) -> bool {
+    const PROPAGATES: [&str; 22] = [
+        "+", "-", "*", "/", "neg", "inv", "abs", "rootn", "exp", "log", "sin", "cos", "tan",
+        "asin", "acos", "atan", "sinh", "cosh", "tanh", "asinh", "acosh", "atanh",
+    ];
+    // a ground subterm's verdict: a literal by its value, a larger one by its enclosure
+    let nan = |a: usize, b: usize| -> bool {
+        if b == a + 1 {
+            return crate::numeric::leaf_value(&t[a]).is_some_and(f64::is_nan);
+        }
+        value_set_p(&t[a..b], ops, &[Vs::constant(0.0)], &[]).is_some_and(|v| v.nan && !v.defined())
+    };
+    // (ground, end) of the subtree at `i`; `found` set where a largest ground subterm below
+    // propagating operations only is NaN
+    fn rec(
+        t: &[String],
+        i: usize,
+        ops: &Operators,
+        propagates: bool,
+        nan: &dyn Fn(usize, usize) -> bool,
+        found: &mut bool,
+    ) -> Option<(bool, usize)> {
+        let tok = t.get(i)?.as_str();
+        if !ops.is_operator(tok) {
+            return Some((var_index(tok).is_none() && tok != "<constant>", i + 1));
+        }
+        let below = propagates && PROPAGATES.contains(&tok);
+        let mut j = i + 1;
+        let mut ground = true;
+        let mut children = Vec::new();
+        for _ in 0..ops.arity_of(tok)? {
+            let (g, k) = rec(t, j, ops, below, nan, found)?;
+            children.push((g, j, k));
+            ground &= g;
+            j = k;
+        }
+        if !ground && below && !*found {
+            *found = children.iter().any(|&(g, a, b)| g && nan(a, b));
+        }
+        Some((ground, j))
+    }
+    let mut found = false;
+    match rec(t, 0, ops, true, &nan, &mut found) {
+        Some((true, end)) if end == t.len() => nan(0, end),
+        Some((false, end)) if end == t.len() => found,
+        _ => false,
+    }
+}
+
+/// `t` on one piece of the domain search: each `abs(g)` (or `abs(-g)`) whose g is a sign argument
+/// read as g where the piece has g > 0 (bit k of `piece` for `signs[k]`) and as `neg g` where it
+/// has g < 0; `None` where no `abs` is read so.
+fn abs_on_piece(
+    t: &[String],
+    ops: &Operators,
+    signs: &[&[String]],
+    piece: usize,
+) -> Option<Vec<String>> {
+    if ops.arity_of("abs") != Some(1) || !t.iter().any(|s| s == "abs") {
+        return None;
+    }
+    let mut out = Vec::with_capacity(t.len());
+    let mut changed = false;
+    let mut i = 0;
+    while i < t.len() {
+        if t[i] == "abs" {
+            let end = subtree_end(t, i, ops)?;
+            let mut g = &t[i + 1..end];
+            if g.first().is_some_and(|s| s == "neg") {
+                g = &g[1..];
+            }
+            if let Some(k) = signs.iter().position(|h| *h == g) {
+                if piece >> k & 1 == 0 {
+                    out.push("neg".to_string());
+                }
+                out.extend(g.iter().cloned());
+                changed = true;
+                i = end;
+                continue;
+            }
+        }
+        out.push(t[i].clone());
+        i += 1;
+    }
+    changed.then_some(out)
+}
+
 /// DOES `t` VANISH WHEREVER IT IS DEFINED, read as a polynomial? (FX-85.) The expression is read
 /// as a polynomial with exact rational coefficients over its ATOMS: `+`, `-`, `*` and `neg` are the
 /// ring's, a division by a subtree that reads as a nonzero constant is a multiplication by its
@@ -6837,10 +6931,14 @@ fn analytic_witness_bisection(
         }
         return Some((true, budget));
     }
-    // No cell is a witness of a function that vanishes as a polynomial over its atoms: the search
-    // ends here with the verdict its cells would reach.
+    // No cell is a witness of a function that vanishes as a polynomial over its atoms, or that is
+    // NaN at every point: the search ends here with the verdict its cells would reach.
     if vanishes_as_polynomial(t, ops) {
         crate::count!("witness_vanishes", 1);
+        return Some((false, budget));
+    }
+    if nan_everywhere(t, ops) {
+        crate::count!("witness_nan_everywhere", 1);
         return Some((false, budget));
     }
     if near_on
@@ -7175,10 +7273,24 @@ fn domain_witness_bisection(
     if !decidable {
         return false;
     }
-    // No piece of a function that vanishes wherever it is defined holds a witness.
+    // No piece of a function that vanishes wherever it is defined, or is NaN at every point, holds a
+    // witness.
     if vanishes_as_polynomial(t, ops) {
         crate::count!("domain_witness_vanishes", 1);
         return false;
+    }
+    if nan_everywhere(t, ops) {
+        crate::count!("domain_witness_nan_everywhere", 1);
+        return false;
+    }
+    // Nor does a piece on which it vanishes, read with each `abs(g)` of a sign argument g as g or
+    // -g by the piece's sign of g (`x1 + abs(x1)` is 0 where x1 < 0): every cell inside that piece
+    // holds 0 or no number, and the search needs a witness in every piece.
+    for piece in 0..pieces {
+        if abs_on_piece(t, ops, &signs, piece).is_some_and(|f| vanishes_as_polynomial(&f, ops)) {
+            crate::count!("domain_witness_piece_vanishes", 1);
+            return false;
+        }
     }
     let used = distinct_vars(&[t]);
     let width = n_var_slots(&[t]);
@@ -10045,6 +10157,51 @@ mod tests {
             let t = split("- * x2 x1 + pow x2 / 5 2 * x1 x2");
             assert!(domain_witness(&t, ops), "{reading}");
         }
+    }
+
+    /// FX-85: an expression NaN at every point (a NaN ground subterm below operations that
+    /// propagate NaN) and a piece of the domain search on which the expression vanishes, its
+    /// `abs` read by the piece's sign, hold no witness.
+    #[test]
+    fn nan_everywhere_and_vanishing_pieces_hold_no_witness() {
+        let Some(e) = crate::test_engine() else {
+            return;
+        };
+        let ops = e.operators_ref();
+        let split = |t: &str| s(&t.split(' ').collect::<Vec<_>>());
+        for t in [
+            "+ x1 acos 1.5707963267948966",
+            "+ x10 rootn -1 2",
+            "* x1 sin + x2 log -3",
+            "acos 2",
+        ] {
+            assert!(nan_everywhere(&split(t), ops), "{t}");
+            assert!(!analytic_nonzero_witness_in(&split(t), ops, true), "{t}");
+        }
+        for t in [
+            "+ x1 acos 0.5",
+            "+ x1 pow acos 2 0",
+            "+ x1 log x2",
+            "sin x1",
+        ] {
+            assert!(!nan_everywhere(&split(t), ops), "{t}");
+        }
+        let x1 = split("x1");
+        let signs: Vec<&[String]> = vec![&x1];
+        for (t, piece, vanishes) in [
+            ("+ x1 abs x1", 0, true),
+            ("+ x1 abs x1", 1, false),
+            ("- abs neg x1 x1", 1, true),
+            ("- abs x1 x1", 0, false),
+        ] {
+            let f = abs_on_piece(&split(t), ops, &signs, piece).expect("an abs of x1");
+            assert_eq!(
+                vanishes_as_polynomial(&f, ops),
+                vanishes,
+                "{t} piece {piece}"
+            );
+        }
+        assert!(!domain_witness(&split("+ x1 abs x1"), ops));
     }
 
     /// FX-85: an expression that vanishes as a polynomial over its atoms has no witness, and the

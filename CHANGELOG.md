@@ -1733,6 +1733,12 @@ model predictions.
   `strict` (a tenth of the predictions), 2 of them cheaper and 2 spelled with a distribution the
   certificate now licenses, and 3 of 8,000 masked priors. srbf's prediction `101490` takes 57 ms
   where it took 2.3 s, `50260` 18 ms (0.11 s) and `17770` 0.12 s (0.25 s).
+- **The zero-set certificate does not search a function that is NaN everywhere, or zero on a
+  piece** (FX-85). A ground part that is NaN, below operations that all carry NaN through
+  (`x1 + acos(1.5707963267948966)`, `x10 + rootn(-1, 2)`), makes the function NaN at every point;
+  and the domain's search reads the polynomial inside each of its pieces, each `abs(g)` read as
+  g or -g by the piece's sign (`x1 + abs(x1)` is 0 where x1 < 0). No cell is a witness of either,
+  so the searches end at once with the verdict their cells would have given. No answer changes.
 - **Evidence of a root with a varying index is decided at once** (FX-85). `rootn(a, n)` is finite
   only where its index is a nonzero integer; where the index is a nonconstant entire composition
   of the variables and constants (a bare `<constant>` among them), that is a null set, and the

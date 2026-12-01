@@ -225,8 +225,12 @@ Before it bisects, a search reads the expression as a polynomial with exact rati
 over its atoms (every subtree other than a sum, a product, a negation, a division by a constant
 or a natural power, each literal the rational it denotes); where that polynomial is zero
 (`0*x13*atanh(x15) + 0*x15`, `log(x1) - log(x1)`, a polynomial identity) no cell can be a
-witness, and the search ends without one, as it would after its last cell. A ground expression
-is read on one cell, since every cell reads it alike. These readings serve the certificate the
+witness, and the search ends without one, as it would after its last cell. So it does where a
+NaN ground part sits below operations that all carry NaN through (`x1 + acos(1.5707963267948966)`
+is NaN at every point; `pow` is not among them, since `pow(NaN, 0)` is 1 in float64), and, in the
+domain's search, where the polynomial vanishes on one piece with each `abs(g)` read by the
+piece's sign of g (`x1 + abs(x1)` where x1 < 0). A ground expression is read on one cell, since
+every cell reads it alike. These readings serve the certificate the
 core reads; the plain one keeps its strength. They fail closed on a sum mixing directions whose
 derivative needs a second derivative to read (`x1 + 1/log(x1)`, `log(log(x1)) - x1`), and on two
 parts that move whose product has neither a certain sign nor a readable derivative.
