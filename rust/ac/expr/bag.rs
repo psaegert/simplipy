@@ -53,8 +53,6 @@ pub(crate) enum Fallback {
     ZeroProduct,
     /// A collected term re-enters the sum (`push_term`'s splice).
     TermSplice,
-    /// An addend that is not one term or one literal (a sum spliced, a factored sum spread).
-    Splice,
     /// A term the sign fold re-settles.
     Resettle,
     InfCarrying,
@@ -93,7 +91,6 @@ impl Fallback {
             Fallback::ZeroLiteral => "b1_fb_zero_literal",
             Fallback::ZeroProduct => "b1_fb_zero_product",
             Fallback::TermSplice => "b1_fb_term_splice",
-            Fallback::Splice => "b1_fb_splice",
             Fallback::Resettle => "b1_fb_resettle",
             Fallback::InfCarrying => "b1_fb_inf_carrying",
             Fallback::Literals => "b1_fb_literals",
@@ -418,10 +415,6 @@ impl BagSummary {
         for (j, (m, f)) in v.iter().zip(&flags).enumerate() {
             let mut reads_settled = false;
             let part = match contribution(m, s.settled, cx) {
-                Ok(c) if c.terms.len() + c.lits.len() != 1 => {
-                    s.failed += 1;
-                    Err(Fallback::Splice)
-                }
                 Ok(c) => {
                     reads_settled = c.reads_settled;
                     let mut ids = Vec::with_capacity(c.terms.len());
@@ -603,9 +596,6 @@ impl BagSummary {
         let mut new_lits: Vec<Rat> = Vec::new();
         for e in new {
             let part = contribution(e, settled, cx)?;
-            if part.terms.len() + part.lits.len() != 1 {
-                return Err(Fallback::Splice);
-            }
             terms.extend(part.terms);
             new_lits.extend(part.lits);
         }
