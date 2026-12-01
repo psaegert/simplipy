@@ -987,8 +987,18 @@ def _held(detail, name, engine, exact_steps, part=False, reals=None):
             # around it (ruling 24: the guarantee is per step)
             kinds = (kinds & _F8_KINDS) | (kinds & set(reals.get('f64_kinds') or ())) \
                 or {'ROUNDING'}
-        if not kinds or not kinds <= _F8_KINDS:
-            alone = kinds and detail.get('f64_measure') is not None
+        if not kinds:
+            # float64 refused the answer with no event of its own to name: as it stands (fail
+            # closed). Where the measure of float64's extension is undecided (FX-83's 44400) or a
+            # coincidence of the variables refused it (69730), the reason is named
+            coincide = detail.get('unrealised_coincidence')
+            reason = (f'refused at the coincidence {coincide} of its variables' if coincide else
+                      'no event named')
+            if detail.get('f64_measure') is None:
+                reason += ", the measure of float64's extension undecided (fail closed)"
+            return 'VIOLATION', f'F8: {verdict} ({tier}), float64 {reason}', None
+        if not kinds <= _F8_KINDS:
+            alone = detail.get('f64_measure') is not None
             return 'VIOLATION', (f'F8: {verdict} ({tier}), float64 {sorted(kinds - _F8_KINDS)}: '
                                  f'{str(detail.get("unrealised"))[:160]}'), \
                 sorted(kinds) if alone else None
