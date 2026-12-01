@@ -79,3 +79,15 @@ class TestTheDefaultIsPinnedAndAnnounced:
                             simplipy.DEFAULT_ENGINE)
         assert os.path.isfile(os.path.join(root, 'config.yaml'))
         assert os.path.isfile(os.path.join(root, 'mine.yaml'))
+
+    def test_the_default_config_names_its_rule_files(self):
+        # A config is read for the rule files it names, and the published asset is this config
+        # beside its two files: a config naming none loads every mode with no rules.
+        import os
+        import yaml
+        path = os.path.join(os.path.dirname(__file__), '..', 'assets', 'engines',
+                            simplipy.DEFAULT_ENGINE, 'config.yaml')
+        with open(path) as f:
+            config = yaml.safe_load(f)
+        assert config['rules'] == './rules.json'
+        assert config['rules_permissive'] == './rules_permissive.json'

@@ -271,3 +271,5 @@ defined_functions:
   logn:
     arity: 2
     definition: div(log(_1), log(_0))
+rules: "./rules.json"
+rules_permissive: "./rules_permissive.json"
