@@ -236,15 +236,19 @@ and the reverse); a rebuild that rises in the whole too is proposed to the searc
 builds (the composite step), and kept where that state's descent ends cheaper.
 
 The budget is the `effort` parameter. The default, `effort=None`
-(`simplipy.DEFAULT_EFFORT`), searches until a round finds nothing or its work reaches the
-ALLOWANCE the input's size sets: `b + n` units for an input of `n` nodes, `b` 10,000 in `strict`
-and 25,000 in `permissive`, a unit being one member a bag constructor processes while a candidate
-is rebuilt or one node the search's descents visit. The units are counted, never timed, so the
-bound is the same on every machine. No row of srbf's census reaches it (the largest searches do
-7,284 units in `strict` and 19,827 in `permissive`), so there a second call has nothing left to
-continue; srbf's 12 Friedman random functions search up to 77,000 units in `strict` and 256,000
-in `permissive` without finding anything and stop at it, which keeps each call under a second. A search the allowance stops
-returns the cheapest state it accepted and reports the `'allowance'` cap (`return_status=True`).
+(`simplipy.DEFAULT_EFFORT`), counts all of the call's work in one meter: every member the
+constructors are handed, every node the walk visits, every rule it tries, every node the price
+walk visits, every interval cell a certificate reads, every zero-set question, every ground
+reading, each with a weight that makes a unit about a nanosecond of the reference machine. Its
+search runs until a round finds nothing or its work reaches the ALLOWANCE the input's size sets,
+`A(n) = 10,000,000 + 150,000 n` units for an input of `n` nodes, and the whole call stays under
+`1.5 A(n)`, in both modes. The meter is a count, never a clock, so the bound and every answer are
+the same on every machine, and whatever any cache holds. Where a limit binds, the search returns
+the cheapest state it accepted, a certificate asked past it refuses (fails closed), the walk takes
+no further step past the call's ceiling, and the call reports the `'allowance'` cap
+(`return_status=True`); a second call can continue it. On the reference machine no default call
+of the time ECDF's prefix corpora takes more than 38 ms; the allowance binds on
+25 of srbf's census rows in `strict` and 134 in `permissive`.
 `effort=simplipy.UNBOUNDED` (`math.inf`, so `float('inf')` is the same) searches without it, until
 a round finds nothing however long that takes. `simplify(expr, effort=64)` caps the search at 64
 candidate descents, and `effort=0` never enters the phase — byte-identical to the chain alone.
@@ -600,7 +604,7 @@ not be minimal, and the call says so: `simplify(x, return_status=True)` returns 
 a `SimplifyStatus` whose `interrupted` is true and whose `caps` names the cap that bound
 (`'steps'`; `'max_passes'` where the passes ran out before one confirmed the fixpoint, and
 `'effort'` where the search budget ran out with candidates left, and `'allowance'` where the
-default search's work reached its allowance). The process-wide count of
+default call's work reached a limit its input's size sets). The process-wide count of
 step-cap bindings stays readable (`engine._core.step_cap_binds()`).
 
 **The float64 realizations.** `strict` means the shipped realizations, `simplipy.operators`, each the

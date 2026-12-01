@@ -935,39 +935,47 @@ two differ wherever the landing releases a sum the constructors hold, FX-85). `e
 first $k$ descents of this walk, and `effort=0` is the chain alone (rules and constructors), which
 does not factor.
 
-**The search's allowance (the default, `effort=None`).** The default search does at most
-$A(n) = b + n$ units of work, $n$ the number of nodes of the input as read and $b$ the mode's
-constant: 10,000 in `strict`, 25,000 in `permissive`. The units: for every candidate, one per
-member of each bag on the path from the root to the move's place, and one per member the sum and
-product constructors are handed while the candidate is rebuilt and valued (the round's summary of a
-sum rebuilds it handing them few, `add` all of them, and `permissive`'s reading of a sum's
-orientation by `strict`'s prices hands them the whole sum); for every descent of the search (the
-candidates', the states the search reads back), one per node the rewrite walk visits. Nothing else
-counts: not the chain before the search, not the listing of the moves, not the landing descents
-between its rounds. The count is a function of the input, the engine (its rules and mode) and the
-code, never of time or of the machine, so the bound and every answer it touches are the same
-everywhere. Where the work reaches $A(n)$, the search stops before its next rebuild or descent and
-returns the cheapest state an accepted candidate read back as, as an `effort` cap does; that state
-is never above the chain's fixpoint, and the call reports the cap (`'allowance'` in
-`SimplifyStatus.caps`). A call that reads its answer again (a named constant it uses once, read
-then as a fitted constant) does so under a fresh allowance per reading. `effort=UNBOUNDED`
-(`math.inf`) searches without the allowance, as the default did before; `effort=k` caps the
-descents and reads no allowance. The library's own checks (the mine's gates, verification, the
-promotion refund, the monitor, dominance) search unbounded.
+**The call's work and its allowance (the default, `effort=None`).** The default call counts all of
+its work in one meter (THE CALL'S WORK, `rust/meter.rs`), charged where the work is done: every
+member handed to the sum and product constructors (200 units), every node the rewrite walk visits
+(200), every rule it tries past the signature filter (300), every node the price walk visits (200),
+every pair of terms the FACTOR move reads (500), every tape the interval layer evaluates on a cell
+(32 per node), every token of a zero-set question's recursion (128), every certificate subject
+spelled for the interval layer (1,000 per token) and every ground reading (200 per token, and 10,000
+per token of its real value). For an input of $n$ nodes as read the search may spend
+$A(n) = 10^7 + 1.5 \cdot 10^5\, n$ units and the whole call $C(n) = 1.5\, A(n)$, in both modes.
+Where the search's own work reaches $A(n)$ it stops before its next rebuild or descent and returns
+the cheapest state an accepted candidate read back as, as an `effort` cap does; that state is
+never above the chain's fixpoint. Where either limit is spent, the interval layer reads no further
+cell and the zero-set recursion asks no further question, so a certificate asked then fails closed
+(refuses), as a search that runs its own cells out does; where the call reaches $C(n)$, the rewrite
+walk takes no further step, as at the step cap. Each is reported as the cap `'allowance'` in
+`SimplifyStatus.caps`. One meter spans all of a call's readings (a named constant the answer uses
+once, read then as a fitted constant).
 
-What the allowance proves is a bound on the search's work, not on its time. Work units track the
-search's CPU only to within a factor of about 3 to 4 (p90/p10 of the CPU per unit: 4.2 on srbf's
-census rows with more than 2 ms of search, 3.0 on its Friedman random functions; counting the
-rebuilds' path members and the descents' visits alone, 3.5 and 3.3, but that unit misses the
-members `permissive`'s candidates cost, and its Friedman calls then ran to 1.8 s). So "the whole
-call under 1 s" is a calibrated expectation on the reference machine, not a theorem for every
-input [EMPIRICAL: $A(n)$ binds on no row of srbf's census, whose largest searches do 7,284 units in
-`strict` and 19,827 in `permissive` (both t81_train 61780, $n = 52$); its 12 Friedman random
-functions, $n$ from 515 to 1,809, search 14,000 to 77,000 units in `strict` and 19,000 to 256,000
-in `permissive`, and accept nothing; all 12 stop at it in `strict` and 10 in `permissive` (the two
-it does not stop end within it), each whole call under 1 s on one core of the slower development
-machine]. A search the allowance stops can
-stop between two accepted valleys; a second call then continues it, as after an `effort` cap.
+The count is a function of the input, the engine (its rules and mode) and the code alone: never of
+time or of the machine, and never of what a cache holds. A default call reads and writes none of
+the certificate verdicts an engine or a thread keeps across calls, charges a ground reading at
+every access whether its thread's memo holds the reading or not, and keeps no verdict a spent meter
+cut short; its per-call memos stay, their contents a function of the call so far. A debug build's
+own consistency checks run with the meter held still, so both builds meter a call alike.
+`effort=UNBOUNDED` (`math.inf`) runs without the meter; `effort=k` caps the search's descents and
+reads no meter. The library's own checks (the mine's gates, verification, the promotion refund,
+the monitor, dominance) search unbounded, and the miner never reaches the default.
+
+What the meter proves is a bound on the call's work: at most $C(n)$ units, plus one piece of work
+past it (one rebuild or descent of the search, one step of the walk, one interval evaluation), each
+of which the input's size bounds. The weights make a unit about a nanosecond of the reference
+machine's CPU, so "fast" is a calibrated expectation there, not a theorem for every machine
+[EMPIRICAL: on the 14,564 calls of the time ECDF's tail sample (every prefix row above 3 ms in
+either mode, plus 1% of the rest) and srbf's 12 Friedman random functions, the call's CPU per unit
+lies between 0.47 and 1.46 ns on every row the meter rates above 10 ms, where the former unit,
+which counted the search's constructor members and visits alone, spread from 4 to 181 µs; on the
+reference machine the slowest prefix row then takes 38 ms (pred 82320 in strict) and the slowest Friedman call
+0.43 s; the allowance binds on 25 of srbf's census rows in `strict` and
+134 in `permissive`, whose answers change on 14 and
+78, all dearer]. A call a limit stops can stop between two accepted valleys or
+before a certificate it would have read; a second call then continues it, as after an `effort` cap.
 Whole-state acceptance is what the law needs: factoring is not confluent (`x1*x2 + x1*x3 + x2*x4`
 has two factorings, and which pays is decided by the merges it enables in the enclosing product),
 so it is not a rule, whose acceptance is local to its node.
@@ -1266,7 +1274,7 @@ takes $2^n - 1$), so a binding cap is a resource limit, not proof of a bug. Neit
 corpora the gates measure [EMPIRICAL]. When one binds, rewriting stops and the state reached is
 returned — sound, possibly non-minimal — and the call reports it: `simplify(...,
 return_status=True)` names the caps that bound (the step cap, `max_passes`, and the search's
-`effort` budget or the default search's allowance where candidates were left), and each binding
+`effort` budget, or the default call's allowance where its work reached a limit), and each binding
 of the step cap is also counted process-wide (`step_cap_binds`).
 
 **Equal-$\mu$ ties, measured** [EMPIRICAL, on the 128-bit engine — instrumented build over 50,800 simplify
@@ -1327,8 +1335,8 @@ call). $\square$ Whether the premises hold on real data is what the gates measur
 §7]. The run returns its *final* state — which by L3 carries the chain's minimum
 complexity — so L6's fixpoint premise is structural whenever the budget does not
 truncate. **The exploration phase** (`effort`) keeps L6 when it runs until a round finds
-nothing, which the default does wherever its allowance does not bind (§4, the search's allowance;
-every row of srbf's census): its answer is a valley whose own expansions were all
+nothing, which the default does wherever its allowance does not bind (§4, the call's work):
+its answer is a valley whose own expansions were all
 refused against it, the re-run's chain returns that valley (the premises above), and its
 search proposes the same candidates in the same order, which descend to the same endpoints
 and are refused again. Two further premises: the step cap does not bind (a capped walk

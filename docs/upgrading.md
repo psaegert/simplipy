@@ -121,13 +121,15 @@ rules loaded:
 engine.simplify('0*log(x2)', mode=Mode.permissive)   # -> '0'
 ```
 
-The search for a cheaper form now runs until a round finds nothing or its work reaches an
-allowance set by the input's size, `b + n` units for `n` nodes, `b` 10,000 in `strict` and
-25,000 in `permissive` (`simplipy.DEFAULT_EFFORT` is `None`; it was 4). The allowance is counted, not timed, so it binds the same way on every machine,
-and on srbf's census it never binds: a second call returns the answer unchanged. Where it binds, the
-call reports `'allowance'` in `SimplifyStatus.caps` and a second call can continue the search.
-`effort=simplipy.UNBOUNDED` (`math.inf`) searches without the allowance. Pass `effort=4` for the
-old cap, or `effort=0` on throughput-critical paths.
+The search for a cheaper form now runs until a round finds nothing or the call's work reaches
+an allowance set by the input's size (`simplipy.DEFAULT_EFFORT` is `None`; it was 4). The default
+call counts all of its work in one meter, a unit being about a nanosecond of the reference machine:
+its search may spend `10,000,000 + 150,000 n` units for an input of `n` nodes, and the whole call
+one and a half times that. The meter is counted, not timed, so it binds the same way on every
+machine and whatever any cache holds. On srbf's census it binds on 25 rows in `strict` and
+134 in `permissive`; where it binds, the call reports `'allowance'` in
+`SimplifyStatus.caps` and a second call can continue. `effort=simplipy.UNBOUNDED` (`math.inf`)
+searches without it. Pass `effort=4` for the old cap, or `effort=0` on throughput-critical paths.
 
 ## 5. Prices changed, and there is a second price
 

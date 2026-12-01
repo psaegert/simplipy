@@ -150,8 +150,9 @@ fn parse_ac_form(name: &str) -> PyResult<engine::AcForm> {
     }
 }
 
-/// The public `effort=` wire. `None` is the default search: it explores until a round finds
-/// nothing or its work reaches the allowance the input's size sets (`ac::search`, THE ALLOWANCE).
+/// The public `effort=` wire. `None` is the default call: its search explores until a round finds
+/// nothing or its work reaches the allowance the input's size sets, and the whole call's work stays
+/// under its ceiling (`meter`, THE CALL'S WORK).
 /// `Some(usize::MAX)` is the unbounded search (`simplipy.UNBOUNDED`), which ends only where a whole
 /// round of the answer's candidates finds nothing, so its answer re-explores to nothing on a
 /// second call. `Some(k)` caps it at `k` candidate descents; `Some(0)` never enters it.
@@ -335,6 +336,7 @@ mod forms;
 mod ground;
 mod hiprec;
 mod interval;
+mod meter;
 mod named_steps;
 mod numeric;
 mod operators;
@@ -1474,11 +1476,19 @@ impl PyEngine {
     }
 
     /// THE STATUS OF THE LAST SIMPLIFY CALL ON THIS THREAD: the resource caps that bound
-    /// in it, as bits (`ac::rules::CAP_STEPS` 1, `CAP_PASSES` 2, `CAP_EFFORT` 4), read and reset.
+    /// in it, as bits (`ac::rules::CAP_STEPS` 1, `CAP_PASSES` 2, `CAP_EFFORT` 4, `CAP_ALLOWANCE` 8),
+    /// read and reset.
     /// 0: the call ended where its walk ends, the chain at a fixpoint and the search where a
     /// round found nothing (or at its budget's end only where nothing was left to try).
     fn ac_call_status(&self) -> u8 {
         crate::ac::rules::take_caps()
+    }
+
+    /// THE WORK OF THE LAST DEFAULT SIMPLIFY CALL ON THIS THREAD (`effort=None`), in the meter's
+    /// units (`meter`, THE CALL'S WORK): a function of that call's input alone, the same with every
+    /// cache cold or warm. 0 before the first; calls of any other effort leave it as it was.
+    fn ac_call_work(&self) -> u64 {
+        crate::meter::last_call_work()
     }
 
     // (`simplify_counters`/`reset_simplify_counters` are gone:

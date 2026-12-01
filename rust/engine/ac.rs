@@ -617,6 +617,7 @@ impl Engine {
         let view = self.view(ctx);
         let bare = Cx::bare(&view);
         let flat = to_prefix(e, &bare);
+        crate::meter::charge(crate::meter::CERT_KEY_TOKEN * flat.len() as u64);
         let reading = usize::from(f64);
         let scratch = if mult {
             &ctx.cert_mult_scratch[reading]
@@ -628,7 +629,12 @@ impl Engine {
             return b;
         }
         crate::count!("cert_fin_misses", 1);
-        let table_only = flat.iter().all(|&t| self.tokens.is_table_id(t));
+        // Past the default call's spent meter no certificate is read (fail closed); under the meter
+        // no verdict another call left is read or written (`meter`, THE CALL'S WORK).
+        if crate::meter::refuses() {
+            return false;
+        }
+        let table_only = !crate::meter::armed() && flat.iter().all(|&t| self.tokens.is_table_id(t));
         if table_only {
             let cache = if mult {
                 &self.mult_cache[reading]
@@ -654,7 +660,9 @@ impl Engine {
             };
             cache.lock().unwrap().insert(flat.clone(), b, &self.tokens);
         }
-        scratch.borrow_mut().insert(flat, b);
+        if !crate::meter::spent_out() {
+            scratch.borrow_mut().insert(flat, b);
+        }
         b
     }
 
@@ -672,8 +680,12 @@ impl Engine {
         }
         let bare = Cx::bare(&view);
         let flat = to_prefix(e, &bare);
+        crate::meter::charge(crate::meter::CERT_KEY_TOKEN * flat.len() as u64);
         if let Some(hit) = ctx.encl_scratch.borrow().get(&flat) {
             return *hit;
+        }
+        if crate::meter::refuses() {
+            return None;
         }
         let strs = self.resolve_seq(&flat, ctx);
         let enclosure =
@@ -685,7 +697,9 @@ impl Engine {
                         && v.hi.is_finite()
                 })
                 .map(|v| (v.lo, v.hi));
-        ctx.encl_scratch.borrow_mut().insert(flat, enclosure);
+        if !crate::meter::spent_out() {
+            ctx.encl_scratch.borrow_mut().insert(flat, enclosure);
+        }
         enclosure
     }
 
@@ -701,11 +715,14 @@ impl Engine {
     /// and in `strict` a call asks a third to a half of its zero-set questions again, a witness
     /// search that runs its budget out among them. It is kept for the call (`zsn_scratch`, C2),
     /// and across calls for a spelling of table tokens under the default node budget, the one a
-    /// simplify call reads (`zsn_cache`, C3), as `ac_cert` keeps its own.
+    /// simplify call reads (`zsn_cache`, C3), as `ac_cert` keeps its own -- except in a default
+    /// call, which reads and writes no cross-call cache and keeps no verdict its spent meter cut
+    /// short (`meter`, THE CALL'S WORK: its work and answer are a function of its input alone).
     fn ac_zsn(&self, e: &Ex, ctx: &SimplifyCtx, f64: bool) -> bool {
         let view = self.view(ctx);
         let bare = Cx::bare(&view);
         let flat = to_prefix(e, &bare);
+        crate::meter::charge(crate::meter::CERT_KEY_TOKEN * flat.len() as u64);
         #[cfg(feature = "search-counters")]
         crate::counters::bump_distinct("cert_zsn_calls", "cert_zsn_distinct", &flat);
         let reading = usize::from(f64);
@@ -715,7 +732,13 @@ impl Engine {
                 return b;
             }
         }
-        let cacheable = !crate::fx85_off!("c3")
+        // Under the default call's meter no verdict another call left is read or written (`meter`,
+        // THE CALL'S WORK); past its spent meter no certificate is read (fail closed).
+        if crate::meter::refuses() {
+            return false;
+        }
+        let cacheable = !crate::meter::armed()
+            && !crate::fx85_off!("c3")
             && flat.iter().all(|&t| self.tokens.is_table_id(t))
             && crate::interval::current_nodes_budget() == crate::interval::DEFAULT_NODES_BUDGET;
         if cacheable {
@@ -740,7 +763,7 @@ impl Engine {
                 .unwrap()
                 .insert(flat.clone(), b, &self.tokens);
         }
-        if per_call {
+        if per_call && !crate::meter::spent_out() {
             ctx.zsn_scratch[reading].borrow_mut().insert(flat, b);
         }
         b
@@ -754,6 +777,10 @@ impl Engine {
         let view = self.view(ctx);
         let bare = Cx::bare(&view);
         let flat = to_prefix(e, &bare);
+        crate::meter::charge(crate::meter::CERT_KEY_TOKEN * flat.len() as u64);
+        if crate::meter::refuses() {
+            return false;
+        }
         let strs = self.resolve_seq(&flat, ctx);
         crate::interval::nonconstant_entire(&strs, &self.operators, f64)
     }
@@ -1268,6 +1295,7 @@ impl Engine {
                 return self.ground_value_fold(e, ctx, &view, lossy, fold_f64, true);
             }
             let flat = to_prefix(e, &bare);
+            crate::meter::charge(crate::meter::CERT_KEY_TOKEN * flat.len() as u64);
             if let Some(hit) = class_memo.borrow().get(&flat) {
                 return hit.clone();
             }
@@ -1326,6 +1354,7 @@ impl Engine {
             && !contains_bracket_poisoned_pow(e, &view)
         {
             let flat = to_prefix(e, &bare);
+            crate::meter::charge(crate::meter::CERT_KEY_TOKEN * flat.len() as u64);
             let hit = class_memo.borrow().get(&flat).cloned();
             let verdict = match hit {
                 Some(v) => v,
@@ -1425,6 +1454,7 @@ impl Engine {
             // node collapses to keeps the name of its constants (`ConstName::merge`), which the
             // key, printed without names, does not hold.
             let flat = to_prefix(e, &bare);
+            crate::meter::charge(crate::meter::CERT_KEY_TOKEN * flat.len() as u64);
             let mut key = flat.clone();
             key.push(crate::tokens::Tok(u32::MAX));
             let hit = class_memo.borrow().get(&key).cloned();
@@ -2207,6 +2237,36 @@ impl Engine {
         fold_tr: bool,
         suppressed: Option<&FxHashSet<usize>>,
     ) -> (SimplifyCtx, Option<Ex>) {
+        // THE CALL'S WORK (`meter`): one meter over the call and all of its name-rounds, metered
+        // from its first token where the call is the default one (its limits set by its first
+        // round, once its input is read).
+        let _meter =
+            crate::meter::CallScope::open(explore_budget == crate::ac::search::BUDGET_ALLOWANCE);
+        let out = self.ac_simplify_rounds(
+            tokens,
+            max_passes,
+            mode,
+            explore_budget,
+            fold_tr,
+            suppressed,
+        );
+        // a certificate the spent meter refused interrupted the call as a stopped search does
+        if crate::meter::refused() {
+            crate::ac::rules::note_cap(crate::ac::rules::CAP_ALLOWANCE);
+        }
+        out
+    }
+
+    /// The name-rounds of [`Engine::ac_simplify_ex_fold_sup`], under its meter.
+    fn ac_simplify_rounds(
+        &self,
+        tokens: &[String],
+        max_passes: usize,
+        mode: RuleMode,
+        explore_budget: usize,
+        fold_tr: bool,
+        suppressed: Option<&FxHashSet<usize>>,
+    ) -> (SimplifyCtx, Option<Ex>) {
         let (ctx, best) = self.ac_simplify_once(
             tokens,
             max_passes,
@@ -2229,7 +2289,7 @@ impl Engine {
             Some(self.resolve_seq(&to_prefix(e, &spell), &ctx))
         });
         match again {
-            Some(answer) => self.ac_simplify_ex_fold_sup(
+            Some(answer) => self.ac_simplify_rounds(
                 &answer,
                 max_passes,
                 mode,
@@ -2329,12 +2389,13 @@ impl Engine {
             return (ctx, None);
         };
         crate::count!("input_nodes", crate::counters::nodes(&e0));
-        // The default search's work allowance, read off the input as read (`ac::search`, THE
-        // ALLOWANCE); every other budget caps the descents alone.
-        let (explore_budget, allowance) = if explore_budget == crate::ac::search::BUDGET_ALLOWANCE {
-            (usize::MAX, crate::ac::search::allowance_of(&e0, mode))
+        // The default call's limits, read off the input as read (`meter`, THE CALL'S WORK); every
+        // other budget caps the search's descents alone and arms no meter.
+        let explore_budget = if explore_budget == crate::ac::search::BUDGET_ALLOWANCE {
+            crate::meter::set_limits(crate::meter::nodes(&e0));
+            usize::MAX
         } else {
-            (explore_budget, u64::MAX)
+            explore_budget
         };
         let mcx = MCx {
             view: &view,
@@ -2368,9 +2429,6 @@ impl Engine {
             mcx: &mcx,
             fold: &fold,
             fires: Cell::new(0),
-            visits: Cell::new(0),
-            work: Cell::new(0),
-            allowance: Cell::new(u64::MAX),
             normal: RefCell::new(FxHashSet::default()),
             contextual: Cell::new(0),
             normal_at: RefCell::new(FxHashMap::default()),
@@ -2380,7 +2438,6 @@ impl Engine {
             suppressed,
             ground_step: Some(&ground_step),
         };
-        pass.allowance.set(allowance);
 
         let stable_in = |e: &Ex, pb: &Cx, cxx: &Cx| {
             // Print in the SPELLING context every consumer prints in (`project`, the
@@ -2447,7 +2504,9 @@ impl Engine {
         // A state that is one literal lands it (permissive's ρ at the root, `ac::expr::land`).
         let mut current = land_root(canon(e0, &cx), &cx);
         debug_assert!(
-            stable(&current),
+            crate::meter::spent_out()
+                || crate::meter::refused()
+                || crate::meter::uncharged(|| stable(&current)),
             "canonical state is not serialization-stable: {current:?}"
         );
         // Every pass output descends the reduction ordering at the root -- fires, folds and
@@ -2478,12 +2537,16 @@ impl Engine {
                 "pass output has nested bags: {next:?}"
             );
             debug_assert!(
-                crate::ac::rules::is_pass_fixpoint(&next, &pass),
+                crate::meter::spent_out()
+                    || crate::meter::refused()
+                    || crate::meter::uncharged(|| crate::ac::rules::is_pass_fixpoint(&next, &pass)),
                 "pass output is not a pass fixpoint: {next:?}"
             );
             current = land_root(next, &cx);
             debug_assert!(
-                stable(&current),
+                crate::meter::spent_out()
+                    || crate::meter::refused()
+                    || crate::meter::uncharged(|| stable(&current)),
                 "pass output is not serialization-stable: {current:?}"
             );
         }
@@ -2513,8 +2576,8 @@ impl Engine {
             // `searched`, so the call ends exactly where it ended before.
             let mut searched: rustc_hash::FxHashSet<Ex> = rustc_hash::FxHashSet::default();
             let mut ended = false;
-            // THE SEARCH'S WORK starts here (`ac::search`, THE ALLOWANCE).
-            pass.work.set(0);
+            // THE SEARCH'S ALLOWANCE counts from here (`meter`, THE CALL'S WORK).
+            crate::meter::search_begin();
             #[cfg(feature = "search-counters")]
             let search_started = crate::counters::thread_cpu_ns();
             for _ in 0..max_passes.max(1) {
@@ -2543,12 +2606,13 @@ impl Engine {
                 // A spent allowance ends the rounds as a cap on the descents does.
                 if searched.contains(&current)
                     || explore_budget != usize::MAX
-                    || crate::ac::search::search_work(&pass) >= pass.allowance.get()
+                    || crate::meter::search_spent()
                 {
                     ended = true;
                     break;
                 }
             }
+            crate::meter::search_end();
             if !ended {
                 crate::ac::rules::note_cap(crate::ac::rules::CAP_PASSES);
             }
@@ -2556,9 +2620,11 @@ impl Engine {
                 "search_ns",
                 crate::counters::thread_cpu_ns() - search_started
             );
-            crate::count!("search_work", crate::ac::search::search_work(&pass));
+            crate::count!("call_work", crate::meter::spent());
             debug_assert!(
-                stable(&current),
+                crate::meter::spent_out()
+                    || crate::meter::refused()
+                    || crate::meter::uncharged(|| stable(&current)),
                 "explored endpoint is not serialization-stable: {current:?}"
             );
         }

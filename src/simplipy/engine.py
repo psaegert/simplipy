@@ -80,12 +80,13 @@ DEFAULT_ENGINE = 'acj-4-llm_0.15'
 DEFAULT_ENGINE_REVISION: str | None = None
 
 #: The exploration budget ``simplify()`` runs under when ``effort`` is not given.
-#: ``None``: the search runs until a round finds nothing or its work reaches the ALLOWANCE its
-#: input's size sets, ``b + n`` units for an input of ``n`` nodes as read, ``b`` 10,000 in strict and
-#: 25,000 in permissive (``docs/formal.md``, the search's allowance). On srbf's census no search
-#: reaches it (at most 7,284 units in strict, 19,827 in permissive); a search that reaches it returns
-#: the cheapest state it accepted and reports the ``'allowance'`` cap, and a second call can
-#: continue it. :data:`UNBOUNDED` searches without it.
+#: ``None``: the default call, whose work is counted in one deterministic meter (``docs/formal.md``,
+#: the call's work): its search runs until a round finds nothing or its work reaches the ALLOWANCE
+#: its input's size sets, ``A(n) = 10,000,000 + 150,000 n`` units for an input of ``n`` nodes as
+#: read (a unit is about a nanosecond of the reference machine), and the whole call stays under
+#: ``1.5 A(n)``. Where a limit binds, the call returns the cheapest state it reached soundly and
+#: reports the ``'allowance'`` cap, and a second call can continue it. :data:`UNBOUNDED` searches
+#: without it.
 #: Callers on throughput-critical paths pin ``effort=0`` explicitly; ``effort=k`` caps the search
 #: at ``k`` candidate descents.
 DEFAULT_EFFORT: int | None = None
@@ -109,8 +110,9 @@ class SimplifyStatus(NamedTuple):
     walk ends: a second call may simplify it further. ``caps`` names the caps that bound:
     ``'steps'`` (the step cap, 10^6 accepted rewrite steps per call), ``'max_passes'`` (the passes
     ran out before one confirmed the fixpoint), ``'effort'`` (the search budget ran out with
-    candidates left to try) and ``'allowance'`` (the default search's work reached the allowance
-    its input's size sets, with candidates left: ``effort=UNBOUNDED`` would go on). Every call is
+    candidates left to try) and ``'allowance'`` (the default call's work reached a limit its
+    input's size sets: the search's allowance with candidates left, or the call's ceiling with a
+    step or a certificate left; ``effort=UNBOUNDED`` would go on). Every call is
     finite (Theorem T6 in ``docs/formal.md``), but not
     short: a chain of n rules can take 2^n - 1 steps, so a binding cap is a resource limit.
     """
@@ -713,9 +715,9 @@ class SimpliPyEngine(_Evaluation):
         computation rather than mined rules. Every mode runs one walk: its chain of rules and
         constructors, then the search, in its own canonical form and rules. The output is
         idempotent (``simplify(simplify(x)) == simplify(x)``) when the search runs until a
-        round finds nothing, which the default does on every input whose search stays within
-        its allowance (every row of srbf's census); a search that an ``effort`` cap or the
-        allowance stops can continue on a second call.
+        round finds nothing, which the default does on every input whose work stays within
+        its allowance; a call that an ``effort`` cap or the allowance stops can continue on a
+        second call.
 
         .. note::
             Pair this engine with sort-promoted rulesets, which every published engine
@@ -746,20 +748,23 @@ class SimpliPyEngine(_Evaluation):
             through the same certified constructors and the same descent loop, cheapest
             first, and replaces the result only when the candidate's endpoint lands
             STRICTLY below it in the serve-time reduction ordering.
-            ``None`` (the default, ``DEFAULT_EFFORT``) searches until a round finds
-            nothing or its work reaches the ALLOWANCE the input's size sets: ``b + n``
-            units for an input of ``n`` nodes as read, ``b`` 10,000 in strict and 25,000 in
-            permissive, a unit being one member a bag constructor processes while a candidate
-            is rebuilt or one node the search's descents visit (counted, never timed, so the
-            bound is the same on every machine; ``docs/formal.md``).
+            ``None`` (the default, ``DEFAULT_EFFORT``) is the default call, whose work is
+            counted in one meter (``docs/formal.md``, the call's work: every member the
+            constructors are handed, every node the walk visits, every rule it tries, every
+            interval cell a certificate reads, every ground reading, ...; a unit is about a
+            nanosecond of the reference machine, but the meter is a count, never a clock, so
+            the bound and every answer are the same on every machine and whatever any cache
+            holds). Its search runs until a round finds nothing or its work reaches the
+            ALLOWANCE the input's size sets, ``A(n) = 10,000,000 + 150,000 n`` units for an
+            input of ``n`` nodes as read, and the whole call stays under ``1.5 A(n)``.
             Within it, a second call returns the answer unchanged (up to the residual
             classes listed in ``docs/formal.md``): the search ends at the first landed
             state it has already searched from, and starts another round only from a new
-            landed state. Where the work reaches the allowance, the search returns the
-            cheapest state it accepted and the call reports the ``'allowance'`` cap. No
-            row of srbf's census reaches it; its 12 Friedman random functions, which search
-            without finding anything, stop at it.
-            ``UNBOUNDED`` (``math.inf``) searches without the allowance until a round finds
+            landed state. Where a limit binds, the search returns the cheapest state it
+            accepted, a certificate the call asks past it refuses (fails closed), the walk
+            takes no further step past the call's ceiling, and the call reports the
+            ``'allowance'`` cap.
+            ``UNBOUNDED`` (``math.inf``) searches without the meter until a round finds
             nothing, however long that takes;
             an int caps the search at that many candidate descents, after which
             a second call can continue it; ``0`` never enters the phase and is byte-identical to the plain chain
@@ -771,7 +776,7 @@ class SimpliPyEngine(_Evaluation):
         return_status : bool, optional
             Return ``(answer, status)``, where ``status`` is a :class:`SimplifyStatus` that says
             whether a resource cap interrupted the call (the step cap, ``max_passes``, the
-            ``effort`` budget or the default search's allowance). Default ``False``: the
+            ``effort`` budget or the default call's allowance). Default ``False``: the
             answer alone.
 
         Returns
@@ -851,7 +856,7 @@ class SimpliPyEngine(_Evaluation):
         max_passes = min(max_passes, 2 ** 63 - 1)
         if effort is None:
             effort = DEFAULT_EFFORT
-        # None stays None: the core then searches within the allowance the input's size sets.
+        # None stays None: the core then meters the call within the limits the input's size sets.
         # UNBOUNDED (math.inf) is the core's no-cap wire; any other float is no count.
         if isinstance(effort, float) and effort == UNBOUNDED:
             effort = _UNBOUNDED_WIRE

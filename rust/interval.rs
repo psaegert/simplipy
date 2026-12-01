@@ -782,10 +782,35 @@ enum Operand {
     SecondInverse,
 }
 
+/// `zero_set_certified`'s verdicts, by spelling and reading.
+type ZeroCerts = rustc_hash::FxHashMap<(Vec<String>, bool), bool>;
+
 thread_local! {
     /// `zero_set_certified`'s verdicts on this thread, by spelling and reading (bounded).
-    static ZERO_CERTS: std::cell::RefCell<rustc_hash::FxHashMap<(Vec<String>, bool), bool>> =
-        std::cell::RefCell::new(Default::default());
+    static ZERO_CERTS: std::cell::RefCell<ZeroCerts> = std::cell::RefCell::new(Default::default());
+    /// The same verdicts within one metered call (`meter`, THE CALL'S WORK), with the serial of the
+    /// call that wrote them: a default call reads no verdict another call left, so its work and
+    /// answer are a function of its input alone.
+    static ZERO_CERTS_CALL: std::cell::RefCell<(u64, ZeroCerts)> =
+        std::cell::RefCell::new((0, Default::default()));
+}
+
+/// Run `f` on the memo of `zero_set_certified` the running call reads: its own under the meter
+/// (emptied when another call wrote it), the thread's otherwise.
+fn with_zero_certs<R>(f: impl FnOnce(&mut ZeroCerts) -> R) -> R {
+    if crate::meter::armed() {
+        let serial = crate::meter::call_serial();
+        ZERO_CERTS_CALL.with(|m| {
+            let mut m = m.borrow_mut();
+            if m.0 != serial {
+                m.0 = serial;
+                m.1.clear();
+            }
+            f(&mut m.1)
+        })
+    } else {
+        ZERO_CERTS.with(|m| f(&mut m.borrow_mut()))
+    }
 }
 
 /// IS AN OPERAND'S ZERO SET A NULL SET OF THE INPUT? `zero_set_null` in the layer's reading, of
@@ -818,11 +843,10 @@ fn zero_set_certified(
         }
     }
     let memo = (key, real_reading());
-    if let Some(hit) = ZERO_CERTS.with(|m| m.borrow().get(&memo).copied()) {
+    if let Some(hit) = with_zero_certs(|m| m.get(&memo).copied()) {
         return hit;
     }
-    ZERO_CERTS.with(|m| {
-        let mut m = m.borrow_mut();
+    with_zero_certs(|m| {
         if m.len() >= 1 << 16 {
             m.clear();
         }
@@ -832,7 +856,12 @@ fn zero_set_certified(
         let _scope = ZsnScope::open();
         zero_set_null_in_reading(&memo.0, ops, !memo.1)
     };
-    ZERO_CERTS.with(|m| m.borrow_mut().insert(memo, verdict));
+    // a verdict the spent meter cut short is not kept (`meter`, THE CALL'S WORK)
+    if crate::meter::spent_out() {
+        with_zero_certs(|m| m.remove(&memo));
+    } else {
+        with_zero_certs(|m| m.insert(memo, verdict));
+    }
     verdict
 }
 
@@ -4103,6 +4132,11 @@ fn value_set_f64(tokens: &[String], ops: &Operators, doms: &[Vs], params: &[f64]
     if doms.is_empty() {
         return None;
     }
+    // THE CALL'S WORK (`meter`): one evaluation, charged by its tape; past a spent meter no cell is
+    // read, and the certificate fails closed as an unreadable cell makes it.
+    if crate::meter::charge_and_check(crate::meter::IV_NODE * tokens.len() as u64) {
+        return None;
+    }
     let mut k = 0usize;
     go(tokens, 0, ops, doms, params, &mut k).map(|(v, _)| v)
 }
@@ -4225,6 +4259,11 @@ fn value_set_table_points(
     params: &[f64],
     memo: Option<&mut PointMemo>,
 ) -> Option<Vs> {
+    // THE CALL'S WORK (`meter`): one evaluation, charged by its tape; past a spent meter no cell is
+    // read (the certificate fails closed).
+    if crate::meter::charge_and_check(crate::meter::IV_NODE * tokens.len() as u64) {
+        return None;
+    }
     use crate::table::{Ctx, Val};
     fn ctx_of(c: &mut Option<Ctx>) -> Option<&mut Ctx> {
         if c.is_none() {
@@ -5785,16 +5824,24 @@ fn zsn(t: &[String], ops: &Operators, d: u32, e2: bool) -> bool {
     if d > CERT_RECURSION_MAX || t.is_empty() {
         return false;
     }
+    // THE CALL'S WORK (`meter`): every question of the recursion, met before or not; past a spent
+    // meter none is asked (fail closed).
+    if crate::meter::charge_and_check(crate::meter::ZSN_TOKEN * t.len() as u64) {
+        return false;
+    }
     let key = (t.to_vec(), e2);
     if let Some(hit) = ZSN_MEMO.with(|m| m.borrow().as_ref().and_then(|m| m.get(&key).copied())) {
         return hit;
     }
     let r = zsn_read(t, ops, d, e2);
-    ZSN_MEMO.with(|m| {
-        if let Some(m) = m.borrow_mut().as_mut() {
-            m.insert(key, r);
-        }
-    });
+    // a verdict the spent meter cut short is not kept
+    if !crate::meter::spent_out() {
+        ZSN_MEMO.with(|m| {
+            if let Some(m) = m.borrow_mut().as_mut() {
+                m.insert(key, r);
+            }
+        });
+    }
     r
 }
 
@@ -6381,11 +6428,14 @@ fn witness_memoized(kind: u8, t: &[String], far: bool, search: impl FnOnce() -> 
         return hit;
     }
     let found = search();
-    WITNESS_MEMO.with(|m| {
-        if let Some(m) = m.borrow_mut().as_mut() {
-            m.insert(key, found);
-        }
-    });
+    // a verdict the spent meter cut short is not kept (`meter`, THE CALL'S WORK)
+    if !crate::meter::spent_out() {
+        WITNESS_MEMO.with(|m| {
+            if let Some(m) = m.borrow_mut().as_mut() {
+                m.insert(key, found);
+            }
+        });
+    }
     found
 }
 

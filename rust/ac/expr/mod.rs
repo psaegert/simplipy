@@ -58,22 +58,10 @@ mod zero_sign;
 
 pub use self::add::*;
 
-thread_local! {
-    /// How many members the sum and product constructors have processed on this thread ([`add`],
-    /// [`mul`]): one per member a call is handed. The search's work allowance reads it
-    /// (`ac::search`, THE ALLOWANCE).
-    static MEMBERS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-}
-
-/// Count `n` members a constructor call processes.
+/// Charge the members a constructor call is handed to the call's work (`meter`, THE CALL'S WORK).
 #[inline]
 pub(crate) fn count_members(n: usize) {
-    MEMBERS.with(|m| m.set(m.get() + n as u64));
-}
-
-/// The members the constructors have processed on this thread so far.
-pub fn members_processed() -> u64 {
-    MEMBERS.with(std::cell::Cell::get)
+    crate::meter::charge(crate::meter::MEMBER * n as u64);
 }
 pub(crate) use self::bag::*;
 pub use self::canon::*;

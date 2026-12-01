@@ -275,8 +275,8 @@ fn sign_placed(mut coeff: Rat, mut out: Vec<Ex>, zero: Option<bool>, cx: &Cx) ->
             #[cfg(debug_assertions)]
             if groups.len() <= 6 {
                 debug_assert_eq!(
-                    chosen.as_ref().map(|c| complexity(c, cx.view)),
-                    sign_place_enumerated(&orbit, cx),
+                    crate::meter::uncharged(|| chosen.as_ref().map(|c| complexity(c, cx.view))),
+                    crate::meter::uncharged(|| sign_place_enumerated(&orbit, cx)),
                     "the sign orbit's closed form prices off its enumeration"
                 );
             }

@@ -16,9 +16,14 @@ from simplipy import UNBOUNDED, Mode, SimpliPyEngine, SimplifyStatus
 # The pow-expand hill: the chain keeps the square, the search expands it and recollects.
 HILL = '(x1 + 1)**2 - x1**2'
 BUDGET = 64
-# How many products of two sums the synthetic input of the allowance's test sums (its work
-# passes the allowance; three do not).
-SYNTHETIC_PRODUCTS = 160
+# THE CALL'S WORK (FX-88). A certificate-bound row: in strict, the time ECDF's prior row 62852 spends
+# nearly all of its work in zero-set certificates (domain-witness searches that run their cells out),
+# which the allowance counts; its search does little else. A search-bound row: in permissive, prior
+# row 46900 spends its work in the search's candidates.
+CERT_ROW = ('rootn + * x14 * * x5 + atanh tanh x5 + x14 - asin x14 + x14 + x14 acos x17 x14 tanh pow '
+            'x5 3 -3').split()
+SEARCH_ROW = ('- * - + x16 * x13 + x1 / + - x2 + - x10 + x12 x17 x5 + x6 + x11 + - -2 x16 x7 x8 x3 x7 / '
+              'x13 x2').split()
 
 
 @pytest.fixture(scope='module')
@@ -193,49 +198,82 @@ def _friedman():
         return json.load(f)
 
 
-class TestTheDefaultSearchHasAnAllowance:
-    """The default search (``effort=None``) does at most ``b + n`` units of work for an input of
-    ``n`` nodes (``b`` 10,000 in strict, 25,000 in permissive), counted, never timed (FX-85, option
-    B). srbf's friedman-random-100d-1pct searches without finding anything and spends more in strict:
-    the default stops it at its allowance, with the answer the unbounded search returns, and says
-    so."""
+class TestTheDefaultCallHasAnAllowance:
+    """The default call (``effort=None``) meters all of its work in one deterministic count (FX-88,
+    THE CALL'S WORK: constructor members, walk visits, rules tried, price walks, interval cells,
+    zero-set questions, ground readings): its search spends at most ``A(n)`` of it and the whole call
+    at most ``1.5 A(n)``, for an input of ``n`` nodes; where a limit binds, the call says so. The count
+    is never timed, and no cache another call left moves it."""
 
-    def test_the_allowance_binds_on_a_large_input_and_says_so(self, engine) -> None:
-        mode = Mode.strict
-        source = _friedman()['input']
-        answer, status = engine.simplify(source, mode=mode, return_status=True)
+    def test_a_certificate_bound_row_reports_the_allowance(self, engine) -> None:
+        answer, status = engine.simplify(CERT_ROW, mode=Mode.strict, return_status=True)
         assert status == SimplifyStatus(interrupted=True, caps=('allowance',))
         # deterministic: the same answer and the same cap on every call
-        assert engine.simplify(source, mode=mode, return_status=True) == (answer, status)
-        # the search found nothing to accept, so stopping it changed nothing
-        assert answer == engine.simplify(source, mode=mode, effort=UNBOUNDED)
+        assert engine.simplify(CERT_ROW, mode=Mode.strict, return_status=True) == (answer, status)
+
+    def test_a_search_bound_row_reports_the_allowance(self, engine) -> None:
+        answer, status = engine.simplify(SEARCH_ROW, mode=Mode.permissive, return_status=True)
+        assert status == SimplifyStatus(interrupted=True, caps=('allowance',))
+        assert engine.simplify(SEARCH_ROW, mode=Mode.permissive, return_status=True) == (answer, status)
 
     @pytest.mark.parametrize('mode', [Mode.strict, Mode.permissive])
-    def test_an_unbounded_call_reads_no_allowance(self, engine, mode) -> None:
-        _, status = engine.simplify(_friedman()['input'], mode=mode, effort=UNBOUNDED,
-                                    return_status=True)
+    @pytest.mark.parametrize('row', [CERT_ROW, SEARCH_ROW])
+    def test_an_unbounded_call_reads_no_allowance(self, engine, mode, row) -> None:
+        _, status = engine.simplify(row, mode=mode, effort=UNBOUNDED, return_status=True)
         assert 'allowance' not in status.caps
 
-    @pytest.mark.parametrize('mode', [Mode.strict, Mode.permissive])
-    def test_a_synthetic_sum_reaches_the_allowance(self, engine, mode) -> None:
-        # Products of two sums over fresh variables: each is a distribution the search tries, so the
-        # work grows with the number of products. A few stay within the allowance; many reach it,
-        # deterministically, and the call says so.
-        def products(k):
-            return ' + '.join(f'(x{2 * i} + {i + 2})*(x{2 * i + 1} - {i + 3})' for i in range(k))
-        _, few = engine.simplify(products(3), mode=mode, return_status=True)
-        assert few == SimplifyStatus(interrupted=False, caps=())
-        answer, many = engine.simplify(products(SYNTHETIC_PRODUCTS), mode=mode, return_status=True)
-        assert many == SimplifyStatus(interrupted=True, caps=('allowance',))
-        assert engine.simplify(products(SYNTHETIC_PRODUCTS), mode=mode, return_status=True) == (answer, many)
-        _, unbounded = engine.simplify(products(SYNTHETIC_PRODUCTS), mode=mode, effort=UNBOUNDED,
-                                       return_status=True)
-        assert unbounded == SimplifyStatus(interrupted=False, caps=())
-
-    def test_an_effort_cap_reads_no_allowance(self, engine) -> None:
+    @pytest.mark.parametrize('effort', [2, 10 ** 6])
+    @pytest.mark.parametrize('row', [CERT_ROW, SEARCH_ROW])
+    def test_an_effort_cap_reads_no_allowance(self, engine, effort, row) -> None:
         # effort=k keeps its meaning: k descents, whatever work they take
-        _, status = engine.simplify(_friedman()['input'], effort=3, return_status=True)
-        assert status == SimplifyStatus(interrupted=True, caps=('effort',))
+        for mode in (Mode.strict, Mode.permissive):
+            _, status = engine.simplify(row, mode=mode, effort=effort, return_status=True)
+            assert 'allowance' not in status.caps
+
+    @pytest.mark.parametrize('mode', [Mode.strict, Mode.permissive])
+    def test_the_answer_and_its_work_are_a_function_of_the_input(self, engine, mode, tmp_path) -> None:
+        # The same input with every cache cold (a fresh engine, built as the module's is, on a
+        # fresh thread), warm (the module's engine again) and filled by an unbounded call (whose
+        # certificates the engine keeps across calls): the same answer, the same status and the
+        # same work, to the unit.
+        import threading
+        import warnings
+
+        from conftest import acj_config_path
+
+        def default(e):
+            answer, status = e.simplify(CERT_ROW, mode=mode, return_status=True)
+            return answer, status, e._core.ac_call_work()
+
+        ops = yaml.safe_load(open(acj_config_path()))['operators']
+        (tmp_path / 'rules.json').write_text(json.dumps([]))
+        (tmp_path / 'config.yaml').write_text(yaml.safe_dump({'operators': ops, 'rules': 'rules.json'}))
+        cold = {}
+
+        def fresh():
+            with warnings.catch_warnings():
+                warnings.simplefilter('ignore')  # the deliberate rules-less warning
+                e = SimpliPyEngine.from_config(str(tmp_path / 'config.yaml'))
+            cold['run'] = default(e)
+
+        thread = threading.Thread(target=fresh)
+        thread.start()
+        thread.join()
+        first = default(engine)
+        assert first[2] > 0
+        assert default(engine) == first
+        engine.simplify(CERT_ROW, mode=mode, effort=UNBOUNDED)
+        assert default(engine) == first
+        assert cold['run'] == first
+
+    @pytest.mark.parametrize('mode', [Mode.strict, Mode.permissive])
+    def test_an_input_within_its_allowance_gets_the_unbounded_answer(self, engine, mode) -> None:
+        # srbf's friedman-random-100d-1pct searches without finding anything; its allowance grows
+        # with its 500-odd nodes and holds its search, so the default answer is the unbounded one.
+        source = _friedman()['input']
+        answer, status = engine.simplify(source, mode=mode, return_status=True)
+        assert status == SimplifyStatus(interrupted=False, caps=())
+        assert answer == engine.simplify(source, mode=mode, effort=UNBOUNDED)
 
 
 # An srbf model prediction (f64): exact folds let the search multiply the 17-digit

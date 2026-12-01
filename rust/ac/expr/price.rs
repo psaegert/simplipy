@@ -1122,6 +1122,7 @@ pub(super) fn mu_numeric_leaf(s: &str) -> u64 {
 
 /// [`complexity`], and whether `e` is a piece of a literal ([`is_piece`]).
 pub(crate) fn priced(e: &Ex, view: &TokenView) -> (u64, bool) {
+    crate::meter::charge(crate::meter::PRICED_NODE);
     priced_by(e, view, &mut |c| priced(c, view))
 }
 

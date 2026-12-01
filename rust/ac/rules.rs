@@ -832,14 +832,6 @@ pub struct PassCtx<'a> {
     /// the cap is a resource limit, and `rewrite_pass` stops accepting steps -- soundly -- if
     /// the counter reaches it, and the call says it was interrupted ([`take_caps`]).
     pub fires: Cell<u64>,
-    /// Count of nodes the rewrite walk has visited in the call (every [`visit`]), the unit the
-    /// search's work allowance counts its descents in (FX-85).
-    pub visits: Cell<u64>,
-    /// THE SEARCH'S WORK in the call, in the allowance's units (`ac::search`, THE ALLOWANCE).
-    pub work: Cell<u64>,
-    /// The search's work allowance for the call (`u64::MAX`: none, the unbounded search and an
-    /// `effort=k` cap).
-    pub allowance: Cell<u64>,
     /// Normal-form memo: subtrees this pass already walked to a fixpoint cannot fire and are
     /// returned untouched. Keyed by the subtree's id ([`NodeIds`]), so it holds no copy of one.
     pub normal: RefCell<FxHashSet<u32>>,
@@ -1276,6 +1268,7 @@ fn try_rules_at(e: &Ex, p: &PassCtx) -> Option<Ex> {
         if rule.sig & !node_sig != 0 {
             continue;
         }
+        crate::meter::charge(crate::meter::RULE_TRY);
         if let Some(sup) = p.suppressed {
             // Suppression by ARTIFACT row: `src[ri]` attributes minted orientation twins
             // to the rule they were negated from, so suppressing a row silences the rule
@@ -1518,10 +1511,15 @@ pub fn step_cap_binds() -> u64 {
     STEP_CAP_BINDS.load(Relaxed)
 }
 
-/// May the walk take one more descent step? A refusal is a binding of the cap, counted and
-/// reported for the call ([`CAP_STEPS`]).
+/// May the walk take one more descent step? Not once the default call's work has reached its
+/// ceiling (`meter`, THE CALL'S WORK: [`CAP_ALLOWANCE`]), nor past the step cap ([`CAP_STEPS`]);
+/// a refusal is reported for the call.
 #[inline]
 fn step_allowed(p: &PassCtx) -> bool {
+    if crate::meter::call_spent() {
+        note_cap(CAP_ALLOWANCE);
+        return false;
+    }
     let allowed = p.fires.get() < STEP_CAP;
     if !allowed {
         STEP_CAP_BINDS.fetch_add(1, Relaxed);
@@ -1541,7 +1539,9 @@ pub const CAP_STEPS: u8 = 1;
 pub const CAP_PASSES: u8 = 2;
 /// The search's budget (`effort`) bound with candidates left to descend.
 pub const CAP_EFFORT: u8 = 4;
-/// The search's work allowance (the default search, `ac::search`) bound with candidates left.
+/// The default call's work reached a limit (`meter`, THE CALL'S WORK): the search's allowance with
+/// candidates left, the call's ceiling with a step of the walk left, or either with a certificate
+/// left to read.
 pub const CAP_ALLOWANCE: u8 = 8;
 
 thread_local! {
@@ -1716,9 +1716,6 @@ pub fn is_pass_fixpoint(e: &Ex, p: &PassCtx) -> bool {
         mcx: p.mcx,
         fold: p.fold,
         fires: Cell::new(0),
-        visits: Cell::new(0),
-        work: Cell::new(0),
-        allowance: Cell::new(u64::MAX),
         normal: RefCell::new(FxHashSet::default()),
         contextual: Cell::new(0),
         normal_at: RefCell::new(FxHashMap::default()),
@@ -1754,7 +1751,7 @@ enum Visit {
 /// the walk's recursion keeps the frame layout of the former two copies.
 #[inline(always)]
 fn visit(node: &Ex, p: &PassCtx, up: Option<&Up>) -> Visit {
-    p.visits.set(p.visits.get() + 1);
+    crate::meter::charge(crate::meter::VISIT);
     if matches!(
         node,
         Ex::Pi | Ex::E | Ex::PosInf | Ex::NegInf | Ex::NaN | Ex::Const(_)

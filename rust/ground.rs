@@ -77,6 +77,8 @@ impl Reading {
     /// The reals' value and the digits it was read at (the table at its ladder), `None` where no
     /// rung up to the ladder's ceiling reads it.
     pub fn real(&self, ops: &Operators) -> Option<(Val, i32)> {
+        // charged at every access, held or not (`meter`, THE CALL'S WORK: a function of the input)
+        crate::meter::charge(crate::meter::GROUND_REAL_TOKEN * self.tokens.len() as u64);
         if let Some(v) = self.real.borrow().as_ref() {
             return v.clone();
         }
@@ -141,6 +143,9 @@ thread_local! {
 /// The laws applied here (`ac::laws::Law`): `num.ground_first`, `num.ground_class_fold`,
 /// `num.ground_float_fold`.
 pub fn read(tokens: &[String], ops: &Operators) -> Option<std::rc::Rc<Reading>> {
+    // charged at every access, whether this thread's memo holds the reading or not (`meter`, THE
+    // CALL'S WORK: a function of the input)
+    crate::meter::charge(crate::meter::GROUND_TOKEN * tokens.len() as u64);
     let key: Box<str> = tokens.join("\u{1}").into_boxed_str();
     if let Some(r) = READINGS.with(|m| m.borrow().get(&key).cloned()) {
         return Some(r);
