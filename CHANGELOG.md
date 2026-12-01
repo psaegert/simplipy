@@ -583,10 +583,13 @@ organised by who you are, then the highlights, then every change in detail.
   config contributes its operators only) and sweeps `simplipy.verify.default_corpus()`, which
   ships in the wheel, when `corpus_rows` is not given.
 - <!-- PENDING the release: the pinned revision. -->The rule files are mined again for 0.15,
-  under names that carry the minor version: `acj-4-llm_0.15` (sources and targets to length 4,
-  the LLM and manual proposals on), the default, and `acj-5-4-llm_0.15` (sources to length 5).
-  `simplipy.DEFAULT_ENGINE` names the artifact this version loads by default and
-  `simplipy.DEFAULT_ENGINE_REVISION` its revision.
+  under names that carry the minor version. The default, `acj-4-llm_0.15`, mines sources and
+  targets to length 4 with the LLM and manual proposals on: 3,963 rules in `strict`
+  (`rules.json`) and 4,616 in `permissive` (`rules_permissive.json`), and `verify-mine` passes
+  both files. `acj-5-4-llm_0.15` (sources to length 5) follows in 0.15.1. `base_0.15` is the
+  rule-free config of 0.15's 36 operators and defined functions, the start of a mine of one's
+  own (`base` stays the 23-operator one of 0.12 to 0.14). `simplipy.DEFAULT_ENGINE` names the
+  artifact this version loads by default and `simplipy.DEFAULT_ENGINE_REVISION` its revision.
 
 **Users of the miner API**
 
@@ -2181,8 +2184,7 @@ model predictions.
   2.97 instead of 3.21 at length 4 and 3.09 instead of 3.42 at length 5. The sidecar's
   `soundness.interval_undecided` counters count the fail-closed refusals of the certifications a
   mine attempts, not of the candidates it scans: a mine no longer certifies a candidate above the
-  mark of a source with constants, and counts fewer than before. (The 0.15 length-5 sidecar merges
-  a strict half scanned before this change with a permissive half scanned after it.)
+  mark of a source with constants, and counts fewer than before.
 - **Slow operators stay with their family.** An operator's spec may name its `family` (the
   operators it is a variant or sibling of; one without is a family of its own) and declare it
   `slow: true`. A rule brings a slow operator into its right side only where its left side holds
@@ -3162,11 +3164,12 @@ Each removal is a hard cut: the removed keyword or name raises instead of warnin
 
 <!-- PENDING: CHANGELOG lines from the miner/rules and the core/concurrency fix rounds go here
      (and under Removed, if any). -->
-- **The repository's engine assets are the 0.15 rule sets'.** `assets/engines/acj-4-llm_0.15/`
-  and `assets/engines/acj-5-4-llm_0.15/` carry each set's `config.yaml` (the 36 operators, one
-  file for both) and its mine kit, `mine.yaml`; the rule files are published on the Hugging Face
-  manifest. The working names `acj2-4`, `acj2-4-llm` and `acj2-5-4-llm` are retired, and the
-  refusals of a rule file mined before 0.15 or of a generation-1 asset name the default engine.
+- **The repository's engine assets are 0.15's.** `assets/engines/acj-4-llm_0.15/` carries the
+  default set's `config.yaml` (the 36 operators and the defined functions), which names its two
+  rule files, published on the Hugging Face manifest, and its mine kit, `mine.yaml`;
+  `assets/engines/base_0.15/` carries the same config without the two names. The working names
+  `acj2-4`, `acj2-4-llm` and `acj2-5-4-llm` are retired, and the refusals of a rule file mined
+  before 0.15 or of a generation-1 asset name the default engine.
 - **A deep expression's memory is linear in its depth.** The normal-form memo of a simplify pass
   keeps one id per distinct subtree, where it kept a copy of every subtree it marked, which grew
   with the square of the depth on a chain at the input cap of 4,096 tokens. Answers are unchanged.
