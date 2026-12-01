@@ -12,7 +12,7 @@ import pytest
 
 # The root column + __version__, verbatim.
 ROOT_ALL = {
-    'DEFAULT_EFFORT', 'DEFAULT_ENGINE', 'DEFAULT_ENGINE_REVISION',
+    'DEFAULT_EFFORT', 'DEFAULT_ENGINE', 'DEFAULT_ENGINE_REVISION', 'UNBOUNDED',
     'Mode', 'SimpliPyEngine', 'SimplifyStatus', '__version__',
     'codify', 'deduplicate_rules', 'explicit_constant_placeholders',
     'get_path', 'install', 'list_assets', 'uninstall',
@@ -40,7 +40,7 @@ MODULE_ALLS = {
         'AssetType',
     },
     'simplipy.engine': {'SimpliPyEngine', 'Mode', 'SimplifyStatus', 'ARTIFACT_ENV_SWITCHES',
-                        'DEFAULT_EFFORT'},
+                        'DEFAULT_EFFORT', 'UNBOUNDED'},
     'simplipy.mining': {'CertifiedRule', 'RuleMiner', 'verify_mine', 'cross_mode_complexity'},
     # The two public modules below were missed at first. The
     # compatibility policy says every public module declares its column; these

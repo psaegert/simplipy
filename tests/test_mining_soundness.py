@@ -2481,11 +2481,14 @@ class TestPermissiveDominanceReplacesTheSetInvariant:
             def __init__(self, e):
                 self._e, self._core = e, e._core
 
-            def simplify(self, expr, mode=None):
-                return list(expr) if mode is Mode.permissive else self._e.simplify(expr, mode=mode)
+            def simplify(self, expr, mode=None, effort=None):
+                return list(expr) if mode is Mode.permissive else self._e.simplify(expr, mode=mode, effort=effort)
 
         rows = default_corpus()[:120]
-        assert assert_permissive_dominates(PermissiveCrippled(engine), rows) != []
+        violations = assert_permissive_dominates(PermissiveCrippled(engine), rows)
+        assert violations != []
+        # dearer answers, not crashes: a fake whose signature drifted reads as a crash on every row
+        assert not [v for v in violations if 'error' in v], violations[:3]
 
     def test_a_row_that_raises_is_a_reported_violation(self) -> None:
         """Fail-closed: a mode that raises on a row makes that row a violation carrying
@@ -2500,10 +2503,11 @@ class TestPermissiveDominanceReplacesTheSetInvariant:
             def __init__(self, e):
                 self._e, self._core = e, e._core
 
-            def simplify(self, expr, mode=None):
+            # the real signature's keywords (the dominance check names effort=UNBOUNDED)
+            def simplify(self, expr, mode=None, effort=None):
                 if mode is Mode.permissive and expr == ['sin', 'x1']:
                     raise RuntimeError('permissive crashed')
-                return self._e.simplify(expr, mode=mode)
+                return self._e.simplify(expr, mode=mode, effort=effort)
 
         rows = [['sin', 'x1'], ['+', 'x1', '1']]
         assert assert_permissive_dominates(engine, rows) == []
@@ -2566,12 +2570,14 @@ class TestPermissiveDominanceReplacesTheSetInvariant:
             def __init__(self, e):
                 self._e, self._core = e, Core(e._core)
 
-            def simplify(self, expr, mode=None):
+            def simplify(self, expr, mode=None, effort=None):
                 if mode is Mode.permissive:
                     return ['-', 'x1', '2.7575064317744764']
-                return self._e.simplify(expr, mode=mode)
+                return self._e.simplify(expr, mode=mode, effort=effort)
 
-        assert [v['expression'] for v in assert_permissive_dominates(NearestDouble(engine), [row])] == [row]
+        violations = assert_permissive_dominates(NearestDouble(engine), [row])
+        assert [v['expression'] for v in violations] == [row]
+        assert not [v for v in violations if 'error' in v], violations
 
     def test_a_permissive_keeping_the_exact_sum_is_still_reported(self) -> None:
         """The widened exemption can fail where strict's double is one of the two around the exact
@@ -2609,13 +2615,15 @@ class TestPermissiveDominanceReplacesTheSetInvariant:
             def __init__(self, e):
                 self._e, self._core = e, e._core
 
-            def simplify(self, expr, mode=None):
+            def simplify(self, expr, mode=None, effort=None):
                 if mode is Mode.permissive:
                     return list(other)
-                return self._e.simplify(expr, mode=mode)
+                return self._e.simplify(expr, mode=mode, effort=effort)
 
         assert not _strict_literals_outside_the_bracket(engine, row, strict, other)
-        assert [v['expression'] for v in assert_permissive_dominates(AnotherTree(engine), [row])] == [row]
+        violations = assert_permissive_dominates(AnotherTree(engine), [row])
+        assert [v['expression'] for v in violations] == [row]
+        assert not [v for v in violations if 'error' in v], violations
 
     def test_the_yardstick_is_f64s_certified_canon(self) -> None:
         """One declared cross-mode scale: each answer parsed by its own mode and priced,
