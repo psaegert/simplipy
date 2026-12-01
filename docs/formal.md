@@ -745,7 +745,10 @@ near the range's edges:
 At an exceptional point `strict` promises nothing about float64's value (an infinity, a NaN, a
 zero's sign included); the step stays true in the reals. Where the reals give a side no value at a
 double, the limit's reading above still decides, so an arithmetic step keeps a one-signed pole's
-infinity. Any regrouping of a product moves where float64 leaves its range
+infinity; a pole moved across a domain edge is no rounding pole either, and stays refused (the
+FX-84 class: pred 110340 divides by $\sqrt{D}$ where float64 rounds $D$ to 0 and the reals give it
+$-2.3 \cdot 10^{-16}$, so the divisor has no real value, and the input's limit, $-\infty$, decides).
+Any regrouping of a product moves where float64 leaves its range
 ($10^{200}\cdot(10^{200}\cdot 10^{-200})$ is $10^{200}$, $(10^{200}\cdot 10^{200})\cdot 10^{-200}$ is
 $+\infty$), and any rearrangement of a sum moves where cancellation makes an exact zero: a promise
 against it would forbid the algebra itself, as the rounding of a step's input, magnified around

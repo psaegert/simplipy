@@ -2342,6 +2342,23 @@ def test_the_monitor_refuses_a_rule_step_ruling_44_binds() -> None:
     assert verdict == 'VIOLATION' and 'the step' in detail, detail
 
 
+def test_the_monitor_refuses_a_pole_moved_across_a_domain_edge(census_engine) -> None:
+    # pred 110340, a pole moved across a domain edge (FX-84 class, refused by ruling 34). The input
+    # divides by `rootn(D, 2)`; at v1 = 5.40471312213105 the reals give D = -2.3e-16, so the
+    # divisor has no real value, float64 rounds D to 0 and the input is -inf. The answer expands D,
+    # which float64 evaluates there to 2.66e-15, and is finite. This is no rounding pole of ruling 49
+    # (E2 asks for a divisor the reals give a nonzero value), and ruling 34 decides: the input's
+    # limit is -inf, one-signed, and the answer loses it. Both readings of the answer lose it
+    x, answer = _census_answer(
+        census_engine,
+        '/ -0.2170766603098499 rootn - * -1.744205141580129 v1 * 1.6190714543502345 + 4.2023486319922805 * '
+        '-1.105191636082968 + v1 pow atan + v1 pow v1 2 3 2',
+        '/ -0.2170766603098499 pow - + * 0.0451790879884372 v1 * 1.7893842295685662 pow atan + v1 pow v1 2 3 '
+        '6.80390271128646 / 1 2')
+    verdict, detail = judge_pair(x, answer, mode='strict', engine=census_engine)
+    assert verdict == 'VIOLATION' and 'an infinity the left side has at a pole of the reals' in detail, detail
+
+
 @pytest.mark.xfail(strict=True, reason="ruling 49: an arithmetic step's range point; the monitor reads it in 0.15.1")
 def test_the_monitor_admits_an_arithmetic_steps_range_point(census_engine) -> None:
     # Ruling 49 (E1): pred 51160's answer distributes (1.997942621985803e-05*(x3 + 1325.97...))^4 to
