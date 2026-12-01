@@ -67,17 +67,8 @@ pub fn add(items: Vec<Ex>, cx: &Cx) -> Ex {
     // either: no zero of a factored sum is read through it, and a negative coefficient spreads
     // whatever the factored sum's zero set (`unfactors`).
     let settled_by_others = f64_zero_signs(cx)
-        && items.iter().any(|t| {
-            let negative_factored = |f: &Ex| {
-                matches!(f, Ex::Mul(v) if factored_sum(v).is_some_and(|(r, _)| r.is_negative()))
-            };
-            negative_factored(t) || matches!(t, Ex::Add(ts) if ts.iter().any(negative_factored))
-        })
-        && items.iter().any(|t| {
-            let kept = matches!(t, Ex::Mul(v) if factored_sum(v)
-                .is_some_and(|(r, inner)| !r.is_zero() && !unfactors(&r, inner, cx)));
-            !kept && signed_zero_null(t, true, cx)
-        });
+        && items.iter().any(holds_negative_factored)
+        && items.iter().any(|t| settles_others(t, cx));
     let mut stack: Vec<Ex> = items;
     stack.reverse();
     while let Some(e) = stack.pop() {
@@ -244,23 +235,7 @@ pub fn add(items: Vec<Ex>, cx: &Cx) -> Ex {
     // decide its spelling.
     let mut rebuilt = vec![false; buckets.len()];
     if buckets.len() >= 2 {
-        fn holds_sum(e: &Ex) -> bool {
-            match e {
-                Ex::Add(_) => true,
-                Ex::Mul(v) | Ex::Fun(_, v) => v.iter().any(holds_sum),
-                Ex::Pow(b, q) => holds_sum(b) || holds_sum(q),
-                _ => false,
-            }
-        }
-        let sig: Vec<Option<u64>> = buckets
-            .iter()
-            .map(|b| {
-                (!b.key.contains_const()
-                    && matches!(b.key, Ex::Mul(_) | Ex::Pow(..) | Ex::Fun(..))
-                    && holds_sum(&b.key))
-                .then(|| leaf_sig(&b.key))
-            })
-            .collect();
+        let sig: Vec<Option<u64>> = buckets.iter().map(|b| sign_blind_sig(&b.key)).collect();
         // A key collides where another bucket's key has its signature (counted once, FX-85).
         let mut sigs: rustc_hash::FxHashMap<u64, usize> = rustc_hash::FxHashMap::default();
         for s in sig.iter().flatten() {
@@ -557,6 +532,80 @@ pub fn add(items: Vec<Ex>, cx: &Cx) -> Ex {
     }
 }
 
+/// `add`'s first read of `settled_by_others`: is the addend `t` a factored sum with a negative
+/// coefficient, or a sum holding one?
+pub(super) fn holds_negative_factored(t: &Ex) -> bool {
+    let negative_factored =
+        |f: &Ex| matches!(f, Ex::Mul(v) if factored_sum(v).is_some_and(|(r, _)| r.is_negative()));
+    negative_factored(t) || matches!(t, Ex::Add(ts) if ts.iter().any(negative_factored))
+}
+
+/// `add`'s second read of `settled_by_others`: is the addend `t` never -0 on a region, and no
+/// factored sum the flatten keeps whole?
+pub(super) fn settles_others(t: &Ex, cx: &Cx) -> bool {
+    let kept = matches!(t, Ex::Mul(v) if factored_sum(v)
+        .is_some_and(|(r, inner)| !r.is_zero() && !unfactors(&r, inner, cx)));
+    !kept && signed_zero_null(t, true, cx)
+}
+
+/// The SIGN-BLIND SIGNATURE of a like-term key (`add`'s like terms up to sign): a product, power
+/// or function holding a sum, without a fitted constant, hashed by its leaves (`leaf_sig`);
+/// `None` for any other key.
+pub(super) fn sign_blind_sig(key: &Ex) -> Option<u64> {
+    fn holds_sum(e: &Ex) -> bool {
+        match e {
+            Ex::Add(_) => true,
+            Ex::Mul(v) | Ex::Fun(_, v) => v.iter().any(holds_sum),
+            Ex::Pow(b, q) => holds_sum(b) || holds_sum(q),
+            _ => false,
+        }
+    }
+    (!key.contains_const()
+        && matches!(key, Ex::Mul(_) | Ex::Pow(..) | Ex::Fun(..))
+        && holds_sum(key))
+    .then(|| leaf_sig(key))
+}
+
+/// The number a term of a sum shares with others ([`group_shared_numbers`]): its coefficient's
+/// magnitude (a literal's is itself), where it is a number to share -- not one or zero, and not
+/// the coefficient of a term a fitted constant owns, of an infinity-carrying product or of a
+/// factored sum the flatten kept whole.
+pub(super) fn shared_number(t: &Ex, view: &TokenView) -> Option<Coef> {
+    if const_owns_coefficient(t) || is_inf_carrying(t) {
+        return None;
+    }
+    let c = match t {
+        Ex::Num(r) => Coef::of(r),
+        Ex::Mul(v) if factored_sum(v).is_some() => return None,
+        _ => term_split(t.clone(), view).0,
+    };
+    let m = c.abs();
+    (!m.is_one() && !m.is_zero()).then_some(m)
+}
+
+/// A group of terms sharing a number, written `c*(group)` ([`group_shared_numbers`]): `group` in
+/// the sum's order, `None` where the group is not written (a content that does not divide out, an
+/// overflow, leaves its terms as they are, and so does a group that costs more than its terms).
+pub(super) fn group_written(group: Vec<Ex>, cx: &Cx) -> Option<Ex> {
+    let distributed = group
+        .iter()
+        .fold(0u64, |p, t| p.saturating_add(complexity(t, cx.view)));
+    let written = whole_primitive_sum(group, cx);
+    (!matches!(written, Ex::Add(_)) && complexity(&written, cx.view) <= distributed)
+        .then_some(written)
+}
+
+/// The magnitude of a term's coefficient as [`whole_primitive_sum`] reads it for the sum's content
+/// (a `Const` counts as one, a literal is its own).
+pub(super) fn content_magnitude(t: &Ex, view: &TokenView) -> Coef {
+    match t {
+        Ex::Const(_) => Coef::ONE,
+        Ex::Num(r) => Coef::of(r),
+        _ => term_split(t.clone(), view).0,
+    }
+    .abs()
+}
+
 /// The TERMS OF A SUM AS ITS FLATTEN READS THEM: where a sum writes the number its terms share
 /// once ([`group_shared_numbers`]), each group `c*(a + b)` is its terms `c*a`, `c*b`, which is how
 /// `add` reads it on entering a sum. The search proposes its factorings on these terms, so a group
@@ -624,18 +673,7 @@ fn group_shared_numbers(terms: &[Ex], cx: &Cx) -> Option<Ex> {
     if terms.len() < 3 {
         return None;
     }
-    let magnitude = |t: &Ex| -> Option<Coef> {
-        if const_owns_coefficient(t) || is_inf_carrying(t) {
-            return None;
-        }
-        let c = match t {
-            Ex::Num(r) => Coef::of(r),
-            Ex::Mul(v) if factored_sum(v).is_some() => return None,
-            _ => term_split(t.clone(), cx.view).0,
-        };
-        let m = c.abs();
-        (!m.is_one() && !m.is_zero()).then_some(m)
-    };
+    let magnitude = |t: &Ex| shared_number(t, cx.view);
     let mut groups: Vec<(Coef, Vec<usize>)> = Vec::new();
     // each magnitude's group, in first-seen order (FX-85: one lookup per term)
     let mut index: rustc_hash::FxHashMap<Coef, usize> = rustc_hash::FxHashMap::default();
@@ -658,15 +696,9 @@ fn group_shared_numbers(terms: &[Ex], cx: &Cx) -> Option<Ex> {
     for (_, members) in &groups {
         let mut group: Vec<Ex> = members.iter().map(|&i| terms[i].clone()).collect();
         group.sort_by(|a, b| add_term_cmp(a, b, cx.view));
-        let distributed = group
-            .iter()
-            .fold(0u64, |p, t| p.saturating_add(complexity(t, cx.view)));
-        // A content that does not divide out (an overflow) leaves the group's terms as they are,
-        // and so does a group that costs more than its terms.
-        let written = whole_primitive_sum(group, cx);
-        if matches!(written, Ex::Add(_)) || complexity(&written, cx.view) > distributed {
+        let Some(written) = group_written(group, cx) else {
             continue;
-        }
+        };
         for &i in members {
             grouped[i] = true;
         }
@@ -722,7 +754,7 @@ fn primitive_sum(terms: Vec<Ex>, cx: &Cx) -> Ex {
 }
 
 /// [`primitive_sum`] of the whole sum: its unanimous content and its orientation.
-fn whole_primitive_sum(terms: Vec<Ex>, cx: &Cx) -> Ex {
+pub(super) fn whole_primitive_sum(terms: Vec<Ex>, cx: &Cx) -> Ex {
     // A Const-bearing sum NEVER extracts content: absorption owns it (`mul`'s Const
     // fold arm unwraps `-1 x Add[Const-bearing]` through per-term `negate_term`,
     // where Const-carrying terms absorb the sign by the forall-exists refit), so
@@ -753,15 +785,10 @@ fn whole_primitive_sum(terms: Vec<Ex>, cx: &Cx) -> Ex {
     // Unanimity: every term's |coefficient| equal (Const counts as 1; NaN cannot appear --
     // it collapses the whole sum earlier).
     // A coefficient a fold refused is one magnitude with all its members (`Coef`).
-    let mut magnitudes: Vec<Coef> = Vec::with_capacity(terms.len());
-    for t in &terms {
-        let c = match t {
-            Ex::Const(_) => Coef::ONE,
-            Ex::Num(r) => Coef::of(r),
-            _ => term_split(t.clone(), cx.view).0,
-        };
-        magnitudes.push(c.abs());
-    }
+    let magnitudes: Vec<Coef> = terms
+        .iter()
+        .map(|t| content_magnitude(t, cx.view))
+        .collect();
     let unanimous = magnitudes.windows(2).all(|w| w[0] == w[1]);
     // A sum holding a negation-absorbing member (see `term_absorbs_negation`)
     // never takes a SIGN decision here -- absorption owns the sign, exactly like the
@@ -859,7 +886,7 @@ fn whole_primitive_sum(terms: Vec<Ex>, cx: &Cx) -> Ex {
 /// Does a fitted constant own the coefficient of the term `t`: `t` is one, or a product one
 /// multiplies (`term_join` absorbs the coefficient into it, the forall-exists refit)? A constant
 /// held deeper (`<constant>^x2`, `sin(<constant>*x1)`) owns no coefficient of the term.
-fn const_owns_coefficient(t: &Ex) -> bool {
+pub(super) fn const_owns_coefficient(t: &Ex) -> bool {
     match t {
         Ex::Const(_) => true,
         Ex::Mul(v) => v.iter().any(|f| matches!(f, Ex::Const(_))),

@@ -72,7 +72,7 @@
 use super::expr::{
     add, atan2_of, complexity, distributes_power, fun, keeps_zero_sign, mul, orient_term_classes,
     orientation_near_miss, pow, product_members, spread_groups, vanishes_with_a_sign,
-    zero_read_below, Cx, Ex,
+    zero_read_below, BagSummary, Cx, Ex,
 };
 use super::laws::Law;
 use super::rat::Rat;
@@ -188,6 +188,8 @@ fn search(
         // second phase, after every other move found nothing ([`Groups`]).
         let mut seen: rustc_hash::FxHashSet<Ex> = rustc_hash::FxHashSet::default();
         let mut accepted: Option<(Ex, Ex)> = None;
+        // The round's summaries of the best state's sums (B1).
+        let bags = RoundBags::default();
         for groups in [Groups::Whole, Groups::Pairs] {
             let mut sites: Vec<Site> = Vec::new();
             // Nothing reads the zero of the answer itself (`expr::land_root`).
@@ -214,7 +216,7 @@ fn search(
             let nested = crate::ac::expr::own_power_nestings(&best, pass.cx);
             crate::count!("search_sites", sites.len());
             for (path, moved) in sites {
-                let rebuilt = rebuild(&best, &path, moved, pass.cx);
+                let rebuilt = rebuild(&best, &path, moved, pass.cx, Some(&bags));
                 crate::count!("search_rebuilds", 1);
                 if rebuilt != best
                     && crate::ac::expr::own_power_nestings(&rebuilt, pass.cx) <= nested
@@ -327,9 +329,9 @@ fn site_list(
                 for (rel, moved) in inner {
                     let (old, new) = match (arg, rel.split_first()) {
                         (Ex::Mul(w), Some((&j, rest))) => {
-                            (&w[j], rebuild(&w[j], rest, moved.clone(), cx))
+                            (&w[j], rebuild(&w[j], rest, moved.clone(), cx, None))
                         }
-                        _ => (arg, rebuild(arg, &rel, moved.clone(), cx)),
+                        _ => (arg, rebuild(arg, &rel, moved.clone(), cx, None)),
                     };
                     if vanishes_with_a_sign(old, cx) || vanishes_with_a_sign(&new, cx) {
                         continue;
@@ -392,18 +394,65 @@ fn refused_sites(e: &Ex, refused: &[(Ex, Ex)], path: &mut Vec<usize>, out: &mut 
     }
 }
 
+/// The smallest sum a round summarizes (B1): a smaller one is rebuilt by [`add`] alone, which costs
+/// about what a summary does.
+const B1_MIN_MEMBERS: usize = 6;
+
+/// THE ROUND'S SUMS (FX-85 B1): the summary of each sum of the best state a candidate rebuilds
+/// ([`BagSummary`]), built at its first rebuild in the round, by the sum's place in the state (the
+/// address of its node: the best state stands still through the round). A rebuild of the sum with
+/// one member replaced then costs the change ([`BagSummary::replace`]), and returns what [`add`]
+/// returns.
+#[derive(Default)]
+pub(crate) struct RoundBags {
+    map: std::cell::RefCell<rustc_hash::FxHashMap<usize, std::rc::Rc<BagSummary>>>,
+}
+
+impl RoundBags {
+    fn summary(&self, e: &Ex, v: &[Ex], cx: &Cx) -> std::rc::Rc<BagSummary> {
+        let at = e as *const Ex as usize;
+        if let Some(s) = self.map.borrow().get(&at) {
+            return s.clone();
+        }
+        crate::count!("b1_summaries", 1);
+        crate::count!("b1_summary_members", v.len());
+        let s = std::rc::Rc::new(BagSummary::build(v, cx));
+        self.map.borrow_mut().insert(at, s.clone());
+        s
+    }
+}
+
 /// `e` with the node at `path` replaced by `moved`: the WHOLE STATE the candidate is, its
-/// ancestors rebuilt through the canonical constructors under `cx`.
-fn rebuild(e: &Ex, path: &[usize], moved: Ex, cx: &Cx) -> Ex {
+/// ancestors rebuilt through the canonical constructors under `cx`. A sum of the best state
+/// (`bags`: the round's) is rebuilt at the cost of its change where the summary decides it
+/// ([`BagSummary::replace`]), else by [`add`].
+fn rebuild(e: &Ex, path: &[usize], moved: Ex, cx: &Cx, bags: Option<&RoundBags>) -> Ex {
     let Some((&i, rest)) = path.split_first() else {
         return moved;
     };
     match e {
         Ex::Add(v) => {
-            let mut items = v.clone();
-            items[i] = rebuild(&v[i], rest, moved, cx);
+            let new = rebuild(&v[i], rest, moved, cx, bags);
             crate::count!("rebuild_add_calls", 1);
             crate::count!("rebuild_add_members", v.len());
+            if let Some(bags) =
+                bags.filter(|_| v.len() >= B1_MIN_MEMBERS && !crate::fx85_off!("b1"))
+            {
+                match bags.summary(e, v, cx).replace(v, i, &new, cx) {
+                    Ok(out) => {
+                        crate::count!("b1_fast", 1);
+                        crate::count!("b1_fast_members", v.len());
+                        return out;
+                    }
+                    Err(_why) => {
+                        crate::count!(_why.counter(), 1);
+                        crate::count!("b1_fallback", 1);
+                        crate::count!("b1_fallback_members", v.len());
+                    }
+                }
+            }
+            let mut items = v.clone();
+            items[i] = new;
             #[cfg(feature = "search-counters")]
             let new = items[i].clone();
             let out = add(items, cx);
@@ -413,7 +462,7 @@ fn rebuild(e: &Ex, path: &[usize], moved: Ex, cx: &Cx) -> Ex {
         }
         Ex::Mul(v) => {
             let mut items = v.clone();
-            items[i] = rebuild(&v[i], rest, moved, cx);
+            items[i] = rebuild(&v[i], rest, moved, cx, bags);
             crate::count!("rebuild_mul_calls", 1);
             crate::count!("rebuild_mul_members", v.len());
             mul(items, cx)
@@ -424,9 +473,9 @@ fn rebuild(e: &Ex, path: &[usize], moved: Ex, cx: &Cx) -> Ex {
             let mut members: Vec<Vec<Ex>> = v.iter().map(|a| product_members(a.clone())).collect();
             match (&v[i], rest.split_first()) {
                 (Ex::Mul(w), Some((&j, deeper))) => {
-                    members[i][j] = rebuild(&w[j], deeper, moved, cx);
+                    members[i][j] = rebuild(&w[j], deeper, moved, cx, bags);
                 }
-                _ => members[i] = product_members(rebuild(&v[i], rest, moved, cx)),
+                _ => members[i] = product_members(rebuild(&v[i], rest, moved, cx, bags)),
             }
             let xm = members.pop().expect("two arguments");
             let ym = members.pop().expect("two arguments");
@@ -434,14 +483,14 @@ fn rebuild(e: &Ex, path: &[usize], moved: Ex, cx: &Cx) -> Ex {
         }
         Ex::Fun(f, v) => {
             let mut items = v.clone();
-            items[i] = rebuild(&v[i], rest, moved, cx);
+            items[i] = rebuild(&v[i], rest, moved, cx, bags);
             fun(*f, items, cx)
         }
         Ex::Pow(b, x) => {
             if i == 0 {
-                pow(rebuild(b, rest, moved, cx), (**x).clone(), cx)
+                pow(rebuild(b, rest, moved, cx, bags), (**x).clone(), cx)
             } else {
-                pow((**b).clone(), rebuild(x, rest, moved, cx), cx)
+                pow((**b).clone(), rebuild(x, rest, moved, cx, bags), cx)
             }
         }
         _ => moved,
@@ -902,7 +951,7 @@ pub(crate) fn is_factoring(lhs: &Ex, rhs: &Ex, cx: &Cx) -> bool {
         if let Ex::Add(v) = e {
             // A pattern has no region, so no zero's sign is held (`read` moot).
             for cand in factor_moves(v, cx, power, false, Groups::All) {
-                if rebuild(root, path, cand, cx) == *rhs {
+                if rebuild(root, path, cand, cx, None) == *rhs {
                     return true;
                 }
             }

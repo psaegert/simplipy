@@ -34,6 +34,7 @@ use num_bigint::{BigInt, BigUint};
 use num_traits::ToPrimitive;
 
 mod add;
+mod bag;
 mod canon;
 mod classes;
 mod coef;
@@ -56,6 +57,7 @@ mod written;
 mod zero_sign;
 
 pub use self::add::*;
+pub(crate) use self::bag::*;
 pub use self::canon::*;
 use self::classes::*;
 pub(crate) use self::coef::*;

@@ -117,7 +117,7 @@ pub(super) fn cmp_vec(a: &[Ex], b: &[Ex], view: &TokenView) -> Ordering {
 /// and the sign rule of the primitive form (below) is well-defined. Two side benefits: sign
 /// or exponent edits no longer relocate members (edit locality), and sums read in the
 /// classical polynomial order (`x + 1`, not `1 + x`).
-fn is_constlike(e: &Ex) -> bool {
+pub(super) fn is_constlike(e: &Ex) -> bool {
     matches!(
         e,
         Ex::Num(_) | Ex::Pi | Ex::E | Ex::PosInf | Ex::NegInf | Ex::NaN | Ex::Const(_)
