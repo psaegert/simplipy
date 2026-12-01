@@ -11,7 +11,7 @@ use super::*;
 /// `1e160*x` shared the content 1e160 and `-1e160*1e170*x` kept a key of its own, so a sum's
 /// content and like terms depended on which terms a construction saw together, and a second
 /// call could split them again.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub(crate) struct Coef {
     neg: bool,
     /// Positive, sorted ascending (`cmp_exact`), no unit; `[0]` is the zero.

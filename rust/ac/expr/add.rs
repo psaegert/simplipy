@@ -3,6 +3,14 @@
 
 use super::*;
 
+/// The hash of an expression (`FxHasher`), for the indexes of the sum's like terms.
+pub(crate) fn ex_hash(e: &Ex) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = rustc_hash::FxHasher::default();
+    e.hash(&mut h);
+    h.finish()
+}
+
 /// The canonical n-ary addition constructor. See the module doc for the invariants; the gates:
 ///
 /// * NaN element -> NaN (TOTAL: `nan + t = nan` for every extended-real `t`).
@@ -189,6 +197,10 @@ pub fn add(items: Vec<Ex>, cx: &Cx) -> Ex {
     }
     let mut buckets: Vec<Bucket> = Vec::new();
     let mut const_terms = false; // any r*Const term seen (merges into the bare-Const pool)
+                                 // The buckets a key may join, by the key's hash (FX-85): the first bucket of an equal key, as
+                                 // a scan of the buckets in first-seen order finds it, at the cost of one hash per term. Only
+                                 // the buckets of keys without a constant are indexed: those are the ones a term joins.
+    let mut index: rustc_hash::FxHashMap<u64, Vec<usize>> = rustc_hash::FxHashMap::default();
     for t in terms {
         let (c, key) = term_split(t, cx.view);
         if let Ex::Const(n) = key {
@@ -206,15 +218,16 @@ pub fn add(items: Vec<Ex>, cx: &Cx) -> Ex {
             });
             continue;
         }
-        match buckets
-            .iter_mut()
-            .find(|b| !b.key.contains_const() && b.key == key)
-        {
-            Some(b) => b.coeffs.push(c),
-            None => buckets.push(Bucket {
-                key,
-                coeffs: vec![c],
-            }),
+        let slot = index.entry(ex_hash(&key)).or_default();
+        match slot.iter().copied().find(|&b| buckets[b].key == key) {
+            Some(b) => buckets[b].coeffs.push(c),
+            None => {
+                slot.push(buckets.len());
+                buckets.push(Bucket {
+                    key,
+                    coeffs: vec![c],
+                });
+            }
         }
     }
     if has_const || const_terms {
@@ -248,10 +261,13 @@ pub fn add(items: Vec<Ex>, cx: &Cx) -> Ex {
                 .then(|| leaf_sig(&b.key))
             })
             .collect();
+        // A key collides where another bucket's key has its signature (counted once, FX-85).
+        let mut sigs: rustc_hash::FxHashMap<u64, usize> = rustc_hash::FxHashMap::default();
+        for s in sig.iter().flatten() {
+            *sigs.entry(*s).or_default() += 1;
+        }
         let hit: Vec<usize> = (0..buckets.len())
-            .filter(|&i| {
-                sig[i].is_some() && sig.iter().enumerate().any(|(j, x)| j != i && *x == sig[i])
-            })
+            .filter(|&i| sig[i].is_some_and(|s| sigs[&s] >= 2))
             .collect();
         if !hit.is_empty() {
             let read: Vec<(Ex, bool)> = hit
@@ -621,11 +637,16 @@ fn group_shared_numbers(terms: &[Ex], cx: &Cx) -> Option<Ex> {
         (!m.is_one() && !m.is_zero()).then_some(m)
     };
     let mut groups: Vec<(Coef, Vec<usize>)> = Vec::new();
+    // each magnitude's group, in first-seen order (FX-85: one lookup per term)
+    let mut index: rustc_hash::FxHashMap<Coef, usize> = rustc_hash::FxHashMap::default();
     for (i, t) in terms.iter().enumerate() {
         let Some(m) = magnitude(t) else { continue };
-        match groups.iter_mut().find(|(g, _)| *g == m) {
-            Some((_, members)) => members.push(i),
-            None => groups.push((m, vec![i])),
+        match index.get(&m) {
+            Some(&g) => groups[g].1.push(i),
+            None => {
+                index.insert(m.clone(), groups.len());
+                groups.push((m, vec![i]));
+            }
         }
     }
     groups.retain(|(_, members)| members.len() >= 2);
