@@ -34,7 +34,7 @@ def test_a_fixed_gap_stays_a_counterexample(lhs, rhs) -> None:
 
 
 @pytest.mark.parametrize('lhs, rhs', [
-    # log(erf(15.01)) is -4.77e-100: log of a value within 1e-99 of 1, read at the scale of its
+    # log(erf(15.01)) is -5.34e-100: log of a value within 1e-99 of 1, read at the scale of its
     # argument; at dps 120 the two sides read alike, at dps 250 they part by residue
     ('log atanh tanh erf _0', 'log erf _0'),
     ('log - erfc _0 1', 'log erf neg _0'),

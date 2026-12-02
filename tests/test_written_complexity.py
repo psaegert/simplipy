@@ -1,9 +1,7 @@
-"""THE WRITTEN PRICE (2026-11-26): `written_complexity` applies complexity()'s code book to an
-expression exactly as written -- no mode, nothing read into a canonical state -- with only the
-identifications infix notation forces. Owner's ruling (via the srbf session): srbf measures ground
-truths and predictions "exactly as written, without any modifications that either benefit the
-benchmark or the model"; "SimpliPy should get this capability and have both (measuring in the
-canonical form and in the written form)"."""
+"""THE WRITTEN PRICE: `written_complexity` applies complexity()'s code book to an expression
+exactly as written -- no mode, nothing read into a canonical state -- with only the
+identifications infix notation forces, so a benchmark can measure ground truths and predictions
+exactly as written, beside the canonical form's price."""
 
 import inspect
 import os

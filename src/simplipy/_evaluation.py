@@ -104,8 +104,9 @@ class _Evaluation(_Reading):
     # decided by the SYSTEM libm the deployed folder calls -- the C symbols bound in
     # rust/numeric.rs resolve on THIS machine at load, so the exposure is runtime, not
     # build-time, and no wheel qualification can cover it. Chosen to discriminate real
-    # builds: the cosh(acosh(k)) family (>= 5 shipped acj-4-3 rules exist only because
-    # glibc 2.43 is 1 ulp wrong exactly there), argument-reduction-sensitive trig at a
+    # builds: the cosh(acosh(k)) family (the 0.14 file acj-4-3, mined on glibc 2.39, holds
+    # `cosh(acosh(k)) -> k` for k = 5, 8, e and pi; glibc 2.43 computes each of those as k, so
+    # a mine there folds them and finds no such rule), argument-reduction-sensitive trig at a
     # large argument, atanh near its edge (libm-routed), exp/log/pow at
     # spread magnitudes, and ulp-amplifying compositions. Fixed and ordered: the
     # fingerprint must be comparable across sidecars.

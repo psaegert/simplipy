@@ -8,8 +8,8 @@ integer order's parity read on the negative axis, where scipy loses a zero's sig
 bessely, besseli and besselk are scipy 1.18.1's erfc, yv, iv and kv, carried in the core and
 gated bit for bit against scipy. The AMOS kernels (jv, yv, kv) divide complex numbers, which
 the core does itself and scipy does through the platform's runtime, so they meet scipy bit
-for bit where the platform divides as the core does (elsewhere, as on Ubuntu 26.04, the two
-differ by design; the core's elementary functions are the platform's libm on every machine, so
+for bit where the platform divides as the core does (elsewhere, as with LLVM's runtime on
+macOS, the two differ by design; the core's elementary functions are the platform's libm on every machine, so
 its values are not the same everywhere either). Two gates per kernel:
 
 * BIT IDENTITY with numpy where numpy's own operation is the deployed one: floor and ceil
@@ -78,8 +78,8 @@ _QUOTIENTS = [((1.0, 2.0, 3.0, 4.0), (0.44, 0.08)),
 @functools.cache
 def platform_divides_as_the_core() -> bool:
     """Whether this platform's runtime (libgcc_s's `__divdc3`, which scipy's AMOS kernels call)
-    divides complex numbers as the core does. Where it does not (Ubuntu 26.04's runtime, LLVM's
-    on macOS) scipy's jv, yv and kv differ from the core by design, a named difference."""
+    divides complex numbers as the core does. Where it does not (LLVM's runtime on macOS)
+    scipy's jv, yv and kv differ from the core by design, a named difference."""
     path = ctypes.util.find_library('gcc_s')
     if path is None:
         return False

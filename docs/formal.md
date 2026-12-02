@@ -232,12 +232,13 @@ parts that move whose product has neither a certain sign nor a readable derivati
 
 **In `strict` the zero-set certificate reads each function on its float64 range.** Two functions of
 the vocabulary are exactly constant on a whole tail in float64: `tanh(u)` is ±1 for every
-|u| ≥ 18.990341103219276 (the deployed evaluator; the engine's own saturates at 19.06) and
+|u| ≥ 19.061547465398498 (the deployed evaluator, the platform's libm; numpy's `tanh` from
+18.990341103219276) and
 `atan(u)` is ±fl(π/2) for every |u| ≥ 5805358775541310. This was measured on every operator,
 with both evaluators, out to the largest float. Every other operator keeps changing on its tails,
 or overflows to an infinity or underflows to 0 (`exp`, `sinh`, `cosh`, `pow`), which the overflow
 reading covers, or is NaN off its domain. On a tail such a function is not analytic, and a sum
-that cancels its limit vanishes on a region: `x2*tanh(x1) - x2` is `+0` wherever x1 ≥ 18.99, so
+that cancels its limit vanishes on a region: `x2*tanh(x1) - x2` is `+0` wherever x1 ≥ 19.0616, so
 its inverse is `+inf` there. In `strict` the certificate therefore splits the space. Off the tails the
 expression is the real one, so its zeros there are among the real expression's, which the real
 certificate shows null. On a tail it is exactly the expression with that function replaced by

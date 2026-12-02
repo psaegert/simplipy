@@ -2971,8 +2971,9 @@ class RuleMiner:
         # part of its identity. scipy's PRESENCE alone changes mined output
         # (a promotion reads PROMOTE with scipy, NO-WITNESS without -- now
         # a hard error, but the VERSION still matters); the host libm decides real rules
-        # (>= 5 shipped rules exist only because glibc 2.43 is 1 ulp wrong,
-        # and libm resolves at runtime, so no wheel pin can carry this). The
+        # (acj-4-3, mined on glibc 2.39, holds `cosh(acosh(k)) -> k` for k = 5, 8, e and pi,
+        # which glibc 2.43 folds itself; libm resolves at runtime, so no wheel pin can
+        # carry this). The
         # "reproducible from the sidecar alone" claim holds AT THE RECORDED
         # ENVIRONMENT; this block is what makes that qualification checkable.
         def _pkg_version(name: str) -> str | None:
@@ -3997,9 +3998,9 @@ def verify_mine(rules_path: str, mode: Any, operators: dict, *,
     - ``rules``: the file holds rules (an empty file passes every other gate vacuously);
     - ``twin_shadow``: no row the mode's load would mint anyway (a twin-shadow owner);
     - ``engine_owned_law``: no rule that is a respelling within one canonical state, or an
-      instance of the distributive law as the search applies it (``law_instance``). The sign
-      orbit is not among them yet: a sign pull through an odd function
-      (``neg sin _0 -> sin neg _0``) passes until the sign rule makes the orbit one canon;
+      instance of the distributive law as the search applies it (``law_instance``); a sign
+      pull through an odd function (``neg sin _0 -> sin neg _0``) is a respelling within one
+      canonical state;
     - ``unlicensed``: every file spelling is licensed in the mode (``verify.licensed``: the
       judge's tier and the named policies) and every entry the mode serves from it carries a
       judged tier the mode holds (the mine's final gate, with ``judge``);

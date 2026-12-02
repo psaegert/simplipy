@@ -1140,11 +1140,10 @@ fn divisor_side(r: &Rat) -> Option<Rat> {
 /// the engine and its callers read tokens back, so a spelling chosen for a reader stays out of
 /// them.
 ///
-/// Every literal is its exact rational value, so `1/(2*3.141592653589793)` folds to
-/// `500000000000000/3141592653589793`, which has no finite decimal. A decimal is just as
-/// exact as an integer, though: taking the factors 2 and 5 out of the numerator moves them
-/// into the denominator, which then always terminates -- `1 / 6.283185307179586`, and for
-/// `3/(20*pi)` `3 / 62.83185307179586`. Same state, same value: the choice never enters the
+/// Every literal is its exact rational value, so `500000000000000/3141592653589793` has no
+/// finite decimal. A decimal is just as exact as an integer, though: taking the factors 2 and
+/// 5 out of the numerator moves them into the denominator, which then always terminates --
+/// `1 / 6.283185307179586`. Same state, same value: the choice never enters the
 /// measure or any mint/skip decision. Ties and short fractions keep `p/q` (`1/2`, `2/3`,
 /// `5/8`; `1/3` has no 2 or 5 to move), and `d` must spell as a decimal so the den join
 /// stays one atom (a fraction there re-associates in the infix chain).

@@ -44,7 +44,7 @@
 //! argument beyond order 2^31); and a NaN of
 //! scipy's under an order of at least about 3e17 is `+0.0` where a bound proves the value
 //! underflows. scipy's other NaN cells at finite operands stay: the oscillating region of the
-//! orders beyond 3e17, and negative non-integer orders below about -590 where the value nears
+//! orders beyond 3e17, and negative non-integer orders below about -470 where the value nears
 //! the float range's end (`J_-593.09(133.3) = -4.8e306`, scipy NaN).
 //!
 //! The elementary functions, complex ones included, come from `numeric::elementary`, the

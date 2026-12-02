@@ -678,11 +678,10 @@ def deduplicate_rules(rules_list: list[tuple[tuple[str, ...], tuple[str, ...]]],
     second could never fire because the first already matches every subject it matches.
 
     The key is the canonical form as ``rule_mode`` reads a rule side, which is what the
-    rule loader builds for it. It is deliberately NOT
-    :meth:`~simplipy.engine.SimpliPyEngine.to_prefix`/``to_tagged``: those run the
-    rewrite pass under the LOADED ruleset, so a rule's source could come back as that
-    rule's own target. A key that depends on the ruleset being deduplicated would be
-    circular; this one depends only on the operator table and the mode.
+    rule loader builds for it; it depends only on the operator table and the mode, never
+    on the ruleset being deduplicated. It is deliberately NOT
+    :meth:`~simplipy.engine.SimpliPyEngine.to_prefix`/``to_tagged``: those are pure
+    syntax, so two spellings of one rule would keep two keys.
 
     Parameters
     ----------
