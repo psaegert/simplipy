@@ -189,8 +189,9 @@ explains the difference.
 
 ## 7. Everything else
 
-- `load` compiles every rule set it is asked for before it returns; `load(..., modes=('strict',))`
-  builds only the strict set, and `engine.unload_mode(mode)` frees one.
+- `load` compiles every rule set it is asked for before it returns (0.14 compiled each on its
+  first use); as in 0.14, `load(..., modes=('strict',))` builds only the strict set, and
+  `engine.unload_mode(mode)` frees one.
 - Messages go through the `simplipy` logger instead of being printed. Silence them with
   `logging.getLogger('simplipy').setLevel(logging.ERROR)`.
 - An installed asset loads without the network.
