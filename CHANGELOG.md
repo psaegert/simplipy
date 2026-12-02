@@ -1151,7 +1151,8 @@ model predictions.
   evaluation read the definition, so `simplify('cot(x0)')` is `1/tan(x0)`, `simplify('sqrt(x0)')`
   answers as `simplify('rootn(x0, 2)')`, and `as_callable('sqrt(x0)')` computes `rootn(x0, 2)` bit
   for bit. A defined function is never mined: it is not in `operator_arity` or the operator table
-  the miner reads, and a mine with the section is byte-identical to one without. A function neither
+  the miner reads, and a mine with the section writes the same rule files, byte for byte, as one
+  without. A function neither
   declared nor defined is still refused by every strict entry (`zeta(x0)`, as 0.14.7 refused
   `sqrt(x0)`). `SimpliPyEngine(defined_functions=...)` builds one directly; pickles keep the
   section.
@@ -1465,7 +1466,8 @@ model predictions.
   `14170.787488305117` (58,354). The value folded is the deployed evaluator's, each literal read at
   the float nearest to it, and it now reaches every ground node, not only a function of one literal:
   `cos(pi)` is `-1` and `acos(0)/pi` is `1/2` by the walk, so a `strict` mine no longer needs them
-  as rules, as a `permissive` mine did not. Every reading prices a ground constant as written now:
+  as rules, as a `permissive` mine did not. Every `strict` reading prices a ground constant as
+  written now:
   `complexity(['asin', '1e-08'], mode='strict')` is 13,170 (0.14.7: 5,170), and `simplify` still
   answers `1e-8`; the readings the mine's sources and the rule load use keep `cos(0)` too. The
   measure fingerprint holds the probe `atanh tanh x0`, which `strict` reads apart from `permissive`.
@@ -1818,7 +1820,7 @@ model predictions.
 - **`rootn` keeps the sign of zero.** An odd root is odd at zero as everywhere else, as IEEE-754
   `rootn` is: `rootn(-0, 3)` is `-0` and `rootn(-0, -3)` is `-inf` (0.14.7: `+0` and `+inf`, while
   `rootn(-0, 1)`, `sinh(-0)` and `(-0)^3` were already `-0`), in numpy, on scalars, in the compiled
-  evaluator and in the high-precision judge; `rootn` also takes torch tensors. A canonical form
+  evaluator and in the judge's float64 lane; `rootn` also takes torch tensors. A canonical form
   that moves a negation under an odd root therefore keeps the infinity beside an odd factor of the
   same zero: `1/(rootn((3 - x1)*x2, 3)*sinh(x2*(3 - x1)))`,
   `1/(rootn(x2*(3 - x1), 3)*(9 - x1^2))` and `1/(rootn((3 - x1)*x2, 3)*(3*x2 - x1*x2))` are
@@ -2137,9 +2139,7 @@ model predictions.
   prediction's coefficients can fold to one form (`3.097*x2 + 0.966*14.68*x2` is
   `17.27788*x2`). The constructor computes `(±0.1)^n` for n ≥ 40, and the load drops a rule whose
   two sides the constructors already make equal. A mode's rules are
-  read in that mode's number domain, whichever mode asks for them first. The verification
-  instruments fold only within the engine's cap and refuse oversized spellings before building
-  them.
+  read in that mode's number domain, whichever mode asks for them first.
 - **The compiled evaluator reads every literal as its nearest float64.** A compiled expression
   is Python source, and Python read an integer literal as an exact `int`: numpy's ufuncs reject
   one above int64 (`sin(100000000000000000000)` raised TypeError, and the engine printed that
@@ -2762,8 +2762,9 @@ model predictions.
   isolated point is excused: `tanh(sinh(atanh(x0))) -> tanh(tan(asin(x0)))` differs only at
   x0 = +-1, and so on all of (0, 1] where `x0` is bound to `ceil(x1)` (1 against no value). It
   holds in `strict`, and so in `permissive`, which includes every rule `strict` holds (tier `core`,
-  below). Past the table's reach (a value beyond
-  the doubles' range, `exp(sinh(-50))`) the doubles are float64's under the range standard.
+  below). A ground value past the table's reach (beyond the doubles' range, `exp(sinh(-50))`,
+  about e^-2.6e21) is not read in `permissive`: `exp(sinh(-50)) -> 0` holds in `strict` alone,
+  while `exp(-800) -> 0`, which the table reads, holds in both.
 - **The judge reads every literal the engine writes.** A decimal whose exponent lies past
   4,000 (`2.827881176741212e-244756`, which the engine keeps as written) is read exactly, up to
   an exponent of 1,000,000.
@@ -2840,7 +2841,7 @@ model predictions.
   -inf at x0 = 0, the sign of a zero; `(-x0)^(-1/2) -> 1/(-x0)^(1/2)` loses the value at 0);
   `tan(x0 + pi) -> tan(x0)`, exact, is not refused. Its poison self-test catches all five
   poisons.
-- **The mint refuses only what the judge refuses.** A pre-filter stricter than the judge would
+- **The mint leaves these readings to the judge.** A pre-filter stricter than the judge would
   leave a licensed completion unmined. A row the table cannot read at any affordable precision
   is skipped, as the judge skips it (`ceil(erf(sinh(x))) -> ceil(erf(x))`: erf(sinh(-100)) is
   -1 + e^-(1.8e86)); where the source is +-inf a candidate with no value owes nothing at a row
@@ -2848,7 +2849,10 @@ model predictions.
   rounded zero is the table's, as one off a rounded pole is (`tan(acos(-1.0))` is -1.2e-16 in float64, tan(pi) is 0); the special
   points check float64's divergence in `strict` only; and in `permissive`, whose agreement is
   float resolution, the special points and the exceptional points leave a change of the reals
-  to the judge.
+  to the judge. Its rows still refuse an infinity's sign at a pole a row holds, which the judge
+  accepts (`-1/(x0 - 3) -> 1/(3 - x0)` at x0 = 3, see "`strict` does not promise an infinity's
+  sign at an isolated pole" under `strict` users); the sidecar records such a completion as left
+  unjoined by the prefilter (`overlaps_prefilter`).
 - **A wide miss is read, not refused.** `floor(erf(cosh(x))) -> 0` fails float64 wherever erf
   rounds to 1 (|x| > 2.46, most rows) and holds in the reals. The mint reads a near miss's
   failing rows by the table where float64 fails on at most half of them; past that gate it asks
@@ -3391,7 +3395,10 @@ written.
     the float64 agreement and hold in `strict` by its reading in kind (both sides finite), and
     `ceil(x) -> floor(x) + 1`, false at every integer, is refused everywhere. A source `<constant>` is probed as a finite variable; a fitted target
     constant beside a step head or `mod` cannot be judged bit for bit, so such a rule is not
-    served in `strict`. A source constant of such a source is also swept over zero and the small
+    served in `strict` (`C*(floor(x) + 1) -> C*floor(x) + C` holds in `permissive` only), unless
+    its right side is the constant alone or a constant collapse (`floor(<constant>) -> <constant>`
+    and `floor(x) + log(C) -> floor(x) + C` hold in both modes). A source constant of such a
+    source is also swept over zero and the small
     integers and half-integers, and the refuter's witnesses read the new heads (integer
     neighbours for `floor`, `ceil` and `harmonic`; preimages through `atan2`, `mod`, `max`
     and `min`).
