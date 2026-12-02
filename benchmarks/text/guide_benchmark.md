@@ -1,0 +1,133 @@
+The published benchmark is pre-registered, and `benchmarks/ecdf_vs_sympy.py` runs it end to end.
+Each arm is paired per row against SymPy 1.14.0's `simplify()` under a 1 s cap, on three declared
+corpora: a symbolic-regression training prior of flash-ansr (seed 20260830,
+n = {{meta.rows.unmasked:,}}), the same prior under the engine mask policy 'all'
+(n = {{meta.rows.masked:,}}), and an external neutral problem set (SOOSE fc/nc/wc,
+n = {{meta.rows.external:,}}; every row compiles in the engine language). The engine is the
+release's default, `acj-4-llm_0.15` at its pinned revision, loaded with
+`SimpliPyEngine.load(install=True)`: `strict` is `simplify(expr)`, the shipped default, and
+`permissive` is `simplify(expr, mode='permissive')`, both at the default call. The machine is an
+otherwise idle AMD Ryzen 9 9950X (BLAS and Rayon thread caps at 1). For each corpus SymPy's rows
+run first, on {{meta.sympy_workers}} worker processes, each pinned to a core of its own, the
+core's second hardware thread idle, and each row is timed in its worker around `simplify()`
+alone; SimpliPy's arms then run one after another on one pinned core, timed as the median of 3
+calls per row after a 20-row warm-up. Scoring runs in the deployment space: ratio =
+`complexity(output, mode)` / `complexity(input, mode)`, each SimpliPy arm priced in its own mode
+(the measure that mode's `simplify` descends) and SymPy's answers in `strict`'s; lower is better,
+means carry bootstrap 95% CIs, and "made bigger" is the fraction of rows an arm inflated. SymPy
+is censored (a 1 s timeout, or an answer with no spelling in the engine's language) on
+{{stats.unmasked.sympy.censored_ratio:,}} / {{stats.masked.sympy.censored_ratio:,}} /
+{{stats.external.sympy.censored_ratio:,}} rows of the three corpora
+({{stats.unmasked.sympy.censored_ratio_share:.1%}} / {{stats.masked.sympy.censored_ratio_share:.1%}} /
+{{stats.external.sympy.censored_ratio_share:.1%}}); censored rows score ratio 1.0 in every mean and
+table stat, the charitable choice, and end the ratio ECDFs below 1.
+{{stats.unmasked.sympy.censored_t:,}} / {{stats.masked.sympy.censored_t:,}} /
+{{stats.external.sympy.censored_t:,}} rows ({{stats.unmasked.sympy.censored_t_share:.1%}} /
+{{stats.masked.sympy.censored_t_share:.1%}} / {{stats.external.sympy.censored_t_share:.1%}}) hit
+the cap and end the wall-clock ECDFs below 1.
+
+| corpus | arm | mean ratio [95% CI] | strictly simplified | made bigger | median time |
+|---|---|---|---|---|---|
+| SR prior, unmasked | SimpliPy strict (default) | {{stats.unmasked.strict.ratio_mean:.3f}} [{{stats.boot_ci_mean_ratio.unmasked/strict.0:.3f}}, {{stats.boot_ci_mean_ratio.unmasked/strict.1:.3f}}] | {{stats.unmasked.strict.wins:.1%}} | {{stats.unmasked.strict.bigger:pct}} | {{stats.unmasked.strict.t_p50_us:,.0f}} µs |
+| SR prior, unmasked | SimpliPy permissive | {{stats.unmasked.permissive.ratio_mean:.3f}} [{{stats.boot_ci_mean_ratio.unmasked/permissive.0:.3f}}, {{stats.boot_ci_mean_ratio.unmasked/permissive.1:.3f}}] | {{stats.unmasked.permissive.wins:.1%}} | {{stats.unmasked.permissive.bigger:pct}} | {{stats.unmasked.permissive.t_p50_us:,.0f}} µs |
+| SR prior, unmasked | SymPy simplify | {{stats.unmasked.sympy.ratio_mean:.3f}} [{{stats.boot_ci_mean_ratio.unmasked/sympy.0:.3f}}, {{stats.boot_ci_mean_ratio.unmasked/sympy.1:.3f}}] | {{stats.unmasked.sympy.wins:.1%}} | {{stats.unmasked.sympy.bigger:pct}} | {{stats.unmasked.sympy.t_p50_ms:,.1f}} ms |
+| SR prior, masked | SimpliPy strict (default) | {{stats.masked.strict.ratio_mean:.3f}} | {{stats.masked.strict.wins:.1%}} | {{stats.masked.strict.bigger:pct}} | {{stats.masked.strict.t_p50_us:,.0f}} µs |
+| SR prior, masked | SimpliPy permissive | {{stats.masked.permissive.ratio_mean:.3f}} | {{stats.masked.permissive.wins:.1%}} | {{stats.masked.permissive.bigger:pct}} | {{stats.masked.permissive.t_p50_us:,.0f}} µs |
+| SR prior, masked | SymPy simplify | {{stats.masked.sympy.ratio_mean:.3f}} | {{stats.masked.sympy.wins:.1%}} | {{stats.masked.sympy.bigger:pct}} | {{stats.masked.sympy.t_p50_ms:,.1f}} ms |
+| external set | SimpliPy strict (default) | {{stats.external.strict.ratio_mean:.3f}} | {{stats.external.strict.wins:.1%}} | {{stats.external.strict.bigger:pct}} | {{stats.external.strict.t_p50_us:,.0f}} µs |
+| external set | SimpliPy permissive | {{stats.external.permissive.ratio_mean:.3f}} | {{stats.external.permissive.wins:.1%}} | {{stats.external.permissive.bigger:pct}} | {{stats.external.permissive.t_p50_us:,.0f}} µs |
+| external set | SymPy simplify | {{stats.external.sympy.ratio_mean:.3f}} | {{stats.external.sympy.wins:.1%}} | {{stats.external.sympy.bigger:pct}} | {{stats.external.sympy.t_p50_ms:,.1f}} ms |
+
+Rows made bigger, each arm in its own measure: {{stats.totals.strict.n_bigger_sr:,}} of the
+{{stats.totals.strict.n_sr:,}} SR rows in `strict`, {{stats.totals.permissive.n_bigger_sr:,}} in
+`permissive`, and {{stats.totals.sympy.n_bigger_sr:,}} for SymPy's `simplify` (in `strict`'s
+measure); on the external set {{stats.external.strict.n_bigger:,}}, {{stats.external.permissive.n_bigger:,}}
+and {{stats.external.sympy.n_bigger:,}} of {{meta.rows.external:,}}. SymPy's medians cover the
+rows it finished. Paired wall clock on the same rows: median speedup
+{{stats.unmasked.strict.paired_speedup.median:,.0f}}× / {{stats.masked.strict.paired_speedup.median:,.0f}}× /
+{{stats.external.strict.paired_speedup.median:,.0f}}× across the corpora (`strict` against SymPy,
+over the rows SymPy finished), and the slowest `strict` row took
+{{stats.unmasked.strict.t_max_ms:,.1f}} / {{stats.masked.strict.t_max_ms:,.1f}} /
+{{stats.external.strict.t_max_ms:,.1f}} ms.
+
+**SymPy's answers in SimpliPy's reading.** On {{@judge_scope}}, each rewrite input → answer
+SymPy returned (its censored rows aside) is judged by SimpliPy's rule judge as a whole answer,
+as SimpliPy's own answers are held to their modes, here without SimpliPy's steps or its record
+of the numbers it computed, which only SimpliPy's answers have: in `strict`, float64's values of the two sides
+agree within rounding at every point the judge reads, or the identity holds over the reals and
+float64 gives both sides the same kind of value (both finite, the same infinity, or both
+undefined; a zero's sign counts where an operation reads it); in `permissive`, the reals' values
+agree at float resolution, or `strict` allows the rewrite, or one of permissive's named steps
+makes it (they may drop a domain or a sign: `sqrt(x^2)` becomes `x`). This is SimpliPy's reading
+in float64 over the reals, not SymPy's own semantics: SymPy reads its symbols as real numbers
+too, but treats `x**(1/3)` as the principal complex root (the benchmark hands it each `rootn`
+as that power) and makes its own choices where an expression has no value. Each constant is a
+variable of its own here: the k-th `<constant>` of the input and SymPy's symbol `Ck` are one
+variable, so a rewrite must hold for every value of every constant, as SymPy's answer claims.
+Every number of an answer is read as the exact value of its double: a number SymPy or SimpliPy
+computed (`0.1*3` written as `0.30000000000000004`) is judged as written, not as the
+computation it came from.
+SimpliPy's own answers are judged the same way, as the control, with their constants read as a
+rule's (a constant of the input takes any value, one of the answer is fitted to it), since
+SimpliPy's answers do not say which constant became which; the unmasked and external corpora
+hold no constants, and there the two readings are one. This reading refuses some of SimpliPy's
+own answers as well (a zero's sign on a region, a divisor float64 rounds to an exact zero on one
+side only, a number computed from several others), so the control's counts stand beside
+SymPy's. An answer equal to its input token for token is no rewrite and is not judged
+("unchanged"); shares are of the answers, censored rows aside. The column "refused, value
+changed at a named point" counts the refusals where, at a point the judge names, the two sides
+evaluated in float64 differ in kind (one finite, the other infinite or undefined), or differ in
+value by more than the judge's agreement of 8 units in the last place at a point where the
+judge refutes the rewrite over the reals. The other refusals show no such change at the
+judge's points: values apart only where the reals hold or the judge reaches no answer over the
+reals (float64's rounding of a rearranged expression), an infinity's or a zero's sign, or
+values within that agreement. Before any answer, a gate runs through
+the same pipeline: `sqrt(x0^2) -> x0` must be refused in `strict`, `log(x0^2) -> 2*log(x0)`,
+`sin(x0) -> x0` and the swap `C1*x0 + C2 -> C2*x0 + C1` in both modes, and `x0 + x0 -> 2*x0` and
+`C1*x0 + C2*x0 -> x0*(C1 + C2)` allowed in both; any other verdict voids the measurement. A
+judgment that reaches no answer, or runs past {{judge.meta.timeout_s:.0f}} s, is undecided.
+
+{{@judge_table}}
+
+¹ Refusals of a computed number's spelling alone (below) not counted.
+
+Of SymPy's answers `strict` refuses, {{judge.counts.unmasked.sympy.strict.refused_root_bridge:,}} /
+{{judge.counts.masked.sympy.strict.refused_root_bridge:,}} / {{judge.counts.external.sympy.strict.refused_root_bridge:,}}
+have an input whose root the benchmark hands SymPy as a power that reads differently (an odd
+index, where the principal power and SimpliPy's real root part for negative values, or an index
+that is no integer); {{judge.counts.unmasked.sympy.strict.refused_value_change_root_bridge:,}} /
+{{judge.counts.masked.sympy.strict.refused_value_change_root_bridge:,}} /
+{{judge.counts.external.sympy.strict.refused_value_change_root_bridge:,}} of them are counted in
+the column above, where the change may come from that hand-over rather than from SymPy's
+rewrite. Of the same refusals, {{judge.counts.unmasked.sympy.strict.refused_new_number:,}} /
+{{judge.counts.masked.sympy.strict.refused_new_number:,}} / {{judge.counts.external.sympy.strict.refused_new_number:,}}
+spell a number the input does not ({{judge.counts.unmasked.strict.strict.refused_new_number:,}} /
+{{judge.counts.masked.strict.strict.refused_new_number:,}} / {{judge.counts.external.strict.strict.refused_new_number:,}}
+of SimpliPy's `strict` refusals). Each refused answer is judged again with every number it
+computed written back as the part of the input made of numbers alone that has the same double
+(`0.30000000000000004` as `0.1*3`, a 17-digit literal of the input as written there):
+{{judge.counts.unmasked.sympy.strict.refused_fold_only:,}} / {{judge.counts.masked.sympy.strict.refused_fold_only:,}} /
+{{judge.counts.external.sympy.strict.refused_fold_only:,}} of SymPy's `strict` refusals and
+{{judge.counts.unmasked.strict.strict.refused_fold_only:,}} / {{judge.counts.masked.strict.strict.refused_fold_only:,}} /
+{{judge.counts.external.strict.strict.refused_fold_only:,}} of SimpliPy's are then allowed: the
+number's spelling alone was refused. Without them, the refusals whose value changes at a named
+point are {{judge.counts.unmasked.sympy.strict.refused_value_change_not_fold_share:pct}} /
+{{judge.counts.masked.sympy.strict.refused_value_change_not_fold_share:pct}} /
+{{judge.counts.external.sympy.strict.refused_value_change_not_fold_share:pct}} of SymPy's answers
+and {{judge.counts.unmasked.strict.strict.refused_value_change_not_fold_share:pct}} /
+{{judge.counts.masked.strict.strict.refused_value_change_not_fold_share:pct}} /
+{{judge.counts.external.strict.strict.refused_value_change_not_fold_share:pct}} of SimpliPy's in
+`strict`. Among the rows SymPy made smaller, `strict` refuses
+{{judge.counts.unmasked.sympy.strict.wins_refused_share:pct}} / {{judge.counts.masked.sympy.strict.wins_refused_share:pct}} /
+{{judge.counts.external.sympy.strict.wins_refused_share:pct}}. Some of SymPy's answers `strict`
+refuses whose value changes at a point the judge names (none with such a root in its input),
+each with that point and both sides' doubles there, evaluated by SimpliPy's evaluator:
+
+{{@judge_examples}}
+
+![ECDF, masked corpus](../assets/benchmarks/ecdf_masked_raw.png)
+
+Full panels: [unmasked](../assets/benchmarks/ecdf_unmasked.png) ·
+[masked](../assets/benchmarks/ecdf_masked_raw.png) ·
+[external](../assets/benchmarks/ecdf_external.png) ·
+[search budget](../assets/benchmarks/ecdf_effort_sweep.png)

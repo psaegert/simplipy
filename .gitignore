@@ -168,6 +168,8 @@ src/simplipy/_core*.so
 /rust/target
 remine/
 benchmarks/ecdf_vs_sympy_results.pkl
+benchmarks/ecdf_vs_sympy_arrays.npz
+benchmarks/ecdf_vs_sympy_judgments.pkl*
 benchmarks/ecdf_011_results.pkl
 
 # Regenerable benchmark figure outputs (audit A4/D31: tracked renders shipped 2.9 MB
