@@ -28,7 +28,10 @@ confirm: true
 relaxed_kruskal: true
 prune: covered
 promote_sorts: true
-# Proposal channel: 415 proposals, the acj-5-4-llm LLM batch (194) and 221 written by hand, sha256
-# c9a771cfce128bf1518dfff7f5619ea1d2a69a5cadc904292dc36eb4ebe2a167, published beside this file.
+# Proposals: the file beside this one holds the 415 proposals in the order the mine read them, each a
+# source and a target prefix token list with the rule in infix. The miner reads source and target
+# only. The sidecars record the sha256 of the mine's own copy of the file,
+# c9a771cfce128bf1518dfff7f5619ea1d2a69a5cadc904292dc36eb4ebe2a167, which also carried annotations the
+# miner does not read. The rule files reproduce from this file.
 proposals: llm_and_manual_proposals.json
 operator_max_length: {erfc: 0, harmonic: 0}
