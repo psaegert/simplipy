@@ -1685,117 +1685,98 @@ model predictions.
   x3`, `log(log(x1)) - x2`, `x1 + log(cos(x1))` and `x1 - log(sqrt(x1))` are null. `x1 - |x1|` and
   `x1*|1/x1| + 1`, which vanish on a region, are not, nor is `x1 + 1/log(x1)`, whose derivative
   needs a second derivative to read. The plain certificate behind the `$`-cancel keeps its strength.
-- **`strict` reads `tanh` and `atan` on their float64 range.** float64's `tanh(u)` is exactly ±1 for
-  every |u| ≥ 18.99 and its `atan(u)` exactly ±fl(π/2) for every |u| ≥ 5.8e15, in the deployed
-  evaluator as in the engine's. No other operator is constant on a tail: measured on each out to
-  the largest float, the others keep changing, overflow or underflow (which the overflow reading
-  covers), or are NaN off their domains. So in `strict` a sum that cancels such a limit is `+0` on a
-  whole region: `x2*tanh(x1) - x2` vanishes wherever x1 ≥ 18.99. The zero-set certificate the core
-  reads took the real functions, which never reach their limits, and let a sign move through such
-  a sum under an inverse: `-1/(x2*tanh(x1) - x2)` became `1/((1 - tanh(x1))*x2)`, `+inf` where
-  float64 gives `-inf`. In `strict` the certificate now reads the expression as the real one off the
+- **`strict` reads `tanh`, `erf` and `atan` on their float64 range.** float64's `tanh(u)` is exactly
+  ±1 for every |u| ≥ 19.0616, its `erf(u)` exactly ±1 for every |u| ≥ 5.9216 and its `atan(u)`
+  exactly ±fl(π/2) for every |u| ≥ 5.81e15, in the deployed evaluator as in the engine's. So in
+  `strict` a sum that cancels such a limit is `+0` on a
+  whole region: `x2*tanh(x1) - x2` vanishes wherever x1 ≥ 19.0616. In `strict` the zero-set
+  certificate the core reads takes the expression as the real one off the
   tails and, on each tail, as the expression with the function replaced by its limit, whose zero
-  set must be null too. `-1/(x2*tanh(x1) - x2)` stays as written, and so, under an inverse, do
+  set must be null too, so no sign moves through such a sum under an inverse:
+  `-1/(x2*tanh(x1) - x2)` stays as written, and so, under an inverse, do
   `tanh(x1 - x3) + 1`, `atan(x1) - fl(π/2)` and `tanh(tanh(x1)) - tanh(1)`. `x2*tanh(x1) - x1` and
-  `atan(x1) - x1`, whose tails do not cancel, are null as before. `real` and `permissive` read the
-  real functions. srbf's ground truths do not change in any mode. On a tenth of the
-  training-data inputs 2 `strict` answers change (1 cheaper, 1 at an equal price), and the
-  `x2*tanh(u) - x2` answer above keeps the input's infinity in `strict`. On a tenth of the
-  predictions 5 change (3 dearer, 2 at an equal price). `real` and `permissive` do not change, and
-  no answer changes on a second call. The dearer answers keep an inverse joined where the
-  certificate cannot read a tail and so fails closed: the limit leaves a constant past its horizon
-  (`atan(u)^64` is fl(π/2)^64 = 3.6e12 there), or it sits under `cos`, where `cos(fl(π/2))` is
-  6e-17 but the literal's enclosure holds π/2.
+  `atan(x1) - x1`, whose tails do not cancel, are null. `permissive` reads the
+  real functions (`-1/(x2*tanh(x1) - x2)` is `1/x2/(1 - tanh(x1))` there).
 - **The `!` and `$` certificates read float64's tails in `strict` too.** The certificates behind the
   cancellations are "defined and finite almost everywhere" (`!`: `2t - t` as `t`, `0*t` as `0`)
   and "defined, finite and nonzero almost everywhere" (`$`: `t/t` as `1`, `t^2/t` as `t`). They
-  are consulted on the core's terms and on a rule's pieces. They took the real `tanh` and `atan`,
-  so in `strict` `(tanh(x1) - 1)/(tanh(x1) - 1)` became `1` and `2/(tanh(x1) - 1) - 1/(tanh(x1) - 1)`
-  became `1/(tanh(x1) - 1)`: a value where float64 gives NaN, wherever x1 ≥ 18.99. They now read
+  are consulted on the core's terms and on a rule's pieces. In 0.14.7 they took the real `tanh`
+  and `atan`, so `(tanh(x1) - 1)/(tanh(x1) - 1)` was `1` and `2/(tanh(x1) - 1) - 1/(tanh(x1) - 1)`
+  was `1/(tanh(x1) - 1)`: a value where float64 gives NaN, wherever x1 ≥ 19.0616. In `strict` they read
   an expression as the zero-set certificate does, as the real one off the tails and, on each tail,
-  with the function replaced by its limit; each reading keeps its own certificate memo. `real` and
-  `permissive` do not change. srbf's ground truths and a tenth of the training-data inputs do not
-  change in any mode. On a tenth of the predictions one `strict` answer is 2.8% dearer: there a tail
-  leaves a constant past the certificate's horizon (`480586*atan(v2)` is 754906 on it), and the
-  certificate fails closed. No answer changes on a second call.
+  with the function replaced by its limit; each reading keeps its own certificate memo.
+  `permissive` reads the real functions.
 - **The symbolic-exponent merge reads float64's tails in `strict`.** `x^y * x^y` merges into
-  `x^(2y)` where the level sets of `y` off the integers are null, which the certificate drew from
-  `y` being a nonconstant analytic function. In float64 a `tanh` or `atan` exponent is constant on
-  whole tails, so its level set there is the whole tail. No merge the certificate licensed was
-  wrong: a `tanh` tail sits at an integer, harmless to the merge, and an `atan` tail at a float
-  none of whose small multiples is an integer. But the claim it rested on was false. In `strict` the
-  certificate now reads `y` as the zero-set certificate does and accepts a tail only where `y` is
-  an integer there: `x2^tanh(x1) * x2^tanh(x1)` still merges, and
-  `x2^(3*atan(x1)) * x2^(3*atan(x1))` stays as written. `real` and `permissive` do not change, and
-  no answer of srbf's ground truths, a tenth of the training-data inputs or a tenth of the
-  predictions changes in any mode.
+  `x^(2y)` where the level sets of `y` off the integers are null, which 0.14.7's certificate drew
+  from `y` being a nonconstant analytic function. In float64 a `tanh` or `atan` exponent is
+  constant on whole tails, so its level set there is the whole tail. No merge that certificate
+  licensed was wrong: a `tanh` tail sits at an integer, harmless to the merge, and an `atan` tail at
+  a float none of whose small multiples is an integer. But the claim it rested on was false. In
+  `strict` the certificate reads `y` as the zero-set certificate does and accepts a tail only where
+  `y` is an integer there: `x2^tanh(x1) * x2^tanh(x1)` merges, and
+  `x2^(3*atan(x1)) * x2^(3*atan(x1))` stays as written. `permissive` reads the real functions
+  (`x2^(3*atan(x1)) * x2^(3*atan(x1))` is `x2^(6*atan(x1))` there).
 - **In `strict` a sum that vanishes on a region keeps its zero's sign where it is inverted.** float64
-  adds to `+0` wherever a sum cancels, however the sum is written: `|x1| - x1` is `+0` for every
-  x1 ≥ 0, so `-(|x1| - x1)` is `-0` there and `1/-(|x1| - x1)` is `-inf`. The canonical form holds a
-  sum and its negation as one sum in one orientation, and `strict` wrote that inverse as
-  `1/(x1 - |x1|)`, `+inf` there. Where the zero-set certificate cannot show a sum's zero set null
-  and the sum is inverted, `strict` now keeps the sign with the inverse: `1/-(|x1| - x1)` is
-  `-1/(|x1| - x1)`. The same holds through an odd power, an odd function or an odd root of such a
+  adds to `+0` wherever a sum cancels, however the sum is written: `abs(x1) - x1` is `+0` for every
+  x1 ≥ 0, so `-(abs(x1) - x1)` is `-0` there and `1/-(abs(x1) - x1)` is `-inf`. The canonical form holds a
+  sum and its negation as one sum in one orientation, and 0.14.7 wrote that inverse as
+  `1/(x1 - abs(x1))`, `+inf` there. Where the zero-set certificate cannot show a sum's zero set null
+  and the sum is inverted, `strict` keeps the sign with the inverse: `1/-(abs(x1) - x1)` is
+  `-1/(abs(x1) - x1)`. The same holds through an odd power, an odd function or an odd root of such a
   sum, and in a product holding one, whose inverse distributes over its members:
-  `1/(x2*-(|x1| - x1))` is `-(1/(|x1| - x1))/x2`. Under an inverse the search no longer factors a
+  `1/(x2*-(abs(x1) - x1))` is `-1/x2/(abs(x1) - x1)`. Under an inverse the search does not factor a
   content out of such a sum unless that content is certainly positive. A ground sum, and a sum
-  holding a `<constant>` or an infinity, are read as before. `real` and `permissive` do not change.
-  On srbf's ground truths 50 `strict` answers change (2 cheaper, 3 dearer, 45 at an equal price), on
-  a tenth of the training-data inputs 596 (28, 32, 536) and on a tenth of the predictions 488 (70,
-  63, 355), most of them at an equal price. No answer changes on a second call, and none loses the
-  input's infinities and NaNs on 256 points.
-  `prettify` builds its display with the same `strict` constructors, so a display can move a sign
-  accordingly, also where the answer is unchanged: an answer that displayed as
-  `-sin(x1 + pi/6 - x1^3)` now displays as `sin(x1^3 - x1 - pi/6)`.
-  Respelling each odd function of srbf's 1,780 ground truths that hold one as `-f(-u)` still gives
-  the original answer in every mode. Respelling each sum as its negation turned around still does
-  in `real` and `permissive` (5,986 of 5,986), and does for 5,897 in `strict`. The other 89 (44 over
-  `log`, 37 over a root, 8 others) hold a sum whose zero set the certificate cannot show null, so
-  there the orientation written decides which infinity the answer gives. A sum turned around
+  holding a `<constant>` or an infinity, are not held this way. `permissive` holds one orientation:
+  `1/-(abs(x1) - x1)` is `1/(x1 - abs(x1))` there.
+  `prettify` builds its display with the constructors of its `mode` (`strict` by default), so the
+  display holds a sum's orientation as that mode does: `prettify('sin(x1^3 - x1 - pi/6)')` is
+  `sin(x1^3 - x1 - pi/6)`, and `-sin(x1 + pi/6 - x1^3)` with `mode='permissive'`.
+  Respelling each odd function of srbf's 1,780 ground truths that hold one as `-f(-u)` (2,666
+  spellings) still gives the original answer in both modes. Respelling each sum, one at a time,
+  as the negation of its negation (`a - b` as `-(b - a)`, `a + b` as `-(-a - b)`) still does for
+  all 5,986 ground truths that hold a sum in `permissive`, and for 5,938 in `strict`. The other 48
+  (46 of them holding a `log` or a root) hold a sum whose zero set the certificate cannot show
+  null, so there the orientation written decides which infinity the answer gives. A sum turned around
   before it is inverted keeps its zero's sign too (next entry).
 - **In `strict` a sum that may vanish on a region holds its sign wherever its zero is read.** A sum
-  turned around before an inverse reached it lost its zero's sign: `1/(-x1 - |x1|)` is `+inf`
-  for every x1 ≤ 0, where the sum is `+0`, and its answer was `-1/(x1 + |x1|)`, `-inf` there. Now
-  a sum the zero-set test cannot clear keeps its sign wherever the expression around it reads the
+  turned around before an inverse reaches it would lose its zero's sign: `1/(-x1 - abs(x1))` is
+  `+inf` for every x1 < 0, where the sum is `+0`, and `strict` keeps it as written (`permissive`
+  writes `-1/(x1 + abs(x1))`, `-inf` there). A sum the zero-set test cannot clear keeps its sign
+  wherever the expression around it reads the
   sign of its zero (an inverse, an odd negative power, `atan2`, through products, odd powers, odd
   functions, odd roots, `floor` and `ceil`): its sign does not leave it, no sign trades into it, and inside a
   sum no negative coefficient spreads over it (`1/(ceil(x2) - 2*(ceil(x0) + floor(x1)))` keeps its
-  product; beside `x2`, which is not -0 on a region, the product spreads). Where nothing reads
+  product). Where nothing reads
   its zero (the answer, `exp`, `cos`, `cosh`, `abs`, `log`, an even power) or the certificate
-  clears it, the sum takes its orientation as before, so `-ceil(x0) - floor(x1)` is
-  `-(ceil(x0) + floor(x1))`. The zero-set test also reads a variable that one term alone holds:
+  clears it, the sum takes its canonical orientation, so `-ceil(x0) - floor(x1)` is
+  `-(ceil(x0) + floor(x1))` (`neg + ceil x0 floor x1` in the explicit answer). The zero-set test
+  also reads a variable that one term alone holds:
   `x2 - 2*ceil(x0)` vanishes on a null set, as `a*g(x2) + b` does for almost every value of the
-  other variables, where `g` has null level sets and holds no `tanh` or `atan` (constant on a
-  tail in float64). A held sum's negation is written as it is held (`-(a - b)`, not `b - a`), in
-  every printer. On srbf's ground truths 5 `strict` answers change (0 cheaper, 5 dearer, 0 at an equal price), on a tenth of the training-data inputs 22 (0, 19, 3) and on a tenth of the predictions 98 (4, 73, 21); the dearer ones hold a sum under an inverse whose zero set the
-  certificate cannot show null (`(x2 - sin(x2))/(x1*(-2*x2 - sqrt(sin(x2))))`) or reach a
-  different factoring past a sum held while the search ran. No answer changes on a second call.
-  `permissive` does not change.
+  other variables, where `g` has null level sets and holds no `tanh`, `erf` or `atan` (constant on
+  a tail in float64). A held sum's negation is written as it is held (`-(a - b)`, not `b - a`), in
+  every printer. `permissive` holds one orientation.
 - **In `strict` a sum keeps a `+0` term where its other terms may all be -0 on a region.** float64's
   sum of zeros is -0 only where every term is -0 (`-0 + 0` is `+0`), and some terms are -0 on a
   whole region: `ceil(x1)` on (-1, 0), `-floor(x1)` on [0, 1), `min(x1, -0.0)` for x1 ≥ 0,
   `mod(floor(x1), -1)` everywhere, `x2*ceil(x1)` wherever x2 > 0 there, `sin`, `atan2` or an odd
-  root of such a term. The sum constructor dropped a zero term (`ceil(x1) + 0` was `ceil(x1)`)
-  and collected like terms of opposite signs (`2*ceil(x1) - ceil(x1)` was `ceil(x1)`), so
-  `1/(ceil(x1) + 0)` and `1/(2*ceil(x1) - ceil(x1))` were `-inf` on (-1, 0), where float64 gives
-  `+inf`. Now both are `ceil(x1) + 0` and their inverses `1/(ceil(x1) + 0)`, `+inf` there;
-  `0 - floor(x1)` and `x2*ceil(x1) + 0` stay as written. A zero term goes, and a pair collects,
+  root of such a term. A sum constructor that dropped such a zero term (`ceil(x1) + 0` as
+  `ceil(x1)`) or collected like terms of opposite signs (`2*ceil(x1) - ceil(x1)` as `ceil(x1)`)
+  would make `1/(ceil(x1) + 0)` and `1/(2*ceil(x1) - ceil(x1))` `-inf` on (-1, 0), where float64
+  gives `+inf`. In `strict` both are `ceil(x1) + 0` and their inverses `1/(ceil(x1) + 0)`, `+inf`
+  there; `0 - floor(x1)` and `x2*ceil(x1) + 0` stay as written. A zero term goes, and a pair collects,
   where one remaining term is shown not to be -0 on a region, its zero set null or its zero `+0`:
-  `x1 + 0` is `x1`, `0 - ceil(x1)` is `-ceil(x1)` (`+0` on (-1, 0)), `|ceil(x1)| + 0` is
-  `|ceil(x1)|`, `ceil(|x1|) + 0` is `ceil(|x1|)`. Where the certificate cannot show it, the zero
-  term stays. Two terms of one class written in its two orientations no longer collect where
-  their key may vanish on a region, since both orientations of `x1 - |x1|` are `+0` for x1 ≥ 0.
+  `x1 + 0` is `x1`, `0 - ceil(x1)` is `-ceil(x1)` (`+0` on (-1, 0)), `abs(ceil(x1)) + 0` is
+  `abs(ceil(x1))`, `ceil(abs(x1)) + 0` is `ceil(abs(x1))`. Where the certificate cannot show it, the zero
+  term stays. Two terms of one class written in its two orientations collect to a sum written
+  in one of them, which keeps the `+0` both orientations of `x1 - abs(x1)` give for x1 ≥ 0:
+  `2*(x1 - abs(x1)) + (abs(x1) - x1)` is `x1 - abs(x1)`.
   The zero-set certificate reads `exp(g)` as vanishing where `g` is -inf (`exp(1/ceil(x1))` is 0
-  on (-1, 0), and `exp(-1/(x1 - |x1|))` for x1 ≥ 0), and `ceil(g)` and `floor(g)` over a range that
-  meets their zero interval only at `g = 0` as zero where `g` is (`ceil(|x1|)` vanishes only at
-  x1 = 0). `real` and `permissive` do not change. On srbf's ground truths and a tenth of its
-  predictions no answer changes in any mode; on a tenth of the training-data inputs 14 `strict`
-  answers change, 3 cheaper and 11 dearer by a kept `+0` term where the certificate cannot show
-  the remaining product's zero set null (`0 - x13*(x13 + 1/(2*log(x13)))` after an `x13 - x13`,
-  where it was `-x13*(x13 + 1/(2*log(x13)))`). No answer changes on a second call, and none
-  loses the input's infinities and NaNs on 256 points. A sum that cancels on a region
+  on (-1, 0), and `exp(-1/(x1 - abs(x1)))` for x1 ≥ 0), and `ceil(g)` and `floor(g)` over a range that
+  meets their zero interval only at `g = 0` as zero where `g` is (`ceil(abs(x1))` vanishes only at
+  x1 = 0). `permissive` drops a zero term and collects such pairs (`ceil(x1) + 0` is `ceil(x1)`
+  there). A sum that cancels on a region
   (`ceil(x1) + ceil(x2)` is `1 - 1 = +0` on (0, 1) × (-2, -1)), or a product holding one, is
-  still turned around when it is negated, as described above.
+  held as described above: `1/-(ceil(x1) + ceil(x2))` is `-1/(ceil(x1) + ceil(x2))`.
 - **`rootn` keeps the sign of zero.** An odd root is odd at zero as everywhere else, as IEEE-754
   `rootn` is: `rootn(-0, 3)` is `-0` and `rootn(-0, -3)` is `-inf` (0.14.7: `+0` and `+inf`, while
   `rootn(-0, 1)`, `sinh(-0)` and `(-0)^3` were already `-0`), in numpy, on scalars, in the compiled
@@ -1803,8 +1784,8 @@ model predictions.
   that moves a negation under an odd root therefore keeps the infinity beside an odd factor of the
   same zero: `1/(rootn((3 - x1)*x2, 3)*sinh(x2*(3 - x1)))`,
   `1/(rootn(x2*(3 - x1), 3)*(9 - x1^2))` and `1/(rootn((3 - x1)*x2, 3)*(3*x2 - x1*x2))` are
-  `+inf` at `x1 = 3, x2 = 1`, like their inputs and their limits, in every mode (0.14.7 gives
-  `-inf` for the first). The scalar `abs(-0.0)` is `+0.0`, as on
+  `+inf` at `x1 = 3, x2 = 1`, like their inputs and their limits, in both modes (0.14.7 gives
+  `-inf` for the first). The scalar `abs(-0.0)` is `+0.0` (0.14.7: `-0.0`), as on
   arrays, so `1/abs(x)` is `+inf` at `-0.0` on every input path.
 - **The search owns the distributive law, in every mode alike.** Factoring and distributing are
   moves of the search, accepted only where the whole expression ends cheaper, and no rule states
@@ -1814,28 +1795,22 @@ model predictions.
   factors over one term of it. So `x1*x2 + x1*x3 + x4` is `x4 + x1*(x2 + x3)`,
   `x2*x3 + x2 + x3 + 1` is `(x2 + 1)*(x3 + 1)`, `sin(x1)*x2 + sin(x1)*x3 + x4` is
   `x4 + sin(x1)*(x2 + x3)`, `x3 - x2 + (x2 - x3)*x4` is `(x2 - x3)*(x4 - 1)` and
-  `(x1 + x2 + x3)/x2` is `(x1 + x3)/x2 + 1`, in `strict`, `real` and `permissive`, and
+  `(x1 + x2 + x3)/x2` is `(x1 + x3)/x2 + 1`, in `strict` and `permissive`, and
   `sin(x1)*sin(rootn(sin(x1), 2))/(x1*sin(x1) + sin(x1))` is `sin(rootn(sin(x1), 2))/(x1 + 1)`
   (0.14.7: `sin(x1)*sin(rootn(sin(x1), 2))/(sin(x1) + x1*sin(x1))`). On 400 random sums of 2 to
-  5 monomials, which mean the same in every mode, the three modes give one answer for each. The
+  5 monomials, which mean the same in both modes, the two modes give one answer for each. The
   rule load refuses a rule that one factoring turns from its left side into its right, judged by
-  that law and not by spelling: on the `real` and `permissive` files it refuses four
-  common-factor rules and `<constant>*x - x -> <constant>*x`. Factoring a sum under a division
-  takes the licence distributing the division needs, so in `strict` and `real` a sum that vanishes
-  on a region keeps its spelling. Against the factoring this replaces, at the default effort,
-  answers are cheaper on 653 of srbf's 6,531 ground truths in `strict` and 576 in `real`, none
-  costlier; on its 125,127 predictions 33,401 are cheaper and 76 costlier in `strict` (`real`:
-  33,194 and 149), and on the 129,490 simplify inputs of flash-ansr's training-data generator
-  21,403 and 25 (`real`: 19,047 and 78).
-  <!-- TO BE RE-MEASURED: the permissive figures, measured against the removed three-arm
-       selection. --> No answer changes on a second call in `strict` or `real`. The search does
-  more work for it: in `strict` 56% more matcher steps and constructor calls on the ground truths,
-  48% on the predictions and 138% on the training-data inputs (`real`: 8%, 15% and 73% more).
-  `effort=0`, the chain alone, no longer factors in `real` and `permissive`.
-- **A fractional power of `-0` is `+0`.** The evaluator computed `(-0)^(1/2)` with numpy's
-  `sqrt(-0) = -0`, so `1/x^(1/2)` was `-inf` at `x = -0` and `+inf` at `x = 0`; it now follows
-  IEEE `pow` (`+0`, and `+inf` for a negative exponent) on numpy arrays, torch tensors and plain
-  numbers. Integer powers keep their sign (`(-0)^3 = -0`).
+  that law and not by spelling. Factoring a sum under a division
+  takes the licence distributing the division needs, so in `strict` a sum that vanishes
+  on a region keeps its spelling.
+  `effort=0`, the chain alone, no longer factors in `permissive`.
+- **A power of a zero base takes numpy's values on every input type.** `pow` gives a zero base
+  under a finite non-integer exponent `+0` (`+inf` for a negative exponent) whatever the zero's
+  sign (`pow(-0, 1.5)` and `pow(-0, 1/3)` are `+0`, `pow(-0, -0.5)` is `+inf`), except at the
+  exponent `0.5`, where its value is numpy's `sqrt` (`pow(-0, 0.5)` is `-0`, so `1/x^(1/2)` is
+  `-inf` at `x = -0` and `+inf` at `x = 0`); integer powers keep their sign (`(-0)^3 = -0`). An
+  array of exponents gets the same values (0.14.7 gave `pow(-0, 0.5)` as `+0` there, and `-0` for
+  a plain number or a single exponent), and so do torch tensors.
 - **Answers read back as themselves, whatever the brackets.** Three canonical forms depended on
   the route that built them, so an answer could change on a second call: a product with more than
   six factors whose sign can move kept the orientation it arrived in (the cheapest orientation is
@@ -1858,12 +1833,10 @@ model predictions.
   over opposite sums, odd functions and odd roots, each in up to eleven spellings (four
   bracketings and the tagged bag for all; two division spellings, the inverse of a product, a
   chain of divisions and the tagged bag with `<div>` where the product has a divisor; a negation
-  for 72), no product in `strict` and `real` reaches two answers (0.14.7: 616), and none changes on
-  a second call at the same effort.
-  <!-- TO BE RE-MEASURED: the 1,653 generated products in permissive (0.14.7: 687 reach two
-       answers), measured before permissive became one walk. --> In `strict` and `real` no answer
-  changes on a second call on any of the three sets (0.14.7: 59 and 57 of the training-data
-  inputs, 4 ground truths, 31 predictions). The debug-build check that every intermediate state
+  for 72), no product in `strict` reaches two answers (0.14.7: 616), and none changes on
+  a second call at the same effort. In `strict` no answer changes on a second call on any of the
+  three sets wherever the allowance does not bind (0.14.7: 59 of the training-data inputs,
+  4 ground truths, 31 predictions). The debug-build check that every intermediate state
   reads back as itself printed in a spelling no caller receives; it now prints as the callers do
   and passes on all ground truths, predictions and training-data inputs in every mode.
 - **A fitted constant beside a sum keeps its family.** A product of a sum and a sum holding
@@ -1877,36 +1850,34 @@ model predictions.
 - **One strict standard for the rule judge and the constructors.** The strict constructors fill a NaN
   hole on a null set (`x1/x1` is `1`), and the rule judge now files a rule that does only that,
   at points the contract tolerates as null events, as realised in strict: `/ $0 $0 -> 1` is `core`
-  (served in every mode), not `real`. A NaN hole on positive measure, or at a point the contract
+  (a tier both modes serve; 0.14.7 filed it `real`). A NaN hole on positive measure, or at a point the contract
   does not tolerate, still keeps a rule out of strict.
   Overflow and underflow are the same kind of special case: strict promises the evaluator's value
   wherever nothing overflows or underflows. Where an operation overflows or underflows, the
-  constructors give the true value (`exp(x1)/exp(x1)` is `1`, `rootn(exp(800.5), 2)` is
-  `exp(1601/4)`), and the judge now accepts the true value at such a point as well as the
-  evaluator's: `rootn(exp(x0), 2) -> exp(x0/2)` and `exp(x0)/exp(x0) -> 1` are `core`, not
-  `real`. A pole is not an overflow (`atanh(1)` is infinite exactly) and an exact zero is not an
+  constructors may give the true value (`exp(x1)/exp(x1)` is `1`; a fully numeric part takes the
+  cheaper of the two, so `rootn(exp(800.5), 2)` is `inf`), and the judge now accepts the true value at such a point as well as the
+  evaluator's: `rootn(exp(x0), 2) -> exp(x0/2)` and `exp(x0)/exp(x0) -> 1` are `core` (0.14.7:
+  `real`). A pole is not an overflow (`atanh(1)` is infinite exactly) and an exact zero is not an
   underflow (`log(1)`). Every other point is compared as before, so a rule that gives neither
   value at a range event (`exp(1000) -> 5`) or disagrees where nothing leaves the range stays
   out of strict: `atanh(tanh(x0)) -> x0`, since `tanh` saturates inside the range (+inf against x0
-  from x0 = 19.06). `log(exp(x0)) -> x0`, 34 ULP apart at `x0 = 0.0137421`, where `exp` rounds
+  for x0 ≥ 19.0616). `log(exp(x0)) -> x0`, 34 ULP apart at `x0 = 0.0137421`, where `exp` rounds
   its argument into the neighbourhood of 1, holds in strict by its reading in kind: it is true in
   the reals, and float64 keeps both sides finite. The verdict counts the points read this way
   (`out_of_range`). The miner's own numeric check in strict applies the same standard: a row of
   its matrix where an operation of either side overflows or underflows is judged at high
   precision, where the two sides' true values must agree, and every other row is compared as
   before. Both read one definition of the event, the core's (`simplipy._core.range_event`), so
-  a strict mine mints `rootn(exp(x0), 2) -> exp(x0/2)`. The numeric check compares the other rows
+  a strict mine mints `rootn(exp(x0), 2) -> exp(x0/2)` (the published `strict` file holds
+  `rootn(exp(_0), 2) -> exp(_0/2)`). The numeric check compares the other rows
   of a pair without constants as strict reads them, within the mine's tolerances: a change of
   kind fails it, and a rounding of two finite values passes, so `log(exp(x0)) -> x0`, 34 apart,
-  passes it and a strict mine mints `log(exp(?0)) -> ?0`.
-- **Permissive keeps the sign of an infinity.** Its search distributed a product over a sum under
+  passes it; `strict` answers `log(exp(x1))` with `x1`.
+- **Permissive keeps the sign of an infinity.** In 0.14.7 its search distributed a product over a sum under
   permissive's "finite almost everywhere" licence even when a factor was an infinity:
   `-inf*(x1 - 1/2)` became `-inf*x1 + inf`, undefined wherever `x1 > 0`, and then `inf`, wrong for
   `x1 > 1/2` (`1 + tanh(inf*(x1 - 1/2))` became `0`). Distributing over an infinity now needs
-  certified finiteness, as in `strict` and `real`.
-  <!-- TO BE RE-MEASURED: wrong answers on the 3,008 fuzzed expressions (389 -> 0 when it
-       landed) and the changed training-data inputs whose answer holds an infinity, both
-       measured against the removed three-arm selection. -->
+  certified finiteness, as in `strict`.
 - **The tagged form writes every fraction as a bag.** `simplify` answers in the notation it was
   given and tells the tagged one by its bag delimiters. An answer whose bags all collapsed carried
   none, and a one-token fraction in it (`-25/4`, `pow x10 17/4`) re-read as the explicit notation
@@ -1918,121 +1889,95 @@ model predictions.
   (`<mul> -1 <div> x1 </mul>`, like `-2/x1`; 0.14.7 answered `neg inv x1`, which re-read as
   `/ -1 x1`), so every tagged answer reads back as itself. Explicit input is unchanged,
   `exp 1/2` included.
-- **The tagged form writes a reciprocal and a negative power as a quotient.** `simplify` answered
-  `1/x0` as `inv x0` and `x0^-3` as `pow x0 -3` in the tagged form, while `to_tagged` writes their
-  explicit spellings `inv x0` and `inv pow x0 3` as the bags `<mul> 1 <div> x0 </mul>` and
-  `<mul> 1 <div> pow x0 3 </mul>`, so one value had two tagged spellings. The core now writes
+- **The tagged form writes a reciprocal and a negative power as a quotient.** `to_tagged` writes
+  the explicit spellings `inv x0` and `inv pow x0 3` as the bags `<mul> 1 <div> x0 </mul>` and
+  `<mul> 1 <div> pow x0 3 </mul>`, and `simplify` writes its tagged answers the same way (0.14.7:
+  `inv x0` and `pow x0 -3`, a tagged answer without a bag). The core writes
   these bags wherever the quotient stands (`sin <mul> 1 <div> x0 </mul>`), the same member a
   product's `<div>` section holds, and a negated one keeps its coefficient
-  (`exp <mul> -1 <div> x0 </mul>`, as `to_tagged` writes `exp / -1 x0`). Explicit and infix
-  answers do not change. From tagged inputs (`to_tagged` of each row), the tagged answers that
-  hold an `inv` fall to none (srbf's ground truths: 965 in `strict`, 964 in `real` and 1,205 in
-  `permissive`; a tenth of the training-data inputs: 1,970, 1,983 and 2,314; a tenth of the
-  predictions: 1,011, 1,012 and 4,967), every one respelled at its price, and the tagged answers
-  that are `to_tagged` of the explicit answer rise from 4,317 to 5,307 of the 6,531 ground truths
-  in `strict` (`real`: 4,296 to 5,291, `permissive`: 4,126 to 5,394). No answer changes on a second
-  call, in either notation.
-- **Permissive is one walk.** `simplify(.., mode='permissive')` ran three arms (its two fold
-  disciplines and the `strict` chain) and chose between them by the price of internal states it did
-  not return: 0.14.7 returns 769 of the training-data inputs, 3,326 of srbf's predictions and 12
-  of its ground truths costlier than they came in, in permissive's own measure. It now runs one
-  walk, like every mode: its chain, then the search, in its own canon and rules. Its constructors never fold a
+  (`exp <mul> -1 <div> x0 </mul>`, as `to_tagged` writes `exp / -1 x0`).
+  From tagged inputs (`to_tagged` of each row), no tagged answer holds an
+  `inv` on srbf's ground truths, a tenth of the training-data inputs or a tenth of the
+  predictions, in either mode, and the tagged answer is `to_tagged` of the explicit answer for
+  5,288 of the 6,531 ground truths in `strict` and 5,331 in `permissive`. Wherever the allowance
+  does not bind, no answer changes on a second call, in either notation.
+- **Permissive is one walk.** In 0.14.7 `simplify(.., mode='permissive')` ran three arms (its two
+  fold disciplines and the `f64` chain) and chose between them by the price of internal states it
+  did not return. It now runs one walk, as `strict` does: its chain, then the search, in its own canon and rules. Its constructors never fold a
   transcendental, so a constructor identity sees the shape it reads (`atanh(tanh(30))` is `30`); its
   ground fold is a step of the chain, tried after the rules at each node and kept only where it is
-  cheaper (`asin(1e-8)` is `1e-8`, `rootn(exp(19.11787581094798), 2)` is `14170.787488305119`); its
+  cheaper (`asin(1e-8)` is `1e-8`, `rootn(exp(19.11787581094798), 2)` is `14170.787488305128`); its
   literals are exact and rounded once, where they land as an operand (`3*(1/3 + 1e-20)` is `1`, a
-  64-digit coefficient becomes its 17-digit float); and its search joins reciprocal sums (`c/(A*B)`,
+  64-digit coefficient becomes the shorter of the two doubles around it); and its search joins
+  reciprocal sums (`c/(A*B)`,
   held as `c * A^-1 * B^-1`, is also tried as `(A*B)^-1` and `(A/c)^-1` with the inside
-  distributed). So, as in every mode, its answer never prices above the input or above its answer
-  at a smaller `effort`, and a second call returns it unchanged: on srbf's 6,531 ground truths,
+  distributed). So, as in `strict`, its answer never prices above the input or above its answer
+  at a smaller `effort`, and wherever the allowance does not bind a second call returns it
+  unchanged: on srbf's 6,531 ground truths,
   a tenth of the training-data inputs (12,949) and of srbf's predictions (12,513) none prices above
-  its input and none changes on a second call. Against the three-arm selection it replaces, in
-  permissive's own measure, 323 ground truths get cheaper and 18 costlier, 790 training-data
-  inputs and 54, and 5,368 predictions and 552; it spends 3.3, 2.6 and 2.9 times `strict`'s work
-  units on these sets (the selection: 8.2, 5.9 and 10.6). Where `strict`'s answer prices below
-  permissive's in permissive's reading (14, 49 and 399 rows), the causes are a literal rounded
-  twice (rounded where it landed, then combined again, so one ulp off: on the predictions 454
-  answers print such a literal one digit longer and 634 one digit shorter than the selection's
-  single rounding), sign placement, `inf` beside a signed zero, and the search's walk order.
+  its input, and every answer a second call changes is one the allowance cut short.
+  It spends 1.75, 1.66 and 1.95 times `strict`'s work on these sets, in the meter's units (below).
+  Where `strict`'s answer prices below
+  permissive's in permissive's reading (91, 149 and 377 rows), the causes are a literal rounded
+  twice (rounded where it landed, then combined again, so one ulp off),
+  sign placement, `inf` beside a signed zero, a division by an exact zero, which `permissive`
+  reads as no value, and the search's walk order.
 - **One complexity measure per mode.** `complexity(e, mode=m)` prices `e` as mode `m` reads it:
   the modes accept different simplifications as true (`strict` follows the float evaluator, so
-  `atanh(tanh(x))` is not `x`; `real` follows exact arithmetic, so it is; `permissive` also what
-  holds only up to sign or domain, so `(x^2)^(1/2)` is `x`, where `strict` and `real` give `abs(x)`),
-  and each mode's `simplify` descends its own reading. So
-  `complexity(simplify(e, mode=m), mode=m) <= complexity(e, mode=m)` in every mode (no answer
+  `atanh(tanh(x))` is not `x`; `permissive` also what holds over the reals and what holds only
+  up to sign or domain, so `atanh(tanh(x))` is `x` and `(x^2)^(1/2)` is `x`, where `strict`
+  gives `abs(x)`), and each mode's `simplify` descends its own reading. So
+  `complexity(simplify(e, mode=m), mode=m) <= complexity(e, mode=m)` in both modes (no answer
   prices above its input on srbf's ground truths, its predictions and the training-data inputs in
-  `strict` and `real`, nor in `permissive` on the ground truths and a tenth of each other set), and
-  prices of different modes are not comparable. Before, `complexity()` read every expression the `strict` way, under which a `real` or
-  `permissive` answer could price above its input although its own mode made it cheaper. `strict` is
-  unchanged.
+  `strict`, nor in `permissive` on the ground truths and a tenth of each other set), and
+  prices of different modes are not comparable.
 - **The search runs until a round finds nothing.** `simplify()`'s default `effort` is now `None`
-  (`simplipy.DEFAULT_EFFORT`; it was 4): the exploration phase stops when a whole round of
+  (`simplipy.DEFAULT_EFFORT`; 4 in 0.14.7): the exploration phase stops when a whole round of
   expansions finds nothing cheaper (or where the call's work reaches its allowance,
   which the call reports), so wherever the allowance does not bind a second call has nothing left
   to continue. A cap counts
   every candidate tried over the whole expression, refused ones included, so the cap a search
   needs grows with the expression (one srbf prediction needs 5 candidates, a sum of 2 copies of it
-  10 and of 6 copies 30). Capped at 4 in this release, 1,632 of srbf's 125,127 model predictions
-  change on a second call in `strict` and in `real`. Uncapped, none does in `strict` and `real` (with
-  the canonical forms that read back as themselves, above). On the predictions no answer is
-  costlier than at cap 4, and 1,633 are cheaper, in `strict` and in `real`. The search is one walk: it tries the current
+  10 and of 6 copies 30). Capped at 4, 730 of srbf's 125,127 model predictions change on a
+  second call in `strict`. At the default, none does wherever the allowance does not bind (with
+  the canonical forms that read back as themselves, above). On the predictions 1,486 answers
+  are cheaper than at cap 4 in `strict`, and 6 are costlier, each one the allowance cut short.
+  The search is one walk: it tries the current
   answer's candidates cheapest whole expression first, steps to the first that ends cheaper, and
   stops when a whole round finds nothing. Each candidate's whole state is rebuilt through the
   canonical constructors and is not re-canonicalized in full before its descent. On srbf's
   predictions the uncapped search spends 15% more matcher steps and constructor calls than
-  `effort=4` in `strict` (16% in `real`). Every
-  internal caller that passes no `effort` (normalization, masking, mining, the verification
-  monitor, the promotion refund) follows the default. `effort=k` caps the search at `k`
-  candidates (a cap beyond 2^63 - 1 is none), the first `k` of that one walk; `effort=0` never enters the search, so the search change
-  leaves its answers byte-identical (pricing every number as written, below, changes some;
-  so do permissive's one walk, the canonical-form fixes above
-  and, in `real` and `permissive`, the refused common-factor rules). Code that
-  compares `DEFAULT_EFFORT` with an int now sees `None`.
+  `effort=4` in `strict`. Normalization and masking pass no `effort` and follow the default;
+  mining and the verification monitor pass `effort=UNBOUNDED`. `effort=k` caps the search at `k`
+  candidates (a cap beyond 2^63 - 1 is none), the first `k` of that one walk; `effort=0` never
+  enters the search. Code that compares `DEFAULT_EFFORT` with an int now sees `None`.
 - **The uncapped search ends at the first landed state it has already searched from.**
   After the search, the call lands its answer and descends it, and searches again only from a new
-  landed state. It used to end only where the landed state equalled the search's read-back
-  answer, which in `strict` never happens where the landing releases a sum the constructors
-  hold: such a call searched again from the same state until `max_passes` (48) stopped it, and
-  reported the `max_passes` cap. The search's own restarts follow the same rule. No answer changes
-  (srbf's ground truths, a tenth of its predictions and a tenth of the training-data inputs, in
-  both modes); such calls now end without a cap. srbf's 12 Friedman random-function ground truths
-  took 33 to 519 s each in `strict` and take 1 to 13 s, 32 to 44 times less.
+  landed state, so a landing that releases a sum the constructors hold does not search again
+  from the same state. The search's own restarts follow the same rule.
 - **Zero-set proofs are kept for the call, and across calls.** A simplify call keeps each
-  zero-set verdict it reaches and each witness search's verdict (in `strict` a call asked a third
-  to a half of its zero-set questions again, among them searches that run their budget out), and
-  the engine keeps zero-set verdicts across calls for spellings of its own tokens, as it keeps its
-  finiteness verdicts. No answer changes; seven of srbf's slowest predictions in `strict` (0.1 to
-  4.4 s each) take 7-81% less time (`71850` 110 ms -> 21 ms, `109400` 1.37 s -> 0.46 s,
-  `101490` 4.35 s -> 4.04 s).
+  zero-set verdict it reaches and each witness search's verdict, and every call but a default
+  one (below) also reads and keeps zero-set verdicts across calls for spellings of the engine's
+  own tokens, as it does its finiteness verdicts.
 - **The zero-set certificate reads sixteen small cells before it bisects.** A witness of
-  an entire function, one cell on which it is certainly nonzero, is now searched first among
-  sixteen cells of relative width 2^-20 at four scales of the search box, then by the bisection
-  as before. Either cell is the same proof; the small cells find the witnesses of functions
+  an entire function, one cell on which it is certainly nonzero, is searched first among
+  sixteen cells of relative width 2^-20 at four scales of the search box, then by bisection.
+  Either cell is the same proof; the small cells find the witnesses of functions
   whose enclosure over every wider cell holds 0 (`sin(x2^4)` far out, a derivative's sum of large
-  cancelling terms), where the bisection ran its 2,000 cells out. `strict` takes steps the
-  certificate licensed all along and had not found: 5 of srbf's answers change in `strict` and 1
-  in `permissive` (a tenth of the predictions; the ground truths and a tenth of the training
-  inputs keep theirs), 3 of them cheaper and 2 read at their new price by the old answer too.
-  `109400` takes 7.6 ms where it took 0.47 s, `102040` 24 ms (0.16 s), `82320` 0.14 s (0.78 s)
-  and `101490` 1.8 s (4.1 s).
+  cancelling terms), where the bisection alone runs its 2,000 cells out.
 - **The zero-set certificate does not search where no witness can exist.** Before it
   bisects, a witness search reads the expression as a polynomial with exact rational
   coefficients over its atoms; where the polynomial is zero (`0*x13*atanh(x15) + 0*x15`,
   `log(x1) - log(x1)`, a polynomial identity among a derivative's terms) every cell holds 0 or no
   number, and the search ends with the verdict its last cell would have given. A ground
-  expression is read on one cell, since every cell reads it alike. No answer changes; on srbf's
-  inputs that ran a witness search out, 401 of the 432 searches on such expressions now end at
-  once, and srbf's prediction `71850` takes 5 ms where it took 32 ms in `strict`.
+  expression is read on one cell, since every cell reads it alike.
 - **The zero-set certificate reads cells near the origin, and the domain's pieces their probe
   cells.** After the sixteen small cells, a witness search reads 104 cells near the origin
   (scales 16 to 4^-10) and 16 at it (scales 2^-50 to 2^-200); the identity theorem on a
   function's domain reads the sixteen and the near ones inside each of its pieces. Each cell is
   the same proof as a bisected one; they find the witnesses of `sin(11343013.5*x1)`,
   `cos(8e32*x1 - 24.85)` and `x2*x1 - (x2^(5/2) + x1*x2)`, which no cell the bisection reaches
-  holds. `strict` takes steps the certificate licensed all along: 4 of srbf's answers change in
-  `strict` (a tenth of the predictions), 2 of them cheaper and 2 spelled with a distribution the
-  certificate now licenses, and 3 of 8,000 masked priors. srbf's prediction `101490` takes 57 ms
-  where it took 2.3 s, `50260` 18 ms (0.11 s) and `17770` 0.12 s (0.25 s).
+  holds.
 - **A default call has a bounded amount of work.** `simplify`'s default
   (`effort=None`) may do only as much work as its input's size allows. Once that is spent the
   search stops, and a step that needs a proof the call has not finished is not taken, so that part
@@ -2047,54 +1992,45 @@ model predictions.
   accepted, as an `effort` cap does, a certificate asked past it refuses (fails closed), the walk
   takes no further step past the call's ceiling, and `return_status=True` reports the new cap
   `'allowance'`. The meter is a count, never a clock: a default call reads no certificate verdict
-  another call left (the engine's cross-call certificate caches serve the unbounded search only),
-  so its answer and its work are a function of its input alone, on every machine and whatever the
-  caches hold. On the time ECDF's prefix corpora the slowest default call takes 38 ms on the
-  reference machine (pred 39540 took 91 ms in `strict`, nearly all of it in zero-set certificates
-  the former unit did not count); srbf's 12 Friedman random functions take at most 0.43 s, their
-  answers unchanged. On srbf's census the allowance binds on 25 rows in `strict` and 134 in
-  `permissive`, and 14 and 78 answers come out longer (+276 and +2,384 bits in total), where the
-  unbounded search would have gone on. `effort=simplipy.UNBOUNDED` (`math.inf`) is the new name of
-  the unbounded search the default ran before; the mine's gates, verification, the promotion
-  refund, the monitor and the dominance check use it. `effort=k` keeps its meaning.
+  another call left (the engine's cross-call certificate caches serve every call but a default
+  one), so its answer and its work are a function of its input alone, on every machine and
+  whatever the caches hold. On the time ECDF's prefix corpora the slowest default call takes
+  38 ms on the reference machine; srbf's 12 Friedman random functions take at most 0.43 s. On
+  srbf's 6,531 ground truths and 125,127 predictions the allowance binds on 30 rows in `strict`
+  and 380 in `permissive`, and 7 and 190 answers come out longer than the unbounded search makes
+  them (+102 and +11,653 bits in total). `effort=simplipy.UNBOUNDED` (`math.inf`) names the
+  unbounded search; mining and the verification monitor use it. `effort=k` keeps its meaning.
 - **The zero-set certificate does not search a function that is NaN everywhere, or zero on a
   piece.** A ground part that is NaN, below operations that all carry NaN through
   (`x1 + acos(1.5707963267948966)`, `x10 + rootn(-1, 2)`), makes the function NaN at every point;
   and the domain's search reads the polynomial inside each of its pieces, each `abs(g)` read as
   g or -g by the piece's sign (`x1 + abs(x1)` is 0 where x1 < 0). No cell is a witness of either,
-  so the searches end at once with the verdict their cells would have given. No answer changes.
+  so the searches end at once with the verdict their cells would have given.
 - **Evidence of a root with a varying index is decided at once.** `rootn(a, n)` is finite
   only where its index is a nonzero integer; where the index is a nonconstant entire composition
   of the variables and constants (a bare `<constant>` among them), that is a null set, and the
-  evidence a constant collapse and the mint read now reads such a root as NaN. `rootn(c1, c2)`
-  keeps its spelling in `strict` (no evidence, as before) and takes 0.03 ms where its evidence
-  search ran its node budget out undecided (60-116 ms). Evidence that was undecided there is now
-  decided absent, which every reader of evidence treats alike; no answer changes.
+  evidence a constant collapse and the mint read reads such a root as NaN, and decides it at
+  once. `rootn(c1, c2)` keeps its spelling in `strict` (no evidence) and collapses to
+  `<constant>` in `permissive`.
 - **Faster products.** Building a product decides where its sign goes by pricing every
-  orientation of its sign-carrying factors. It now negates each such factor once instead of once
-  per orientation (each negation builds products of its own, so the waste compounded with
-  nesting), sums each orientation's price from per-factor prices, and remembers the prices of
-  numbers beyond 128 bits. Answers are byte-identical on every simplify input of flash-ansr's
-  training-data generator, srbf's ground truths and srbf's model predictions, in every mode. On
-  srbf's predictions `simplify` takes 40-45% less time than without this in `strict`.
-  <!-- TO BE RE-MEASURED: the permissive speed-up (about half the time, the slowest inputs about
-       5 times faster), measured against the removed three-arm selection. -->
+  orientation of its sign-carrying factors. It negates each such factor once, sums each
+  orientation's price from per-factor prices, and remembers the prices of numbers beyond
+  128 bits.
 - **Every number is priced as it is written.** The measure (`complexity`, and the ordering every
   simplification follows) prices a literal by its own exact spelling, the one the answer prints:
   a long exact number costs its digits. `strict` and `permissive` admit a number only where its
   numerator and denominator are at most 2^1022 and hold any other value in pieces
   (`1.2345678901234567e-305` as written, its quotient by `9.876543210987654e-10` as that literal
   times a number), which cost at most what the one number costs; only a literal beyond the
-  1,100-bit cap keeps its print's price. Each mode writes such a value as its double where that
-  is cheaper, as it writes every number (the quotient is `1.2499999886093752e-296` in `strict`,
-  float64's quotient of the two doubles). A mode that may write a cheaper value of a number
+  1,100-bit cap keeps its print's price
+  (`1.2345678901234567e-305/9.876543210987654e-10*x1` is
+  `1012499999.8860939*1.2345678901234567e-305*x1` in `strict`). A mode that may write a cheaper
+  value of a number
   writes it where the number lands: `strict` float64's value (a literal at the double float64
   reads it as, a number made from literals at that operation on their doubles, exact and rounded
   once), `permissive` the shorter of the two doubles around the exact value, each only where
   that is the cheaper spelling. `0.3333333333333333` costs its 16 digits and `1/3` less.
-  <!-- TO BE RE-MEASURED: the permissive share of changed answers and their printed length
-       (34% of the predictions, 7% shorter; 2.6% of the training-data inputs, 4% shorter),
-       measured against the removed three-arm selection. --> The measure fingerprint gains two probes, a long literal and a value held in pieces, and
+  The measure fingerprint gains two probes, a long literal and a value held in pieces, and
   compound probes priced in each mode's own reading. Every rule file gets its own provenance sidecar, and loading compares each sidecar
   present probe by probe: it warns, naming the probes, when a recorded probe now prices
   differently, and a probe the sidecar does not record is not a mismatch. The published
@@ -2102,76 +2038,66 @@ model predictions.
 - **`strict` rounds a product or a sum of literals once.** A coefficient or a constant term made
   from literals is written, where the decimal is cheaper than the exact value, as the double
   nearest the exact operation on the literals' doubles: the real value of what float64 reads,
-  which `strict` admits. It was float64's product taken one rounding at a time in the order the
-  literals are combined, which for three or more literals can land a unit or two in the last
-  place from both that double and float64's value in the order written:
-  `x0*(1/89875517873681764)*(1/8.854e-12)*(1/1.380649e-23)` is `91019782591670690*x0` (it was
-  `91019782591670700*x0`). `permissive` writes, as before, the shorter of the two doubles around
-  the exact value. On srbf's ground truths, a tenth of the training-data inputs and a tenth of the
-  predictions, 249 `strict` answers change, by +81 bits in all (75 cheaper, 95 at an equal price, 79
-  dearer); `permissive`'s answers do not change.
+  which `strict` admits. For three or more literals that can be a unit in the last place from
+  float64's value in the order written:
+  `x0*(1/89875517873681764)*(1/8.854e-12)*(1/1.380649e-23)` is `91019782591670700*x0`, where
+  float64 in the order written gives 91019782591670690. `permissive` writes the shorter of the two
+  doubles around the exact value.
 - **Exact numbers beyond 128 bits.** A literal is an exact rational whose numerator and
-  denominator have at most 1,100 bits each (every float64's shortest spelling fits); before, a
+  denominator have at most 1,100 bits each (every float64's shortest spelling fits); in 0.14.7 a
   number left the exact form at 128 bits and became an opaque symbol. Literal arithmetic now folds
-  where it used to stay apart: `x1*1e-40*3` is one coefficient, `3e-40*x1 - x1*1e-40*3` is `0`,
+  where 0.14.7 kept it apart: `x1*1e-40*3` is one coefficient, `3e-40*x1 - x1*1e-40*3` is `0`,
   and the Larmor denominator `6*3.1415926535897*8.854e-12*(2.99792458e8)^3` is one number. A
-  result beyond the cap keeps its pieces (`2^1100*x1` stays a power). Answers carry these numbers
-  exactly, every significant digit included (`x1*1.602176634e-19*1.602176634e-19` is
-  `2.566969966535569956e-38*x1`), in `strict` and `real`; `permissive` rounds a literal once, to its
-  float, where it lands (`2.56696996653557e-38*x1`). A number prints positionally from 0.0001 up to 10^16 and as
+  result beyond the cap keeps its pieces in `permissive` (`2^1100*x1` stays a power); `strict`
+  writes float64's value of it (`inf*x1`). Each mode writes a number made from literals where it
+  lands, `strict` as float64's value (`x1*1.602176634e-19*1.602176634e-19` is
+  `2.5669699665355694e-38*x1`) and `permissive` as the shorter of the two doubles around it
+  (`2.56696996653557e-38*x1`). A number prints positionally from 0.0001 up to 10^16 and as
   `<mantissa>e<exponent>` outside that range where that is shorter, Python's float notation
   applied to exact values, in the list, tagged and text answers alike: `x1*1e-300` comes back as
   written, `x1*1e-150*1e-150` as `1e-300*x1`, `x1*1e10*1e10` as `1e20*x1` and `x1*1e-5` as
   `1e-5*x1` (0.14.7: `1e-150^2*x1`, `100000000000000000000*x1` and `0.00001*x1`), while `1000`,
-  `0.001` and `12345678901234567890` keep their digits. The measure prices such a number at most
+  `0.001` and, in `strict`, `12345678901234567890` keep their digits (`permissive` writes the
+  shorter double, `12345678901234570000`). The measure prices such a number at most
   like the float it reads as (above).
 - **strict mode holds a number only where float64 can.** In `mode='strict'` (and `permissive`) a
   number's numerator and denominator must both be at most 2^1022, so the number and its reciprocal
   are normal float64 values; any other literal stays as written (`1e308`, `1e400`, the subnormal
-  `5e-324`), as before. `real` mode holds everything within the cap: `x1 + 1e308 + 1e308` is
-  `x1 + 2e308` there and `2*1e308 + x1` in strict mode. Two more strict readings follow the evaluator:
+  `5e-324`), as before, while a fully numeric part that overflows is float64's infinity where
+  that is cheaper (`x1 + 1e308 + 1e308` is `inf` in strict mode and `2*1e308 + x1` in
+  `permissive`). Two more strict readings follow the evaluator:
   an integer beyond 2^53 is the double nearest to it, an even integer (`(-1)^9007199254740993` is
   1 and `(-inf)^10000000000000000001` is +inf, as float64 gives them, and `x1^(2^53)*x1` is not
   merged: the evaluator reads 2^53 + 1 as 2^53), and a literal the evaluator reads as inf
-  or as 0 is neither certainly finite nor certainly nonzero (`0*1e400` and `1e400/1e400` stay;
-  the evaluator gives NaN). `real` keeps exact parity and finiteness.
+  or as 0 is neither certainly finite nor certainly nonzero to a certificate, while a fully
+  numeric part takes a range event's true value where that is cheaper (`0*1e400` is `0` and
+  `1e400/1e400` is `1`, where the evaluator gives NaN). `permissive` keeps exact parity: `(-1)^9007199254740993` is `-1`
+  there.
 - **Literal bags fold to a canonical partition.** The literals of a product or sum, the
   coefficients of one like term and the exponents of one like base fold pairwise until no two of
-  them fold, so each such group re-reads to itself where a fold is refused. The old one-pass fold left
-  pieces the next call merged (also in 0.14.7: `10/((250000000/1571)/(pi*pi*x3))` with pi written
-  out needed two calls). `<constant>` and the infinities absorb the pieces a refused fold keeps,
-  and a fraction beyond 128 bits stays together (`p/q` in the text answer,
-  `<mul> p <div> q </mul>` in the tagged list answer, its own `/ p q` in the explicit list answer)
-  instead of being split across a product (the evaluator multiplied a 300-digit numerator in
-  before dividing and overflowed).
+  them fold, so each such group re-reads to itself where a fold is refused. 0.14.7's one-pass fold
+  left pieces the next call merged (`10/((250000000/1571)/(pi*pi*x3))` with pi written out needed
+  two calls; it is now `6.284e-5*pi^2*x3` in one). `<constant>` and the infinities absorb the pieces a refused fold keeps,
+  and a fraction beyond 128 bits stays one number instead of being split across a product
+  (`x1*p/q` with `p = 3^200` and `q = 7^150` written out is `4.566094987608383e-32*x1`).
 - **A term's coefficient is all of its literals.** Where a fold is refused (`1e300*1e300` has
   more than 1,100 bits, and is beyond float64 in `strict`), a product keeps both literals, and the
   coefficient of the term is now both of them. Like terms of one such coefficient collect and
   cancel (`1e300*1e300*x1 - 1e300*1e300*x1` is `0`, and `2*1e300*1e300*x1 - 1e300*1e300*x1` is
-  `1e300*1e300*x1`; both stayed as written), a sum scales by it as by one number
-  (`1e300*1e300*(x1 + x2) + x3` is `1e300*1e300*x1 + 1e300*1e300*x2 + x3`), and no literal of it
-  is a factor it shares with a term of one literal. Only the first literal was the coefficient,
-  the others part of the term, so which terms collected depended on which ones a construction
-  saw together, and an answer could change on a second call (also in 0.14.7, at 128 bits):
-  `-1e300*1e300*x1 - 1e300*1e300*x2` gave `-1e300*(1e300*x1 + 1e300*x2)`, whose second call
-  gave `-1*1e300*1e300*(x1 + x2)`; the answer is now `-1e300*1e300*(x1 + x2)`. A negative such
+  `1e300*1e300*x1`), a sum scales by it as by one number
+  (`1e300*1e300*(x1 + x2) + x3` is `x3 + 1e300*1e300*(x1 + x2)`, as `3*(x1 + x2) + x3` is
+  `x3 + 3*(x1 + x2)`), and no literal of it
+  is a factor it shares with a term of one literal: `-1e300*1e300*x1 - 1e300*1e300*x2` is
+  `-1e300*1e300*(x1 + x2)`. A negative such
   coefficient writes its sign on its smallest literal, as a single number carries its own sign,
   in every notation: `-1e300*1e300*x1` in the text answer, `* -1e300 * 1e300 x1` in the explicit
-  list and `<mul> -1e300 1e300 x1 </mul>` in the tagged list (it was a separate `-1`, `neg` in
-  the explicit list, priced as a sign either way). On 20,000 random sums of products of
-  literals at the cap and float64 boundaries no answer changes on a second call in any mode
-  with the search off (before: 80 in `strict`, 39 in `real`, 81 in `permissive`), nor on 6,000 at
-  the default effort (before: 2, 4, 3). srbf's ground truths, a tenth of its predictions and a
-  tenth of the T8.1 training inputs keep their answers in every mode, except one prediction in
-  `real` whose terms change order at the same price, and none changes on a second call.
-- **What the wider range moves.** Against the same code at 128 bits: none of the 400 corpus
-  rows; 23 of srbf's 6,531 ground truths, all by literal arithmetic the 128-bit limit refused
-  (two of them are coefficient sums that then allow a distribution), their values equal to 1e-15. srbf's judge sees a few more
-  recoveries and loses none: in a sample of 6,000 result rows whose answers move, 6 verdicts go
-  from not recovered to recovered, where a truth's or a prediction's coefficients now fold to the
-  same form (`3.097*x2 + 0.966*14.68*x2` becomes one coefficient). The `real` and `permissive` rule
-  sets of acj-5-4-llm serve 42 fewer rules (`(+-0.1)^n -> 1e-n` for n >= 40): the constructor now
-  computes them, and the load drops a rule whose two sides the constructors already make equal. A mode's rules are
+  list and `<mul> -1e300 1e300 x1 </mul>` in the tagged list. On 20,000 random sums of products
+  of literals at the cap and float64 boundaries no answer changes on a second call in either mode
+  with the search off, nor on 6,000 at the default effort.
+- **What the wider range moves.** Literal arithmetic beyond 128 bits folds, so a truth's or a
+  prediction's coefficients can fold to one form (`3.097*x2 + 0.966*14.68*x2` is
+  `17.27788*x2`). The constructor computes `(±0.1)^n` for n ≥ 40, and the load drops a rule whose
+  two sides the constructors already make equal. A mode's rules are
   read in that mode's number domain, whichever mode asks for them first. The verification
   instruments fold only within the engine's cap and refuse oversized spellings before building
   them.
@@ -2194,12 +2120,10 @@ model predictions.
   `1e40` still brackets, as its nearest float64 is not 10^40). The mining oracles read a fraction token instead
   of failing on it (`utils.literal_float`), and the contract judge refuses an oversized spelling
   (`1e999999999`, more than 4,300 digits) before building it and reads a value beyond float64's
-  range as `inf` in its deployed lane (it skipped the deployed check for such a rule).
-  Canonical forms move only where a literal is beyond i128, because the kernel now
-  certifies such literals: a fraction token behaves like its decimal spelling. The contract
-  judge kills none of the moved forms; the underflow folds among them (`log(-1/10^400)` is
-  NaN) get the verdict the decimal `log(-1e-400)` already gets. Some moves undo a wrong fold:
-  `pow(-2, (3*2^200)/3)` is (-2)^(2^200), which is finite, and used to fold to NaN.
+  range as `inf` in its deployed lane. A fraction token behaves like its decimal spelling:
+  `log(-1/10^400)` is `-inf` in `strict` (float64 reads the argument as -0) and NaN in
+  `permissive`, as `log(-1e-400)` is, and `pow(-2, (3*2^200)/3)` is (-2)^(2^200) in
+  `permissive` and float64's `inf` in `strict` (0.14.7 folded it to NaN).
 - **Integer questions at any size.** The number type holds big integers on num-bigint (MIT OR
   Apache-2.0). Integer questions ("is this an integer, odd, negative?") no longer go through a
   128-bit value, which would read an integer beyond 128 bits as "not an integer" at four sites (a
@@ -2208,9 +2132,9 @@ model predictions.
   power).
 - **Exact literals are read as their nearest float.** The deployed evaluator reads a literal
   correctly rounded (Python's `float()` of a decimal, `int / int` for a fraction), but two
-  engine paths computed `float(p) / float(q)`, which is an ulp or two off once `p` or `q` leaves
-  53 bits. The strict fold of a ground function evaluated there, and the function amplified the
-  slip: `sin(91618929858.17857)` folded to `-0.9807961394411915` instead of the evaluator's
+  engine paths of 0.14.7 computed `float(p) / float(q)`, which is an ulp or two off once `p` or
+  `q` leaves 53 bits. The `f64` fold of a ground function evaluated there, and the function
+  amplified the slip: `sin(91618929858.17857)` folded to `-0.9807961394411915` instead of the evaluator's
   `-0.9807991153359534`. The fold now reads the nearest float, through the same system libm
   kernels as the evaluator (Rust's own `atanh` drifts from libm near the domain edges). The
   numeric leaf reader did the same for a one-token fraction, and the interval kernel bracketed
@@ -2228,22 +2152,22 @@ model predictions.
   numerals reach the number readers. The masking predicate
   `is_numeric_string` used to disagree with the readers both ways: `1E6`, `+5` and `2.5E-4` were
   read as numbers but never masked, while `e5`, `1e-5e` and `1/0` were masked as numbers no reader
-  evaluates. Folding `neg` into a literal turns a leading `+` into `-` (`neg +5` is `-5`; it was
-  `-+5`). A token that starts like a number but is not a numeral (`1/0`, `1/6.28`, `0.5/3`,
+  evaluates. Folding `neg` into a literal turns a leading `+` into `-` (`neg +5` is `-5`). A
+  token that starts like a number but is not a numeral (`1/0`, `1/6.28`, `0.5/3`,
   `--5`, `-+5`, `1e5.5`, `1/-3`, `2x`) is now refused at every boundary, like the reserved
-  numeric spellings (`inf`, `1_000`, `0x10`). Before, it became a free symbol (`1/0 - 1/0` simplified to `0`), or was
+  numeric spellings (`inf`, `1_000`, `0x10`). In 0.14.7 it became a free symbol (`1/0 - 1/0` simplified to `0`), or was
   read as something else (`-+5` as -5, `1/-3` as -1/3), and the tagged form, which skips the
-  arity check, split `--5` into `-1 -5`. These refusals are for token lists, which are expected
+  arity check, read `--5` as 5 (`<add> x1 --5 </add>` was `<add> x1 <sub> -5 </add>`). These refusals are for token lists, which are expected
   well formed; infix text is read as written (`1/6.28` is a division there).
 - **Infix reads implicit multiplication.** After a number or a closing parenthesis, a name, an
   opening parenthesis or (after a parenthesis) a number multiplies: `2x0` is `2*x0`, `0x10` is
   `0*x10`, `2(x0 + 1)` is `2*(x0 + 1)`, `(a)(b)` is `(a)*(b)`, `2pi` is `2*pi`. The product has
-  the precedence of `*`, so `1/2x0` is `(1/2)*x0` and `2^3x0` is `(2^3)*x0`. Before, these
+  the precedence of `*`, so `1/2x0` is `(1/2)*x0` and `2^3x0` is `(2^3)*x0`. In 0.14.7 these
   inputs were malformed. A name before a parenthesis stays a call, known or not
   (`read_infix('sqrt(x0)')` is still `sqrt x0`); a number before a name that starts with `_` is Python's digit grouping, not a
   product (`1_000` stays malformed); and a character the tokenizer drops never becomes a product
   (`x1 $ x2` stays malformed).
-- **Infix: whitespace separates tokens.** Spaces used to be removed before reading, so
+- **Infix: whitespace separates tokens.** 0.14.7 removed spaces before reading, so
   `sin x0` became the name `sinx0`, `x0 x1` the name `x0x1` and `2 3` the number 23; a tab
   instead kept tokens apart. Now every whitespace character separates tokens, and a product
   forms across it as across touching tokens (`2 x0` is `2*x0`, `2\tx0` too).
@@ -2251,17 +2175,17 @@ model predictions.
     Its argument takes powers and signs; products, quotients and sums apply to its result:
     `sin x0^2` is `sin(x0^2)`, `log x0 / 2` is `log(x0)/2`, `sin -x0` is `sin(-x0)`, and
     `sin cos x0` is `sin(cos(x0))`. A minus sign right after a function also starts its
-    argument, so `sin-x0` is `sin(-x0)`; it used to read `-sin(x0)`. A name before a
+    argument, so `sin-x0` is `sin(-x0)`; 0.14.7 read `-sin(x0)`. A name before a
     parenthesis stays a call (`sin (x0)^2` is `sin(x0)^2`).
   - Two joins remain, because the text can mean only one thing: `x0 * * 2` is `x0**2`, and
     an exponent part after a number joins it (`1 e-5` is `1e-5`). `1e` is no numeral, so
     `1e -5` is `1*e - 5`.
   - Any other two operands with only whitespace between them raise `ValueError`: `x0 x1`,
-    `x 1`, `2 3`, `1 000`, `sin x0 x1`, and an undeclared function such as `sqrt x0`. So does
+    `x 1`, `2 3`, `1 000`, `sin x0 x1`, and an undeclared function such as `foo x0`. So does
     an implicit product inside the argument of a function without parentheses, which is
     ambiguous: `sin 2x0` could be `sin(2*x0)` or `sin(2)*x0`. Every entry point that reads
     infix text raises (`read_infix`, `infix_to_prefix`, `simplify`, `to_prefix`, `to_infix`,
-    `to_tagged`, `complexity`, `mask`), and `is_valid` returns `False`. Before,
+    `to_tagged`, `complexity`, `mask`), and `is_valid` returns `False`. In 0.14.7
     `to_prefix('x0 x1')` returned the name `x0x1`.
 
   No real string has whitespace in a position these rules change: none of 12.9 million
@@ -2273,22 +2197,21 @@ model predictions.
   and its sidecar said `"final": true`. It now says `"final": false` and `"interrupted": true`,
   and keeps the last completed source length.
 - **In the infix answer, a fraction with no finite decimal can print as an integer over a
-  decimal.** Every literal is its exact rational value, so `1/(2*3.141592653589793)` folds to
-  500000000000000 / 3141592653589793 and printed as exactly that: correct, but nothing a reader
-  recognises. A decimal is as exact as an integer, so the infix text now moves the numerator's
-  factors 2 and 5 into the denominator, which then terminates, and prints
-  `1/6.283185307179586` (Feynman's `3/(20*3.141592653589793)`: `3/62.83185307179586`). The spelling needs a
+  decimal.** Every literal is its exact rational value, so `x1*500000000000000/3141592653589793`
+  holds a fraction with no finite decimal: correct, but nothing a reader recognises. A decimal
+  is as exact as an integer, so the infix text moves the numerator's factors 2 and 5 into the
+  denominator, which then terminates, and prints `x1/6.283185307179586`. The spelling needs a
   numerator with a factor 2 or 5 and is used where it is strictly shorter than the two
-  integers, outside exponents: `1/2`, `2/3`, `5/8` and `1/3` keep their fractions, an exponent
-  keeps the fraction (`x0^(500000000000000/3141592653589793)`), and the first value that moves
-  is 100/101 (`1/1.01`). The state, `complexity()`,
-  the measure and every rewrite are unchanged, and the text re-parses to the same state. The
+  integers: `1/2`, `2/3`, `5/8` and `1/3` keep their fractions, an exponent moves too
+  (`x0^(500000000000000/3141592653589793)` is `x0^(1/6.283185307179586)`), and the first value
+  that moves is 100/101 (`1/1.01`). A literal the recognition list reads as a multiple of π
+  prints with `pi` instead: `1/(2*3.141592653589793)` is `1/2/pi`. The spelling is the infix
+  text's alone: the state, `complexity()`, the measure and every rewrite read the exact
+  fraction, and the text re-parses to the same state. The
   token answers (explicit prefix and tagged) do not use this spelling: the engine
   prints states in the explicit form and reads them back (certificates, folds, served rules,
   the mining judge), and callers mask and compare token answers, so a spelling chosen for a
-  reader stays out of them. Measured when it landed: the infix spelling changes no token answer,
-  and 57 of the infix answers for srbf's 6,531 ground truths and the 400-row corpus change (the
-  entries above change token answers for their own reasons).
+  reader stays out of them.
 - **An artifact names the versions that serve it.** A config may carry `requires_simplipy`, a
   PEP 440 specifier; a simplipy version outside it refuses to load the artifact with
   `IncompatibleArtifactError` and names the pin to install. The miner records the specifier for
@@ -2297,8 +2220,9 @@ model predictions.
   it precedes; a config without the key loads as before. `packaging` is now a declared
   dependency (it was already installed through `huggingface_hub`).
 
-- **Each rule file is mined in its own mode.** `find_rules` mines `rules_strict.json`,
-  `rules_real.json` and `rules_permissive.json` each in its own mode: the mode's reading of
+- **Each rule file is mined in its own mode.** `find_rules` mines the `strict` file at the path
+  it is given (`rules.json` in the published engines) and its `_permissive` sibling
+  (`rules_permissive.json`), each in its own mode: the mode's reading of
   a source, its own answer as the mark to beat, its numerics, its serve ordering for the
   covered prune and the deduplication, and its licence for the judge's tier. The contract
   judge decides per length, inside the scan: a pick whose tier the mode does not license is
@@ -2310,13 +2234,13 @@ model predictions.
   prune also asks the non-finite instances every slot binds there, so the file keeps
   `$0 / $0 → 1` (`inf/inf` is `1`, not `nan`).
 - **The permissive mine is offered the strict file.** Permissive includes strict, so every strict rule
-  holds there too, and its answer must never cost more than strict's; a per-mode mine finds only
+  holds there too, but a per-mode mine finds only
   what its own scan reaches. The permissive file is mined last, and every rule of the finished
   strict file runs through its proposal lane: certified by permissive's own acceptance, it enters
   only where permissive's answer is not already as low. A rule is offered at permissive's
   reading of its left side wherever its spelling would not match there: permissive reads a
-  ground pole as its infinity before any rule fires, so `atan2(C, atanh(-1)) -> C` is offered
-  as `atan2(C, -inf) -> C`. The permissive sidecar pins the file (`offered`: name, sha256 and
+  ground pole as its infinity before any rule fires, so a strict `atan2(C, atanh(-1)) -> C`
+  would be offered as `atan2(C, -inf) -> C`. The permissive sidecar pins the file (`offered`: name, sha256 and
   count, the lane's outcomes, and every offered rule that did not read `already_covered`), and
   `verify-mine` checks the pin (gate `offered`) and that the permissive file covers the strict
   file (gate `covers_strict`). `find_rules(offer_final_rules=False)` (config key
@@ -2348,27 +2272,23 @@ model predictions.
   processes. `simplipy verify-mine` takes `--judge-processes`.
 - **A constant collapse owes a witness only where its source is defined.** A `<constant>` is
   fitted, and a value that makes the source NaN or infinite is never the fit, so the judge
-  licenses `acos(c) -> c_t` from |c| <= 1 alone. Sort promotion refused a collapse at the first
+  licenses `acos(c) -> c_t` from |c| <= 1 alone. 0.14.7's sort promotion refused a collapse at the first
   probed constant where its source was NaN or infinite, so licensed rules never reached a file:
   `atanh(cos(c)) -> c_t` (infinite where cos(c) = +-1), `log(abs(c)) -> c_t`,
-  `x*log(c) -> c_t*x` and `max(x, acos(c)) -> max(c_t, x)`, and with them `strict` left
-  `atan(atanh(tanh(c)))` at `atan(atanh(c))`; it now reduces it to `c_t`. On the reduced
-  length-4 mine the `strict` and `real` files gain 139 rules each and `permissive` 24. The judge,
+  `x*log(c) -> c_t*x` and `max(x, acos(c)) -> max(c_t, x)`, and with them `f64` left
+  `atan(atanh(tanh(c)))` at `atan(atanh(c))`; it now reduces it to `c_t`. The judge,
   the sort ladder's ground tier and its witness bar now read one definition of "the source is
   defined" (finite, the rule the evidence gate counts rows by); a source defined at no constant
   (`log(-cosh(c))`) still gets no rule.
-- **Sort promotion is deterministic.** A rule's sort depended on random draws from one
+- **Sort promotion is deterministic.** In 0.14.7 a rule's sort depended on random draws from one
   stream shared by the whole pass, so on where the stream stood when the rule's turn came,
   and on whether a draw fell where float64 rounds too coarsely to decide: `atan(sinh(x)) ->
-  asin(tanh(x))` passed the `!` bar on 4 of 12 seeds and shipped at `?` otherwise. Its exact
-  arbiter re-judged every valuation, and the `1e20` probe needs 10^20 digits, so it never
-  overturned anything. Every bar now judges fixed valuations (the atoms, a fixed set of generic
-  points that includes float64's hard points: `tanh` within or at its rounding of 1, at
-  `x = 17.5, 18.5, 19.5`, and `exp` either side of overflow, at `x = 709.5, 710.5`), and the
-  arbiter decides exactly the finite valuations float64 left open, in the `_` and `!` bars
-  alike. So `atan(sinh(x)) -> asin(tanh(x))` and `sin(acos(tanh(x))) -> 1/cosh(x)` ship at `_`
-  in `real` and `permissive`, and a mine's rules promoted in any order get the same sorts (they
-  got four different files in four orders).
+  asin(tanh(x))` passed the `!` bar on 4 of 12 seeds and shipped at `?` otherwise. Promotion
+  now has no evaluator or probe list of its own: each rung (the rule with every slot respelled
+  at one sort) asks the contract judge for its licence in the rule's mode
+  (`simplipy.verify.licensed`), so a mine's rules promoted in any order get the same sorts.
+  `atan(sinh(x)) -> asin(tanh(x))` and `sin(acos(tanh(x))) -> 1/cosh(x)` ship at `_` in
+  `permissive`.
 - **A source's evidence is decided from its domain, not from a count of sampled rows.** A mine
   certifies a rewrite on the rows where the source is finite, so a source finite only on a null
   set (`asin(cosh(x))`, finite at 0 alone) gets no rule. Whether a source had evidence was a
@@ -2385,40 +2305,31 @@ model predictions.
   missing rows are drawn from the certified cells, by a stream the seed fixes, and judged with
   the rest. `abs(atanh(acos(x))) -> atanh(acos(x))`, finite for x in (cos 1, 1] (15 rows of
   512), is mined now.
-- **A high-precision refutation needs converged values.** `real` and `permissive` re-judge an
-  strict near miss at 1024 and 2048 bits. A row whose values still moved between the two was taken
-  as a refutation: `tanh(x)` is exactly -1 at both precisions once x < -710, so
-  `sin(acos(tanh(x)))` read the residue of `sin(pi)` against `1/cosh(x)` ~ 1e-407 at x = -937,
-  and `sin(acos(tanh(x))) -> 1/cosh(x)` was mined only when the matrices held no row below
-  -700 (one variable at seed 42, none at seed 7). Such a row is now judged again at 4096 and
-  8192 bits, the precision the mine's range (|x| <= 1e3) needs, by the same rule; a converged
-  false row (`exp(sinh(-5)) -> 0`) is refuted at 2048 bits as before. With these two changes the
-  reduced length-4 mines at seeds 42 and 7 write byte-identical files in all three modes, and
-  the files gain 16 `strict` rules, 7 `real` and 6 `permissive` (`cos(asin(tanh(x))) ->
-  1/cosh(x)` among them) and lose none that is not served by the rest.
+- **A high-precision refutation needs a resolved row.** `permissive` re-judges a strict near
+  miss row by row as the contract judge reads a point: at 50 digits, then at a precision scaled
+  to the row's operands, then at 250 digits or more, a row a rung cannot resolve read again a
+  rung higher; a row no rung resolves is decided by the saturation rule where it applies, and
+  otherwise says nothing, as the judge skips a point it cannot resolve. In 0.14.7 a failure at
+  1024 and at 2048 bits refuted a rule, and `tanh(x)` is exactly -1 at both precisions once
+  x < -710, so `sin(acos(tanh(x)))` read the residue of `sin(pi)` against `1/cosh(x)` ~ 1e-407 at
+  x = -937 and refuted `sin(acos(tanh(x))) -> 1/cosh(x)`, which the published `permissive` file
+  holds. A false row that resolves (`exp(sinh(-5)) -> 0`) is refuted.
 - **A source without evidence is not scanned.** The evidence decision is the source's, the
   same for every candidate, but it was read at the end of each candidate's judgment, after its
   constant fits, domain gates and high-precision rescues, so a source finite nowhere
   (`log(-cosh(x))`) was judged against the whole library to be refused by every candidate. It
-  is now read once, before the source's context is built, and such a source returns at once;
-  the files are unchanged. On the reduced length-4 mine about 14% of the scanned sources have
-  no evidence and held a quarter of the length-4 scan's time; the mine ran in 3232 s instead
-  of 4258 s (4 threads).
-- **Mining fits fewer constants, with the same verdicts.** Fitting candidates' constants is most
-  of a mine's time, and nearly every fit fails. Three changes cut that work and leave every
-  verdict, so every mined file, unchanged. A source with constants stops its scan at its mark:
+  is now read once, before the source's context is built, and such a source returns at once.
+- **Mining skips constant fits whose verdict is known.** Fitting candidates' constants is most
+  of a mine's time, and nearly every fit fails. A source with constants stops its scan at its mark:
   beyond it the scan keeps only candidates whose slot may resolve to a cheaper literal, and no
   slot of such a source resolves. Permissive's float64 lane reads the fit permissive's own lane
   made at an instance where the two fit on bit-identical rows and values, instead of fitting
   again: a fit is a function of the candidate, the rows, the instance's values and its seed, and
   the seed is the instance's in either lane. And each restart of a fit gates the constants its
-  solve returns on the values the solve computed there. On slices of the 0.15 mines (480 classes
-  each, the old and the new scan run at once on one machine) a class takes 3.24 CPU seconds
-  instead of 4.76 in permissive at length 4, 5.73 instead of 8.21 at length 5, and in strict
-  2.97 instead of 3.21 at length 4 and 3.09 instead of 3.42 at length 5. The sidecar's
+  solve returns on the values the solve computed there. The sidecar's
   `soundness.interval_undecided` counters count the fail-closed refusals of the certifications a
-  mine attempts, not of the candidates it scans: a mine no longer certifies a candidate above the
-  mark of a source with constants, and counts fewer than before.
+  mine attempts, not of the candidates it scans: a mine does not certify a candidate above the
+  mark of a source with constants.
 - **Slow operators stay with their family.** An operator's spec may name its `family` (the
   operators it is a variant or sibling of; one without is a family of its own) and declare it
   `slow: true`. A rule brings a slow operator into its right side only where its left side holds
@@ -2440,11 +2351,7 @@ model predictions.
   with a rule that mentions an unmined operator (gate `unmined`). The 0.15 mines leave out `erfc`,
   whose spelling `1 - erf(u)` loses its digits from about u = 6 (so `1 - erf(x0)` stays as
   written), and `harmonic`, which no expression over the other operators spells; `erf` stays
-  mined. With the slow Bessel functions, this takes a class of the 0.15 mines' universes from
-  2.51 to 0.55 CPU seconds in strict at length 4, 3.18 to 1.09 in permissive at length 4, 2.57 to
-  0.42 in strict at length 5 and 5.51 to 0.93 in permissive at length 5 (slices of 480 classes,
-  the classes without `erfc` or `harmonic` for the new universe), and the universes lose a sixth
-  of their classes at length 4 and a tenth at length 5.
+  mined.
 - **A constant collapse is minted where the judge licenses it.** The judge licenses
   `acos(c) -> c_t` from |c| <= 1 alone (a fitted constant owes a witness only where its source
   is finite), but the mint kept a stricter rule of its own for a source without variables: its
@@ -2459,27 +2366,21 @@ model predictions.
   same licence (below), so these collapses are the engine's.
 - **The most specific rule fires first.** At a node the engine fired the first rule of the
   node's head that matched, in file order, so a rule mined for a longer source never fired
-  where a shorter rule that also matches stood before it. The `real` and `permissive` files
-  of the reduced length-4 mine hold `sin(acos(_0)) -> cos(asin(_0))` and, after it,
-  `sin(acos(tanh(_0))) -> 1/cosh(_0)`: `sin(acos(tanh(x)))` took the first and stopped at
-  `cos(asin(tanh(x)))` (28,000 milli-bits), which no rule continues. The rules of a head now
+  where a shorter rule that also matches stood before it: with `sin(acos(_0)) -> cos(asin(_0))`
+  before `sin(acos(tanh(_0))) -> 1/cosh(_0)`, `sin(acos(tanh(x)))` took the first and stopped at
+  `cos(asin(tanh(x)))` (28,000 milli-bits). The rules of a head now
   fire most specific first, by the nodes a match must find beyond one per placeholder, exact
   rules before patterns and file order among equals, as the engines before 0.12 tried the
-  longest pattern first; `sin(acos(tanh(x)))` is `1/cosh(x)` (17,000). No answer changes on
-  the training-data inputs, the ground truths or the predictions (a tenth of each large set,
-  all three modes), with `acj-5-4-llm` or with the reduced mine's files, and simplify takes
-  the same time on them (within 0.3%).
-  `cos(asin(tanh(x)))` itself is `1/cosh(x)` through the completion below.
+  longest pattern first; in `permissive`, whose file holds both rules, `sin(acos(tanh(x)))` is
+  `1/cosh(x)` (17,000), and `cos(asin(tanh(x)))` itself is `1/cosh(x)` through the completion
+  below.
 - **`verify-mine` and the mine check that every rule fires** (`dead`). On every generic
   instance of a rule's left side (each placeholder a fresh variable, a wide one also a sum
   with a variable of its own) the engine holding the file must reach the rule's right side or something
   cheaper; a rule another rule takes from its own instance, ending dearer, ships and never
   decides an answer. The mine lists such rules in the sidecar (`gates.dead`) and on its
   final-gate line, and refuses them where it first considers them (below); `verify-mine` fails
-  on a file holding one. Under file-order matching the gate lists
-  `sin(acos(tanh(_0))) -> 1/cosh(_0)` in the reduced mine's `real` and `permissive` files
-  (the only rule it lists); it lists none now, and mined again the reduced mine writes the
-  same three files.
+  on a file holding one. The sidecars of both `acj-4-llm_0.15` files list none.
 - **Each mode reads a source's evidence in its own semantics.** `strict` certifies the cell where
   float64 finds the source finite, its exact tails included; `permissive` judges over the reals,
   and certifies there. `acosh(erf(x))` is finite only where float64 rounds erf to 1
