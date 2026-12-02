@@ -87,9 +87,9 @@ __all__ = ['SimpliPyEngine', 'Mode', 'SimplifyStatus', 'ARTIFACT_ENV_SWITCHES', 
 #: measure-fingerprint check remains the safety net for an artifact loaded by name across a
 #: measure change; this pin is what stops that happening by default.
 DEFAULT_ENGINE = 'acj-4-llm_0.15'
-# PENDING the release: pin the commit of the manifest repository whose manifest.json lists
-# DEFAULT_ENGINE's published entry (the manifest's commit, not the earlier one adding the files).
-DEFAULT_ENGINE_REVISION: str | None = None
+#: The manifest commit that publishes `acj-4-llm_0.15`'s entry; the entry records its files at
+#: 4dd85e456e507dc9b3e8acb3445e835fa4e0e1a1, the commit before it.
+DEFAULT_ENGINE_REVISION: str | None = '358867dc2d9db9fa93f2eef0af8c44c0b5b7df4b'
 
 #: The exploration budget ``simplify()`` runs under when ``effort`` is not given.
 #: ``None``: the default call, whose work is counted in one deterministic meter (``docs/formal.md``,
@@ -568,7 +568,8 @@ class SimpliPyEngine(_Evaluation):
             built and tested against; when it is used implicitly, the choice is
             announced (a WARNING record on the ``simplipy`` logger), because a silent
             default is one a user cannot reproduce. When
-            :data:`simplipy.DEFAULT_ENGINE_REVISION` is set, the implicit default is the
+            :data:`simplipy.DEFAULT_ENGINE_REVISION` is set (in 0.15 the manifest commit
+            ``358867dc2d9db9fa93f2eef0af8c44c0b5b7df4b``), the implicit default is the
             entry the manifest at that revision records, and an installed copy with other
             files raises instead of loading; a name passed here reads the current manifest.
             Replaces the old ``path`` argument, which named neither a path nor a

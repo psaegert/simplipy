@@ -86,10 +86,9 @@ Every published artifact is identity-pinned (a manifest revision plus
 per-file sha256 digests, enforced at install and at cache resolution) — see
 [Artifacts and assets](guides/artifacts.md). The default engine is pinned by the simplipy
 release: `SimpliPyEngine.load()` with no engine reads the manifest at the commit
-`simplipy.DEFAULT_ENGINE_REVISION` names, so a later mine published under the same name never
-replaces it, and an installed copy whose files differ from that entry raises instead of
-loading. A name passed to `load` reads the current manifest, and so does the default while
-the revision is `None`.
+`simplipy.DEFAULT_ENGINE_REVISION` names (0.15: `358867dc2d9db9fa93f2eef0af8c44c0b5b7df4b`), so a later mine
+published under the same name never replaces it, and an installed copy whose files differ
+from that entry raises instead of loading. A name passed to `load` reads the current manifest.
 
 ## Where next
 

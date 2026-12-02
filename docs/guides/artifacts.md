@@ -179,14 +179,16 @@ treated as not installed.
 A name alone resolves by the manifest's current state, and a mine published again under the
 same name changes what it resolves to. The default engine does not: `SimpliPyEngine.load()` with
 no engine resolves `simplipy.DEFAULT_ENGINE` by the manifest at the commit
-`simplipy.DEFAULT_ENGINE_REVISION` names, the one the release was tested against. The manifest is
+`simplipy.DEFAULT_ENGINE_REVISION` names, the one the release was tested against (0.15:
+`358867dc2d9db9fa93f2eef0af8c44c0b5b7df4b`, whose `acj-4-llm_0.15` entry records its files at
+`4dd85e456e507dc9b3e8acb3445e835fa4e0e1a1`). The manifest is
 read at that commit (from its local copy once the cache holds one), the files are installed at
 the revision its entry records and checked against its digests, and an installed copy whose
 files differ from that entry, such as a later mine installed by name or by another simplipy
 version sharing the cache, raises `RuntimeError` naming both copies; it is neither loaded nor
 replaced. Load it by name to use it, or install the pinned copy into another `local_dir`.
-`get_path(name, manifest_revision=commit)` resolves any asset this way. While
-`DEFAULT_ENGINE_REVISION` is `None`, the default resolves by name like any other asset.
+`get_path(name, manifest_revision=commit)` resolves any asset this way. A release that sets
+`DEFAULT_ENGINE_REVISION` to `None` resolves its default by name like any other asset.
 
 ## Managing assets
 

@@ -70,6 +70,13 @@ class TestTheDefaultIsPinnedAndAnnounced:
         assert 'DEFAULT_ENGINE' in simplipy.__all__
         assert 'DEFAULT_ENGINE_REVISION' in simplipy.__all__
 
+    def test_the_release_pins_a_full_manifest_commit(self):
+        # A release that ships its own default pins the manifest commit listing it, written out
+        # in full: a short or symbolic revision ('main') would resolve to whatever it names later.
+        revision = simplipy.DEFAULT_ENGINE_REVISION
+        assert isinstance(revision, str) and len(revision) == 40
+        assert all(c in '0123456789abcdef' for c in revision), revision
+
     def test_the_default_names_a_generation2_artifact(self):
         # The default must not be a name this package refuses to load (compat gate).
         from simplipy.compat import check_asset_name
