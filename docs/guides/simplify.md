@@ -325,17 +325,17 @@ ground truths aside, [above](#known-exceptions)) and, wherever the call's work a
 bind, never above its answer at a smaller `effort`, and a second call returns it unchanged.
 
 What the search buys, on the [published benchmark](#performance)'s unmasked corpus
-(65,536 symbolic-regression inputs; output price over input price,
-`complexity(.., mode=m)`): in `strict` the mean ratio is 0.9856 with
+(65,536 symbolic-regression inputs; output price over input price, both
+priced by `complexity()`, the one measure of the benchmark): in `strict` the mean ratio is 0.9856 with
 the search off (`effort=0`), 0.9708 with it capped at 4 candidate
 descents (`effort=4`, the default before 0.15) and 0.9695 at the default
 call, and the strictly simplified answers are 7.8%,
 30.5% and 31.2%, at a median of
 140, 306 and
 320 µs per call. In `permissive` the search moves the mean
-ratio from 0.9954 to 0.9800 and the
-strictly simplified answers from 7.3% to
-30.4%, at a median of 208
+ratio from 0.9551 to 0.9399 and the
+strictly simplified answers from 17.5% to
+38.4%, at a median of 208
 and 563 µs per call. The default call's allowance binds on
 5 of these inputs in `strict` and
 26 in `permissive`
@@ -810,10 +810,17 @@ otherwise idle AMD Ryzen 9 9950X (BLAS and Rayon thread caps at 1). For each cor
 run first, on 14 worker processes, each pinned to a core of its own, the
 core's second hardware thread idle, and each row is timed in its worker around `simplify()`
 alone; SimpliPy's arms then run one after another on one pinned core, timed as the median of 3
-calls per row after a 20-row warm-up. Scoring runs in the deployment space: ratio =
-`complexity(output, mode)` / `complexity(input, mode)`, each SimpliPy arm priced in its own mode
-(the measure that mode's `simplify` descends) and SymPy's answers in `strict`'s; lower is better,
-means carry bootstrap 95% CIs, and "made bigger" is the fraction of rows an arm inflated. SymPy
+calls per row after a 20-row warm-up. Scoring: ratio = `complexity(output)` /
+`complexity(input)`, every arm's answers, SymPy's included, priced in one measure, `strict`'s
+(the default of `complexity`), so every arm's ratio on a row has the same denominator; lower is
+better, means carry bootstrap 95% CIs, and "made bigger" is the share of rows where an arm's
+answer prices above its input. The pre-registered scoring priced each SimpliPy arm in its own
+mode's measure instead; it was changed after the run, because each mode reads an input at its own
+price, so the two modes' ratios did not share a denominator and could not be compared. In its own
+measure, the one its `simplify` descends, `permissive`'s mean ratio is
+0.980 / 0.970 /
+0.963 across the corpora (`strict`'s own measure is the
+one used here). SymPy
 is censored (a 1 s timeout, or an answer with no spelling in the engine's language) on
 7,056 / 4,769 /
 8 rows of the three corpora
@@ -828,20 +835,27 @@ the cap and end the wall-clock ECDFs below 1.
 | corpus | arm | mean ratio [95% CI] | strictly simplified | made bigger | median time |
 |---|---|---|---|---|---|
 | SR prior, unmasked | SimpliPy strict (default) | 0.969 [0.969, 0.970] | 31.2% | 0.0% | 320 µs |
-| SR prior, unmasked | SimpliPy permissive | 0.980 [0.980, 0.980] | 30.4% | 0.0% | 563 µs |
+| SR prior, unmasked | SimpliPy permissive | 0.940 [0.938, 0.941] | 38.4% | 0.8% | 563 µs |
 | SR prior, unmasked | SymPy simplify | 1.110 [1.105, 1.115] | 18.1% | 45.4% | 63.2 ms |
 | SR prior, masked | SimpliPy strict (default) | 0.980 | 30.4% | 0.002% | 179 µs |
-| SR prior, masked | SimpliPy permissive | 0.970 | 40.0% | 0.002% | 280 µs |
+| SR prior, masked | SimpliPy permissive | 0.951 | 47.0% | 0.5% | 280 µs |
 | SR prior, masked | SymPy simplify | 1.074 | 18.8% | 43.3% | 55.0 ms |
 | external set | SimpliPy strict (default) | 0.975 | 21.5% | 0.0% | 63 µs |
-| external set | SimpliPy permissive | 0.963 | 27.3% | 0.0% | 94 µs |
+| external set | SimpliPy permissive | 0.962 | 33.2% | 0.0% | 94 µs |
 | external set | SymPy simplify | 1.009 | 15.2% | 15.2% | 19.6 ms |
 
-Rows made bigger, each arm in its own measure: 1 of the
-131,072 SR rows in `strict`, 1 in
-`permissive`, and 58,125 for SymPy's `simplify` (in `strict`'s
-measure); on the external set 0, 0
-and 91 of 600. SymPy's medians cover the
+Rows made bigger: 1 of the 131,072 SR
+rows in `strict`, 844 in `permissive`, and
+58,125 for SymPy's `simplify`; on the external set
+0, 0 and
+91 of 600. A `permissive` answer prices above
+its input in `strict`'s measure where `permissive` reads the input differently from `strict`: an
+input that divides by an exact zero (`pow(x8 - x8, -2)`), which `strict` reads by its limit and
+`permissive` as `nan`, or an exact constant `permissive` keeps where `strict` folds the number
+(`8*log(4) + 81.40001106055401` against `92.49036594951315`). In each mode's own measure,
+1 and 1 of the
+SR rows are made bigger, and 0 and
+0 of the external ones. SymPy's medians cover the
 rows it finished. Paired wall clock on the same rows: median speedup
 208× / 302× /
 333× across the corpora (`strict` against SymPy,
