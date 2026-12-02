@@ -19,9 +19,11 @@ organised by who you are, then the highlights, then every change in detail.
   `strict,permissive`. `Mode.f64`, `Mode('f64')` and the names `'f64'` and `'default'` select it
   with a `DeprecationWarning` in 0.15 and are removed in 0.16. A file named `rules_f64.json` is
   not read by its name: the 0.15 rule sets are new and the older ones do not serve 0.15.
-- **`permissive` includes `strict`.** Every rule that holds in `strict` holds in `permissive`, and
-  the permissive file covers the strict file: on each strict rule's instance, permissive's answer is
-  no dearer than the rule's right side.
+- **`permissive` includes `strict`.** Every rule that holds in `strict` holds in `permissive`,
+  except one whose float64 truth rests on a division by an exact zero (tier `strict`:
+  `exp(-inf/x0) -> 0^(1/x0)`) and a fully numeric one only float64's value holds
+  (`floor(tanh(100)) -> 1`), and the permissive file covers the strict file: on each strict
+  rule's instance, permissive's answer is no dearer than the rule's right side.
 - **`permissive` promises per rule.** Every rule it applies agrees with the reals' values up
   to float resolution, or gives a value where its input has none, or holds in `strict` (float64's
   values agree); a whole answer carries no such bound, since `floor`, `ceil` and cancellations
@@ -32,15 +34,15 @@ organised by who you are, then the highlights, then every change in detail.
   below). `floor(tanh(100))` and `sin(np.pi)` are 0 and `exp(sin(np.pi))` is 1 in both modes.
 - **Literals on the recognition list.** A decimal literal that float64 reads as exactly the
   double of a short symbolic number is read as that number, in every mode: `3.141592653589793`
-  is `np.pi`, `0.3333333333333333` is `1/3`, `0.6931471805599453` is `log(2)`, and
-  `1/(3.141592653589793*(1 + x1**2))` is `1/(np.pi*(x1**2 + 1))`. The list is k*pi/m and k*e/m
+  is `pi`, `0.3333333333333333` is `1/3`, `0.6931471805599453` is `log(2)`, and
+  `1/(3.141592653589793*(1 + x1**2))` is `1/pi/(x1^2 + 1)` in `strict`. The list is k*pi/m and k*e/m
   for coprime k, m <= 24, k/m for coprime m <= 24 whose decimal does not terminate and
   |k/m| <= 100, log 2, log 3, log 10, sqrt 2, sqrt 3 and sqrt 5; the answer spells a fully
   numeric value from the same list.
 - **Numbers are priced as written.** A literal costs its own exact spelling, so a long exact
   number costs its digits. A reciprocal whose divisor is a terminating decimal is priced as that
-  divisor and written as it was priced, in every dialect: `x1/0.225147640565301` and
-  `x1/6.674e-11` stay as written, and `1/3.142` is `/ 1 3.142` (it was `500/1571`). Every
+  divisor and written as it was priced, in every dialect: `x1/0.225147640565301`,
+  `x1/6.674e-11` and `1/3.142` stay as written (`1/3.142` was `500/1571`). Every
   number is printed by the codeword it is priced at: `x1*5/21` is `5*x1/21` (it was `x1/4.2`, a
   spelling that costs more than the fraction). A value whose
   reduced denominator is at most 24 keeps its fraction or decimal (`25*x1/2`, `0.05*x1`); past
@@ -69,15 +71,15 @@ organised by who you are, then the highlights, then every change in detail.
   distributed change, and so does its rule file: each group is the factoring `strict` already
   made of a whole sum, which float64 only rounds otherwise. `prettify` displays the groups.
 - **The canonical form reads like a law, in every mode.** A quantity's own powers are never
-  nested: `x1*(x1 + 1)` is `x1^2 + x1` and `x1*(x1*(0.4*x1 + 2.7) + 1.3)` is
-  `0.4*x1^3 + 2.7*x1^2 + 1.3*x1`, and `x1^2 + 3*x1 + 2` stays as it is (it was
-  `x1*(x1 + 3) + 2`). A factor that does not reappear inside is still taken out (`x1*(x2 + x3)`,
-  `exp(x1)*(x1 + 1)`). Answers holding such products change, in both modes.
+  nested: `x1*(x1 + 1)` is `x1 + x1^2` and `x1*(x1*(0.4*x1 + 2.7) + 1.3)` is
+  `1.3*x1 + 2.7*x1^2 + 0.4*x1^3`, and `x1^2 + 3*x1 + 2` is `3*x1 + x1^2 + 2`. A factor that
+  does not reappear inside is still taken out (`x1*(x2 + x3)`, `exp(x1)*(x1 + 1)`). Answers holding such products change, in both modes.
 - **The `real` mode is retired.** The modes are `strict`, for what the deployed float64 evaluator
   computes, and `permissive`, for training-corpus canonicalisation, which reads the reals'
-  values. `Mode.real`, `mode='real'` and a config's `rules_real:` set raise `ValueError` at
-  every entry: `simplify`, `load`, the verify APIs and CLIs, `find-rules`, the masking and
-  normalization helpers, and certification. An artifact is two rule files, the strict file
+  values. `mode='real'` and a config's `rules_real:` set raise `ValueError` at every entry that
+  takes a mode or a config: `simplify`, `load`, the verify APIs, the mining helpers and
+  certification; the CLIs reject `real` as a usage error, and `Mode.real` raises
+  `AttributeError`. An artifact is two rule files, the strict file
   (`rules.json` in `acj-4-llm_0.15`) and `rules_permissive.json`;
   `verify_artifact(strict, permissive)` gates it, and `verify_triple` raises.
 - **Answers and prices change.** The search owns the distributive law, poles are read by their
@@ -86,13 +88,13 @@ organised by who you are, then the highlights, then every change in detail.
   dataset that pins answers or prices.
 - **What a variable is called no longer matters.** Over names other than `x<k>` (`x_1`, `v1`,
   `alpha`) every certificate failed, so collections and orientations the certificates license
-  did not happen there: `2*sin(1/x_1) - sin(1/x_1)` stayed as written, where
+  did not happen there: `2*sin(1/x_1) - sin(1/x_1)` stayed as written in `strict`, where
   `2*sin(1/x1) - sin(1/x1)` is `sin(1/x1)`. An expression now gets the answer it gets over
   `x<k>`, renamed.
 - **`to_expression` and `to_skeleton` read the names first.** `v1` and `x1` are one variable,
   and `<c>` and `<constant>` one placeholder for a constant of its own, before any simplification:
-  `(v1 - x1)/(v1 - x1)` is NaN, as `(x1 - x1)/(x1 - x1)` is (it was 1), and `x0*(<c> - <c>)` is
-  `<constant>*x0`, as `x0*(<constant> - <constant>)` is (it was 0).
+  `(v1 - x1)/(v1 - x1)` is NaN, as `(x1 - x1)/(x1 - x1)` is, and `x0*(<c> - <c>)` is
+  `<constant> * x0`, as `x0*(<constant> - <constant>)` is (`to_expression` gave `0`).
 - **The search runs until a round finds nothing, within the call's allowance.**
   `simplipy.DEFAULT_EFFORT` is `None` (it was 4): a default call has a bounded amount of work, set
   by its input's size (the call's work, below), and searches until a round finds nothing or that
@@ -113,8 +115,9 @@ organised by who you are, then the highlights, then every change in detail.
   alone; a set left out builds on its mode's first use, in about 0.06 s and about 15 MB.
 - **Messages go through `logging`.** The default-engine announcement and the first-use build of
   a deferred set are WARNING records on the `simplipy` logger, install progress is INFO and an
-  install failure ERROR; the library itself prints nothing (`list_assets` excepted, whose output
-  is its purpose). Silence them with `logging.getLogger('simplipy').setLevel(logging.ERROR)`.
+  install failure ERROR; the library itself prints only what is asked for: `list_assets`'s list
+  (also shown for an unknown asset name), `verify_ruleset`'s report and `verbose=True` output.
+  Silence them with `logging.getLogger('simplipy').setLevel(logging.ERROR)`.
 - **An installed asset loads without the network.** `load` and `get_path` resolve an installed
   asset from the local copy of the manifest, verifying the files' digests, and go online only
   for an asset that is not installed, or, for the default engine, once for the manifest at the
@@ -135,7 +138,8 @@ organised by who you are, then the highlights, then every change in detail.
   supplied name (`C_0` supplied, the next slot is `C_1`), and a placeholder is a whole
   identifier: a data column `C_0feature` stays a variable there and in `substitute_constants`.
 - **`sample_expression` draws beyond int64 counts**, unbiased and deterministic in the seed (length
-  15 over acj2-4 has 2.6e20 expressions); below 2^63 every seed draws what it drew before.
+  15 over `acj-4-llm_0.15`'s operators and three leaves has 6.8e20 expressions); below 2^63
+  every seed draws what it drew before.
 - **`packaging` is a declared dependency** (it was already installed through `huggingface_hub`).
 - **Rule files mined before 0.15 are refused.** 0.15 changes the canonical forms, the measure
   and the rule judge, and serves only the rule sets mined for it. `SimpliPyEngine.from_config`
@@ -158,15 +162,15 @@ organised by who you are, then the highlights, then every change in detail.
 - **A fully numeric part is float64's value, or the reals' where float64's kind agrees.**
   `strict` writes a fully numeric part as its double, or as its value in the reals where float64's
   two values agree in kind (both finite, two zeros of one sign, the same infinity, both NaN, or
-  a range event's true value), whichever is cheaper: `floor(tanh(100))` is 0 (it was 1, float64
-  flooring its 1.0), `sin(np.pi)` and `x0*sin(np.pi)` are 0, `exp(sin(np.pi))` is 1 and
+  a range event's true value), whichever is cheaper: `floor(tanh(100))` is 0 (float64 floors its
+  1.0 to 1), `sin(np.pi)` and `x0*sin(np.pi)` are 0, `exp(sin(np.pi))` is 1 and
   `atanh(tanh(2))` is 2, while `tanh(100)` is 1. In an exponent, a root index or a Bessel order,
   which read a part's integrality and parity, only the part's double stands:
-  `rootn(x1, acos(cos(1)))` stays, its index 0.9999999999999999 in float64. Where the reals give a part no value it keeps float64's: `tan(asin(1))` is
-  1.633e16, `1/sin(np.pi)` 8.2e15. A part whose only value is float64's NaN or infinity is that
-  value before any law reaches it: `exp(t)/exp(t)` with `t = tan(asin(1))` is NaN (it was 1),
-  and `x0 - 1e309` is `-inf`; `x0*exp(1000)/exp(1000)` stays `x0`, the reals giving the part 1
-  beside float64's overflow. Where a whole fully numeric part overflows, float64's infinity is
+  `rootn(x1, acos(cos(1)))` stays, its index 0.9999999999999999 in float64. Where the reals give a part no value it keeps float64's: `tan(asin(1))`
+  (1.633e16) and `1/sin(np.pi)` (8.2e15) stay as written. A part whose only value is float64's
+  NaN or infinity is that value before any law reaches it: `exp(t)/exp(t)` with
+  `t = tan(asin(1))` is NaN, and `x0 - 1e309` is `-inf`; `x0*exp(1000)/exp(1000)` is `x0`, the
+  reals giving the part 1 beside float64's overflow. Where a whole fully numeric part overflows, float64's infinity is
   written where it is the cheaper of the two values the range standard accepts
   (`3^5000*x1` and `exp(1905)*x1` are `inf*x1`, `log(1e-400)` is `-inf`). A ground rule holds in `strict` where its two sides are one double, or
   have one value in the reals with float64's kinds kept (`exp(sin(np.pi)) -> 1` holds); the
@@ -199,7 +203,7 @@ organised by who you are, then the highlights, then every change in detail.
   `tanh(x0 + exp(C)) -> tanh(x0 + C)` hold in both modes, as the engine already absorbs them. The
   mint's fit reads the same alignment, its special-constant check leaves a collapse out (read at
   a double witness, `besselj(x0, exp(C))` at C = 300 parted from its collapse in the reals), and
-  the f64 bar no longer refuses a collapse beside `floor`, `ceil` or `mod`.
+  the f64 bar admits a collapse beside `floor`, `ceil` or `mod`.
 - **A right constant the right side does not read takes its left constant's value.**
   `C*(x1 - x0) -> C*(x0 - x1)` holds in `strict`: where x0 = x1 every value is a witness, and the
   left constant's own value keeps the zero's sign.
@@ -249,8 +253,8 @@ organised by who you are, then the highlights, then every change in detail.
   (floor, ceil, mod and atan2 place none), by a sign change across it, or by the part's
   least |value| over it falling by 20 orders from 50 to 100 digits; a run they cannot place is
   no point. `1/(-sin(x0) - 1) -> -1/(sin(x0) + 1)` and `1/(-cos(x0) - 1) -> -1/(cos(x0) + 1)` hold
-  in `strict` (+inf against -inf on about 10^8 doubles around -pi/2 and pi, an infinity's sign at a
-  one-signed pole), while `1/(tanh(x0) - 1) -> -1/(1 - tanh(x0))` (float64's tanh is exactly 1
+  in `strict` (+inf against -inf on about 9.5e7 doubles around -pi/2 and 4.7e7 around pi, an
+  infinity's sign at a one-signed pole), while `1/(tanh(x0) - 1) -> -1/(1 - tanh(x0))` (float64's tanh is exactly 1
   past 19.06, where the reals have no zero) and `0*asin(x0) -> 0*acos(x0)` stay refused.
 - **Clause (b) reads a rational function of its atoms.** In the reals, a left side built by `+`,
   `-`, `*`, `/`, negation, the reciprocal and integer powers from its atoms (the other maximal
@@ -274,9 +278,7 @@ organised by who you are, then the highlights, then every change in detail.
   a product's, a `max`'s or a `min`'s operands, neither side has a value where the other has
   none, and float64's measure is not left undecided by its cells:
   `max(erf(ceil(besseli(x0, 1))), 2.0*x0) -> max(erf(ceil(besseli(x0, 1))), 2*x0)` and
-  `max(sinh(x1), harmonic(x0)) -> max(harmonic(x0), sinh(x1))` hold in `strict` (they were refused,
-  as was every literal respelled or operand reordered inside `besseli`, `bessely` or
-  `harmonic`).
+  `max(sinh(x1), harmonic(x0)) -> max(harmonic(x0), sinh(x1))` hold in `strict`.
 - **A kernel's NaN is no range event.** At x = 800 both terms of `besseli(1, -x) +
   besseli(1, x)` overflow, and the true value 0 is accepted. But `besseli(1, x)` is NaN for
   0 < |x| <= 2.2e-308, where its true value is finite, so `besseli(1, -x) + besseli(1, x) -> 0`
@@ -286,9 +288,9 @@ organised by who you are, then the highlights, then every change in detail.
   and not its having none or a zero's sign. `tan(atan(!0)) -> !0` (1.633123935319537e16 against
   +inf at +inf), `0^exp(!0) -> 0` (1 against 0 at -inf) and `ceil(erf(exp(!0))) -> 1` (0
   against 1 at -inf) are refused at `!` and hold at `?`, while `erf(!0) - 1 -> -erfc(!0)` (+0
-  against -0 at +inf) and `!0 - !0 -> 0` hold. A pattern and its instance are read alike:
-  `!0*(_1 + _2) -> !0*_1 + !0*_2` is refused (at !0 = -inf, _2 = +inf the right side is
-  inf - inf), as `(x1 + x2)/x0 -> x1/x0 + x2/x0` is at x0 = 0.
+  against -0 at +inf) and `!0 - !0 -> 0` hold. `!0*(_1 + _2) -> !0*_1 + !0*_2` is refused (at
+  !0 = -inf, _2 = +inf the right side is inf - inf), while its instance
+  `(x1 + x2)/x0 -> x1/x0 + x2/x0` holds: x0 = 0 is an isolated two-signed pole of its left side.
 - **The judge reads `permissive`'s own simplifications by name.** A rule that is an instance of
   a step `permissive` takes inside its constructors holds in `permissive`, with the steps' names
   as its reason (`permissive_by`). The core exports each step's schemas, built from the tables
@@ -300,17 +302,16 @@ organised by who you are, then the highlights, then every change in detail.
   own step, which no rule file licenses (`engine_owned`). The monitor reads an answer the same
   way: `x1 + asin(sin(x0)) -> x0 + x1` is `permissive`'s.
 - **`strict` reads a fully numeric exponent by its double.** float64 computes `1 + 2` to the double 3
-  before a power or a root reads it, and the judge's measure of `strict`'s clause (b) now reads it so:
-  `pow(x1, 1 + 2) -> pow(x1, 3)` and `rootn(x1, 2 + 1) -> rootn(x1, 3)` hold in `strict` (they were
-  refused for an extension over x1 < 0 that float64 does not make).
+  before a power or a root reads it, and the judge's measure of `strict`'s clause (b) reads it so:
+  `pow(x1, 1 + 2) -> pow(x1, 3)` and `rootn(x1, 2 + 1) -> rootn(x1, 3)` hold in `strict`.
 - **The monitor reads a step in its context only for a zero's sign.** Each step of the engine is
   held at its own points; what an operation around a step does with float64's rounding of the
   step's input is no step's promise. Where float64's kinds alone refuse an answer that is true in
-  the reals, the monitor now reads the part of the input the answer changed as a step, and
+  the reals, the monitor reads the part of the input the answer changed as a step, and
   around it only a value that turns on a zero's sign, an infinity included, on a region. With the
   rule `log(exp(x)) -> x`, `1/log(exp(x0)) -> 1/x0` is OK (+inf against 1e17 at x0 = 1e-17 is
-  rounding under `1/`); `1/(0 + 0*x0) -> 1/(0*x0)` is still refused (+inf against -inf for
-  x0 < 0), and the engine still writes `1/(0*x0)` as `inf/x0`. The step read is the smallest part
+  rounding under `1/`); `1/(0 + 0*x0) -> 1/(0*x0)` is refused (+inf against -inf for
+  x0 < 0), and the engine writes `1/(0*x0)` as `inf/x0`. The step read is the smallest part
   the answer changed that holds as a step, a reciprocal's and a negation's spellings read as one:
   `1/sin(np.pi - x0) -> 1/sin(x0)` is OK (the step `sin(np.pi - x0) -> sin(x0)` gives 0 against
   1.2e-16 at x0 = np.pi, which `1/` makes +inf against 8.2e15), as is
@@ -328,8 +329,8 @@ organised by who you are, then the highlights, then every change in detail.
   the same way, up to their order and signs: one term changed is a part of its own, several are
   paired one to one.
 - **The monitor refuses a whole answer whose value turns on a zero's sign.** An answer true in
-  the reals whose float64 differences are rounding alone was passed without reading a zero's
-  sign: `atan2(0*x0, -1) -> pi` (-pi against pi for every x0 < 0) passed, and is now refused.
+  the reals whose float64 differences are rounding alone is read for a zero's sign too:
+  `atan2(0*x0, -1) -> pi` (-pi against pi for every x0 < 0) is refused.
   Two zeros of opposite sign that no operation reads are one value: at isolated points, and at
   the answer's root (`(x1*log(x3)/sin(x2) - x1)*sin(x2) -> x1*(log(x3) - sin(x2))`, +0 against -0
   where float64's log(x3) and sin(x2) are equal, is OK).
@@ -381,8 +382,7 @@ organised by who you are, then the highlights, then every change in detail.
   it too: events that only a built number's rounding produces are left to the fold. An event both
   share still refuses: an answer leaving float64's range where its input does not (a poisoned rule
   `exp(-0.1*x0) -> rootn(exp(x0), -10)` is refused), and in 0.15 an arithmetic step's exceptional
-  points too, which `strict`'s promise admits (pred 51160, whose answer leaves float64's range
-  where its input does not, is refused until 0.15.1).
+  points too, which `strict`'s promise admits (such an answer is refused until 0.15.1).
   A number that is both an input literal and a fold's output is read either way, a fraction a
   fold wrote whose divisor the answer merged into a quotient around it is read with that divisor,
   and an integer beyond 2^53 held between folds is read like any other built number.
@@ -398,26 +398,26 @@ organised by who you are, then the highlights, then every change in detail.
   and a fully numeric node written as its value (`ground`), so the monitor can judge a fold as it
   judges a step. Recording changes no answer. In `strict` exact integer arithmetic (`1 + 1 + 1`) is
   no fold, nor a fold that writes a number a fold of the call already wrote without rounding; one
-  that writes it again and rounds is recorded (pred 20240 adds -0.5229420101197773 to
-  11615104667943704, below its last place, and writes 11615104667943704 again), and the monitor
-  reads each fold's operands by the folds before it, so a reciprocal inverted twice reads back
-  through its first power. `permissive` records every fold, as before.
-- **The precision ladder no longer refutes `log` of a value within 1e-99 of 1.** Where the
+  that writes it again and rounds is recorded (adding -0.5229420101197773 to 11615104667943704,
+  below its last place, writes 11615104667943704 again), and the monitor reads each fold's
+  operands by the folds before it, so a reciprocal inverted twice reads back through its first
+  power. `permissive` records every fold.
+- **The precision ladder does not refute `log` of a value within 1e-99 of 1.** Where the
   coarse rung reads the two sides as one value, the judge measures the decay between the two finer
-  rungs that both see a separation. `log(atanh(tanh(erf(x)))) -> log(erf(x))` was refuted at
-  x = 15.01, where both sides agree to 400 digits (-4.77e-100), and now holds in the reals;
-  `log(erfc(x) - 1) -> log(erf(-x))` now holds in `permissive`. A fixed gap the coarse rung cannot
+  rungs that both see a separation. `log(atanh(tanh(erf(x)))) -> log(erf(x))`, whose sides agree
+  to 400 digits at x = 15.01 (-5.3e-100), holds in the reals, and
+  `log(erfc(x) - 1) -> log(erf(-x))` holds in `permissive`. A fixed gap the coarse rung cannot
   see is still a counterexample.
 - **A literal binds no variable slot.** A numeric literal the exact domain holds as written (a
   decimal of more digits than it holds, `1e400`) is a literal, so it binds no `?` slot of a rule.
 - **A tagged spelling of a fully numeric expression is that expression.** `1/(2/-inf)` is `-inf`
-  in every spelling (its tagged spelling gave `inf`).
+  in every spelling (it was `inf`).
 - **The inverse pairs collapse wherever their laws hold.** `asinh(sinh(t))` and `sinh(asinh(t))`
   are `t` for every `t` with a variable or a constant, and `atanh(tanh(t))` is `t` where `|t|` is
   at most 19. `log(exp(t))` is `t` and `acosh(cosh(t))` is `|t|` where nothing around reads their
   flat point at 0: `log(exp(sin(x0)))` is `sin(x0)` and `floor(log(exp(x0)))` is `floor(x0)`,
   while `1/log(exp(x0))` stays, float64's `log(exp(t))` being `+0` wherever
-  0 < |t| < 1.1e-16.
+  -5.5e-17 < t < 1.1e-16.
 - **The laws of powers carry their premises.** `t^y*t^y` is `t^(2*y)` in `strict` only where `t` is not
   `-0` on a region: `ceil(x0)^x1*ceil(x0)^x1` stays, `+inf` against `-inf` at x0 = -0.5, x1 = -0.5.
   A power of a non-integer exponent is read as `>= 0` wherever it has a value: `abs(x0^(1/3))` is
@@ -439,8 +439,8 @@ organised by who you are, then the highlights, then every change in detail.
   inside: `pow(x0, abs(2))`'s `2` is an exponent, which `mask_fittable` keeps, where it was read as
   a function's argument and masked.
 - **A product of numbers held apart pays its product charge.** Two numbers whose product no
-  number of the domain admits (`1e200*1e200`, beyond the 1,100-bit cap) stay a product, which is
-  now priced as the same product beside a variable is: the parts and the product, as a sum of
+  number of the domain admits (`1e200*1e200` in `permissive`, beyond the 1,100-bit cap) stay a
+  product, priced as the same product beside a variable is: the parts and the product, as a sum of
   numbers held apart pays its sum. A product with a known exact value still costs at most that
   value's price.
 - **Factoring is a move of the search.** No rule states the distributive law, so factored and
@@ -450,7 +450,7 @@ organised by who you are, then the highlights, then every change in detail.
   `1/(3 - x1)` are one answer, and at a pole the answer keeps the limit. The infinity float64
   gives a pole at an isolated zero of a sum (`-inf` and `+inf` at `x1 = 3`) is the sign of a zero
   at a point, which `strict` does not keep; it keeps a zero's sign on a region.
-- **Signed zeros.** `rootn(-0, 3)` is `-0` and `rootn(-0, -3)` is `-inf`, `(-0)^(1/4)` is `+0`,
+- **Signed zeros.** `rootn(-0.0, 3)` is `-0.0` and `rootn(-0.0, -3)` is `-inf`, `(-0)^(1/4)` is `+0`,
   the scalar `abs(-0.0)` is `+0.0`, and an integer spelling of zero (`-0`) reads as `+0`. Where
   an exact zero is inverted, `strict` keeps the sign float64 gives it: `1/(x1*(x2 - x2))` is
   `inf/x1`, which is `-inf` wherever `x1 < 0` (it was `inf`); `permissive` reads one zero, and
@@ -458,7 +458,7 @@ organised by who you are, then the highlights, then every change in detail.
 - **A product's zero keeps its sign wherever a later step reads it.** Float64's `0*t` is -0
   wherever `t < 0`, and an inverse or `atan2` reads that sign, so `strict` keeps a factor whose sign
   may vary beside the zero, and the zero carries the product's sign: `1/(x0/float("-inf"))` is
-  `-inf/x0` (it was `inf/x0`), `1/(0*x0 + 0*x1)` keeps its sum (it was `inf`; float64 gives
+  `(-inf)/x0` (it was `inf`), `1/(0*x0 + 0*x1)` keeps its sum (it was `inf`; float64 gives
   `-inf` wherever both are negative), `1/atan(0*x0)` is `inf/x0` (a head that keeps a zero keeps
   its sign), and a zero built inside a longer quotient keeps its factors' signs into the inverse
   taken later. Where nothing reads the sign the zero goes as before: as the answer (`0*x0` and
@@ -466,27 +466,27 @@ organised by who you are, then the highlights, then every change in detail.
   `x1`), and under a head that reads no zero's sign (`exp(0*x0)` is 1). A zero product over a
   sum keeps the sum whole, so its zero has the sum's sign (`0*(x0 - x1)` is -0 wherever
   `x0 < x1`, which `0*x0 - 0*x1` does not spell), and spreads over it where the sum around it
-  reads no zero: `x2 + 0*(2*x1 + sqrt(x1))` is `x2 + 0*sqrt(x1)`, NaN wherever the root is.
+  reads no zero: `x2 + 0*(2*x1 + sqrt(x1))` is `x2 + 0*rootn(x1, 2)`, NaN wherever the root is.
 - **A sum that may vanish on a region keeps its zero's sign wherever it is read.** Float64's sum
   is `+0` wherever it cancels and its negation `-0`, which an inverse or `atan2` reads:
-  `1/(-ceil(x0) - floor(x1))` is `+inf` wherever `ceil(x0) = -floor(x1)` and stays as written (it
-  was `-1/(ceil(x0) + floor(x1))`, `-inf` there), and `1/(ceil(x2) - 2*(ceil(x0) + floor(x1)))`
+  `1/(-ceil(x0) - floor(x1))` is `+inf` wherever `ceil(x0) = -floor(x1)` and stays as written
+  (`-1/(ceil(x0) + floor(x1))` is `-inf` there), and `1/(ceil(x2) - 2*(ceil(x0) + floor(x1)))`
   keeps its product. Where nothing reads the zero (the answer, `exp`, `cos`, `abs`, an even
-  power, a sum with a term that is not -0 on a region) such a sum takes its orientation as
-  before: `-ceil(x0) - floor(x1)` is `-(ceil(x0) + floor(x1))`.
+  power, a sum with a term that is not -0 on a region) such a sum takes its orientation:
+  `-ceil(x0) - floor(x1)` is the negated sum `neg + ceil x0 floor x1` (in prefix).
 - **`strict` writes the negative zero.** A spelling of zero that float64 reads as -0 (`-0.0`; the
   integer `-0` is Python's +0) keeps its sign in `strict` and is printed `-0.0`, priced as the zero
   and one sign bit; `permissive` reads it as 0. A `strict` ground fold writes its float
-  exactly, -0 included, and the floats of pi and e as `np.pi` and `np.e`: `1/(-0.0)` is `-inf`
-  (it was `inf`), `atan2(0, -0.0)` is `np.pi` (it was `0`), `x + -0.0` is `x`. A written
+  exactly, -0 included, and the floats of pi and e as `np.pi` and `np.e` (printed `pi` and `e`):
+  `1/(-0.0)` is `-inf` (it was `inf`), `atan2(0, -0.0)` is `pi`, `x + -0.0` is `x`. A written
   product or negation of numbers that is zero takes float64's sign: `-1*0`, `0*(-2)` and `-(0)`
   are `-0.0` (they were `0`), `-1*-0.0` is `0`; a written difference subtracts by adding the
   negation, as float64 does, so `-0.0 - 0` and `0*(-2) - 0` are `-0.0` and `1/(0*(-2) - 0)` is
   `-inf` (it was `inf`), while `-0.0 + 0` is `0`. A written product of a zero with ground
   factors takes the sign of their float64 values (`0*sin(-1)` and `sinh(-0.0)*0` are `-0.0`,
-  `ceil(-0.0)*(-0)` is `0`), and a sign moved into an odd function of the zero keeps it:
-  `-sin(0)`, `-2*atan(0)` and `-erf(0)` are `-0.0` (they were `0`). In a ground expression the
-  reciprocal of `-inf` is float64's -0 too: `1/float("-inf")`, `1/(-float("inf"))` and
+  `ceil(-0.0)*(-0.0)` is `0`), and a sign moved into an odd function of the zero keeps it:
+  `-sin(0)`, `-2*atan(0)` and `-erf(0)` are `-0.0` (the first two were `0`). In a ground
+  expression the reciprocal of `-inf` is float64's -0 too: `1/float("-inf")`, `1/(-float("inf"))` and
   `(-inf)^-3` are `-0.0` (they were `0`), so `1/(1/float("-inf"))` is `-inf` (it was `inf`);
   `(-inf)^-2` is `0`. A zero beside a variable carries its sign too (above); as an answer it is
   `0` (`x1*0` and `x1/float("-inf")` are `0`). A nonzero literal that underflows to -0 stays
@@ -512,8 +512,8 @@ organised by who you are, then the highlights, then every change in detail.
   An unknown `mode` raises `ValueError` in `complexity` as in `simplify` (it raised `KeyError`).
   A malformed numeral token (`1/0`, `--5`, `2x`) raises `ValueError` at every boundary. In
   infix text, two operands separated only by whitespace raise `ValueError` (`x0 x1`: write the
-  operator), and a call of an undeclared function is refused by name (`unknown function 'sqrt'`:
-  write `rootn(x, 2)`).
+  operator), and a call of an undeclared function is refused by name (`unknown function 'log10'`:
+  write `logn(10, x)`).
 
 **`permissive` users**
 
@@ -522,15 +522,15 @@ organised by who you are, then the highlights, then every change in detail.
   and a root whose index is no finite integer (`rootn(2, inf)`) have none, so `x^-2` and
   `1/x^2` agree everywhere; `pow(-inf, 0)` is 1, and `mod(0, inf)` has no value (the remainder
   tends to 0 along (1/n, n) and to +inf along (-1/n, n)). A fully numeric expression takes this
-  value: `pow(0, -2)` and `rootn(0, -2)` are NaN (they were inf), `mod(0, atanh(1))` is NaN (it
-  was 0), `pow(-inf, 0)` is 1 (it was NaN). The rule judge reads the same values; `strict` follows
+  value: `pow(0, -2)` and `rootn(0, -2)` are NaN (they were inf), `mod(0, atanh(1))` is NaN and
+  `pow(-inf, 0)` is 1. The rule judge reads the same values; `strict` follows
   the evaluator and does not change.
 - **A fully numeric part takes the table's value first.** A part without a value is NaN and
   absorbs the expression around it: `0*tan(asin(1))`, `pow(tan(asin(1)), 0)` and
   `tan(asin(1))/tan(asin(1))` are NaN (they were 0, 1 and 1). The table reads as many digits as a
-  value needs, so `floor(tanh(100))` is 0 (it was 1) and `tanh(100) - 1` is -2.7e-87.
-  Permissive's own simplifications never act on a fully numeric operand: `asin(sin(4))` keeps its
-  value, pi - 4 (it was 4), while `asin(sin(x0))` is `x0`. A ground rule holds in `permissive`
+  value needs, so `floor(tanh(100))` is 0 and `tanh(100) - 1`, -2.7e-87, stays as written (it
+  was 0). Permissive's own simplifications never act on a fully numeric operand: `asin(sin(4))`
+  keeps its value, pi - 4, while `asin(sin(x0))` is `x0`. A ground rule holds in `permissive`
   where the table's two values agree at float resolution.
 - **One walk.** `permissive` runs its chain and then the search, like every mode, so its answer
   never prices above the input and a second call returns it unchanged. Its answers change
@@ -544,7 +544,8 @@ organised by who you are, then the highlights, then every change in detail.
 - **Like terms cancel before an infinity absorbs them.** A part with a variable beside an
   infinity is one term to the like-term cancellations, which run first:
   `(x0 + inf)/(x0 + inf)` and `(x0 + inf)*(1/(x0 + inf))` are 1, `2*(x0 + inf)/(x0 + inf)` is 2
-  and `(x0 + inf) - (x0 + inf)` is 0 (they were NaN); what is left is absorbed, so `x0 + inf`
+  and `(x0 + inf) - (x0 + inf)` is 0 (it was NaN, and `2*(x0 + inf)/(x0 + inf)` was 1); what is
+  left is absorbed, so `x0 + inf`
   is `inf`. The reciprocal of an infinity is its 0 at once, so `(0.5 - x1)/(exp(x2)/inf)`,
   a division by zero, is NaN (it was a signed infinity).
 - **The lean profile.** A worker that needs inference only loads `modes=('strict',)`, about
@@ -563,15 +564,16 @@ organised by who you are, then the highlights, then every change in detail.
   probe by probe.
 - No environment variable changes what the core mines, certifies or serves:
   `simplipy.engine.ARTIFACT_ENV_SWITCHES` is empty, and a sidecar records every `SIMPLIPY_*`
-  variable set during the mine.
+  variable set during the mine (`soundness.env_overrides`), the inert test, build, progress,
+  trust and trace variables excepted.
 - The load refuses a rule that states the distributive law (a rule one factoring turns from its
-  left side into its right; drop reason `engine-owned-law`). A file mined before 0.15 loses such
-  rows in `permissive`.
+  left side into its right; drop reason `engine-owned-law`).
 - The rule judge reads poles by their limits and judges one criterion per mode (see In detail):
   a file mined before this version can fail `verify-mine` where a rule read `1/0` as `+inf` or
   tolerated an extension at a single point. `verify_ruleset` has a ninth bucket,
-  `UNDECIDED-MEASURE`, and the tiers are `core` (holds in strict, and so in permissive),
-  `permissive` (holds in permissive alone) and `reject`, read off one registry
+  `UNDECIDED-MEASURE`, and the tiers are `core` (holds in both modes), `strict` (holds in strict
+  alone, `exp(-inf/x0) -> 0^(1/x0)`), `permissive` (holds in permissive alone) and `reject`,
+  read off one registry
   (`simplipy.verify.TIERS`). A fully numeric rule is read by each mode's own value of it: `core`
   where both modes hold it, `permissive` where only permissive does, and `reject` where only
   `strict` does, since `strict`'s ground fold writes every fully numeric part as the cheapest value it
@@ -634,7 +636,7 @@ organised by who you are, then the highlights, then every change in detail.
 - The sidecar's `gates.unlicensed` rows are `[lhs, rhs, tier, refused_by]` and each of its
   `gates.overlaps_refused` carries `refused_by`, the named policies that refuse it.
 - The overlap gate demands a completion exactly where the mine's completion step would add it.
-  A completion whose source the mint refuses as undecided (4.10: a variable-free source holding a
+  A completion whose source the mint refuses as undecided (a variable-free source holding a
   head the interval layer cannot enclose) is recorded under `gates.overlaps_undecided`:
   `besselj(<constant>, acos(0)) -> <constant>` holds, and the judge proves it, but the layer
   encloses `besselj` with a free order in neither reading. A completion the mine's acceptance
@@ -642,8 +644,8 @@ organised by who you are, then the highlights, then every change in detail.
   (`dead`, liveness: `cos(atan2(-1, x0)) -> sin(atan(x0))` holds, but permissive's load reads its
   left side as `cos(atan2(1, ?0))`, a state permissive's walk never reaches, so it never fires).
   Neither fails; `verify-mine` reports both, counts the refused overlaps by name
-  (`overlaps_refused_by`), and fails on a licensed completion missing for no named reason, as
-  before. The mint and the gate read the undecided source from one function of the core
+  (`overlaps_refused_by`), and fails on a licensed completion missing for no named reason. The
+  mint and the gate read the undecided source from one function of the core
   (`_core.mint_undecided`).
 - The sidecar records `gates`, `per_length`, `acceptance` and `code_digest`; the `triple` record,
   `soundness.kill_switches` and `soundness.node_budget_env` are gone.
