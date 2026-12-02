@@ -812,6 +812,11 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
   zero: `ceil(x1) + 0` and `2*ceil(x1) - ceil(x1)` are `ceil(x1) + 0`, since `ceil(x1)` is -0 on
   all of (-1, 0). `x + -0.0` is `x` exactly, since float64's `x + -0` is `x` at every `x`, -0
   included.
+- **Known limit: large ground powers.** The price has no code for a power, and a power of numbers
+  read as its exact integer is written as that integer: `strict` folds a power of numbers up to
+  2^1022 to its exact integer, so `2^1000*x1` is a 302-digit integer times `x1` (0.14.7 kept
+  `2^1000*x1`), and `permissive` writes `2^1023*x1`, which `strict` keeps as a power, as a
+  308-digit integer. A fix is coming soon.
 - **Exact coefficients where they are cheaper.** An answer carries an exact number where its
   spelling is cheaper than float64's value of it (`x0/3`, `0.3*x0`), and float64's value
   elsewhere. Show answers to a reader with `engine.prettify(expr)`, which prints shortest
@@ -2043,13 +2048,15 @@ model predictions.
   128 bits.
 - **Every number is priced as it is written.** The measure (`complexity`, and the ordering every
   simplification follows) prices a literal by its own exact spelling, the one the answer prints:
-  a long exact number costs its digits. `strict` and `permissive` admit a number only where its
-  numerator and denominator are at most 2^1022 and hold any other value in pieces
+  a long exact number costs its digits. `strict` admits a number only where its numerator and
+  denominator are at most 2^1022 and holds any other value in pieces
   (`1.2345678901234567e-305` as written, its quotient by `9.876543210987654e-10` as that literal
   times a number), which cost at most what the one number costs; only a literal beyond the
   1,100-bit cap keeps its print's price
   (`1.2345678901234567e-305/9.876543210987654e-10*x1` is
-  `1012499999.8860939*1.2345678901234567e-305*x1` in `strict`). A mode that may write a cheaper
+  `1012499999.8860939*1.2345678901234567e-305*x1` in `strict`); `permissive` also holds a ground
+  power's exact integer within the cap (`2^1023` is a 308-digit integer there, a known limit).
+  A mode that may write a cheaper
   value of a number
   writes it where the number lands: `strict` float64's value (a literal at the double float64
   reads it as, a number made from literals at that operation on their doubles, exact and rounded

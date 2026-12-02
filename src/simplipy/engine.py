@@ -1132,9 +1132,10 @@ class SimpliPyEngine(_Evaluation):
         ``permissive``, ``0*exp(1e30)`` NaN in ``strict``, whose reals do not reach that
         far), and a part whose constructed form is not the part to the evaluator is the
         value the evaluator admits for it (``log(sin(1e-20 + np.pi))`` is float64's
-        -36.6387 in ``strict``, not ``log(-sin(1e-20))``). Otherwise a ground constant is
-        read as written in every mode: folding it to its float is a step of
-        :meth:`simplify`'s walk in ``strict`` and ``permissive``, not part of the reading.
+        -36.6387 in ``strict``, not ``log(-sin(1e-20))``). Otherwise ``strict`` reads a ground
+        constant as written: folding it to its float is a step of :meth:`simplify`'s walk, not
+        part of the reading. ``permissive`` reads the ground constants its own simplifications
+        fold as their values (``sin(0)`` is ``0``, ``exp(log(2))`` is ``2``).
         This prices that form, on the
         CERTIFIED canonical state (the same parse and certificate-carrying canonicalization
         the simplify chain starts from), with the one codebook (the unified measure mu). It
@@ -1168,14 +1169,18 @@ class SimpliPyEngine(_Evaluation):
         literal operand), so ``complexity('0.1000000000000000055511151231257827')`` is
         ``complexity('0.1')``: ``strict`` reads float64's double of the literal,
         ``permissive`` whichever of the two doubles around it prints shorter, which need not
-        be the nearest (``0.3000000000000000444`` reads as ``0.3``). A ground constant is read
-        as written (above), so ``sin(0.1000000000000000055511151231257827)`` pays every
-        digit. ``strict`` and ``permissive`` admit a number only where its numerator and
-        denominator are at most 2^1022, and hold any other value in pieces
+        be the nearest (``0.3000000000000000444`` reads as ``0.3``), while a literal that is
+        already its nearest double's shortest spelling stays (``0.30000000000000004``). A
+        function of such a literal is read as written in both modes, so
+        ``sin(0.1000000000000000055511151231257827)`` pays every digit. ``strict`` admits a
+        number only where its numerator and denominator are at most 2^1022, and holds any
+        other value in pieces
         (``1.2345678901234567e-305`` as written, and its quotient by ``9.876543210987654e-10``
         as that literal times a number), which cost at most what the exact number is priced
-        at. A literal beyond the 1,100-bit cap keeps its own price. The price is an integer
-        in milli-bits.
+        at; ``permissive`` also holds a ground power's exact integer within the cap
+        (``2^1023`` is priced there as its 308-digit integer, 1,024 bits, a known limit with a
+        fix coming soon). A literal
+        beyond the 1,100-bit cap keeps its own price. The price is an integer in milli-bits.
 
         :meth:`written_complexity` is the other half of the pair: the same code book applied to
         the expression exactly as written, with no mode and nothing read into a canonical

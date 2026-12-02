@@ -347,6 +347,13 @@ A number's digits all count: `0.30000000000000004` costs 59.906 bits where `0.3`
 `3.141592653589793` is measured as the decimal it is, although simplification recognizes it as
 `pi`.
 
+No code writes a power, so a power of numbers read as its exact whole number costs that number's
+digits. This is a known limitation, and a fix is coming soon: in `strict`, a power of numbers up
+to \(2^{1022}\) is read as its exact whole number, so `2^1000*x1` costs 1,010 bits where it is
+written at 18.585, and simplification writes it as a 302-digit whole number times `x1` (0.14.7
+kept `2^1000*x1`). `2^1023*x1` stays a power in `strict`, and `permissive` writes it as a
+308-digit whole number.
+
 ## A formula is measured with the numbers it has
 
 A template is measured with its slots, at 67 bits each, and a fitted formula with its fitted
