@@ -351,7 +351,7 @@ organised by who you are, then the highlights, then every change in detail.
   sum or a product of three to six of the recorded fold outputs and input literals (the 64 most
   recent in the trace, three a side): an expansion's coefficient, the exact sum of five products
   the folds wrote, reads as those five folds.
-- **Arithmetic may move float64's exceptional points in `strict` (ruling 49).** An arithmetic step,
+- **Arithmetic may move float64's exceptional points in `strict`.** An arithmetic step,
   one whose two sides differ only by the laws of arithmetic and of exponents applied to sums,
   differences, products, quotients, negations, reciprocals, absolute values, and powers and roots
   with numeric exponents (every other operation applied on both sides to arguments equal in the
@@ -363,24 +363,26 @@ organised by who you are, then the highlights, then every change in detail.
   true in the reals, and where the reals give a side no value, its limit still decides. Any
   regrouping of a product moves where float64 leaves its range: `(0.25*x0)^4 -> x0^4/256` (`inf`
   against 1.63e308 at x0 = 4.52e77) and `(x0*x1)^3 -> x0^3*x1^3` (NaN against 1e-150 at
-  (1e-200, 1e150)) hold. Every other step stays bound by ruling 44: `exp(-0.1*x0) ->
-  1/exp(x0)^0.1` is refused. No engine law that is not arithmetic moves float64's range. 0.15 is
-  stricter than the ruling in two checks, both refusing, never admitting: the judge tiers 8
+  (1e-200, 1e150)) hold. Every other step keeps float64's range, its answer never leaving it where
+  its input does not: `exp(-0.1*x0) -> 1/exp(x0)^0.1` is refused. No engine law that is not
+  arithmetic moves float64's range. 0.15 is stricter than this in two checks, both refusing, never
+  admitting: the judge tiers 8
   arithmetic rules on an answer's own range event (`inv(rootn(_0, k)) -> rootn(inv(_0), k)`, k = 3,
   5, 7, 9; both sides price alike, so neither direction is mined), and the monitor refuses an
-  arithmetic step's exceptional points. Both read the ruling from 0.15.1.
-- **The monitor's reading of a fold is the same whatever the fold log spells (FX-83).** Each number a
+  arithmetic step's exceptional points. Both read the exceptional points from 0.15.1.
+- **The monitor's reading of a fold is the same whatever the fold log spells.** Each number a
   fold wrote is read as one number, the exact value of the operations that built it, so a fold that
   writes a product of two literals and one that writes the product's exact value as a long literal
   read alike, and the parts of the answer are found on that reading. The monitor holds an answer to
-  two kinds of step, each by ruling 24's per-step guarantee: each fold that rounds a number is a step
+  two kinds of step, each by `strict`'s per-step guarantee: each fold that rounds a number is a step
   of its own, and the engine's algebra is one step, judged with every number it built at its exact
   value. The reals are read on the answer so read, float64's events on the answer as written, and an
   event refuses only where the answer so read, its numbers at the doubles of their exact values, has
   it too: events that only a built number's rounding produces are left to the fold. An event both
-  share still refuses: a step ruling 44 binds (a poisoned rule `exp(-0.1*x0) -> rootn(exp(x0), -10)`
-  is refused), and in 0.15 an arithmetic step's exceptional points too, which ruling 49 admits (pred
-  51160, whose answer leaves float64's range where its input does not, is refused until 0.15.1).
+  share still refuses: an answer leaving float64's range where its input does not (a poisoned rule
+  `exp(-0.1*x0) -> rootn(exp(x0), -10)` is refused), and in 0.15 an arithmetic step's exceptional
+  points too, which `strict`'s promise admits (pred 51160, whose answer leaves float64's range
+  where its input does not, is refused until 0.15.1).
   A number that is both an input literal and a fold's output is read either way, a fraction a
   fold wrote whose divisor the answer merged into a quotient around it is read with that divisor,
   and an integer beyond 2^53 held between folds is read like any other built number.
@@ -685,7 +687,8 @@ The measurements below use three sets: the 129,490 simplify inputs of flash-ansr
 training-data generator (the training-data inputs), srbf's 6,531 ground truths and its 125,127
 model predictions.
 
-- **The float64 that `permissive` includes follows ruling 11 (2026-11-29).** `permissive` includes
+- **The float64 that `permissive` includes reads a division by an exact zero as no value.**
+  `permissive` includes
   float64 with one zero and with a division by an exact zero (a divisor, `inv`, the base of `pow` or
   `rootn` at a negative exponent) as no value, as in its own values. A rule whose float64 truth rests
   on such a division and that `permissive`'s own criterion refuses is of the new tier `strict`:
@@ -699,14 +702,14 @@ model predictions.
   nothing, and the dominance check (`assert_permissive_dominates`) does not compare a row whose
   `strict` answer rests on a step of the tier `strict`. A float64 zero reached by underflow is no exact zero (`1/exp(-1e17)`): where either side
   had a range event the range standard reads the point.
-- **A fraction the input spells reads as float64 reads that spelling (`strict`, 2026-11-29).**
+- **A fraction the input spells reads as float64 reads that spelling (`strict`).**
   `6400000000000/54365636569181`, one token or `/ 6400000000000 54365636569181`, is float64's
   0.11772142117486134; the number prints as the reciprocal codeword `1/8.49463071393453125`, which
   float64 reads as 0.11772142117486133, and `strict` wrote that double once its landing read a
   number by the spelling it prints. A number the input spells as a fraction is read as the input
   spells it, and a fully numeric part's number that would land on another double than the part's
   is written as the part's.
-- **The pre-audit fix round, its answer-neutral part (2026-11-27).** Nothing below changes a
+- **Fixes that change no answer.** Nothing below changes a
   `simplify` or `complexity` answer for an input inside the grammar, or a mined rule; the census,
   the masks and the mines are byte-identical across it.
   - *Reading.* The infix reader refuses a character it has no token for, naming it and its
@@ -749,8 +752,8 @@ model predictions.
     skip there. The CI runs the differential workload in a job of its own and every other test
     file one process per core (`pytest -n auto --dist loadfile`; `pytest-xdist` is a dev
     requirement).
-  - *Claims.* The docs and docstrings say what the code does where the pre-audit reviewers found
-    otherwise: strict's promise is per step and in kind, kernels' error bounds and platform
+  - *Claims.* The docs and docstrings say what the code does where they said otherwise:
+    strict's promise is per step and in kind, kernels' error bounds and platform
     differences as measured, the judge's readings, the step cap, the 0.14 -> 0.15 upgrading guide.
 
 - **Security.** Operator realizations are now checked against the trusted modules at the
@@ -769,8 +772,8 @@ model predictions.
   (`-(1/y)`, 10 bits for `-1/x0`); dividing by `y^k` is `y^-k` for one number `k` (a literal,
   `1/c` or `-1/c`), the sign merging into it, and the reciprocal of the power otherwise
   (`x/y^z`); a divisor `x/3` is the literal 1/3. A number pays the literal code on the exact
-  value written, every digit; as written, a fraction costs its division and a decimal its value
-  (the owner's ruling): `p/q` is `p` and the literal `1/q`, so `3/4` costs 10.322 bits (`0.75`
+  value written, every digit; as written, a fraction costs its division and a decimal its value:
+  `p/q` is `p` and the literal `1/q`, so `3/4` costs 10.322 bits (`0.75`
   5.322, `x0^(3/2)` 18.585), and `3/4*x0` and `4*x0/3` cost the same, 16.322; only `1/q` and
   `-1/q` are one literal (`1/2` 3.585). An alias pays its target's price, a defined function its
   own head once and its arguments (`sqrt`, `cot`, `sec`, `csc` and `logn` 6 bits, `acot`, `asec`
@@ -833,8 +836,8 @@ model predictions.
   `<constant_k12>`), is a named constant: one unknown finite real per name, every occurrence of a
   name the same value, distinct names independent. `<constant>` stays an anonymous constant per
   occurrence. All three dialects read them, infix text included.
-  - A name's uses are counted on the answer, after simplification, in both modes (ruling 37 as
-    reworded on 2026-11-27). While its uses survive in more than one part, the name is read as a
+  - A name's uses are counted on the answer, after simplification, in both modes. While its uses
+    survive in more than one part, the name is read as a
     variable and the tie between its uses stays: nothing is absorbed into it or folded with it
     (`<constant_a>*x1 + <constant_a>*x2 + x3` is `x3 + <constant_a>*(x1 + x2)`,
     `<constant_a>*x1 + 2*<constant_a>*x2` is `<constant_a>*(x1 + 2*x2)`,
@@ -1780,7 +1783,7 @@ model predictions.
   unchanged.
 - **The search runs until a round finds nothing.** `simplify()`'s default `effort` is now `None`
   (`simplipy.DEFAULT_EFFORT`; it was 4): the exploration phase stops when a whole round of
-  expansions finds nothing cheaper (or, since FX-88, where the call's work reaches its allowance,
+  expansions finds nothing cheaper (or where the call's work reaches its allowance,
   which the call reports), so wherever the allowance does not bind a second call has nothing left
   to continue. A cap counts
   every candidate tried over the whole expression, refused ones included, so the cap a search
@@ -1801,7 +1804,7 @@ model predictions.
   so do permissive's one walk, the canonical-form fixes above
   and, in `real` and `permissive`, the refused common-factor rules). Code that
   compares `DEFAULT_EFFORT` with an int now sees `None`.
-- **The uncapped search ends at the first landed state it has already searched from** (FX-85).
+- **The uncapped search ends at the first landed state it has already searched from.**
   After the search, the call lands its answer and descends it, and searches again only from a new
   landed state. It used to end only where the landed state equalled the search's read-back
   answer, which in `strict` never happens where the landing releases a sum the constructors
@@ -1810,14 +1813,14 @@ model predictions.
   (srbf's ground truths, a tenth of its predictions and a tenth of the training-data inputs, in
   both modes); such calls now end without a cap. srbf's 12 Friedman random-function ground truths
   took 33 to 519 s each in `strict` and take 1 to 13 s, 32 to 44 times less.
-- **Zero-set proofs are kept for the call, and across calls** (FX-85). A simplify call keeps each
+- **Zero-set proofs are kept for the call, and across calls.** A simplify call keeps each
   zero-set verdict it reaches and each witness search's verdict (in `strict` a call asked a third
   to a half of its zero-set questions again, among them searches that run their budget out), and
   the engine keeps zero-set verdicts across calls for spellings of its own tokens, as it keeps its
   finiteness verdicts. No answer changes; seven of srbf's slowest predictions in `strict` (0.1 to
   4.4 s each) take 7-81% less time (`71850` 110 ms -> 21 ms, `109400` 1.37 s -> 0.46 s,
   `101490` 4.35 s -> 4.04 s).
-- **The zero-set certificate reads sixteen small cells before it bisects** (FX-85). A witness of
+- **The zero-set certificate reads sixteen small cells before it bisects.** A witness of
   an entire function, one cell on which it is certainly nonzero, is now searched first among
   sixteen cells of relative width 2^-20 at four scales of the search box, then by the bisection
   as before. Either cell is the same proof; the small cells find the witnesses of functions
@@ -1828,7 +1831,7 @@ model predictions.
   inputs keep theirs), 3 of them cheaper and 2 read at their new price by the old answer too.
   `109400` takes 7.6 ms where it took 0.47 s, `102040` 24 ms (0.16 s), `82320` 0.14 s (0.78 s)
   and `101490` 1.8 s (4.1 s).
-- **The zero-set certificate does not search where no witness can exist** (FX-85). Before it
+- **The zero-set certificate does not search where no witness can exist.** Before it
   bisects, a witness search reads the expression as a polynomial with exact rational
   coefficients over its atoms; where the polynomial is zero (`0*x13*atanh(x15) + 0*x15`,
   `log(x1) - log(x1)`, a polynomial identity among a derivative's terms) every cell holds 0 or no
@@ -1837,7 +1840,7 @@ model predictions.
   inputs that ran a witness search out, 401 of the 432 searches on such expressions now end at
   once, and srbf's prediction `71850` takes 5 ms where it took 32 ms in `strict`.
 - **The zero-set certificate reads cells near the origin, and the domain's pieces their probe
-  cells** (FX-85). After the sixteen small cells, a witness search reads 104 cells near the origin
+  cells.** After the sixteen small cells, a witness search reads 104 cells near the origin
   (scales 16 to 4^-10) and 16 at it (scales 2^-50 to 2^-200); the identity theorem on a
   function's domain reads the sixteen and the near ones inside each of its pieces. Each cell is
   the same proof as a bisected one; they find the witnesses of `sin(11343013.5*x1)`,
@@ -1846,7 +1849,7 @@ model predictions.
   `strict` (a tenth of the predictions), 2 of them cheaper and 2 spelled with a distribution the
   certificate now licenses, and 3 of 8,000 masked priors. srbf's prediction `101490` takes 57 ms
   where it took 2.3 s, `50260` 18 ms (0.11 s) and `17770` 0.12 s (0.25 s).
-- **A default call has a bounded amount of work** (FX-85 option B, FX-88). `simplify`'s default
+- **A default call has a bounded amount of work.** `simplify`'s default
   (`effort=None`) may do only as much work as its input's size allows. Once that is spent the
   search stops, and a step that needs a proof the call has not finished is not taken, so that part
   of the expression stays as written. Every answer stays true; a few come out longer than an
@@ -1871,12 +1874,12 @@ model predictions.
   the unbounded search the default ran before; the mine's gates, verification, the promotion
   refund, the monitor and the dominance check use it. `effort=k` keeps its meaning.
 - **The zero-set certificate does not search a function that is NaN everywhere, or zero on a
-  piece** (FX-85). A ground part that is NaN, below operations that all carry NaN through
+  piece.** A ground part that is NaN, below operations that all carry NaN through
   (`x1 + acos(1.5707963267948966)`, `x10 + rootn(-1, 2)`), makes the function NaN at every point;
   and the domain's search reads the polynomial inside each of its pieces, each `abs(g)` read as
   g or -g by the piece's sign (`x1 + abs(x1)` is 0 where x1 < 0). No cell is a witness of either,
   so the searches end at once with the verdict their cells would have given. No answer changes.
-- **Evidence of a root with a varying index is decided at once** (FX-85). `rootn(a, n)` is finite
+- **Evidence of a root with a varying index is decided at once.** `rootn(a, n)` is finite
   only where its index is a nonzero integer; where the index is a nonconstant entire composition
   of the variables and constants (a bare `<constant>` among them), that is a null set, and the
   evidence a constant collapse and the mint read now reads such a root as NaN. `rootn(c1, c2)`
@@ -2577,7 +2580,7 @@ model predictions.
   value stands. `sinh(asinh(x0)) -> x0` (66 units in the last place off at 1e100),
   `rootn(pow(x0, 3), 3) -> x0` (101 at 1e-100), `pow(x0, log(2)) -> pow(2, log(x0))` and
   `tan(atan(asinh(x0))) -> asinh(x0)` now hold in `permissive` only.
-- **The reals read every magnitude too (FX-74).** `strict`'s second reading (true in the reals,
+- **The reals read every magnitude too.** `strict`'s second reading (true in the reals,
   float64's kinds kept) and `permissive`'s own criterion read the reals at the battery, the grid
   (to 1e4) and the rows (to 1e3), while only float64's lane read the slots' magnitude ladder; a
   finite float64 difference there passed the second reading as rounding, though the reals were
@@ -2598,7 +2601,7 @@ model predictions.
   `sin(acos(tanh(x0))) -> 1/cosh(x0)`, true in the reals, now hold in `permissive` only: past
   cosh's overflow float64 gives 6.1e-17 against 0, and from |x0| = 1e4 no rung reads the true
   values, so `strict`'s second reading reaches no answer there.
-- **A magnitude a log reads costs no digits (FX-74).** A reading of the reals is sized by the
+- **A magnitude a log reads costs no digits.** A reading of the reals is sized by the
   magnitudes of its intermediates (a large or small one may later cancel against another), so
   `log(exp(x))` at x = 1e4, through 10^4343, demanded 8,738 digits, past the ceiling, and was
   never read. An intermediate whose reader is `log`, `asinh` or `acosh` meets no cancellation
@@ -2607,7 +2610,7 @@ model predictions.
   a quotient of large values can be 1 below the working precision (`log(cosh(x)/sinh(x))` at
   x = 1000). Refused now, each false in the reals: `min(x0, exp(7)) -> log(exp(x0))` (1096.6
   against 1e4 at 1e4) and its sixteen siblings through `log(exp(x0))` in the strict length-4 mine.
-- **The point enclosure is an enclosure (FX-74).** The interval layer's enclosure of a side at
+- **The point enclosure is an enclosure.** The interval layer's enclosure of a side at
   one point, which decides permissive's reading at float resolution before any rung is read, took
   the table's forty-digit value of an operation on operands it had to round first: `log(1 + x)` at
   x = 1e-300 read 0, so `log(1 + x0) -> 0` agreed there. Such a value now encloses by interval
@@ -2849,7 +2852,7 @@ model predictions.
     reads the reals, which a fit in float64 does not: there an unfitted instance binds nothing,
     and the judge decides it (it holds both rules in permissive). The saturation magnitudes,
     which the judge withholds from a target with constants, stay unfitted.
-  - A constant at which the source is finite on no set of positive measure owes nothing (3.2)
+  - A constant at which the source is finite on no set of positive measure owes nothing
     and binds nothing, read with the one evidence function at the constant, as the judge reads
     it: `log(C^x0) -> C*x0` is no longer refused at C < 0, where the source is
     finite at the even integers alone.

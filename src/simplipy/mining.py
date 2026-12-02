@@ -4019,10 +4019,11 @@ def verify_mine(rules_path: str, mode: Any, operators: dict, *,
       leaves, its ``dummy_variables`` and ``extra_internal_terms``); the completions it
       does not license are listed under ``overlaps_refused`` with the judge's tier, the policies
       that refuse it and the judge's verdict, and so are those the mine's acceptance refuses, by
-      the check's name (``dead``: 4.8's liveness; ``overlaps_refused_by`` counts them by name);
-      those whose source the mint refuses as undecided (4.10) are listed under
-      ``overlaps_undecided``, in strict those its row agreement refuses on the mine's rows under
-      ``overlaps_prefilter`` (ruling 23), those beyond the cell are counted under
+      the check's name (``dead``: it would never fire on its own instance;
+      ``overlaps_refused_by`` counts them by name); those whose source the mint refuses as
+      undecided are listed under ``overlaps_undecided``, in strict those its row agreement
+      refuses on the mine's rows under ``overlaps_prefilter``, those beyond the cell are
+      counted under
       ``overlaps_beyond_cell``, and none of these fails;
     - ``translation``: the mode's load subsumes and drops nothing;
     - ``fingerprint``: the sidecar's measure record is of ``mode``, holds every probe, and

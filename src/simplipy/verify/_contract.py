@@ -2808,7 +2808,7 @@ TIER_MEANINGS = {
     'core': ('holds in strict (the deployed evaluator reproduces it, or it is true in the reals '
              'and float64 keeps every value\'s kind: `sin(x0 + pi) -> -sin(x0)`), and so in '
              'permissive, which includes the float64 strict reads, a division by an exact zero '
-             'read as no value (ruling 48)'),
+             'read as no value'),
     'permissive': ("holds in permissive alone: true in the reals at float resolution and refused "
                    "by strict (`atanh(tanh(x0)) -> x0`, where float64 gives +inf against x0), an "
                    "extension (`exp(log(x0)) -> x0`), held by strict's readings with the two zeros "
@@ -2817,8 +2817,7 @@ TIER_MEANINGS = {
                    "(`asin(sin(x0)) -> x0`)"),
     'strict': ("holds in strict alone: its float64 truth rests on a division by an exact zero "
                "(`exp(-inf/x0) -> 0^(1/x0)`, +inf against 0^(-1) = +inf at x0 = -1), which has no "
-               "value in permissive (ruling 11), and permissive's own criterion refuses it "
-               "(ruling 48)"),
+               "value in permissive, and permissive's own criterion refuses it"),
     'reject': 'holds in no mode; recorded in the drop census',
 }
 

@@ -204,8 +204,8 @@ class SimpliPyEngine(_Evaluation):
         operators with the arguments ``_0`` to ``_{n-1}``, e.g. ``sqrt: {arity: 1,
         definition: 'rootn(_0, 2)'}`` or, at any arity, ``logn: {arity: 2, definition:
         'div(log(_1), log(_0))'}`` (called ``logn(n, x)``, its arguments in that order). A
-        defined function is supported without being mined
-        (ruling 40: the config is a floor for what the engine supports, not a ceiling):
+        defined function is supported without being mined (the config is a floor for what
+        the engine supports, not a ceiling):
         :meth:`read_infix`, the conversions and :meth:`is_valid` read and keep its head like a
         declared function's; :meth:`simplify`, :meth:`complexity`, :meth:`prettify`,
         :meth:`mask` and every evaluation (:meth:`as_callable`, :meth:`evaluate_constants`)
@@ -1202,7 +1202,7 @@ class SimpliPyEngine(_Evaluation):
         * a NUMBER pays the literal code on the EXACT value written, with every digit: a long
           literal is not rounded to its double (``6.674000000000001e-11`` costs its 16 digits),
           and a written minus is its sign bit. A FRACTION costs its division and a decimal its
-          value (the owner's ruling, 2026-11-27): ``p/q`` is ``p`` and the literal ``1/q``, as
+          value: ``p/q`` is ``p`` and the literal ``1/q``, as
           any number divided by a number, so ``3/4`` costs 10.322 bits where ``0.75`` costs
           5.322, ``x0**(3/2)`` costs 18.585, and ``3/4*x0`` and ``4*x0/3`` cost the same, 16.322
           (``2*x0*3`` 14.585: numbers written apart pay apart), written as the prefix ``/ 3 4`` or

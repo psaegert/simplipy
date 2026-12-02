@@ -158,7 +158,7 @@ a value where its input has none, over real-valued bindings)? `permissive` binds
 any subexpression, so its own question is asked at the `_` sort: no disagreement at an isolated
 point is excused there. **Permissive includes strict**: a rule holds in `permissive` where it holds
 in `strict` or by permissive's own criterion, and a step permissive takes by a strict rule promises
-what `strict` promises (float64's values agree wherever the left side has one), except where its float64 truth rests on a division by an exact zero, which `permissive` reads as no value (ruling 11): such a rule (tier `strict`) holds in `strict` alone (`exp(-inf/x0) -> 0^(1/x0)`, +inf against no value at x0 = -1). So
+what `strict` promises (float64's values agree wherever the left side has one), except where its float64 truth rests on a division by an exact zero, which `permissive` reads as no value: such a rule (tier `strict`) holds in `strict` alone (`exp(-inf/x0) -> 0^(1/x0)`, +inf against no value at x0 = -1). So
 `floor(tanh(40 + abs(x0))) -> 1`, float64's own value and off the reals, and
 `ceil(abs(cos(x0))) -> 1`,
 false at pi/2 in the reals and true at every double, hold in both modes; `ceil(x0) - floor(x0)
@@ -181,9 +181,9 @@ from it (`simplipy.verify.tier_table()`):
 <!-- tier-table: begin (rendered by simplipy.verify.tier_table(); a test checks it) -->
 | tier | `strict` | `permissive` | meaning |
 |---|---|---|---|
-| `core` | yes | yes | holds in strict (the deployed evaluator reproduces it, or it is true in the reals and float64 keeps every value's kind: `sin(x0 + pi) -> -sin(x0)`), and so in permissive, which includes the float64 strict reads, a division by an exact zero read as no value (ruling 48) |
+| `core` | yes | yes | holds in strict (the deployed evaluator reproduces it, or it is true in the reals and float64 keeps every value's kind: `sin(x0 + pi) -> -sin(x0)`), and so in permissive, which includes the float64 strict reads, a division by an exact zero read as no value |
 | `permissive` | no | yes | holds in permissive alone: true in the reals at float resolution and refused by strict (`atanh(tanh(x0)) -> x0`, where float64 gives +inf against x0), an extension (`exp(log(x0)) -> x0`), held by strict's readings with the two zeros one value and refused by strict for a zero's sign (`0*asin(x0) -> 0*acos(x0)`), or an instance of permissive's named steps (`asin(sin(x0)) -> x0`) |
-| `strict` | yes | no | holds in strict alone: its float64 truth rests on a division by an exact zero (`exp(-inf/x0) -> 0^(1/x0)`, +inf against 0^(-1) = +inf at x0 = -1), which has no value in permissive (ruling 11), and permissive's own criterion refuses it (ruling 48) |
+| `strict` | yes | no | holds in strict alone: its float64 truth rests on a division by an exact zero (`exp(-inf/x0) -> 0^(1/x0)`, +inf against 0^(-1) = +inf at x0 = -1), which has no value in permissive, and permissive's own criterion refuses it |
 | `reject` | no | no | holds in no mode; recorded in the drop census |
 <!-- tier-table: end -->
 
@@ -223,7 +223,7 @@ verify_ruleset([rule], mode='permissive')['is_clean']  # -> True   belongs there
 verify_ruleset([rule], mode='strict')['is_clean']      # -> False  float64 contradicts it
 ```
 
-The converse happens only for the tier `strict` (ruling 48): permissive includes strict, so a rule
+The converse happens only for the tier `strict`: permissive includes strict, so a rule
 that holds in `strict` holds in `permissive` too, unless its float64 truth rests on a division by
 an exact zero (`-0.1*log(x0) -> log(rootn(x0, -10))` is +inf on both sides at x0 = 0 in float64,
 where `rootn(0, -10)` has no value in `permissive`). A policy can still tell the files apart, the
@@ -360,7 +360,7 @@ one number, the exact value of the operations that built it, whatever the fold l
 7.981907865777503*x2` passes although the reals refute the answer as written by the fold's
 rounding.
 
-The monitor holds an answer to two kinds of step, each by ruling 24's per-step guarantee. **Each
+The monitor holds an answer to two kinds of step, each by `strict`'s per-step guarantee. **Each
 fold that rounds a number is a step of its own**, judged as the ground rule it makes. **The
 engine's algebra is one step**, judged with every number it built at its exact value: the answer
 so read must hold in the reals, and a change of kind float64 makes in it refuses it. Float64's
@@ -368,25 +368,26 @@ events are the answer's own, as written; one refuses only where the answer so re
 at the doubles of their exact values, has it too. An event that only the answer as written has
 comes from composing the two kinds of step, a built number's rounding magnified by the operations
 around it, and the monitor does not check it: **events that only a built number's rounding
-produces are left to the fold**, which ruling 24 holds per step (near a pole, the double next to
+produces are left to the fold**, which `strict` holds per step (near a pole, the double next to
 it can be finite in the input and infinite in the answer). An event both readings share is the
-algebra's and still refuses, as an answer leaving float64's range where its input does not
-(ruling 44). A rule step the judge refuses as an instance holds where the judge holds the rule it
+algebra's and still refuses, as an answer leaving float64's range where its input does not. A
+rule step the judge refuses as an instance holds where the judge holds the rule it
 instantiates, each subterm with a variable that its two sides share a slot, which ranges over
 every value. Both the gate and the monitor carry poison self-tests (`selftest`) that must pass
 before their verdicts are trusted.
 
-**The monitor does not yet read ruling 49.** An arithmetic step keeps strict's float64 promise
-everywhere but at its exceptional points, a range point (E1) or a rounding pole (E2), where strict
-promises nothing about float64's value ([the formal semantics](../formal.md)). The 0.15 monitor
-does not tell an arithmetic step or its exceptional points apart, and refuses the events there as
-it refuses any other: pred 51160's answer, which leaves float64's range past |x3| ~ 1.3e77 where its
-input stays finite, and pred 40500's, whose pole a rounding zero moves, are refused. That is
-stricter than the ruling, never wider. 0.15.1 adds the reading. A pole moved across a domain edge
-is no rounding pole, and stays refused under the ruling too (FX-84 class, refused by ruling 34):
-pred 110340's input divides by `sqrt(D)` where float64 rounds `D` to 0 and the reals give it
--2.3e-16, so the reals give the divisor no value; the input is -inf there, the answer's expanded
-`D` is 2.66e-15 and the answer finite, and the input's limit, -inf, decides.
+**The monitor does not yet read an arithmetic step's exceptional points.** An arithmetic step
+keeps strict's float64 promise everywhere but at its exceptional points, a range point (E1) or a
+rounding pole (E2), where strict promises nothing about float64's value
+([the formal semantics](../formal.md)). The 0.15 monitor does not tell an arithmetic step or its
+exceptional points apart, and refuses the events there as it refuses any other: pred 51160's
+answer, which leaves float64's range past |x3| ~ 1.3e77 where its input stays finite, and pred
+40500's, whose pole a rounding zero moves, are refused. That is stricter than the formal
+semantics, never wider. 0.15.1 adds the reading. A pole moved across a domain edge is no rounding
+pole, and stays refused under the formal semantics too: pred 110340's input divides by `sqrt(D)`
+where float64 rounds `D` to 0 and the reals give it -2.3e-16, so the reals give the divisor no
+value; the input is -inf there, the answer's expanded `D` is 2.66e-15 and the answer finite, and
+the input's limit, -inf, decides.
 
 ## Promotion: `simplipy.promotion.promote`
 

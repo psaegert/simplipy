@@ -125,9 +125,8 @@ def load_policy_refusal(lhs: list[str], rhs: list[str], mode: str, engine: Any,
                         canon: str | None = None) -> str | None:
     """The named policy (``POLICIES``) by which the LOAD refuses ``lhs -> rhs`` in ``mode``, or
     ``None``: the load's own predicate (`Engine.load_refusal`, the gates every rule file passes
-    when it is loaded), which applies the specification's 4.11 -- the constant count (4.2), the
-    ground composite (4.3), the ordering (4.5), what the engine does itself (4.8), and
-    well-formedness. The load, :func:`licensed` and :func:`verify_ruleset` read it here, so the
+    when it is loaded), which applies the load's policies -- the constant count, the ground
+    composite, the ordering, what the engine does itself, and well-formedness. The load, :func:`licensed` and :func:`verify_ruleset` read it here, so the
     three agree. It checks policies, never truth: `sin(x0) -> x0` passes it. ``canon`` is the
     canon the rule is read in (``'legacy'``, ``'strict'`` or ``'permissive'``, a sidecar's
     ``'f64'`` read as ``'strict'``; ``None``, the mode's own), as the load reads a file in the
@@ -147,16 +146,15 @@ def policy_refusals(lhs: list[str], rhs: list[str], mode: str, engine: Any,
                     operator_max_length: dict | None = None,
                     literals: Collection[str] | None = None) -> list[str]:
     """The named policies (``POLICIES``) that refuse ``lhs -> rhs`` in ``mode``, each read
-    from its one place: evidence (4.1, the core's certified cells in the mode's values,
+    from its one place: evidence (the core's certified cells in the mode's values,
     `_core.table_mode_evidence`; permissive includes f64, so its evidence is float64's or the
-    reals'); the load's gates (4.2 constant count, 4.3 ground composite, 4.5
-    ordering, 4.8 the engine's own laws, well-formedness: :func:`load_policy_refusal`); the
-    mine's cell (4.4, with ``max_source``, the mine's per-length operator set
-    ``operator_max_length`` and the literals of its universe ``literals``); the
-    registry's special absorption and constant introduction (4.6, 4.2); the duplication
-    predicate (4.7); the ground facts the engine's fold performs (4.8, the preemption
-    gate); and the slow operators (4.12: a right side brings in an operator the config declares
-    ``slow`` only where the left side holds one of its ``family``, `Engine.slow_operator`).
+    reals'); the load's gates (constant count, ground composite, ordering, the engine's own laws,
+    well-formedness: :func:`load_policy_refusal`); the mine's cell (with ``max_source``, the
+    mine's per-length operator set ``operator_max_length`` and the literals of its universe
+    ``literals``); the registry's special absorption and constant introduction; the duplication
+    predicate; the ground facts the engine's fold performs (the preemption gate); and the slow
+    operators (a right side brings in an operator the config declares ``slow`` only where the
+    left side holds one of its ``family``, `Engine.slow_operator`).
     ``engine`` is a :class:`~simplipy.SimpliPyEngine` holding the operators."""
     from .. import _core  # type: ignore[attr-defined]
     from ..mining import _in_cell, _preempted_by
@@ -248,7 +246,7 @@ def _judgment(lhs: list[str], rhs: list[str]) -> dict:
 def licensed(lhs: list[str], rhs: list[str], mode: str, engine: Any, *,
              max_source: int | None = None, operator_max_length: dict | None = None,
              literals: Collection[str] | None = None, detail: dict | None = None) -> dict:
-    """``licensed(L, R, mode)`` (the specification's 3.4): the rule holds in the mode -- its
+    """``licensed(L, R, mode)``: the rule holds in the mode -- its
     judged tier is one ``MODE_TIERS`` gives the mode -- and no named policy refuses it
     (:func:`policy_refusals`). In permissive, which includes f64, the rule's evidence is that
     of a reading it holds in (float64's for a rule f64 holds, the reals' for one permissive's own

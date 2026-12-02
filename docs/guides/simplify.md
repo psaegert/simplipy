@@ -121,8 +121,8 @@ the code book prices:
   holds `y^2`), and the reciprocal of the power otherwise (`x/y^z`); dividing by a number, `x/3`,
   holds the literal 1/3, as `complexity` prices it;
 - a number pays the literal code on the exact value written, every digit (a long literal is not
-  rounded to its double); as written, a fraction costs its division and a decimal its value (the
-  owner's ruling, 2026-11-27): `p/q` is `p` and the literal `1/q`, as any number divided by a
+  rounded to its double); as written, a fraction costs its division and a decimal its value:
+  `p/q` is `p` and the literal `1/q`, as any number divided by a
   number, so `3/4` costs 10.322 bits where `0.75` costs 5.322, and `3/4*x0` and `4*x0/3` cost the
   same; only `1/q` and `-1/q` are one literal, the reciprocal's 1 being the notation's (`1/2`
   3.585 bits). In the canonical state a fraction is one number and `complexity` prices its value;
@@ -395,7 +395,7 @@ reals at float resolution and its own simplifications.
 - **`Mode.permissive`** is for training-corpus canonicalisation ("beautification"). It
   includes `strict`: every rule that holds in `strict` holds in `permissive` too, except a rule whose
   float64 truth rests on a division by an exact zero (`exp(-inf/x0) -> 0^(1/x0)`: in `permissive` a
-  division by zero has no value, tier `strict`, ruling 48). Its promise is per
+  division by zero has no value, tier `strict`). Its promise is per
   rule:
   every rule it applies agrees with the reals' values up to float resolution (8 units in the
   last place), or gives a value where its input has none, or holds in `strict`. A whole
@@ -569,7 +569,7 @@ engine.simplify('x0*x1/x1')               # -> 'x0'   (x0*x1 can overflow first)
 engine.simplify('x0*exp(1000)/exp(1000)')  # -> 'x0'   (exp(1000)/exp(1000) is 1, float64's inf/inf nan)
 ```
 
-Arithmetic is the exception (ruling 49). A step whose two sides differ only by the laws of
+Arithmetic is the exception. A step whose two sides differ only by the laws of
 arithmetic and of exponents (sums, differences, products, quotients, negations, reciprocals,
 absolute values, and powers and roots with numeric exponents; every other operation applied to
 arguments equal in the reals) promises nothing about float64's value at its exceptional points:

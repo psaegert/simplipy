@@ -635,11 +635,11 @@ and at the deployed bar's probes for every rule, each slot over its sort's value
 among them. The strict mint applies the same bar to every pick. A zero's sign is `strict`'s alone:
 `permissive` includes `strict` with the two zeros one value, evidence included.
 
-**Division by an exact zero in the float64 `permissive` includes (ruling 48)** [BY CONSTRUCTION —
+**Division by an exact zero in the float64 `permissive` includes** [BY CONSTRUCTION —
 one definition, `table::pole_operand` and `battery::division_refuses`]. `permissive` includes
 float64 as it reads numbers: with one zero, and with a division by an exact zero (a divisor, `inv`,
 the base of `pow` or `rootn` at a negative exponent, read as a pole) as no value, as in its own
-values (ruling 11). Where float64's two sides agree at a point through such a division and, so
+values. Where float64's two sides agree at a point through such a division and, so
 read, the left side has a value the right side does not agree with, the inclusion refuses the
 rule (`division_refused`); a zero float64 reaches by underflow is no exact zero, so at a point where
 either side over- or underflows the range standard reads it, as everywhere; a rule `strict` holds and `permissive`'s own criterion refuses is then
@@ -649,8 +649,9 @@ route at the same probes. `-0.1*log(x0) -> log(rootn(x0, -10))` (+inf against no
 x0 = 0), `exp(-inf*x0) -> 0^x0` (x0 < 0) are tier `strict`; `1/(0*x0) -> inf/x0` stays `core`
 (only its left side divides: it has no value so read, and `permissive`'s own criterion holds it as
 an extension). Composed with `permissive`'s own extension `0^(1/x0) -> 0`, the inherited
-`exp(-inf/x0) -> 0^(1/x0)` gave `0` where the true value is +inf (x0 < 0). Ruling 38's dominance
-check exempts a row where `strict`'s answer rests on a step of tier `strict`.
+`exp(-inf/x0) -> 0^(1/x0)` gave `0` where the true value is +inf (x0 < 0). The dominance
+check (`assert_permissive_dominates`) exempts a row where `strict`'s answer rests on a step
+of tier `strict`.
 
 **A pole's sign in `strict`** [BY CONSTRUCTION — one definition, `battery::pole_sign_event`]. At a
 point where no operation of either side overflows or underflows, float64's two sides differ only
@@ -720,7 +721,7 @@ without the run. So $1/(-\sin x - 1) \to -1/(\sin x + 1)$ and $1/(-\cos x - 1) \
 f64 lane reads it; the deployed bar and the mint's rows read a point by its neighbouring doubles
 alone, a pre-filter that refuses more than the judge.
 
-**Arithmetic may move float64's exceptional points in `strict` (ruling 49)** [OPEN in 0.15 — the
+**Arithmetic may move float64's exceptional points in `strict`** [OPEN in 0.15 — the
 judge and the monitor do not yet read it; both refuse at these points, which is stricter, never
 wider]. An *arithmetic step* is a step true in the reals whose two sides differ only by the laws of
 arithmetic and of exponents applied to sums, differences, products, quotients, negations,
@@ -745,8 +746,8 @@ near the range's edges:
 At an exceptional point `strict` promises nothing about float64's value (an infinity, a NaN, a
 zero's sign included); the step stays true in the reals. Where the reals give a side no value at a
 double, the limit's reading above still decides, so an arithmetic step keeps a one-signed pole's
-infinity; a pole moved across a domain edge is no rounding pole either, and stays refused (the
-FX-84 class: pred 110340 divides by $\sqrt{D}$ where float64 rounds $D$ to 0 and the reals give it
+infinity; a pole moved across a domain edge is no rounding pole either, and stays refused (pred
+110340 divides by $\sqrt{D}$ where float64 rounds $D$ to 0 and the reals give it
 $-2.3 \cdot 10^{-16}$, so the divisor has no real value, and the input's limit, $-\infty$, decides).
 Any regrouping of a product moves where float64 leaves its range
 ($10^{200}\cdot(10^{200}\cdot 10^{-200})$ is $10^{200}$, $(10^{200}\cdot 10^{200})\cdot 10^{-200}$ is
@@ -763,7 +764,7 @@ parity and sign laws) or was probed at float64's range edges without a witness
 (`exp(a)*exp(b) = exp(a + b)`, `t^y*t^y = t^(2*y)`, `r^(-t) = (1/r)^t`). In 0.15 the judge tiers
 8 arithmetic rules on an answer's own range event, `inv(rootn(_0, k)) -> rootn(inv(_0), k)` for
 k = 3, 5, 7, 9 (both sides price alike, so neither direction is mined), and the monitor refuses an
-arithmetic step's exceptional points (`verify` guide); both read ruling 49 from 0.15.1.
+arithmetic step's exceptional points (`verify` guide); both read them from 0.15.1.
 
 **The judge loop** [THEOREM]. Let $J$ be the contract judge and $L_m$ the tiers $m$
 licenses. For each source, start with $E = \emptyset$; while $p = \mathrm{pick}(s, E)$
@@ -832,14 +833,14 @@ shipped row satisfies $J \in L_m$ in its file spelling and in every entry $m$ se
   fully numeric exponent raises its part with it, so a step on one member is admitted for that
   part, and where a member would fold alone the part folds whole
   (`x*(sin(np.pi)/sin(np.pi))` is `x`, float64's 1, never `x*0/0`; `1/(x*sin(np.pi))` keeps
-  float64's reciprocal 8.2e15, never `inf/x`). Ruling 24 reads the maximal fully numeric part
-  alone (canon-1b, owner 2026-11-28): a part that (b) writes as its real value keeps that value
-  where a further operation reads it across a region, though float64 reads the product with a
+  float64's reciprocal 8.2e15, never `inf/x`). The maximal fully numeric part is read alone: a
+  part written as its real value keeps that value where a further operation reads it across a
+  region, though float64 reads the product with a
   variable as a tiny number of the variable's sign: `x*sin(np.pi)` is 0, so `log(x*sin(np.pi))` is
   -inf, `rootn(x*sin(np.pi), 2)`, `acosh(x*sin(np.pi) + 1)` and `floor(x*sin(np.pi))` are 0, and
   `x + sin(np.pi)` is `x` (`atan2(x*sin(np.pi), -1)` is `atan2(0*x, -1)`, the zero keeping `x`'s
-  sign as in float64). Where the maximal part itself holds the further operation, (a) decides as
-  before: `log(sin(np.pi))` keeps float64's -36.63870901270898. `permissive`'s own simplifications
+  sign as in float64). Where the maximal part itself holds the further operation, float64's value
+  decides as before: `log(sin(np.pi))` keeps float64's -36.63870901270898. `permissive`'s own simplifications
   never act on a fully numeric operand (`asin(sin(4))` keeps its value, $\pi - 4$).
 
   *A literal on the recognition list.* A decimal literal that float64 reads as exactly the
@@ -931,7 +932,7 @@ again there; a round that accepts nothing ends the search. Uncapped, the call th
 search's answer and descends it, and searches again only from a new landed state: **it ends at
 the first landed state it has already searched from**, deciding that by whether a round has
 started from that state, never by comparing a landed state with a read-back one (in `strict` the
-two differ wherever the landing releases a sum the constructors hold, FX-85). `effort=k` is the
+two differ wherever the landing releases a sum the constructors hold). `effort=k` is the
 first $k$ descents of this walk, and `effort=0` is the chain alone (rules and constructors), which
 does not factor.
 
@@ -1067,9 +1068,9 @@ the 34-digit exact product `0.0900000000000000240000000000000016` costs its 34 d
 that may write a cheaper value of the same number writes it, once, where the literal lands (a
 sum's constant term, a coefficient, a power's literal operand beside a non-literal one, a
 function's argument in `permissive`, the root of a state). `strict`'s arithmetic between numbers
-has one reading (ruling 24's text, the owner's R3 decision of 2026-11-27): a fully numeric part as
+has one reading: a fully numeric part as
 written is valued whole (the fold, above), float64's double of the part or its exact value, the
-cheaper (at equal price, the real value: ruling 24's "at equal price, (b)'s"), and never the exact
+cheaper (at equal price, the real value), and never the exact
 value rounded once (`0.7234567890123457*1.3821548250604163` alone,
 or as an addend, is float64's `0.9999292916561291`; the exact product's nearest double,
 `0.9999292916561292`, is neither); a literal lands at the double float64 reads it as
@@ -1077,12 +1078,12 @@ or as an addend, is float64's `0.9999292916561291`; the exact product's nearest 
 numbers that are no part as written (a sum's constant term or a product's coefficient, a group
 spread over its terms, like terms collected, a sum divided by its content, a power distributed
 over a product, the exponent of a power of a power or of like bases) is a rule step with a
-variable (ruling 23), written where it is built by one rule (R3 (a)): **a number strict builds by
+variable, written where it is built by one rule: **a number strict builds by
 one operation is the correctly rounded value of that operation on its operands' doubles** --
 float64's own result for two operands of `+`, `*` or `/`, the same rule for more members of one
 sum or product, libm's `pow` with numpy's cells (`x*x`, `1/x`, `sqrt`) for a power -- or the
 operation's exact value where that is cheaper and reads back as itself; at equal price, the real
-value, as ruling 24 writes a part (`0.6161904304948905*x + 2.010813809437*x` keeps the exact
+value, as a part is written (`0.6161904304948905*x + 2.010813809437*x` keeps the exact
 `2.6270042399318905*x`, float64's `2.6270042399318903` pricing the same). Float64's value is
 spelled as the double's shortest decimal. An operand's double is the double float64 reads strict's spelling of it at (a
 decimal its nearest double, `1/c` float64's quotient, so a factor `1/c` of a product divides by
