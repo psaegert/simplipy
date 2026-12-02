@@ -476,10 +476,12 @@ class TestTheDefaultAndItsMeasuredFootprint:
 
     @pytest.mark.parametrize('owner', ['class', 'from_config', 'load', 'unload_mode'])
     def test_every_memory_figure_names_its_artifact(self, owner):
+        # The figures are measured on the default engine, so the name follows the package's
+        # default: a release that changes the default fails here until they are re-measured.
         import re
         doc = SimpliPyEngine.__doc__ if owner == 'class' else getattr(SimpliPyEngine, owner).__doc__
         figure = re.compile(r'\d\s*[GM]B\b|\bRSS\b')
         paragraphs = [p for p in re.split(r'\n\s*\n', doc) if figure.search(p)]
         assert paragraphs, f'{owner} states no memory figure'
         for p in paragraphs:
-            assert 'acj-5-4-llm' in p, p
+            assert simplipy.DEFAULT_ENGINE in p, p
