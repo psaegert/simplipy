@@ -3207,8 +3207,6 @@ Each removal is a hard cut: the removed keyword or name raises instead of warnin
 
 ### Changed
 
-<!-- PENDING: CHANGELOG lines from the miner/rules and the core/concurrency fix rounds go here
-     (and under Removed, if any). -->
 - **The repository's engine assets are 0.15's.** `assets/engines/acj-4-llm_0.15/` carries the
   default set's `config.yaml` (the 36 operators and the defined functions), which names its two
   rule files, published on the Hugging Face manifest, and its mine kit, `mine.yaml`;
