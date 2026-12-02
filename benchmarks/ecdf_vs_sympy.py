@@ -170,6 +170,9 @@ ARRAYS_NAME = 'ecdf_vs_sympy_arrays.npz'
 SUMMARY_NAME = 'ecdf_vs_sympy_summary.json'
 
 JUDGE_PKL_NAME = 'ecdf_vs_sympy_judgments.pkl'
+#: every SimpliPy answer the judge does not allow in its own mode, in full (the summary keeps the
+#: counts and the first few)
+CONTROL_NAME = 'ecdf_vs_sympy_control.json'
 JUDGE_TIMEOUT_S = 60.0
 JUDGE_RLIMIT_AS = 3 << 30
 JUDGE_SAMPLE_SEED = 20261202
@@ -1513,6 +1516,8 @@ def run_judge(args, paths, corpora, results, cores, fallback):
                     c['wins_refused_share'] = c['wins_refused'] / max(c['wins_judged'], 1)
     out['counts'] = counts
     out['control_not_allowed'] = _control_detail(control)
+    with open(paths['control'], 'w') as fh:
+        json.dump(control, fh, indent=1)
     out['examples'] = _render_examples(examples)
     summary['judge'] = out
     with open(paths['summary'], 'w') as fh:
@@ -1533,13 +1538,14 @@ def run_judge(args, paths, corpora, results, cores, fallback):
                       f"{c['refused_value_change_fold_only']}) undecided {c['undecided']}",
                       flush=True)
     print(f"  judge cost: {out['cost']}", flush=True)
-    print(f'  control: {len(control)} SimpliPy answers not allowed in their own mode', flush=True)
+    print(f'  control: {len(control)} SimpliPy answers not allowed in their own mode, in full in '
+          f"{paths['control']}", flush=True)
 
 
-def _control_detail(control, k=500):
+def _control_detail(control, k=50):
     """The SimpliPy answers not allowed in their own mode: their count by the judge's kind and by
     what its points show, and the first ``k`` in full (each with its kind, its points' float64
-    reading and its witnesses)."""
+    reading and its witnesses); every one is in ``CONTROL_NAME``."""
     by_kind, by_change = {}, {}
     for item in control:
         by_kind[item['kind']] = by_kind.get(item['kind'], 0) + 1
@@ -1666,7 +1672,8 @@ def main():
     paths = {'summary': os.path.join(base, SUMMARY_NAME),
              'results': os.path.join(base, RESULTS_PKL_NAME),
              'arrays': os.path.join(base, ARRAYS_NAME),
-             'judge_pkl': os.path.join(base, JUDGE_PKL_NAME)}
+             'judge_pkl': os.path.join(base, JUDGE_PKL_NAME),
+             'control': os.path.join(base, CONTROL_NAME)}
 
     fallback = os.sched_getaffinity(0)
     if args.simplipy_core is not None:
