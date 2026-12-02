@@ -7,8 +7,7 @@ Provides the element-wise functions that back the engine's operator tokens: the 
 non-integer exponent), ``rootn`` (the real n-th root: finite nonzero integer index, odd signed /
 even principal), ``max``, ``min``, ``mod``, ``atan2`` and the Bessel functions ``besselj``,
 ``bessely``, ``besseli`` and ``besselk`` (order first). The retired hyper-operator families
-(``mult2``..``div5``, ``pow2``..``pow5``, ``pow1_2``..``pow1_5``) were deleted with the 0.12
-clean vocabulary -- their spellings are handled at the conversion boundary, never realized.
+(``mult2``..``div5``, ``pow2``..``pow5``, ``pow1_2``..``pow1_5``) have no realization here.
 
 EVERY REALIZATION IS THE ENGINE'S OWN KERNEL. On real operands each function evaluates the
 float64 kernel the engine's evaluator uses for its token (``simplipy._core``, through
@@ -345,8 +344,8 @@ def rootn(x: float, n: float) -> float:
     The value is ``pow(|x|, 1/|n|)`` with ``1/|n|`` rounded to a double, the sign restored at
     an odd index, so it is not correctly rounded as IEEE-754's recommended ``rootn`` is: within
     ``pow``'s own error where ``|n|`` is a power of two, and otherwise up to about
-    ``|ln x| 2^-53 / |n|`` more, relative (measured: 120 ulp at n = 3, 73 at 5, 37 at 10, near
-    the subnormals).
+    ``|ln x| 2^-53 / |n|`` more, relative (near the subnormals about 124 ulp at n = 3, 74 at 5,
+    37 at 10).
 
     One semantics, five surfaces: this realization (the core's kernel), ``numeric.rs``,
     ``interval.rs`` and both ``hiprec.rs`` evaluators implement the same table, pinned

@@ -318,7 +318,8 @@ def get_path(asset: str, install: bool = False, local_dir: Path | str | None = N
     Returns
     -------
     str
-        The absolute path to the asset's entrypoint file.
+        The path to the asset's entrypoint file: a local path as given, or the entrypoint's
+        path under ``local_dir`` (the default cache directory is absolute).
 
     Raises
     ------
@@ -330,8 +331,8 @@ def get_path(asset: str, install: bool = False, local_dir: Path | str | None = N
         that revision is neither cached nor fetchable, if its entry records no digests, or if
         an installed copy differs from its entry.
     ValueError
-        If `asset` is not a local path and is not a known asset name in the
-        manifest.
+        If `asset` is empty or not a string, or is not a local path and is not a known asset
+        name in the manifest.
     FileNotFoundError
         If the asset is not found locally and `install` is False.
 
@@ -549,7 +550,7 @@ def uninstall_asset(asset: str, quiet: bool = False, local_dir: Path | str | Non
     asset : str
         The name of the asset to uninstall.
     quiet : bool, optional
-        If True, suppresses console output messages. Defaults to False.
+        If True, logs nothing about the removal. Defaults to False.
     local_dir : pathlib.Path | str | None, optional
         The directory from which to uninstall the asset. If None, the
         default cache directory is used. Defaults to None.
@@ -566,6 +567,9 @@ def uninstall_asset(asset: str, quiet: bool = False, local_dir: Path | str | Non
 
     Raises
     ------
+    RuntimeError
+        If no asset manifest can be fetched (no network and no cached copy): the directory to
+        remove is not guessed.
     ValueError
         If `asset` is not a known asset name in the manifest.
 

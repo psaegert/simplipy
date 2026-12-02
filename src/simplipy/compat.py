@@ -28,9 +28,7 @@ deliberate tampering and out of scope.
 
 Enforcement lives at the ARTIFACT-LOADING boundary (:meth:`SimpliPyEngine.from_config`,
 :meth:`SimpliPyEngine.load`). In-memory construction from a raw operator dict is
-deliberately NOT gated: custom vocabularies are a feature, and the conversion layer
-legitimately hosts the retired vocabulary as an INPUT language (legacy spellings
-parse as sugar; no projection emits them). Asset MANAGEMENT (``install``/``list``/
+deliberately NOT gated: custom vocabularies are a feature. Asset MANAGEMENT (``install``/``list``/
 ``get_path``) is not gated either -- mirroring or inspecting a legacy artifact is
 fine; serving it is not.
 
@@ -44,7 +42,7 @@ published config carries it (``acj-4-llm_0.15``: ``>=0.15,<0.16``). A config tha
 no rule file has no mined rules to guard and carries none (``base_0.15``, a starting point
 for mines of later versions too). A pre-release is judged as the release it precedes, so
 the development builds of a release serve the artifacts mined for it. A config
-without the key predates it, or names no rule file, and loads as before.
+without the key predates it, or names no rule file, and loads.
 
 From 0.15 a rule FILE mined before :data:`RULES_MINED_SINCE` is refused at the same
 boundary, by the version its provenance sidecar records (:func:`check_rule_file`): 0.15

@@ -18,8 +18,8 @@ module is the allowlist that closes that.
 **One spelling per module.** The trusted roots are the canonical spellings:
 
 * ``np``        -- numpy. This, not ``numpy``, is the project's spelling: ``np.pi``
-                  and ``np.e`` are normative token grammar (contract sections 1 and
-                  10.4) and appear in 316 shipped rules, so the alias is frozen.
+                  and ``np.e`` are token grammar and appear in shipped rules, so the
+                  alias is frozen.
                   A realization written ``numpy.sin`` is REFUSED with a hint.
 * ``math``
 * ``scipy``
@@ -132,12 +132,11 @@ def check_realization(realization: str, operator: str) -> str | None:
     """The module root a realization references -- or a refusal. TOTAL, by construction.
 
     :func:`realization_root` answers "which module does this name?" and returns ``None``
-    for everything that names none. That answer was read as "nothing to check", so a
-    realization that is not a dotted name was neither checked NOR refused -- it simply
-    travelled on to :meth:`SimpliPyEngine.code_to_lambda`, which interpolates it into
-    generated source. A realization of ``__import__("...").write_text("...") or abs``
-    is not a dotted name; without this check it would load without complaint and execute
-    at first evaluation.
+    for everything that names none, which does not mean "nothing to check": a realization
+    that is not a dotted name travels on to :meth:`SimpliPyEngine.code_to_lambda`, which
+    interpolates it into generated source. A realization of
+    ``__import__("...").write_text("...") or abs`` is not a dotted name; without this check
+    it would load without complaint and execute at first evaluation.
 
     So the shape is decided here for EVERY realization: a dotted name (root returned,
     trust checked later at import), a bare operator symbol or an ALLOWLISTED bare builtin

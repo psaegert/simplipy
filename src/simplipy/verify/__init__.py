@@ -52,14 +52,14 @@ def _load(rules: list | str) -> list:
 
 def verify_rule(lhs: list[str], rhs: list[str], deployed_check: bool = True) -> dict:
     """Judge a single ``lhs -> rhs`` rule at its symbolic trigger points, each mode on its own
-    values: ``f64`` on float64's, where its two sides agree (both undefined, the same infinity,
+    values: ``strict`` on float64's, where its two sides agree (both undefined, the same infinity,
     or finite within 8 units in the last place, the true value accepted at a range event) or
     the rule is true in the reals and they agree in kind at every point
     (``_contract.strict_reading``); ``permissive`` on the reals' values at float resolution, and
-    wherever ``f64`` holds. Variables are read whatever they are called.
+    wherever ``strict`` holds. Variables are read whatever they are called.
 
-    Returns a dict with the verdict per mode -- ``realised`` (``f64``'s reading), ``permissive``
-    (``permissive``'s, which includes ``f64``'s; ``permissive_own`` is its own criterion's alone),
+    Returns a dict with the verdict per mode -- ``realised`` (``strict``'s reading), ``permissive``
+    (``permissive``'s, which includes ``strict``'s; ``permissive_own`` is its own criterion's alone),
     its ``tier`` (the modes it holds in) and its
     ``basis`` per mode: ``'proved'`` (an exact route decides the rule over its whole domain,
     ``exact``), ``'evidence'`` (it holds at every point the judge read) or ``'refused'`` -- and,
@@ -249,14 +249,14 @@ def licensed(lhs: list[str], rhs: list[str], mode: str, engine: Any, *,
              literals: Collection[str] | None = None, detail: dict | None = None) -> dict:
     """``licensed(L, R, mode)``: the rule holds in the mode -- its
     judged tier is one ``MODE_TIERS`` gives the mode -- and no named policy refuses it
-    (:func:`policy_refusals`). In permissive, which includes f64, the rule's evidence is that
-    of a reading it holds in (float64's for a rule f64 holds, the reals' for one permissive's own
+    (:func:`policy_refusals`). In permissive, which includes strict, the rule's evidence is that
+    of a reading it holds in (float64's for a rule strict holds, the reals' for one permissive's own
     criterion holds, `_held_with_evidence`). ``detail`` is the judge's
     verdict on the rule when the caller has it. Returns ``{'licensed', 'holds', 'tier',
     'refused_by'}``: ``asin(1) -> acos(0)`` holds in every mode and is refused by
-    ``ground_composite``; ``exp(tan(asin(1))) -> inf`` holds in f64 and is refused by
+    ``ground_composite``; ``exp(tan(asin(1))) -> inf`` holds in strict and is refused by
     ``evidence``. ``holds`` is the mode's own reading of the rule; a fully numeric rule that
-    holds in f64 alone is refused by ``engine_owned`` there, since f64's fold writes every fully
+    holds in strict alone is refused by ``engine_owned`` there, since strict's fold writes every fully
     numeric part as the cheapest value it admits (its tier is ``reject``)."""
     mode = judge_mode(mode)
     detail = detail if detail is not None else verify_rule(lhs, rhs)
@@ -330,8 +330,8 @@ def verify_ruleset(rules: list | str, *, mode: str | None = None, engine: Any = 
     CLEANLINESS IS PER MODE. With one rule set per mode, "no fatal bucket" is the wrong
     test in both directions. `atanh(tanh t) -> t` is ENGINE-MISALIGN and belongs in
     ``rules_permissive.json``, where it is perfectly clean -- calling that file dirty would
-    condemn the rules the split exists to keep. And a rule that is f64-realised but
-    false in the reals' values beyond float resolution is clean for ``rules_f64.json`` and NOT
+    condemn the rules the split exists to keep. And a rule that strict holds but that is
+    false in the reals' values beyond float resolution is clean for the strict file and NOT
     for ``rules_permissive.json``, which a bucket count cannot express at all.
 
     So with ``mode`` given, ``is_clean`` means *every rule's judged tier is one this mode
@@ -407,7 +407,7 @@ def verify_artifact(f64_rules: list | str, permissive_rules: list | str, *,
     mode-dependent, so the modes reduce in different canonical worlds and each file omits what
     its OWN constructor already performs -- set overlap measures SPELLING, not capability.
 
-    The property that matters is behavioural: **permissive is at least as capable as f64**.
+    The property that matters is behavioural: **permissive is at least as capable as strict**.
     Pass ``engine_config`` (and optionally ``corpus_rows``) to check it -- the report then
     carries ``permissive_dominance``. The check runs on an engine built from the config's
     operators and the two rule sets given here, never the rule files the config names, and
@@ -470,7 +470,8 @@ def verify_artifact(f64_rules: list | str, permissive_rules: list | str, *,
 
 def verify_triple(*args: Any, **kwargs: Any) -> dict:
     """Refused: the gate of the three-file artifact, whose middle file was the retired real
-    mode's. An artifact is the f64 and the permissive file; :func:`verify_artifact` gates it."""
+    mode's. An artifact is the strict and the permissive file; :func:`verify_artifact` gates
+    it."""
     from ..engine import _REAL_MODE_RETIRED
     raise ValueError(f'verify_triple gated the real set: {_REAL_MODE_RETIRED}; '
                      'verify_artifact(f64_rules, permissive_rules) gates an artifact')
@@ -500,7 +501,7 @@ def monitor_ruleset(rules: list | str, engine_config: str, *, corpus_n: int = 60
     ``run_selftest``: run the poison self-test first (raises if a known-unsound rule is
     not caught and attributed).
 
-    Each rewrite is made in the engine's default mode (``f64``) and judged as the rule
+    Each rewrite is made in the engine's default mode (``strict``) and judged as the rule
     judge judges a rule in that mode. Returns a dict with ``violations``
     (artifact-attributed), ``native`` (pre-existing engine behavior, present even with an
     empty rule set), ``unscored`` (rewrites the judge cannot read or decide), ``changed`` and

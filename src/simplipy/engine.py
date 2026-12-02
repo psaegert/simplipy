@@ -177,8 +177,8 @@ class SimpliPyEngine(_Evaluation):
         :meth:`from_config` fills this from each file's provenance sidecar.
     modes : str or Mode or tuple or list, optional
         Which mode rule sets are built EAGERLY, at construction. The default ``'all'``
-        builds every set the engine names -- byte-identical to the historical
-        behavior, so lean loading is opted into and never inherited. A tuple/list of
+        builds every set the engine names, so lean loading is opted into and never
+        inherited. A tuple/list of
         mode names or :class:`Mode` members (e.g. ``modes=('strict', 'permissive')``)
         builds exactly those; a set NOT named builds LAZILY on its mode's first use
         (any ``simplify``/``complexity`` call addressing it) -- once,
@@ -390,7 +390,8 @@ class SimpliPyEngine(_Evaluation):
             package, or a rule file it names was mined before simplipy 0.15 (its provenance
             sidecar says by which version; :func:`simplipy.compat.check_rule_file`).
         ValueError
-            The config names a ``rules_real`` set: the real mode is retired.
+            The file is not an engine config (a mapping with an ``operators`` mapping), or
+            the config names a ``rules_real`` set: the real mode is retired.
         """
         return cls._from_config(config_path, modes=modes, trusted_modules=trusted_modules)
 
@@ -563,7 +564,8 @@ class SimpliPyEngine(_Evaluation):
         Parameters
         ----------
         engine : str or None, optional
-            The NAME of an official engine artifact (e.g. ``'acj-4-llm_0.15'``). Defaults to
+            The NAME of an official engine artifact (e.g. ``'acj-4-llm_0.15'``), or the path
+            of a local engine config file. Defaults to
             :data:`simplipy.DEFAULT_ENGINE`, the artifact this simplipy version was
             built and tested against; when it is used implicitly, the choice is
             announced (a WARNING record on the ``simplipy`` logger), because a silent
@@ -572,10 +574,8 @@ class SimpliPyEngine(_Evaluation):
             ``358867dc2d9db9fa93f2eef0af8c44c0b5b7df4b``), the implicit default is the
             entry the manifest at that revision records, and an installed copy with other
             files raises instead of loading; a name passed here reads the current manifest.
-            Replaces the old ``path`` argument, which named neither a path nor a
-            version.
         install : bool, optional
-            If True, forces the download of the asset if not found locally.
+            If True, downloads and installs the asset when it is not installed.
             Defaults to False.
         local_dir : Path or str or None, optional
             A local directory to search for the assets. Defaults to None,
@@ -599,6 +599,20 @@ class SimpliPyEngine(_Evaluation):
         -------
         SimpliPyEngine
             A new instance of the engine.
+
+        Raises
+        ------
+        FileNotFoundError
+            The asset is not installed and ``install`` is False.
+        RuntimeError
+            The asset cannot be resolved or installed, or an installed file does not match
+            its manifest entry (:func:`simplipy.asset_manager.get_path`).
+        ValueError
+            The name is not in the asset manifest, or the config is refused as in
+            :meth:`from_config`.
+        IncompatibleArtifactError
+            The artifact is not served by this version (:meth:`from_config`); a known
+            generation-1 name is refused before any download.
         """
         # The manifest revision the asset is resolved by: the release's pin for the implicit
         # default, the current manifest for a name the caller passes.
@@ -825,7 +839,7 @@ class SimpliPyEngine(_Evaluation):
               ``<mul> 1 <div> 5 </mul>``); other decimals are one token. So a tagged answer
               that holds a fraction always carries a bag and reads back as tagged. Tagged
               output is accepted back as input (one shared, liberal parser).
-            * infix -- the PRETTY human-readable rendering, a ``str``: ``x8 + 1.2*x3``, ``-x0/3``, ``(x0 + 1)^2``.
+            * infix -- the PRETTY human-readable rendering, a ``str``: ``1.2*x3 + x8``, ``-x0/3``, ``(x0 + 1)^2``.
               Round-trips: feeding the rendering back as a ``str`` input reaches the same
               canonical state. The bare names ``pi``, ``e``, ``inf`` and ``nan`` are
               RESERVED constant spellings of the infix language (the renderer emits them
@@ -845,8 +859,8 @@ class SimpliPyEngine(_Evaluation):
 
             Only the infix answer is SPELLED FOR A READER: outside exponents, a value with
             no finite decimal whose numerator has a factor 2 or 5 is written as an integer
-            over a decimal where that is shorter (``1/6.283185307179586``, not
-            ``500000000000000/3141592653589793``); ``1/3`` stays ``1/3``. It re-reads to
+            over a decimal where that is shorter (``10/33`` is ``1/3.3``); ``1/3`` stays
+            ``1/3``. It re-reads to
             the same state, and :meth:`complexity` does not change. The token answers keep
             the engine's own
             spelling, because tokens are what gets read back -- by the engine's
@@ -859,7 +873,12 @@ class SimpliPyEngine(_Evaluation):
         ValueError
             On a malformed expression, including infix text that :meth:`read_infix` refuses
             (two operands separated only by whitespace, an ambiguous product inside the
-            argument of a function without parentheses).
+            argument of a function without parentheses); on ``max_passes`` below 1, a
+            negative ``effort`` or an unknown or retired mode name.
+        TypeError
+            On a ``max_passes`` or ``effort`` that is no int (a bool included; ``effort`` also
+            takes ``None`` and ``UNBOUNDED``), or a mode that is neither a :class:`Mode` nor
+            its name.
         """
         if max_passes is None:
             max_passes = 48
@@ -961,7 +980,7 @@ class SimpliPyEngine(_Evaluation):
 
         * Exactly, as one number, as :meth:`simplify` writes it, a decimal in the notation
           below (``3*x1/10`` is ``0.3*x1``, ``x2 + 0.5`` is ``x2 + 1/2``, ``5/21`` beside a
-          factor is ``5*x1/21``, ``1000/333`` is ``x1/0.333``, ``22/7`` stays ``22*x1/7``,
+          factor is ``5*x1/21``, ``10/33`` is ``x1/3.3``, ``22/7`` stays ``22*x1/7``,
           ``x1/2`` stays ``x1/2``).
         * At full precision, as a short exact sum ``s + r`` or ``s - r``: ``s`` the number's
           first significant digits, ``r`` the rest to its value, each written exactly as one
@@ -1000,9 +1019,8 @@ class SimpliPyEngine(_Evaluation):
           (``x1*exp(-381/2)`` is ``1.8488479557720672e-83*x1``, ``1.85e-83*x1`` at
           ``precision=3``). A function of a number written exactly stays (``sin(2)``), and so
           does one whose float would be 0, inf or subnormal, and one whose float would let
-          reading the display build another sum, a number distributed over a sum or a term
-          collected with a like term (``x1 + atan(1.2345678)*(x2 + x3)``,
-          ``x1 + x2 + x1/log(0.7377233226141932)``). No numbers combine to inf, 0 or a
+          reading the display build another sum, as a term that collects with a like term
+          (``x1 + x2 + x1/log(0.7377233226141932)``). No numbers combine to inf, 0 or a
           subnormal.
         * Exponents follow the same rules; ``x^(1/n)`` and ``x^(-1/n)`` are written
           ``rootn(x, n)`` and ``1/rootn(x, n)`` for even ``n``.
@@ -1057,9 +1075,9 @@ class SimpliPyEngine(_Evaluation):
         mode : Mode or str, optional
             The mode whose canonical constructors read the expression, ``Mode.strict`` by
             default, as :meth:`simplify` answers by default. Pass the mode the answer was
-            simplified in: a ``permissive`` answer read in ``permissive`` keeps the groups of its
-            shared numbers (``x3 + 3.71649*(x1 + x2)``), which ``strict`` reads distributed
-            (``3.71649*x1 + 3.71649*x2 + x3``). ``keep_grouping`` groups that state too.
+            simplified in: the display is that mode's reading of it, and the modes read some
+            numbers differently (``0.3000000000000000444*x1`` is ``0.3*x1`` in ``permissive``
+            and ``(0.3 + 4e-17)*x1`` in ``strict``). ``keep_grouping`` groups that reading too.
 
         Returns
         -------
@@ -1242,7 +1260,7 @@ class SimpliPyEngine(_Evaluation):
         On a canonical form the two prices agree where the form is written as its state is held,
         which is not promised: the canonical serializations write some states otherwise.
         Measured over the 0.15 census (31,993 canonical answers per mode: srbf's 6,531 ground
-        truths and a tenth of flash-ansr T8.1's training inputs and of srbf's predictions), the
+        truths and a tenth of flash-ansr's training inputs and of srbf's predictions), the
         written price of the answer equals ``complexity`` on 89.81% (``strict``) and 88.98%
         (``permissive``) of the infix answers, and on 87.66% and 87.09% of the prefix answers.
         Every difference is a serializer's: a fraction the state holds as one number, printed

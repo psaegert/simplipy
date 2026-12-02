@@ -1,19 +1,13 @@
 """Reading of SimpliPy YAML configuration files.
 
 Provides :func:`load_config`, which loads a configuration from a dictionary or YAML
-file. (Its former sibling ``save_config`` was removed in 0.12.0: zero callers here or
-downstream, and its ``reference=`` switch was a no-op -- both branches wrote identical
-output.)
+file.
 
 Path resolution is deliberately NOT this module's job: which values are paths is
 SCHEMA knowledge, so each path-valued key is resolved by its consumer, key-aware
-(``rules`` against the config directory in ``SimpliPyEngine.from_config``;
+(the rule-file keys against the config directory in ``SimpliPyEngine.from_config``;
 ``snapshot_at`` against the output directory and ``proposals`` against the config
-directory in the ``find-rules`` CLI). The former ``resolve_paths`` value-sniffing pass
-(any string starting with ``.`` and ending ``.yaml``/``.json``) was removed in 0.12.0:
-it silently skipped equally-relative spellings like ``proposals.json`` while rewriting
-``./proposals.json``, so resolution depended on the SPELLING of a value instead of the
-meaning of its key.
+directory in the ``find-rules`` CLI), never by the spelling of a value.
 """
 import os
 from typing import Any
@@ -35,8 +29,16 @@ def load_config(config: dict[str, Any] | str) -> dict[str, Any]:
     Returns
     -------
     dict
-        The configuration dictionary. Path-valued entries are returned VERBATIM;
-        resolution is the consumer's job (see the module docstring).
+        The configuration dictionary (a dictionary passed in is returned as it is).
+        Path-valued entries are returned VERBATIM; resolution is the consumer's job (see
+        the module docstring).
+
+    Raises
+    ------
+    FileNotFoundError
+        If the path does not exist.
+    ValueError
+        If the path exists but is not a file.
     '''
 
     if isinstance(config, str):

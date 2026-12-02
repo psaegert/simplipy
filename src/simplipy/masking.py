@@ -19,14 +19,9 @@ modes, so the kinds live here rather than being re-invented by every consumer:
   ones it cannot (``pow`` exponents, ``rootn`` indices, ``besselj`` and ``besseli``
   orders). For training data.
 
-TWO KINDS, TWO NAMES -- and they are the SAME kind. ``mask_values_keep_structure`` was
-this module's original name for :func:`mask_fittable` and has been a bare alias since the
-rename; it is REMOVED in 0.14.0. There is no third semantics hiding
-behind the older name: "mask the values, keep the structure" partitions :class:`Role` into
-``{COEFFICIENT, ADDEND, VALUE}`` and ``{EXPONENT, ROOT_INDEX, ORDER}``, which is exactly the
-partition :func:`mask_fittable` applies. The two names say one thing from two sides --
-WHAT is kept, and WHY it must be (an unfittable literal controls the expression's DOMAIN
-rather than its magnitude).
+WHAT :func:`mask_fittable` KEEPS, AND WHY. It partitions :class:`Role` into
+``{COEFFICIENT, ADDEND, VALUE}``, masked, and ``{EXPONENT, ROOT_INDEX, ORDER}``, kept: an
+unfittable literal controls the expression's DOMAIN rather than its magnitude.
 
 A custom ``(value, role) -> str | None`` policy remains the primitive, so any other rule
 (mask only floats, keep a given vocabulary, ...) is a one-line function.
@@ -50,24 +45,12 @@ way a human would write it: ``x0 / <constant>`` becomes ``<constant> * x0`` and
 the negation are just another free constant, so the engine's own ordering prefers the
 multiplicative/additive form.
 
-This is a DELIBERATE reversal of the older "never re-simplify a masked expression" rule,
-which was written when masking promised a 1:1 token correspondence with the emission. That
-promise is what produced the redundant constants; the degree-of-freedom invariant is worth
-more. ``mask(..., collect=False)`` still gives the raw positional substitution.
+``mask(..., collect=False)`` gives the raw positional substitution, one token for one.
 
-MASK ONCE. Masking DESTROYS information, so chaining it has consequences that are easy to
-miss: feed :func:`mask` an expression, never a skeleton. Concretely, stage (b) can turn
-STRUCTURE into a literal, and a second pass then abstracts that literal into a degree of
-freedom the original never had::
-
-    <add> <sub> atan <mul> pow x4 3 pow abs x4 3 </mul> sin <mul> 0 log x4 </mul> </add>
-    once   ->  <add> atan <mul> -1 pow x4 3 ... </mul> sin <mul> <constant> log x4 </mul> </add>
-    twice  ->  <add> atan <mul> <constant> pow x4 3 ... </mul> sin <mul> <constant> ... </mul> </add>
-    constants: 0 -> 1 -> 2
-
-The ``-1`` after one pass IS the original ``<sub>``: collect moved the negation inside
-``atan`` (an odd function), so it is structure wearing a literal's clothes. Masking it
-invents a coefficient. Measured at ~0.15% of skeletons over 20k rows.
+MASK ONCE. Masking DESTROYS information: feed :func:`mask` an expression, never a
+skeleton. It is not promised to be idempotent: stage (b) re-runs the engine, and where a
+rule turns STRUCTURE into a literal (a negation into a ``-1`` coefficient), a second pass
+would abstract that literal into a degree of freedom the original never had.
 
 KEEPING A SYMBOLIC CONSTANT BESIDE A MASKED ONE IS POINTLESS. A policy
 may keep ``np.pi`` while masking its coefficient, and the mechanism will honour it -- but
@@ -241,11 +224,11 @@ def mask(tokens: list[str], engine: "SimpliPyEngine",
 
     Two stages. (a) The policy is applied POSITIONALLY, one literal at a time, so a policy
     is a pure ``(value, role)`` decision and nothing else. (b) ``collect`` then re-runs the
-    engine over the substituted tokens, which is what enforces ONE ``<constant>`` PER
-    DEGREE OF FREEDOM -- see the module docstring. The emitted dialect is preserved.
+    engine over the substituted tokens, which removes the redundant ``<constant>``s the
+    engine recognises -- see the module docstring. The emitted dialect is preserved.
 
     Pass ``collect=False`` for the raw positional substitution (a strict 1:1 token
-    correspondence with ``tokens``), at the cost of the degree-of-freedom guarantee.
+    correspondence with ``tokens``), redundant constants included.
 
     NAMED CONSTANTS (``<constant_NAME>``) are parameters, never literals: the policy does not
     see them, and stage (b) keeps every name the expression uses more than once. A ground part
@@ -255,12 +238,10 @@ def mask(tokens: list[str], engine: "SimpliPyEngine",
     3.7 masked, likewise, while ``c_a*c_b*x1 + c_a*x2 + c_b*x3`` keeps both names (each is
     used elsewhere) and ``c_a*x1 + c_a*x2`` has nothing to merge.
 
-    ONE-SHOT, BY DESIGN -- feed it an unmasked expression, never a skeleton. ``mask`` is
-    deliberately NOT idempotent: stage (b) can turn STRUCTURE into a literal, and masking
-    that literal would widen the family. Measured on 20k rows, ~0.15% of skeletons: a
-    structural negation (`<sub> atan(A)`) becomes an explicit `-1` coefficient once the
-    odd-function rule fires (`-atan(A)` -> `atan(-1*A)`), and a second pass would abstract
-    that `-1` into a free constant -- a degree of freedom the original never had.
+    ONE-SHOT -- feed it an unmasked expression, never a skeleton. ``mask`` is not promised
+    to be idempotent: where stage (b) turns STRUCTURE into a literal (a negation into a
+    ``-1`` coefficient), a second pass would abstract that literal into a free constant --
+    a degree of freedom the original never had.
     """
     out = list(tokens)
     for idx, value, role in literal_sites(tokens, engine):
@@ -314,9 +295,6 @@ def mask_fittable(value: str, role: Role) -> Optional[str]:
     Everything else is smooth in its literal (``c*x``, ``x+c``, ``log(c*x)``) and is
     masked, the orders of ``bessely`` and ``besselk`` among them: both are defined on
     ``x > 0`` alone at every order. This is the policy for training-data preparation.
-
-    Formerly ``mask_values_keep_structure`` -- the same policy under the name that says
-    what it keeps rather than why. That spelling is removed in 0.14.0.
     """
     if role in _TYPED:
         return None

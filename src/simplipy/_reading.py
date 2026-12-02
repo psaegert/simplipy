@@ -186,8 +186,8 @@ class _Reading(_Loading):
             exponentiation, ``x ** 3``.
         realization : bool, optional
             If True, operator tokens are replaced with their runtime
-            realizations (for example, ``'sin'`` becomes ``'np.sin'``), so the
-            output can be compiled directly.
+            realizations (for example, ``'sin'`` becomes ``'simplipy.operators.sin'`` in
+            the shipped configs), so the output can be compiled directly.
 
         Returns
         -------
@@ -267,7 +267,7 @@ class _Reading(_Loading):
         and PRESERVING ITS SPELLING.
 
         The name states the contract because the contract is a CAPABILITY that no
-        other public entry offers (it was called ``parse`` before 0.14.0):
+        other public entry offers:
 
         * **TOLERANT of unknown vocabulary.** A function this engine's config neither
           declares nor defines survives as a bare leaf --
@@ -285,8 +285,8 @@ class _Reading(_Loading):
               to_prefix('x0+x0')             ==  ['+', 'x0', 'x0']   # notation only
               simplify(read_infix('x0+x0'))  ==  ['*', '2', 'x0']    # canonical state
 
-          Since the conversion/simplification split the CONVERSIONS preserve the
-          spelling too -- they are notation, not content -- so the contrast that
+          The CONVERSIONS preserve the spelling too -- they are notation, not
+          content -- so the contrast that
           remains is with :meth:`simplify`, the one entry that canonicalises.
           ``read_infix``'s exclusive capability is the vocabulary TOLERANCE above;
           :meth:`to_prefix` refuses what this reader accepts.
@@ -505,9 +505,11 @@ class _Reading(_Loading):
             seen[r] = op
 
     def operators_to_realizations(self, prefix_expression: list[str] | tuple[str, ...]) -> list[str]:
-        """Convert canonical operator names to their runtime realizations (e.g. ``'sin'`` -> ``'np.sin'``)."""
+        """Convert canonical operator names to their runtime realizations (e.g. ``'sin'`` ->
+        ``'simplipy.operators.sin'`` in the shipped configs)."""
         return self._core.operators_to_realizations(list(prefix_expression))
 
     def realizations_to_operators(self, prefix_expression: list[str]) -> list[str]:
-        """Convert realization tokens (e.g. ``'np.sin'``) back to canonical operator names."""
+        """Convert realization tokens (e.g. ``'simplipy.operators.sin'``) back to canonical operator
+        names."""
         return self._core.realizations_to_operators(list(prefix_expression))

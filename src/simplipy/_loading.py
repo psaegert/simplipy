@@ -303,8 +303,8 @@ class _Loading:
     def compile_rules(self) -> None:
         """Sync the compiled core's rule set from ``self.simplification_rules``.
 
-        Public contract (unchanged since the pure-Python engine): after mutating
-        ``self.simplification_rules``, call this so ``simplify`` sees the new rules.
+        After mutating ``self.simplification_rules``, call this so ``simplify`` sees the
+        new rules.
 
         COPY-ON-WRITE: a fresh core is built from the in-memory state and the reference
         is swapped atomically, so a concurrent reader is never mutated mid-``simplify``.
@@ -495,10 +495,7 @@ class _Loading:
         final rule set. Greedy: the result is valid, not necessarily minimal.
 
         Removes ANY rule (pattern rules included) that the other rules cover
-        compositionally under a <=-length criterion. (Its former sibling
-        ``prune_redundant_rules`` -- explicit rules shadowed by pattern rules
-        under an equality criterion -- died with the legacy kernel; this is
-        the one prune.)
+        compositionally under a <=-length criterion.
 
         Pruning is intentionally corpus-free. Pair it with a closure-quality
         check on a benchmark corpus of your own (verify outputs do not
@@ -607,12 +604,10 @@ class _Loading:
     def resolve_constant_rules(self, verbose: bool = False) -> int:
         """Replace ``<constant>`` with the actual numeric value in all-numeric rules.
 
-        Some rules discovered by :meth:`find_rules` map an expression whose
-        leaves are all numeric literals to the generic ``<constant>`` token
-        (e.g. ``mult2(1) → <constant>``).  This method evaluates every such
-        rule and replaces the ``<constant>`` replacement with the concrete
-        numeric result (e.g. ``mult2(1) → 2``), allowing downstream constant
-        folding to continue folding with exact values.
+        A rule can map an expression whose leaves are all numeric literals to the
+        generic ``<constant>`` token (e.g. ``pow 2 3 → <constant>``). This method
+        evaluates the left side of every such rule of the strict set and replaces the
+        ``<constant>`` replacement with its numeric value (e.g. ``pow 2 3 → 8``).
 
         Only rules whose left-hand side leaves **all** pass
         :func:`~simplipy.utils.is_numeric_string` are affected.  Rules

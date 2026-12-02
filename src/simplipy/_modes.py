@@ -60,8 +60,7 @@ class Mode(Enum, metaclass=_ModeType):
 
     ``strict`` was named ``f64`` before 0.15: ``Mode.f64``, ``Mode('f64')`` and the names
     ``'f64'`` and ``'default'`` select it with a ``DeprecationWarning`` and are removed in 0.16.
-    The ``real`` mode is retired: asking for it raises ``ValueError``. The names ``SOUND`` and
-    ``LOSSY`` were removed in 0.14.0.
+    The ``real`` mode is retired: asking for it raises ``ValueError``.
     """
 
     strict = 'strict'

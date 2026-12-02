@@ -3567,8 +3567,8 @@ class RuleMiner:
             If ``'covered'``, runs :meth:`prune_covered_rules` after the
             length loop, removing any rule the remaining rules cover
             behaviorally (compositional, can be expensive for large rule
-            sets). ``True`` (the retired redundant-rule prune, which died
-            with the legacy kernel) raises immediately. Defaults to False.
+            sets). ``True`` (a retired prune) raises immediately. Defaults to
+            False.
         verbose : bool, optional
             If True, shows progress bars and status updates.
         rtol : float, optional
@@ -3738,10 +3738,7 @@ class RuleMiner:
         -----
         The mine runs NATIVELY on the compiled Rust core (``simplipy._core``),
         parallelized over all cores via rayon; cap it with the ``RAYON_NUM_THREADS``
-        environment variable. The engine must therefore be constructed via
-        :meth:`from_config` or :meth:`load`. The pure-Python mining mirror was removed
-        in 0.5.0: it duplicated the Rust checker (``rust/worker.rs``/``fit.rs``) and
-        repeatedly desynced from it.
+        environment variable.
         """
         if not isinstance(prune, bool) and prune != 'covered':
             raise ValueError(f"prune must be a bool or 'covered', got {prune!r}")

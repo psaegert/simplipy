@@ -8,8 +8,8 @@ expression is spelled); these two name an ABSTRACTION LEVEL:
   canonicalised to ``x{n}`` and the constant placeholder folded to one spelling,
   numeric literals KEPT. Two expressions that are "the same" compare equal.
 * :func:`to_skeleton` -- the same, plus EVERY numeric literal replaced by
-  ``<constant>``. Every one: ``pow`` exponents and ``rootn`` indices included, which
-  is exactly what the old name ``normalize_skeleton`` hid. ``pow(x0, 3)`` becomes
+  ``<constant>``. Every one: ``pow`` exponents and ``rootn`` indices included.
+  ``pow(x0, 3)`` becomes
   ``pow(x0, <constant>)``, a family no constant optimizer can fit (a non-integer
   exponent is ``nan`` wherever the base is negative). If you want the fittable
   literals abstracted and the structural ones kept, that is
@@ -24,29 +24,25 @@ THE CONTENT IS DIALECT-INVARIANT, and that is not free
 -------------------------------------------------------
 Independent does not mean unrelated. Masking the caller's OWN spelling, one token
 at a time, gives a different number of ``<constant>`` slots for the same
-expression depending on which dialect it arrived in -- in BOTH directions, because
-the two token dialects disagree about how many literals an expression even has::
+expression depending on which dialect it arrived in, because the two token
+dialects disagree about how many literals an expression even has::
 
     -x0*x1   explicit `neg * x0 x1`           -> 0 <constant>   sign is STRUCTURE
              tagged   `<mul> -1 x0 x1 </mul>` -> 1 <constant>   bag folds it to -1
-    -1/x0    explicit `/ -1 x0`               -> 1 <constant>
-             tagged   `neg inv x0`            -> 0 <constant>   reciprocal is STRUCTURE
 
-Measured at 35/400 rows (8.8%) of the repo corpus for the pre-0.14 positional
-pass, and at the same 35/400 for a role-aware ``mask(mask_all)`` applied to each
-dialect separately -- role-awareness does not help, because the disagreement is
-about what the SITES ARE, not about their roles. A skeleton is what downstream
-holdout and decontamination KEY on, so a dialect-dependent answer is a
-research-integrity hazard: a tagged-era pipeline silently fails to match
-explicit-era keys and reports clean.
+A role-aware ``mask(mask_all)`` applied to each dialect separately does not help,
+because the disagreement is about what the SITES ARE, not about their roles. A
+skeleton is what downstream holdout and decontamination KEY on, so a
+dialect-dependent answer is a research-integrity hazard: a pipeline keyed on one
+dialect silently fails to match keys made from the other and reports clean.
 
 So every input is canonicalised into the ONE internal AC state first, abstracted
 THERE, and only then rendered back into the caller's dialect. The masking
 substrate is the canonical EXPLICIT binary prefix -- the dialect the rule
 artifacts, the miner's universe and every current caller are already defined on,
-and the one where a sign and a reciprocal stay structure instead of being folded
-into a literal that masking would mistake for a fitted parameter. That choice is
-load-bearing: it is what decides the constant count for the two shapes above.
+and the one where a sign stays structure instead of being folded into a literal
+that masking would mistake for a fitted parameter. That choice is load-bearing: it
+is what decides the constant count for the shape above.
 
 Requiring an ``engine`` is the cost of the guarantee. There is no engine-free
 path and deliberately no fall-back to the positional pass: silently returning a
@@ -57,8 +53,8 @@ ONE MASKING PATH
 :func:`to_skeleton` is not a third masking implementation. It IS
 :func:`to_expression` followed by the masking front door
 ``engine.mask(..., policy='all')`` -- the same mechanism, the same role walk, the
-same one-``<constant>``-per-degree-of-freedom collect stage (``2*x0/3`` is ONE
-free value, not two). Two consequences worth knowing:
+same collect stage, which removes the redundant ``<constant>``s the engine
+recognises (``2*x0/3`` is ONE free value, not two). Two consequences worth knowing:
 
 * the collect stage re-runs the engine, so simplification RULES fire; a skeleton
   therefore depends on the engine ARTIFACT, not only on the expression;
@@ -68,10 +64,6 @@ free value, not two). Two consequences worth knowing:
 :func:`normalize_variable_token` keeps its name: it is a single-TOKEN helper that
 answers ``(token, is_variable)``. It produces no form, reads no dialect and needs
 no engine, so the ``to_*`` family naming would misdescribe it.
-
-These helpers were relocated here (0.3.1) from flash-ansr so the canonicalizer
-lives at the shared expression-engine leaf that symbolic-data, flash-ansr and
-srbf all depend on.
 """
 from __future__ import annotations
 

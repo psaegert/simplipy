@@ -19,12 +19,11 @@ class _Evaluation(_Reading):
             self, expression: str | list[str] | tuple[str, ...] | np.ndarray) -> str | list[str]:
         """Fold every variable-free subtree to its f64 value -- EXPLICITLY, on request.
 
-        This is the front door for the numeric evaluation :meth:`simplify` refuses to
-        do. The engine folds only what it computes EXACTLY (rational arithmetic, in the
-        constructors), because an f64 evaluation that lands exactly on a cheap literal
-        while the true value differs at 1e-17 is not a simplification but a rounding. So
-        ``simplify(['tan', '1'])`` returns ``tan 1`` in every mode, and this returns
-        ``1.5574077246549023``.
+        This is the front door for the numeric evaluation :meth:`simplify` does not do on
+        its own: :meth:`simplify` folds a fully numeric part to a value only where the mode
+        admits that value and it is cheaper than the part as written (the *fold* step of
+        the formal specification), so ``simplify(['tan', '1'])`` returns ``tan 1`` in
+        every mode, and this returns ``1.5574077246549023``.
 
         Having it as its own method is the whole point: the capability exists, it is
         named for what it does, it is opt-in, and it can never contaminate a canonical
@@ -37,11 +36,10 @@ class _Evaluation(_Reading):
         MAXIMAL: the largest foldable subtrees go first, so ``tan(1) + x`` folds the
         ``tan(1)`` and stops.
 
-        A subtree whose value is NOT FINITE is left unevaluated. Substituting
-        ``float("inf")`` or ``float("nan")`` would inject a non-finite token into an
-        expression that did not have one, which is the defect class that put a
-        non-finite guard into flash-ansr; refusing is the safe direction and the caller
-        can still evaluate the expression themselves.
+        A subtree whose value is NOT FINITE is left unevaluated (``log(0) + x0`` stays as
+        it is): substituting ``float("inf")`` or ``float("nan")`` would inject a non-finite
+        token into an expression that did not have one, and the caller can still evaluate
+        the expression themselves.
 
         NEVER called by :meth:`simplify`, in any mode. Returns the input's dialect: infix
         text for a ``str``, otherwise the tagged or binary-prefix tokens it was given. To
@@ -147,8 +145,7 @@ class _Evaluation(_Reading):
         The transcendental folds go through the SYSTEM libm (the C symbols
         `rust/numeric.rs` binds), which resolves on the running machine -- so two
         hosts with identical wheels and identical `pip freeze` can mine different
-        artifacts (measured: the `cosh(acosh(2)) -> 2` rule exists on glibc 2.43 and
-        not on the publish host). The fingerprint makes that difference a recorded,
+        artifacts. The fingerprint makes that difference a recorded,
         comparable fact: it is stored in every mine's provenance sidecar
         (`environment.libm_fingerprint`), and two sidecars with different values are
         mines over different arithmetic.
@@ -198,7 +195,7 @@ class _Evaluation(_Reading):
     def to_realization(
             self, expression: 'str | list[str] | tuple[str, ...] | np.ndarray') -> list[str]:
         """The expression in REALIZATION notation: prefix tokens, operators spelled as
-        the callables they run (``sin`` -> ``np.sin``).
+        the callables they run (``sin`` -> ``simplipy.operators.sin`` in the shipped configs).
 
         The fourth notation of the conversion family, and reversible like the other
         three: :meth:`to_prefix`, :meth:`to_infix` and :meth:`to_tagged` all accept
@@ -224,8 +221,7 @@ class _Evaluation(_Reading):
         Every literal is read as its nearest float64 (:func:`simplipy.utils.evaluator_literal`):
         an integer beyond 2^53 is written as a float, and one beyond float64's range as
         ``inf``. Integers up to 2^53 stay Python ``int``s, so arithmetic between two of them
-        is exact integer arithmetic: ``sin(4294967296*4294967297)`` raises numpy's TypeError
-        as before (the simplified form folds the product to one literal).
+        is exact integer arithmetic.
 
         A named constant (``<constant_NAME>``) is a PARAMETER of the compiled function, one
         per name, written ``constant_NAME`` in the code: with ``variables=None`` the
@@ -333,16 +329,10 @@ class _Evaluation(_Reading):
 
         The compiled expression is bound to THIS engine's evaluation namespace: the
         modules its own realizations needed, plus ``np`` for the ``np.pi``/``np.e``
-        token grammar. Until 0.13 every engine shared ``simplipy.engine``'s module
-        globals, so one engine's imports were reachable from another's expressions,
-        along with simplipy's own imports (``os``, ``importlib``, ...); since 0.13 each
-        engine has its own namespace. Python still injects builtins, and a hostile EXPRESSION is
+        token grammar, so one engine's imports are not reachable from another's
+        expressions. Python still injects builtins, and a hostile EXPRESSION is
         still unsafe to compile -- the namespace is scoping, not a sandbox
-        (:mod:`simplipy.trust`).
-
-        Compatibility: this was a ``staticmethod`` before 0.13. Instance calls
-        (``engine.code_to_lambda(code)``, the documented and only in-tree usage) are
-        unaffected; a call on the CLASS now needs an instance.
+        (:mod:`simplipy.trust`). It is an instance method: call it on an engine.
 
         Parameters
         ----------
