@@ -85,32 +85,32 @@ from the input as it stands and kept out of the headline (counted). SymPy's cens
 not judged. The two SimpliPy arms' answers (strict and permissive at the default call; the
 sweep's budgets are not judged) are judged as the control, from the input as it stands.
 
-Each refusal is classified by the judge's own names, read off the judgment (the reals' verdict
-and tier, the reals' kinds, float64's kinds), and by what the judge's points show: both sides
+Each refusal is classified by the judge's own names, read off the judgment (the reals' verdict and
+tier, the reals' kinds, float64's kinds), and by what the judge's points show: both sides
 evaluated in float64 by SimpliPy's evaluator (``_contract.d_eval``, with its range flag on the
-input) at every point the judgment names, read by the judge's float64 agreement (F6,
-``_contract.compare_deployed_realised``; ``CHANGES``). The headline counts a refusal with a
-point where the input evaluates in range (no operation overflows or underflows) to a finite
-value and the answer is infinite or undefined (``class``), or finite and apart beyond F6 at a
-counterexample of the reals' KILL (``value``). Values apart beyond F6 only at float64's own
-points, where the reals hold or reach no answer, are counted apart (``value-f64``: float64's
-rounding of a rearranged expression lies there). The points 0.15's semantics leave to the
-answer are counted apart by kind and never in the headline: the input undefined (NaN: the
-answer may take any value), infinite, or out of range (the agreement does not apply there).
-Refusals of answers that spell a number the input does not (a number the simplifier computed)
-are counted apart too, and each refused rewrite whose computed numbers equal, as doubles,
-number-only parts of the input is judged again with those numbers written as the parts
-(``_restored``): a refusal the restored answer does not get is a refusal of the number's
-spelling alone (``fold only``: a fold such as ``0.1*3`` written ``0.30000000000000004``, or a
-literal of the input written as its double's shortest spelling), kept out of the headline. An
-answer equal to its input token for token is no rewrite: it is counted as unchanged and not
-judged (the judge would read the identity, at a cost). A gate that can fail runs first through
-the same pipeline (``JUDGE_GATE``): known-invalid rewrites the judge must refuse and known-valid
-ones it must allow, each reading also equal to ``judge_pair``'s; if any differs, the leg writes
-the gate's result alone and exits 3, and the measurement is void. ``--judge-sample K`` judges a
-random sample of K rows per corpus instead of every row (a corpus of K rows or fewer whole): the
-first K rows of a fixed permutation of the corpus (``numpy.random.default_rng([JUDGE_SAMPLE_SEED,
-corpus index])``), the same rows for every arm, so a larger K extends a smaller one's sample.
+input) at every point the judgment names, read by the judge's float64 agreement (within 8 units in
+the last place, the two zeros one value: ``_contract.compare_deployed_realised``; ``CHANGES``).
+The headline counts a refusal with a point where the input evaluates in range (no operation
+overflows or underflows) to a finite value and the answer is infinite or undefined (``class``), or
+finite and apart beyond that agreement at a counterexample of the reals' KILL (``value``). Values
+apart beyond it only at float64's own points, where the reals hold or reach no answer, are counted
+apart (``value-f64``: float64's rounding of a rearranged expression lies there). The points 0.15's
+semantics leave to the answer are counted apart by kind and never in the headline: the input
+undefined (NaN: the answer may take any value), infinite, or out of range (the agreement does not
+apply there). Refusals of answers that spell a number the input does not (a number the simplifier
+computed) are counted apart too, and each refused rewrite whose computed numbers equal, as
+doubles, number-only parts of the input is judged again with those numbers written as the parts
+(``_restored``): a refusal the restored answer does not get is a refusal of the number's spelling
+alone (``fold only``: a fold such as ``0.1*3`` written ``0.30000000000000004``, or a literal of
+the input written as its double's shortest spelling), kept out of the headline. An answer equal to
+its input token for token is no rewrite: it is counted as unchanged and not judged (the judge
+would read the identity, at a cost). A gate that can fail runs first through the same pipeline
+(``JUDGE_GATE``): known-invalid rewrites the judge must refuse and known-valid ones it must allow,
+each reading also equal to ``judge_pair``'s; if any differs, the leg writes the gate's result
+alone and exits 3, and the measurement is void. ``--judge-sample K`` judges a random sample of K
+rows per corpus instead of every row (a corpus of K rows or fewer whole): the first K rows of a
+fixed permutation of the corpus (``numpy.random.default_rng([JUDGE_SAMPLE_SEED, corpus index])``),
+the same rows for every arm, so a larger K extends a smaller one's sample.
 
 Outputs: ``benchmarks/ecdf_vs_sympy_summary.json`` (``meta``, per-arm ``arms``, the figures'
 ``stats`` and, after the judge leg, ``judge``) and the five figure panels under
@@ -1103,20 +1103,21 @@ def sympy_judged_pair(inp, out):
         return list(inp), list(out), None
 
 
-#: The judgment's lanes of points a refusal was read at: float64's refusals (F6, then strict's
-#: kind reading), then the reals' counterexamples and permissive's own.
+#: The judgment's lanes of points a refusal was read at: float64's refusals (its agreement within 8
+#: units in the last place, then strict's kind reading), then the reals' counterexamples and
+#: permissive's own.
 WITNESS_LANES = ('unrealised', 'kind_refused', 'points', 'permissive_points')
-#: What a point shows, by the judge's own float64 agreement (F6, ``compare_deployed_realised``)
-#: of the two sides' doubles. Only where the input evaluates in float64 in range (no operation
-#: overflows or underflows: ``d_eval``'s range flag) to a finite value: 'class' (the answer
-#: infinite or undefined), 'value' (the answer finite, apart beyond F6, at a point where the
-#: reals refute the rewrite: a counterexample of the reals' KILL), 'value-f64' (the answer
-#: finite, apart beyond F6, at a point of float64's lanes alone, where the reals do not refute
-#: it). The points 0.15's semantics leave to the answer are excluded, by kind:
-#: 'input-out-of-range' (an operation of the input leaves float64's range: the agreement does not
-#: apply), 'input-undefined' (the input is NaN: the answer may take any value),
-#: 'input-infinite' (the input is infinite). 'agree': F6 holds at the point. The headline counts
-#: the refusals with a 'class' or 'value' point.
+#: What a point shows, by the judge's own float64 agreement (within 8 units in the last place, the
+#: two zeros one value: ``compare_deployed_realised``) of the two sides' doubles. Only where the
+#: input evaluates in float64 in range (no operation overflows or underflows: ``d_eval``'s range
+#: flag) to a finite value: 'class' (the answer infinite or undefined), 'value' (the answer finite,
+#: apart beyond that agreement, at a point where the reals refute the rewrite: a counterexample of
+#: the reals' KILL), 'value-f64' (the answer finite, apart beyond that agreement, at a point of
+#: float64's lanes alone, where the reals do not refute it). The points 0.15's semantics leave to
+#: the answer are excluded, by kind: 'input-out-of-range' (an operation of the input leaves
+#: float64's range: the agreement does not apply), 'input-undefined' (the input is NaN: the answer
+#: may take any value), 'input-infinite' (the input is infinite). 'agree': the agreement holds at
+#: the point. The headline counts the refusals with a 'class' or 'value' point.
 CHANGES = ('class', 'value', 'value-f64', 'input-infinite', 'input-out-of-range',
            'input-undefined', 'agree')
 HEADLINE_CHANGES = ('class', 'value')

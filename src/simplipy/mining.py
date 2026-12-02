@@ -705,8 +705,8 @@ def _uncovered_strict_rules(engine: Any, strict_rules: Any) -> list:
     right side there. Permissive's ordering and liveness are its own, so the rule itself need not
     be in the file: an answer at least as cheap covers it. A rule of the tier ``strict`` is owed
     nothing: its float64 truth rests on a division by an exact zero, which permissive reads as no
-    value (ruling 48: ``-0.1*log(x) -> log(rootn(x, -10))``, +inf against no value at x = 0); it is
-    judged only where its instance is not covered otherwise. Expected empty.
+    value (``-0.1*log(x) -> log(rootn(x, -10))``, +inf against no value at x = 0); it is judged
+    only where its instance is not covered otherwise. Expected empty.
     -> ``[lhs, rhs, instance, answer]`` per strict rule not covered (an answer or a side permissive
     cannot price is not covered)."""
     from .engine import _coverage_variants
@@ -1074,7 +1074,7 @@ def _prefilter_reading(engine: Any, X: Any, var_names: Any, rtol: float,
 
 
 def _undecided_reading(engine: Any, var_names: Any, node_budget: int | None = None) -> Callable:
-    """THE MINT'S UNDECIDED SOURCE (the specification's 4.10), as the overlap gate reads it
+    """THE MINT'S UNDECIDED SOURCE (an undecided check fails closed), as the overlap gate reads it
     (``_core.mint_undecided``: the predicate the mint's scan reads, ``worker::variable_free_reading``,
     under the mine's scan budget ``node_budget``): a function of a completion ``[lhs, rhs]`` (the
     mine's variables ``var_names``) -> True where the mint refuses its source as one it cannot
@@ -1096,7 +1096,7 @@ def _overlap_gate(engine: Any, rule_mode: str, rules: Any, judge: Callable,
     """THE OVERLAP GATE: every overlap that does not join (``_unjoined_overlaps``) within the
     mine's cell (``_in_cell``: ``max_source``, ``operator_max_length``, ``literals``) is asked
     about as the rule completion would add its completion, and the completion is demanded exactly
-    where the completion step would add it. Where a ruling names why the step would not, the
+    where the completion step would add it. Where a named reason says why the step would not, the
     overlap is listed under that name; only a completion missing for no named reason fails.
     In the completion step's order:
 
@@ -1104,19 +1104,19 @@ def _overlap_gate(engine: Any, rule_mode: str, rules: Any, judge: Callable,
       (with ``verdicts``, ``judge_verdicts``, the judge's verdict where the tier does not hold) or
       the named policies (``refused_by``);
     - ``undecided``: licensed, and the mint refuses its source as one it cannot decide
-      (``undecided``, ``_undecided_reading``; 4.10: a variable-free source holding a head the
-      interval layer cannot enclose is not scanned, in either mode). `besselj(<constant>,
+      (``undecided``, ``_undecided_reading``; failing closed, a variable-free source holding a
+      head the interval layer cannot enclose is not scanned, in either mode). `besselj(<constant>,
       acos(0)) -> <constant>` holds, and the judge proves it, but the layer encloses `besselj`
       with a free order in neither reading;
     - ``prefiltered``: licensed, and in strict the mint's row agreement refuses it on the mine's
-      rows (``prefilter``, ``_prefilter_reading``; ruling 23: the prefilter stays, and strict has
+      rows (``prefilter``, ``_prefilter_reading``: the prefilter stays, and strict has
       no high-precision rescue, so an identity whose rounding a function magnifies past it is no
       rule the strict file holds, and stays permissive's, whose file joins it:
       `abs(atan(sinh(x0))) -> acos(1/cosh(x0))`, 3.80e-8 against 3.94e-8 at x0 = 17.8);
     - ``refused`` again: licensed, and the mine's acceptance refuses it (``RuleMiner._refusals``,
       the one acceptance of picks, proposals and completions, with the file's rules beside it),
-      ``refused_by`` the check's name: ``not_served``, ``served_entry``, or ``dead`` (4.8's
-      liveness). `cos(atan2(-1, x0)) -> sin(atan(x0))` holds, but permissive's load reads its
+      ``refused_by`` the check's name: ``not_served``, ``served_entry``, or ``dead`` (liveness: a
+      shipped rule fires on its own generic instance). `cos(atan2(-1, x0)) -> sin(atan(x0))` holds, but permissive's load reads its
       left side as `cos(atan2(1, ?0))`, a state permissive's walk never reaches, so it never
       fires on its own instance;
     - ``missing``: the rest, licensed and accepted, which the file lacks (expected empty).
@@ -1133,7 +1133,7 @@ def _overlap_gate(engine: Any, rule_mode: str, rules: Any, judge: Callable,
     judged: dict = {}
     licence = _licences(engine, rule_mode, pairs, judge, judged, max_source=max_source,
                         operator_max_length=operator_max_length, literals=literals)
-    # the mint's refusals a ruling names, in the mint's order (the undecided source before the
+    # the mint's named refusals, in the mint's order (the undecided source before the
     # rows), then the rest of the acceptance, on what is left of the licensed completions
     left: dict[int, str] = {}
     for k, o in enumerate(unjoined):
@@ -1420,8 +1420,8 @@ class RuleMiner:
         tier the mode does not license, or that the mode's load does not serve at all.
         Verdicts are memoised by pair across rounds and lengths (``judged``).
 
-        EVERY POLICY REFUSES HERE, where the mine first considers a pick (4.8), by the tests
-        the final gate checks: `harmonic(tan(asin(-1))) -> nan` holds and has no evidence, and
+        EVERY POLICY REFUSES HERE, where the mine first considers a pick, never dropped
+        afterwards, by the tests the final gate checks: `harmonic(tan(asin(-1))) -> nan` holds and has no evidence, and
         is refused here, not dropped at the end. Among them what the engine does itself: a
         ground pick the mode's rule-less engine already takes to its right side
         (``_preempted_by``, the ``engine_owned`` policy), and a pick that does not fire on its
@@ -1518,7 +1518,7 @@ class RuleMiner:
         every entry the mode serves from it the judge's tier (``judged`` memoises tiers by
         pair). The file spelling is what release verification reads; the served entries are
         what fires. It drops nothing: every policy refused a pick where the mine first
-        considered it (``_unlicensed``, 4.8), so the refused rows are expected none, and
+        considered it (``_unlicensed``), so the refused rows are expected none, and
         ``verify-mine`` fails on a file that holds one.
         -> (the licensed rows, [[lhs, rhs, tier, refused_by] per refused row])."""
         final = self._mode_rules(rule_mode)
@@ -2104,7 +2104,7 @@ class RuleMiner:
             # proposals, completions, promoted sorts and seeds alike -- so the final gate, at the
             # end, on what ships, only CHECKS the file's own spellings and the entries the mode
             # serves from them, with the loop's judge and memo. Nothing is dropped: a file a rule
-            # of which would fail a gate fails finalization, naming the rule (4.8).
+            # of which would fail a gate fails finalization, naming the rule.
             gate: dict = {'unlicensed': [], 'preempted': []}
 
             def _final_gate() -> None:
@@ -2311,7 +2311,7 @@ class RuleMiner:
             # expected 0, since the mark contains the constructor.
             _final_gate()
             final = self._mode_rules(rule_mode)
-            # The preemption and liveness gates CHECK what ships and drop nothing (4.8): a pick
+            # The preemption and liveness gates CHECK what ships and drop nothing: a pick
             # that states what the engine does itself is refused where the mine first considers
             # it (`_unlicensed`), so both are expected empty, and `verify-mine` fails on a file
             # that holds one.
@@ -2416,8 +2416,8 @@ class RuleMiner:
                                      'file': os.path.basename(_path)}
                     # A rerun of this mine reuses the file as it is (`_finished_cell`).
                     prov['resume'] = {'key': checkpoint_fp, 'rules_sha256': _rules_sha256(final)}
-                    # What each rule's verdict rests on in this mode (the specification's 3.4):
-                    # proved by an exact route, or held on the judge's points alone.
+                    # What each rule's verdict rests on in this mode: proved by an exact
+                    # route, or held on the judge's points alone.
                     if not interrupted():
                         prov['basis'] = _basis_record(judge_bases(
                             final, _file_mode(rule_mode), processes=judge_processes,
@@ -4168,7 +4168,7 @@ def _verify_mine(rules_path: str, mode: Any, operators: dict, *,
         gates['covers_strict'] = (
             [['no pinned strict file to cover', None, None, None]] if strict_rules is None
             else _uncovered_strict_rules(engine, strict_rules))
-    # What every rule's verdict rests on (the specification's 3.4): the mine's record, one
+    # What every rule's verdict rests on (proved, or evidence): the mine's record, one
     # entry per rule, and each entry judged again (`judge_bases`, as the mine judged it), so a
     # record whose labels were edited (`evidence` relabelled `proved`) fails by rule.
     basis = sidecar.get('basis')
@@ -4301,15 +4301,14 @@ def assert_permissive_dominates(engine: Any, expressions: Any) -> list:
     permissive answer without a value (NaN: the expression has no value in the reals, such as
     a division by zero however it is written) is not priced: strict's answer then holds
     float64's value (`1/(0*x)` is `inf/x` to float64), which permissive does not share.
-    Nor is a literal strict writes as float64's step-rounded double (FX-78 L1b, the owner's
-    decision of 2026-11-27): where the two answers are one tree and every literal they differ in
-    is, on strict's side, neither of the two doubles around the exact value permissive lands
+    Nor is a literal strict writes as float64's step-rounded double: where the two answers are
+    one tree and every literal they differ in is, on strict's side, neither of the two doubles around the exact value permissive lands
     (:func:`_strict_literals_outside_the_bracket`), strict holds numpy's rounding of the
     operations, which permissive does not share (`1/2*8.854e-12*2.99792458e8*8*3.1415926535897/3`
     is exactly 0.0111185673179680612935...; strict writes numpy's 0.01111856731796806, 1.2 units in
     the last place below it, permissive 0.011118567317968061). Nor is a row whose strict answer
-    rests on a step of the tier ``strict`` (ruling 48, :func:`_strict_answer_rests_on_a_strict_step`):
-    its float64 truth rests on a division by an exact zero, which permissive does not inherit.
+    rests on a step of the tier ``strict`` (:func:`_strict_answer_rests_on_a_strict_step`): its
+    float64 truth rests on a division by an exact zero, which permissive does not inherit.
     Returns the violations, empty when the property holds, each with the three prices
     (``strict``, ``permissive`` and ``strict_as_permissive``). A row on which a mode raises or
     an answer cannot be priced is a violation too, reported with its error: a crash never
@@ -4342,9 +4341,9 @@ def assert_permissive_dominates(engine: Any, expressions: Any) -> list:
 
 
 def _strict_answer_rests_on_a_strict_step(engine: Any, expr: Any) -> bool:
-    """Ruling 48, the dominance exemption: does strict's answer rest on a step of the tier
-    ``strict``, one whose float64 truth rests on a division by an exact zero, which permissive reads
-    as no value and so does not inherit? Each rule step strict's walk fired (its instance,
+    """The dominance exemption for the tier ``strict``: does strict's answer rest on a step of
+    the tier ``strict``, one whose float64 truth rests on a division by an exact zero, which
+    permissive reads as no value and so does not inherit? Each rule step strict's walk fired (its instance,
     ``_core.ac_simplify_fires``) is judged; one of tier ``strict`` exempts the row: strict's
     ``-log(x1)/2 -> log(1/x1^(1/2))`` (+inf on both sides at x1 = 0 in float64, where 0^(-1/2) has
     no value in permissive) against permissive's ``-log(x1)/2``."""
@@ -4359,13 +4358,14 @@ _FLOAT_LITERAL = re.compile(r'^[-+]?(\d+\.\d*|\.\d+|\d+\.?\d*[eE][-+]?\d+)$')
 
 
 def _strict_literals_outside_the_bracket(engine: Any, expr: Any, strict: Any, permissive: Any) -> bool:
-    """FX-78 L1b, the dominance exemption: are strict's and permissive's answers one tree whose
-    differing literals are, wherever permissive's is the dearer, on strict's side neither of the
-    two doubles around the exact value permissive landed (its fold log, `_core.ac_simplify_trace`:
-    a literal landed from its exact value, a sum or a product of literals, or a fully numeric part
-    valued by the table at 60 digits; a literal no landing wrote is the exact value permissive's
-    exact arithmetic computed, its own decimal)? Permissive may write either of those two doubles
-    (P3); a strict double outside them is float64's rounding of the operations one at a time, which
+    """The dominance exemption for float64's rounding: are strict's and permissive's answers one
+    tree whose differing literals are, wherever permissive's is the dearer, on strict's side
+    neither of the two doubles around the exact value permissive landed (its fold log,
+    `_core.ac_simplify_trace`: a literal landed from its exact value, a sum or a product of
+    literals, or a fully numeric part valued by the table at 60 digits; a literal no landing wrote
+    is the exact value permissive's exact arithmetic computed, its own decimal)? Permissive may
+    write either of those two doubles (it agrees with the reals at float resolution); a strict
+    double outside them is float64's rounding of the operations one at a time, which
     permissive does not share. `False` for another tree, for any dearer permissive literal whose
     strict counterpart is one of the two doubles, and where no pair needs the exemption.
     """

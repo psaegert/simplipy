@@ -9,10 +9,9 @@ jobs:
   pytest:
     runs-on: ubuntu-latest
     # A hung job runs to GitHub's 6h default, so the job carries its own bound. In one
-    # process the suite took 44 to 83 minutes on a hosted runner before the 0.15 judge's
-    # sampling round and 112 to past 150 after it, more than half of it in one file, the
-    # differential workload, whose judgments (erf's band, read at high precision) cost about
-    # four times what they did. So the suite runs in two jobs per Python: that file alone
+    # process the suite takes 112 to past 150 minutes on a hosted runner, more than half of
+    # it in one file, the differential workload, whose judgments (erf's band, read at high
+    # precision) cost the most. So the suite runs in two jobs per Python: that file alone
     # (its judge pool takes the runner's cores), and every other file one process per core
     # (pytest-xdist). Measured on four cores of one machine at once: 71 minutes in one
     # process, 45 with xdist in one job, 36 and 15 split. 150 minutes leaves room for a
@@ -60,8 +59,8 @@ jobs:
         run: pip install torch --index-url https://download.pytorch.org/whl/cpu
 
       # Recorded per job so the resolved numeric stack is a fact in the log, never an
-      # assumption (the 3.11-era divergence this caught is resolved: D35 moved the
-      # floor to >=3.12, matching the dependency reality).
+      # assumption (the 3.11-era divergence this caught is resolved: the floor moved
+      # to >=3.12, matching the dependency reality).
       - name: Record the resolved numeric stack
         run: |
           python - <<'PY'
@@ -193,9 +192,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: Stage the acj-4 engine asset (the cargo asset-gated tests load it)
-        # The generation-2 test universe (audit Tier-1 #3): the rust suite runs on the
-        # engine the package actually serves. No legacy asset is staged anywhere in CI;
-        # the legacy-vocabulary tests use the in-repo fixture (tests/fixtures/).
+        # The generation-2 test universe: the rust suite runs on the engine the package
+        # actually serves. No legacy asset is staged anywhere in CI; the legacy-vocabulary
+        # tests use the in-repo fixture (tests/fixtures/).
         run: |
           python -m pip install --quiet huggingface_hub
           python - <<'PY'
@@ -212,7 +211,7 @@ jobs:
       - name: rustfmt
         run: cargo fmt --check
       - name: clippy
-        if: always()  # a red rustfmt must never mask the substantive gates (R1/X1c)
+        if: always()  # a red rustfmt must never mask the substantive gates
         run: cargo clippy --lib --all-features
       # REQUIRE_ASSETS: ~half the Rust suite is gated on this asset and self-skips (green, no-op)
       # when it is absent -- so a silently broken staging step would thin the suite to nothing.

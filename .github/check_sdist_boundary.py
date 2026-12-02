@@ -2,10 +2,10 @@
 """Assert the sdist's disclosure boundary. Run in CI on every build; runnable by hand.
 
 A PyPI upload is irrevocable and mirrored, so what the tarball contains is a boundary,
-not a packaging preference -- and the project has now been bitten twice by trusting the
-globs that implement it (audit R4/B15). On 2026-08-15 the exclude list, untouched, let
-491 `remine/` entries into the sdist (19.2 MB, 439 of them the private pre-release audit
-corpus) because it denied by extension at a single level while allowing recursion.
+not a packaging preference -- and the project has been bitten twice by trusting the
+globs that implement it. Once the exclude list, untouched, let 491 `remine/` entries
+into the sdist (19.2 MB) because it denied by extension at a single level while allowing
+recursion.
 
 This script is the check that fails instead. It asserts BOTH halves, because either
 alone is silently wrong:
@@ -13,12 +13,11 @@ alone is silently wrong:
 * nothing under `remine/` or `design/` ships, no exceptions -- a private file is out
   by default, and a hole shows up here rather than on PyPI;
 * every artifact file the CHECKOUT carries under `assets/engines/` ships -- the shipped
-  test suite loads them, so a tarball missing one is a tarball whose tests cannot run
-  (audit C54). The required set is DERIVED from the checkout, not hardcoded: a
-  hardcoded list demanded the retired `acj-2-1`/`acj-3-2` cells forever (audit U1),
-  and would go stale again the day the acj-4-3 cell grows its permissive file.
-  Deriving it keeps the meaning fixed while the inventory moves: whatever the tree
-  ships, the sdist ships whole.
+  test suite loads them, so a tarball missing one is a tarball whose tests cannot run.
+  The required set is DERIVED from the checkout, not hardcoded: a hardcoded list
+  demanded the retired `acj-2-1`/`acj-3-2` cells forever, and would go stale again
+  the day the acj-4-3 cell grows its permissive file. Deriving it keeps the meaning
+  fixed while the inventory moves: whatever the tree ships, the sdist ships whole.
 
 Usage:  python .github/check_sdist_boundary.py dist/simplipy-*.tar.gz
 """

@@ -17,16 +17,16 @@ jobs:
     # Only the public release repo builds or publishes. PyPI's trusted-publisher binding
     # already rejects an upload from anywhere else, but it lives OUTSIDE this file and a
     # repository RENAME would satisfy a `github.repository == 'psaegert/simplipy'` check
-    # while the numeric id cannot be moved (audit L8 / D18). This also stops a
-    # workflow_dispatch dry-run in the private repo from uploading a private-source
-    # tarball as a downloadable Actions artifact.
+    # while the numeric id cannot be moved. This also stops a workflow_dispatch dry-run
+    # in the private repo from uploading a private-source tarball as a downloadable
+    # Actions artifact.
     if: github.repository_id == '996264689'
     runs-on: ${{ matrix.platform.runner }}
     strategy:
       fail-fast: false
       matrix:
         platform:
-          # smoke: import the built wheel on the runner (X15) — only where the
+          # smoke: import the built wheel on the runner — only where the
           # runner's own architecture can execute it; cross-compiled targets skip.
           - { runner: ubuntu-latest,   target: x86_64,  smoke: true }
           - { runner: ubuntu-latest,   target: aarch64, smoke: false }
@@ -47,14 +47,14 @@ jobs:
           args: --release --out dist
           sccache: "true"
           manylinux: auto
-      - name: Import smoke (X15)
+      - name: Import smoke
         if: matrix.platform.smoke
         shell: python
         run: |
           import glob, subprocess, sys
           wheel = glob.glob('dist/*.whl')[0]
           subprocess.check_call([sys.executable, '-m', 'pip', 'install', wheel])
-          # The X15 class is an import-time failure on a non-dev platform (the
+          # The failure it catches is an import-time one on a non-dev platform (the
           # Windows SIGALRM AttributeError shipped exactly this way once). The
           # smoke needs no artifact: import, touch the compiled core, exercise a
           # pure helper.
@@ -123,15 +123,15 @@ jobs:
           path: dist
           merge-multiple: true
       - name: Publish to PyPI
-        # mech-5/X1c: pinned to a COMMIT SHA, not the floating `release/v1` tag -- the
-        # publish step runs with the id-token that mints our PyPI trust, so a moved tag
-        # on the upstream action is a supply-chain injection at the most sensitive
-        # moment. The comment records what the SHA was when pinned (release/v1 head,
-        # resolved 2026-08-15); bump deliberately, never by float.
+        # Pinned to a COMMIT SHA, not the floating `release/v1` tag -- the publish step
+        # runs with the id-token that mints our PyPI trust, so a moved tag on the upstream
+        # action is a supply-chain injection at the most sensitive moment. The comment
+        # records what the SHA was when pinned (release/v1 head, resolved 2026-08-15);
+        # bump deliberately, never by float.
         uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33  # release/v1 @ 2026-08-15
         with:
           packages-dir: dist/
           # PEP 740 attestations, EXPLICIT rather than inherited from the action's
-          # floating default: the artifact identity story (R6) extends to PyPI --
+          # floating default: the artifact identity story extends to PyPI --
           # provenance is a claim we state, not a default we happen to receive.
           attestations: true

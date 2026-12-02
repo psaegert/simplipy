@@ -1270,10 +1270,10 @@ class SimpliPyEngine(_Evaluation):
 
         On a canonical form the two prices agree where the form is written as its state is held,
         which is not promised: the canonical serializations write some states otherwise.
-        Measured over the 0.15 census (31,993 canonical answers per mode: srbf's 6,531 ground
-        truths and a tenth of flash-ansr's training inputs and of srbf's predictions), the
-        written price of the answer equals ``complexity`` on 89.77% (``strict``) and 88.97%
-        (``permissive``) of the infix answers, and on 87.59% and 87.12% of the prefix answers.
+        Measured over 31,993 canonical answers per mode (srbf's 6,531 ground truths and a tenth
+        of flash-ansr's training inputs and of srbf's predictions), the written price of the
+        answer equals ``complexity`` on 89.77% (``strict``) and 88.97% (``permissive``) of the
+        infix answers, and on 87.59% and 87.12% of the prefix answers.
         Every difference is a serializer's: a fraction the state holds as one number, printed
         ``p/q``, which costs its division written and its value canonical (``3/4``, 10.322 bits
         against 5.322; ``x0^(3/2)``, 18.585 against 13.585), a negation distributed over a sum
