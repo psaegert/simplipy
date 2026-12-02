@@ -159,7 +159,7 @@ impl MineRefusal {
     }
 }
 
-/// The licence's policy (the specification's section 4, `verify.POLICIES`) a load refusal
+/// The licence's policy (`verify.POLICIES`) a load refusal
 /// (`Engine::load_refusal`) applies, by its name; `None` for the registry's pole entry, a
 /// pre-filter of truth and no policy.
 fn load_policy(refusal: &str, lhs_len: usize) -> Option<&'static str> {
@@ -198,7 +198,7 @@ pub(crate) struct Acceptor<'a> {
     /// this source (`Refusal::Excluded`): the scan yields to the next candidate of another
     /// class, so another tier's pick can never shadow a licensed one.
     excluded: &'a [Vec<String>],
-    /// The source's evidence in the mode's values (the licence's policy, 4.1), read once.
+    /// The source's evidence in the mode's values (the licence's evidence policy), read once.
     evidence: std::sync::OnceLock<bool>,
 }
 
@@ -371,7 +371,7 @@ impl<'a> Acceptor<'a> {
         {
             return Err(MineRefusal::NotRealised);
         }
-        // permissive's agreement is float resolution (P3), which the pole entry's exact verdict
+        // permissive's agreement is float resolution, which the pole entry's exact verdict
         // does not read, and the entry refuses a side it cannot evaluate: the judge decides
         if !matches!(self.spec.mode, RuleMode::Permissive)
             && super::refusals::pole_refusal(self.src, t, &self.eng.operators, self.vars).is_some()
@@ -630,7 +630,7 @@ impl Engine {
         ))
     }
 
-    /// The overlap gate's undecided reading (the specification's 4.10): does the mint refuse
+    /// The overlap gate's undecided reading (uncertainty refuses): does the mint refuse
     /// `src` as a source it cannot decide (`worker::variable_free_reading`), under the mine's
     /// scan budget (`node_budget`, `MineSpec::scan_budget`; `None`: the process's)? It reads
     /// the predicate the mint's `SourceCtx` reads, and counts nothing: the undecided count is

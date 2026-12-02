@@ -7,7 +7,7 @@
 //! Representation: `p/q` with `q > 0` and `gcd(|p|, q) == 1`, in one of two forms. The SMALL
 //! form holds both components in `i128` (never `i128::MIN`) and is the fast path every common
 //! number takes. The BIG form holds them as big integers, up to a size cap of `CAP_BITS` bits
-//! each (number plan phase 2: exact numbers without a fixed width). A value that fits the small
+//! each (exact numbers without a fixed width). A value that fits the small
 //! form is ALWAYS small, so the derived `Eq` and `Hash` are value equality (the ground-rule
 //! index, the normal-form memo, bucket keys and the matcher rely on that).
 //!
@@ -32,7 +32,7 @@ use num_traits::{One, Signed, ToPrimitive, Zero};
 
 /// The size cap of the big form: numerator and denominator have at most this many bits. Every
 /// float64 is an exact fraction within it (the largest double is below 2^1024, the smallest
-/// subnormal is 2^-1074), and srbf's largest number needs 375 bits (plan §2).
+/// subnormal is 2^-1074), and srbf's largest number needs 375 bits.
 pub const CAP_BITS: u64 = 1100;
 
 thread_local! {
@@ -381,7 +381,7 @@ impl Rat {
     /// The integer value if this is an integer in the small form. For counts, indices and
     /// loop bounds only: a big integer gives `None`, so a caller asking "is this an integer?",
     /// "is it odd?" or "is it negative?" must use `is_integer`, `is_odd_integer`,
-    /// `is_even_integer` or `signum` instead (map §2.4: reading `None` as "not an integer"
+    /// `is_even_integer` or `signum` instead (reading `None` as "not an integer"
     /// is unsound at four sites once integers exceed 128 bits).
     #[inline]
     pub fn small_int(&self) -> Option<i128> {
@@ -437,7 +437,7 @@ impl Rat {
     /// first), so every subset of the members is canonicalised on its own on the way. A bag
     /// in which no two members fold is the partition of each of its subsets, so it re-reads
     /// to itself in any order. Weaker rules failed: the greedy fold of main stopped after one
-    /// pass (three rows of the phase-1 review), all-or-nothing folding broke on a prefix that
+    /// pass, all-or-nothing folding broke on a prefix that
     /// folds where the whole bag does not (`x1*1e300*1e10*1e-100`), and folding sorted
     /// neighbours only left two members apart that the printed order brought together
     /// (`x1 + 912.../295... - 4e28 - 1e-325`, the exact domain). Each member is tried against at
@@ -1690,7 +1690,7 @@ mod tests {
                 "3-cycle: {a:?} {b:?} {c:?}"
             );
         }
-        // The audit's concrete failure class: ADJACENT sub-1e-18 decimal literals must be
+        // A concrete failure class: ADJACENT sub-1e-18 decimal literals must be
         // DISTINCT and consistently ordered (the f64 fallback said Equal for 6.6% and
         // inverted 0.35%).
         let lo = Rat::parse_decimal("6.4495375319922606e-18").unwrap();
@@ -1798,7 +1798,7 @@ mod tests {
     /// every k where roots can exist and requires the round-trip.
     #[test]
     fn exact_roots_above_the_old_floor_bound() {
-        // The three audit reproductions, at the Rat level.
+        // Three reproductions, at the Rat level.
         let n5000_10 = Rat::int(5000).checked_pow_int(10).unwrap(); // 9.765625e36; old k=10 bound 2^12 = 4096
         assert_eq!(n5000_10.checked_root(10), Some(Rat::int(5000)));
         let n5e12_3 = Rat::int(5_000_000_000_000).checked_pow_int(3).unwrap(); // 1.25e38; old k=3 bound 2^42
@@ -2104,7 +2104,7 @@ mod tests {
         assert!(parse_decimal_big(false, "4", "9406564584124654", -340).is_none());
     }
 
-    /// The token readers outside the AC core read a numeral exactly at any size (phase 2b).
+    /// The token readers outside the AC core read a numeral exactly at any size.
     #[test]
     fn token_readers_are_exact_at_any_size() {
         assert_eq!(
@@ -2151,7 +2151,7 @@ mod tests {
     }
 
     /// The power size bound never overflows: with `b - 1 = 255` and `n = (2^64 - 1) / 255`,
-    /// `n * (b - 1)` is exactly `u64::MAX`, where `lo + 1` used to overflow (review of 2a).
+    /// `n * (b - 1)` is exactly `u64::MAX`, where `lo + 1` used to overflow.
     #[test]
     fn the_power_size_bound_does_not_overflow() {
         let base = Rat::from_big(num_traits::pow(BigInt::from(2), 255), BigInt::one()).unwrap();

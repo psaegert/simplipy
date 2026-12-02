@@ -36,8 +36,8 @@ fn holds_infinity(e: &Ex) -> bool {
 // replaced compared them by raw token ID, i.e. by INTERNING ORDER, so on a fully
 // mu-tied orbit (the two mirror pairings price alike) the winner was a function of which
 // literal the input stream interned first: `-1 * (a-b)*(c-d)` and its factor-swapped
-// spelling picked OPPOSITE mirror pairings (extreme-lane fuzz rows 829655/866090, the
-// two regressions at 1M rows).
+// spelling picked OPPOSITE mirror pairings (two extreme-lane fuzz cases, the two
+// regressions at 1M rows).
 
 /// LOSSY simplification priced reciprocal products WORSE
 /// than sound's on the sound-REFUSED set. The blanket zero-set licence makes the lossy
@@ -45,7 +45,7 @@ fn holds_infinity(e: &Ex) -> bool {
 /// normal form the `$`-cancellation needs (`x * inv(x*y) -> inv y` only cancels through
 /// the flat bag) -- but each distributed factor carries its own `^-1` wrapper, so where
 /// NO partner cancels, the lossy endpoint priced strictly above sound's licence-refusal
-/// form `(a*b)^-1` (registered row 1414: mu 80 vs 72). Neither mode consulted `mu` when
+/// form `(a*b)^-1` (mu 80 vs 72 on one registered case). Neither mode consulted `mu` when
 /// choosing the spelling; sound's smaller form was a fail-closed accident.
 ///
 /// This is an OUTPUT-BOUNDARY projection (`perm.reciprocal_projection`), deliberately NOT a
@@ -67,7 +67,7 @@ fn holds_infinity(e: &Ex) -> bool {
 /// distributed, the incumbent). The `mu` arithmetic makes the win set exact: for k
 /// joined factors the join saves (k-1) `Pow` wrappers and pays one inner `Mul` symbol,
 /// so k = 2 INSIDE a wider bag is a tie (distributed stays) while the whole-bag pair
-/// (the outer `Mul` unwraps: row 1414's shape) and every k >= 3 join strictly. Two
+/// (the outer `Mul` unwraps: that case's shape) and every k >= 3 join strictly. Two
 /// gates keep the decision honest:
 ///
 /// * SOUND ALIGNMENT: the join is offered only where sound-mode `pow` would REFUSE to
@@ -111,7 +111,7 @@ fn rejoin_reciprocals(settled: Ex, signed: bool, cx: &Cx) -> Ex {
             // (`pow` folds it at construction). Joining it hides that determined
             // fold behind an opaque base -- measured: every net-regressed battery row
             // had `inf` as a direct member of the joined product. DEEP infinities
-            // (inside function arguments, row 1414's `acos(inf * x4)`) stay eligible:
+            // (inside function arguments, as in `acos(inf * x4)`) stay eligible:
             // no fold sees through those either way.
             if matches!(**b, Ex::Num(_) | Ex::PosInf | Ex::NegInf | Ex::Const(_)) {
                 return None;
@@ -204,7 +204,7 @@ fn rejoin_reciprocals(settled: Ex, signed: bool, cx: &Cx) -> Ex {
     // the funnel cannot re-derive: the re-parsed (absorbed) state has no Num left in
     // the bag, the completion cannot re-fire, the plain join ties, and
     // tie -> distributed -- so the joined spelling shipped exactly once and the next
-    // lossy pass moved (lossy idempotence, 2/200k, fuzz rows 92892 + 115616).
+    // lossy pass moved (lossy idempotence, 2/200k fuzz rows).
     // When the coefficient survives (positive c always; negative c beside sums the
     // fold does not touch), re-parse re-extracts it through pow's distribution and
     // the completion re-derives -- including sound-aligned `inv(-1 * x0 * S)` joins
@@ -242,9 +242,9 @@ fn rejoin_reciprocals(settled: Ex, signed: bool, cx: &Cx) -> Ex {
             }
         }
     }
-    // RE-DERIVABILITY COMPARISON (fuzz rows 303116/472156/603382 and, after the
-    // first-cut fix, 59022/194208/308376/593418/713415/790992 -- all introduced or
-    // exposed by the sign-placement owner): the join used to be judged against the WORKING state, but the
+    // RE-DERIVABILITY COMPARISON (three fuzz cases and, after the first-cut fix, six more -- all
+    // introduced or exposed by the sign-placement owner): the join used to be judged against the
+    // WORKING state, but the
     // working state is not what a shipped join re-parses to. Parse builds the joined
     // base's inner bag POSITIVELY first, where bare trade sites get re-oriented (the
     // Coeff orbit's argmin, or the Const-side Free flip beside a Const-bearing member)
@@ -284,10 +284,10 @@ fn rejoin_reciprocals(settled: Ex, signed: bool, cx: &Cx) -> Ex {
         mul(parts, cx)
     };
     // The ANSWER IS READ AS ITS IMAGE: `complexity` reads the joined spelling back through `pow`'s
-    // distribution, so a join ships only where its image is no dearer than the working state
-    // (P-2): `1/(x0*(x0 - 1)*floor(x2))` joins to `(floor(x2)*(x0^2 - x0))^-1`, whose base the
-    // product multiplies out (ruling 38, R1) and whose image `floor(x2)^-1*(x0^2 - x0)^-1` prices
-    // above the working `x0^-1*(x0 - 1)^-1*floor(x2)^-1`.
+    // distribution, so a join ships only where its image is no dearer than the working state:
+    // `1/(x0*(x0 - 1)*floor(x2))` joins to `(floor(x2)*(x0^2 - x0))^-1`, whose base the
+    // product multiplies out (never nesting a quantity's own powers) and whose image
+    // `floor(x2)^-1*(x0^2 - x0)^-1` prices above the working `x0^-1*(x0 - 1)^-1*floor(x2)^-1`.
     let mu_best = complexity(&best, cx.view);
     let mu_settled = complexity(&settled, cx.view);
     let image = resettle(&best);
@@ -709,7 +709,7 @@ pub(crate) fn pow_member(base: Ex, exp: Ex, cx: &Cx) -> Ex {
         }
     }
     // A NEGATIVE FRACTIONAL POWER IS THE RECIPROCAL OF THE POSITIVE ONE, the route its print
-    // `1/b^s` re-reads by (canon-4, canon-9): float64's `pow(b, -s)` is `1/pow(b, s)` for every
+    // `1/b^s` re-reads by: float64's `pow(b, -s)` is `1/pow(b, s)` for every
     // non-integer `s` up to rounding, at `b = +-0` too (both `+inf`: the positive power is `+0`
     // or NaN whatever the zero's sign, or at `s = 1/2` the zero itself where the base is no
     // signed zero, a signed one having taken the root above). So a positive power that becomes
@@ -883,16 +883,16 @@ pub(crate) fn pow_member(base: Ex, exp: Ex, cx: &Cx) -> Ex {
     //     For a NEGATIVE odd r the base must additionally be unable to reach an infinity
     //     (`never_infinite`), and without that conjunct the step is unsound. The "x^r < 0 on
     //     x < 0" step is false at x = -inf when r is NEGATIVE: there x^r is ZERO (one
-    //     zero, contract §9.2 -- an f64 zero's sign is measurement rendering, never a
+    //     zero -- an f64 zero's sign is measurement rendering, never a
     //     value), so the source is DEFINED (0^s) while the target x^(r*s) is NaN on a
     //     negative base with a non-integer exponent. That is defined -> undefined, which
     //     soundness forbids at ZERO measure tolerance: the null-set licence covers
     //     undefined -> defined only, "the one asymmetry". Reachable at a REAL valuation,
     //     not merely at the point -inf, because a slot binds an arbitrary SUBTREE and
-    //     `neg(inv(x0))` is -inf at x0 = 0 -- the Dirac on a null set that contract v2's
-    //     own repair #2 warns about. A LEAF base keeps its fold: §9.1 quantifies variables
-    //     over the REALS and §10.8 makes a free constant's infinity a limit, never an
-    //     attained value, so only a COMPOUND can reach one. Counterexample:
+    //     `neg(inv(x0))` is -inf at x0 = 0 -- a Dirac on a null set. A LEAF base keeps its
+    //     fold: the semantics quantifies variables over the REALS and makes a free constant's
+    //     infinity a limit, never an attained value, so only a COMPOUND can reach one.
+    //     Counterexample:
     //         x1 - rootn(inv(neg(inv(x0))), 4)  ->  x1 - inv(pow(-1/x0, 1/4))
     //         at x0 = 0:  source 1.0,  target nan.
     //     `cert_fin` cannot rescue the negative case: it certifies finiteness ALMOST

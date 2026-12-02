@@ -22,7 +22,7 @@ fn a_landed_literal_takes_the_shorter_of_its_two_floats() {
     );
 }
 
-/// FX-78 L1a: every number the input writes keeps its spelling; every pure number lands once on
+/// Every number the input writes keeps its spelling; every pure number lands once on
 /// one of the two doubles around its exact value; a landed number never lands again.
 #[test]
 fn a_pure_number_lands_once_a_written_one_keeps_its_spelling() {
@@ -86,7 +86,7 @@ fn a_pure_number_lands_once_a_written_one_keeps_its_spelling() {
 }
 
 /// A quotient by a decimal lands as the reciprocal of a float around its reciprocal where that
-/// prints shorter than both floats around itself (FX-78 L2: strict's `x/c`); a decimal, however
+/// prints shorter than both floats around itself (as strict's `x/c`); a decimal, however
 /// long, lands on a float, and a landed reciprocal never moves again.
 #[test]
 fn a_quotient_by_a_decimal_coefficient_may_land_as_the_reciprocal_of_a_float() {
@@ -221,7 +221,7 @@ fn the_shortest_decimal_reads_back_as_its_double() {
     assert_eq!(Rat::shortest_reading_as(f64::INFINITY), None);
 }
 
-/// R3 (a): ONE READING of a number strict writes. The double the engine builds a number's
+/// ONE READING of a number strict writes. The double the engine builds a number's
 /// operations with, lands it at and reads a built part's number at (`strict_spelled_reading`) is
 /// the deployed evaluator's value of the spelling the serializer prints the number in, the tokens
 /// the judge and verify-mine read (`convert::to_prefix`): a decimal at its nearest double, the

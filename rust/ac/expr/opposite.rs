@@ -182,7 +182,7 @@ fn decide_opposite_sums(host: SignHost, raw: Vec<Ex>, out: Vec<Ex>, cx: &Cx) -> 
     // sums, has nothing to decide: its members merged into a base outside every class (an odd
     // root's powers into its radicand's, `pow.odd_root_compose`: `x2^(-3/4)*rootn(x2, 3)*
     // rootn(x2, 3)^-2` is `x2^(-13/12)`), which the classes, collected apart from the rest,
-    // would undo. The collected bag stands, as a second call builds it (canon-9).
+    // would undo. The collected bag stands, as a second call builds it.
     if !holds_opposite_sums(&out, cx)
         && classes.iter().any(|c| {
             !out.iter()

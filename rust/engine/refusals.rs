@@ -6,7 +6,7 @@
 //! `+ <constant> np.pi -> <constant>` mint, seven `e`-absorptions, the
 //! `pow acos (-1) <constant>` rule) were each patched with a bespoke mint-side
 //! twin keyed on a proxy (tokens -> spellings -> endpoints), and each proxy rotted as
-//! the canon evolved. This module is the single home the register asked for: every
+//! the canon evolved. This module is the single home of these refusals: every
 //! reified refusal lives here, the mint path consults it at candidate judgment, and
 //! the AC load path consults it as defense in depth. The completeness argument -- one
 //! disposition per doctrinal refusal, with the proof or falsifier that earned it --
@@ -28,27 +28,26 @@
 use crate::hiprec::{contract_point_verdict, PointCmp, ProbeAtom};
 use crate::operators::Operators;
 
-/// One doctrinal refusal. The variants mirror SWEEP.md's REGISTRY rows.
+/// One doctrinal refusal: the registry's entries.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Refusal {
-    /// SWEEP row 2 (relocated): a DETERMINED source (var-free, Const-free) never
+    /// A DETERMINED source (var-free, Const-free) never
     /// accepts a Const-INTRODUCING target -- `<constant>` for a single value is
     /// vacuous abstraction the engine's own semantics refuse.
     ConstIntroduction,
-    /// SWEEP row 1 (relocated, content = contract 10.11): a `<constant>`-bearing
-    /// target may not lower the special count of a special-bearing source. Since
-    /// 10.11 the constructor absorbs specials at the bijective bag sites, so such
+    /// A `<constant>`-bearing target may not lower the special count of a
+    /// special-bearing source. The constructor absorbs specials at the bijective bag sites, so such
     /// sources reach atomic endpoints and never arrive here; what this refuses is
     /// the non-absorbable remainder (introduced masks; non-bag positions like
     /// `pow np.pi <constant>`).
     SpecialAbsorption,
-    /// SWEEP row 3: a defined-value change at a constructed exceptional point -- the candidate
+    /// A defined-value change at a constructed exceptional point -- the candidate
     /// changes a DEFINED extended-real value (sign of infinity included) at a
     /// definable point of the pattern space. `1/(1-w)` vs `-1/(w-1)` at w=1.
     PoleClassChange,
 }
 
-/// THE GROUND-COMPOSITE POLICY (the specification's 4.3): a right side without a variable is a
+/// THE GROUND-COMPOSITE POLICY: a right side without a variable is a
 /// single leaf -- a number, `np.pi`, `np.e`, an infinity or `<constant>`. `asin(1) -> acos(0)`
 /// holds and is refused: a composite ground right side only obscures its input, and one with a
 /// constant can absorb almost anything (`cosh(asin(C)) -> log(C)`). The mint's candidate library
@@ -72,7 +71,7 @@ pub fn ground_composite_rule(rhs: &[String]) -> bool {
     ground_composite(rhs, rule_variable)
 }
 
-/// THE SLOW-OPERATOR POLICY (the specification's 4.12): a rule may bring an operator its config
+/// THE SLOW-OPERATOR POLICY: a rule may bring an operator its config
 /// declares `slow: true` into its right side only where its left side holds an operator of the
 /// same family (`family:`; an operator without one is a family of its own). With the Bessel
 /// functions slow and one family, `besselk(0, x0) -> ...besselj...` may be minted, and
@@ -344,8 +343,8 @@ const JUMP_LEVELS: [i64; 5] = [-2, -1, 0, 1, 2];
 type Level<'a> = (&'a [String], Vec<(i64, i64)>);
 
 /// Collect the EXCEPTIONAL POINTS of a pattern: exact rational bindings of one
-/// variable at which a denominator (or `log` argument) vanishes. Scope (documented in
-/// SWEEP.md row 3): `inv X` / `/ A B` / `pow B <negative integer>` denominators and
+/// variable at which a denominator (or `log` argument) vanishes. Scope: `inv X` / `/ A B` /
+/// `pow B <negative integer>` denominators and
 /// `log X` at X=0, with the vanishing subtree AFFINE in exactly one variable. This is
 /// the entire sign-trade orbit surface; transcendental locations (tan) are another lane.
 /// The 0.15 heads' discontinuities join it (`floor`/`ceil` at the integers, `harmonic` at
@@ -464,7 +463,7 @@ fn exceptional_points(
 /// coincidental zeros of small-integer affine forms.
 const GENERIC: [(i64, u64); 3] = [(3, 7), (-5, 11), (9, 13)];
 
-/// SWEEP row 3 -- the pole-class entry. Constructs the exceptional points of BOTH
+/// The pole-class entry. Constructs the exceptional points of BOTH
 /// sides and adjudicates each with the contract evaluator (one-zero conventions,
 /// precision rungs): a candidate that changes a DEFINED extended-real value at a
 /// definable point (InfChange / RealChange / a lost value) is refused; `Ext` (a nan

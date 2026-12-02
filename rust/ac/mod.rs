@@ -15,7 +15,7 @@
 //! * `Add`/`Mul` are FLAT SORTED BAGS -- there is no operand order and no bracketing for a rule
 //!   to be sensitive to.
 //! * Rule matching selects a SUB-MULTISET of a bag and preserves the remainder (see
-//!   `ac::matcher`), so locality is gone too: this is the ratified "semantic widening".
+//!   `ac::matcher`), so locality is gone too: this is the "semantic widening".
 //! * Coefficients are EXACT RATIONALS composed explicitly (`Mul[7, x]`, `Pow(x, 3)`), never
 //!   absorbed into operator names -- coefficient arithmetic becomes exact computation instead of
 //!   82 numerically-mined, sampling-certified rules.

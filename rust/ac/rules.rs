@@ -160,7 +160,7 @@ pub struct AcRules {
     /// also read with that product distributed, matched where the binding licenses it
     /// (`expr::pattern_distributed`). Counted apart, so the asset accounting keeps its meaning.
     pub n_distributed: usize,
-    /// Rules refused by the licence registry's load consumer (SWEEP row 3): the
+    /// Rules refused by the licence registry's load consumer: the
     /// rule changes a DEFINED extended-real value at a constructed exceptional point.
     /// The engine pre-filters the raw rules BEFORE translate (the caller sets this
     /// count); 0 for every artifact the mint-side registry produced -- a nonzero count
@@ -450,7 +450,7 @@ impl AcRules {
                 out.note_drop("unparseable-side");
                 continue;
             };
-            // The ground-composite policy (the specification's 4.3): a right side without a
+            // The ground-composite policy: a right side without a
             // variable is one leaf. `asin(1) -> acos(0)` holds and is refused. The load checks
             // policies, never truth.
             let rhs_tokens: Vec<String> = rhs_t.iter().map(|t| view.resolve_owned(*t)).collect();
@@ -459,7 +459,7 @@ impl AcRules {
                 continue;
             }
             // A left side may hold several `<constant>`s: the matcher binds each to a value of
-            // its own, and the judge reads each as its own symbol (the specification's 3.2).
+            // its own, and the judge reads each as its own symbol.
             let lhs = canon(lhs0, &cx);
             let rhs = canon(rhs0, &cx);
             if lhs == rhs {
@@ -955,9 +955,9 @@ thread_local! {
     static PART_GATE: RefCell<Option<PartGate>> = const { RefCell::new(None) };
 }
 
-/// THE FULLY NUMERIC PART A GROUND NODE STANDS IN, where that is more than the node: ruling 24
-/// reads a maximal fully numeric part whole, never member by member, so a step inside the part is
-/// admitted only where the ground evaluator admits its result for the whole part. In a bag that
+/// THE FULLY NUMERIC PART A GROUND NODE STANDS IN, where that is more than the node: the ground
+/// reading takes a maximal fully numeric part whole, never member by member, so a step inside the
+/// part is admitted only where the ground evaluator admits its result for the whole part. In a bag that
 /// is not fully numeric, the bag's fully numeric members are one part, their sum or their
 /// product (`x1*sin(np.pi)/sin(np.pi)` holds the part `sin(np.pi)/sin(np.pi)`, which float64
 /// reads as 1: `sin(np.pi)` alone is 0, but `0/0` is no value of the whole); and a product
@@ -1114,9 +1114,9 @@ pub struct Fold {
 
 /// THE RULE STEPS AND THE FOLDS OF A SIMPLIFY CALL: within the scope, every fire is recorded as
 /// its rule's instance, the left side as matched and the right side as substituted (before the
-/// constructors place it), in firing order -- what F8 holds each step to (the deployed monitor
-/// judges each one in the mode) -- and every fold of numbers into one number ([`Fold`]), exact or
-/// rounded, in the order made, so a fold can be judged as the ground rule
+/// constructors place it), in firing order -- each step is held to the mode's criterion (the
+/// deployed monitor judges each one in the mode) -- and every fold of numbers into one number
+/// ([`Fold`]), exact or rounded, in the order made, so a fold can be judged as the ground rule
 /// `op(m1, m2, ...) -> written`. The folds of constructions the walk then discards (a
 /// candidate the search or the settling refuses) are recorded too. Restores the enclosing logs
 /// when dropped; recording changes nothing the call computes.

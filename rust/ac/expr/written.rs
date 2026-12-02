@@ -5,12 +5,9 @@
 //! reads nothing into any state. It charges every operator, function, variable, sign and number
 //! the expression writes, each at its entry of the one code book (`mu_leaf`, `mu_add`, `mu_mul`,
 //! `mu_pow`, the head table, `MU_SIGN`, the literal code), and makes only the identifications
-//! the infix notation forces (owner's ruling relayed 2026-11-26: srbf measures ground truths and
-//! predictions "exactly as written, without any modifications that either benefit the benchmark
-//! or the model"). Where the notation leaves a choice, the identification is the one the code
-//! book prices (the overseer's decisions M1, S1, K and L, 2026-11-27), and a quotient of two
-//! numbers is their division (owner's ruling 2026-11-27: "As written, fractions should cost their
-//! division, and numbers their value").
+//! the infix notation forces, so an expression is priced exactly as written, with no change that
+//! favours one spelling. Where the notation leaves a choice, the identification is the one the
+//! code book prices; a quotient of two numbers costs its division, and a number its value.
 
 use super::*;
 use crate::operators::Operators;
@@ -23,7 +20,7 @@ enum Written<'a> {
 
 /// A one-token fraction `p/q` with `|p| != 1` (`3/4`, `(-3/4)`) as the quotient it writes, the
 /// leaves `p` and `q` under `/`: it costs its division, as the infix `3/4` and the prefix
-/// `/ 3 4` do (the fraction ruling). `1/q` and `-1/q` stay one literal (`None`).
+/// `/ 3 4` do. `1/q` and `-1/q` stay one literal (`None`).
 fn fraction_quotient(token: &str) -> Option<Written<'_>> {
     let s = unwrapped(token);
     let (p, q) = s.split_once('/')?;
@@ -182,9 +179,9 @@ fn signed_value(n: &Written) -> Option<Rat> {
 
 /// The exact value of a node written as ONE NUMBER, or `None`: a literal (`c`, `-c`, `neg(c)`),
 /// and the reciprocal of one (`1/c`, `inv(c)`: the literal 1/c, its 1 the notation's) and its
-/// sign (`-1/c`, M1). A written minus on the divisor of `1/c` or `-1/c` is no part of one number:
+/// sign (`-1/c`). A written minus on the divisor of `1/c` or `-1/c` is no part of one number:
 /// `-1/-3` is the sign of the reciprocal of `-3`, two signs written. Any other quotient of numbers
-/// is a division, not one number (owner's ruling 2026-11-27: `3/4` is `3` and the literal `1/4`,
+/// is a division, not one number (`3/4` is `3` and the literal `1/4`,
 /// as `4*x0/3` is `4`, `x0` and the literal `1/3`). A literal beyond the exact domain has no value
 /// here (it is priced by its spelling). The value is exact: it is read and computed in the exact
 /// number domain.
@@ -228,7 +225,7 @@ fn leaf_price(s: &str) -> u64 {
 }
 
 /// Is a written node the positive infinity (`inf`, read as `float("inf")`)? With a sign on it,
-/// or as a subtrahend, it is the symbol `float("-inf")` (S1), as [`complexity`] prices it.
+/// or as a subtrahend, it is the symbol `float("-inf")`, as [`complexity`] prices it.
 fn is_infinity(n: &Written) -> bool {
     matches!(n, Written::Leaf("float(\"inf\")"))
 }
@@ -250,7 +247,7 @@ fn addends<'a>(n: &'a Written<'a>, out: &mut Vec<(bool, &'a Written<'a>)>) {
 }
 
 /// One member of a run of `*` and `/`: a factor, a divisor (stays whole), or the sign a
-/// numerator `-1` writes (M1).
+/// numerator `-1` writes.
 enum Factor<'a> {
     Times(&'a Written<'a>),
     Divisor(&'a Written<'a>),
@@ -259,7 +256,7 @@ enum Factor<'a> {
 
 /// The factors of a run of `*` and `/`: a left operand and a `*` operand continue the run, a
 /// divisor stays whole; `1/y` (and `inv(y)`, the same) is the reciprocal of `y`, its 1 the
-/// notation's, and `-1/y` is the SIGN of the reciprocal, -(1/y) (M1). One number (`1/3`, `-1/3`:
+/// notation's, and `-1/y` is the SIGN of the reciprocal, -(1/y). One number (`1/3`, `-1/3`:
 /// [`number`]) is one factor; `3/4` is the factor `3` and the divisor `4`.
 fn factors<'a>(n: &'a Written<'a>, out: &mut Vec<Factor<'a>>) {
     match n {
@@ -281,7 +278,7 @@ fn factors<'a>(n: &'a Written<'a>, out: &mut Vec<Factor<'a>>) {
     }
 }
 
-/// The price of the exponent `-k` when a written power `y^k` divides (K): the division's sign
+/// The price of the exponent `-k` when a written power `y^k` divides: the division's sign
 /// merges into a literal `k` (`x/y^2` holds y^-2, `x/y^-2` holds y^2, and `x/y^0` holds y^0, no
 /// sign written or held); `None` when `k` is not one number ([`number`]: `neg(c)` is one, a
 /// fraction `p/q` is a division), whose power is then a reciprocal.
@@ -305,7 +302,7 @@ fn merged_exponent(k: &Written) -> Option<u64> {
 }
 
 /// A divisor's price: one number `c` is the literal `1/c` at the literal code (as [`complexity`]
-/// prices `x/3`: the literal 1/3); a written power `y^k` is `y^-k` when `k` is a literal (K: the
+/// prices `x/3`: the literal 1/3); a written power `y^k` is `y^-k` when `k` is a literal (the
 /// division's sign merges into it) and the reciprocal of the power otherwise; any other divisor
 /// is a reciprocal, the `Pow` head over it (`x^-1` is division and its exponent is free).
 fn divisor_price(d: &Written, ops: &Operators) -> u64 {
@@ -397,23 +394,23 @@ fn price(n: &Written, ops: &Operators) -> u64 {
 ///   bracketing: a left operand and a `+` (`*`) operand continue the run; a bracketed
 ///   subtrahend or divisor stays whole. Operands are unordered. A sum pays `mu_add` once, a
 ///   product `mu_mul` once (a lone reciprocal is no product). A call of `max` or `min` with
-///   more than two arguments, `max(a, b, c)`, is ONE call (L): the reader nests it to the
+///   more than two arguments, `max(a, b, c)`, is ONE call: the reader nests it to the
 ///   right, `max(a, max(b, c))`, and a right operand of the same head continues the call.
 /// * `-y` and `neg(y)` are a SIGN: one bit (`MU_SIGN`) on `y`, as is a subtrahend. A written
-///   `-inf` and a subtrahend `inf` are the symbol `float("-inf")` (S1).
+///   `-inf` and a subtrahend `inf` are the symbol `float("-inf")`.
 /// * `1/y` is the RECIPROCAL of `y`, its 1 the notation's, and `inv(y)` is the same: a divisor.
-///   `-1/y` is the sign of the reciprocal, -(1/y) (M1): a numerator `-1` is a sign. A divisor
+///   `-1/y` is the sign of the reciprocal, -(1/y): a numerator `-1` is a sign. A divisor
 ///   pays `mu_pow` over itself (`x^-1` is division, its exponent free), except that dividing
 ///   by a written power `y^k` with a LITERAL exponent is `y^-k`, the sign merging into the
-///   literal (K: `x/y^2` holds y^-2, `x/y^-2` holds y^2, `x/y^0` holds y^0 and pays no sign,
+///   literal (`x/y^2` holds y^-2, `x/y^-2` holds y^2, `x/y^0` holds y^0 and pays no sign,
 ///   and `x/y^z` divides by the power, `mu_pow` over `y^z`), and dividing by one number `c` is
 ///   the literal `1/c` (`x/3` holds the literal 1/3, as [`complexity`] prices it). A literal
 ///   with a sign, `-c` or `neg(c)`, is one number in each of these places.
 /// * A NUMBER pays the literal code on the exact value written, with every digit ([`mu_rat`];
 ///   its print's price beyond the 1,100-bit cap): a long literal is not rounded to its double.
 ///   A written minus on a literal is its sign bit. A FRACTION written `p/q` costs its
-///   division, `p` and the literal `1/q`, as any number divided by a number does (owner's
-///   ruling 2026-11-27: `3/4` 10.322 bits, `3/4*x0` and `4*x0/3` both 16.322; a decimal costs
+///   division, `p` and the literal `1/q`, as any number divided by a number does
+///   (`3/4` 10.322 bits, `3/4*x0` and `4*x0/3` both 16.322; a decimal costs
 ///   its value, `0.75` 5.322), whether it is written as three tokens (`/ 3 4`) or as the one
 ///   token `3/4`; only `1/q` and `-1/q` are one literal, the reciprocal's 1 the notation's, and
 ///   a minus written on their `q` is a sign of its own (`-1/-3` pays two).
@@ -491,10 +488,10 @@ mod tests {
         }
     }
 
-    /// The overseer's decisions (2026-11-27), each case with its price and the price it had
-    /// before: M1 `-1/y` is the sign of the reciprocal, S1 a written `-inf` is the symbol, K a
-    /// divisor `y^k` is `y^-k` only for a literal `k`, L a variadic `max`/`min` is one call; and
-    /// the owner's ruling (2026-11-27) that a fraction `p/q` costs its division.
+    /// The identifications the written price makes where the notation leaves a choice, each case
+    /// with its price and the price it had before: `-1/y` is the sign of the reciprocal, a written
+    /// `-inf` is the symbol, a divisor `y^k` is `y^-k` only for a literal `k`, a variadic
+    /// `max`/`min` is one call; and a fraction `p/q` costs its division.
     #[test]
     fn the_decisions_m1_s1_k_l_f() {
         let e = engine();
@@ -517,8 +514,8 @@ mod tests {
         ] {
             assert_eq!(written(&e, infix), price, "{infix} (was {before})");
         }
-        // a fraction costs its division (owner, 2026-11-27): (expression, price, the price before
-        // the decisions); `1/q` stays the literal 1/q and `0.75` costs its value
+        // a fraction costs its division: (expression, price, the price before);
+        // `1/q` stays the literal 1/q and `0.75` costs its value
         for (infix, price, before) in [
             ("3/4", 10_322, 10_322),
             ("x0**(3/2)", 18_585, 18_585),
@@ -559,27 +556,27 @@ mod tests {
         assert!(e.written_complexity(&[]).is_err());
     }
 
-    /// The written price's consistency (pre-audit review W-1..W-5): each spelling costs what the
+    /// The written price's consistency: each spelling costs what the
     /// same writing costs in its other spellings; (tokens, price, the spelling it equals).
     #[test]
     fn one_writing_one_price_w1_to_w5() {
         let e = engine();
         let w = |s: &str| e.written_complexity(&tokens(s));
         for (spelling, price, other) in [
-            // W-1: a one-token fraction costs its division, also in the exponent merge
+            // a one-token fraction costs its division, also in the exponent merge
             ("3/4", 10_322, "/ 3 4"),
             ("(-3/4)", 11_322, "/ -3 4"),
             ("/ x0 pow x1 3/2", 30_585, "/ x0 pow x1 / 3 2"),
             ("1/4", 4_322, "inv 4"),
             ("-1/4", 5_322, "/ -1 4"),
-            // W-2: a sign on a literal is one number, as a divisor, a merged exponent, a 1/q part
+            // a sign on a literal is one number, as a divisor, a merged exponent, a 1/q part
             ("/ x0 neg 3", 14_000, "/ x0 -3"),
             ("/ x0 pow x1 neg 2", 20_585, "/ x0 pow x1 -2"),
             ("/ 1 neg 3", 5_000, "/ 1 -3"),
             ("inv neg 3", 5_000, "inv -3"),
-            // W-3: -1/-3 writes two minus signs: the sign of the reciprocal of -3
+            // -1/-3 writes two minus signs: the sign of the reciprocal of -3
             ("/ -1 -3", 6_000, "neg / 1 -3"),
-            // W-4: x/y**0 writes no sign
+            // x/y**0 writes no sign
             ("/ x0 pow x1 0", 20_000, "* x0 pow x1 0"),
         ] {
             assert_eq!(w(spelling), Ok(price), "{spelling}");
@@ -587,7 +584,7 @@ mod tests {
         }
         assert_eq!(written(&e, "-1/-3"), 6_000);
         assert_eq!(written(&e, "-1/3"), 5_000);
-        // W-5: a prefix alias token is refused, as complexity refuses it; infix reads its target
+        // a prefix alias token is refused, as complexity refuses it; infix reads its target
         for alias in ["ln x0", "div x0 x1", "** x0 2", "Max x0 x1", "power x0 2"] {
             let error = w(alias).unwrap_err();
             assert!(error.contains("is an alias of"), "{alias}: {error}");

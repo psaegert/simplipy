@@ -400,7 +400,7 @@ pub fn fun(op: Tok, args: Vec<Ex>, cx: &Cx) -> Ex {
     // reasons that no rule can fix:
     //   * sin/cos sit at the `_` sort and go blind at a NEGATIVE literal, because the
     //     constructor factors the bag's common sign: `(-2) - pi` is stored as `neg(2 + pi)`,
-    //     and the `-pi` member the pattern needs is gone. Family A's mechanism exactly.
+    //     and the `-pi` member the pattern needs is gone.
     //   * tan sits at `!`, and `bind_ok` REFUSES ground subjects outright -- a documented,
     //     accepted recall loss on certificate-carrying slots, not a defect. So `tan + 2 np.pi`
     //     cannot bind `2` at all, and tan was blind at EVERY literal, both signs.
@@ -589,7 +589,7 @@ pub fn fun(op: Tok, args: Vec<Ex>, cx: &Cx) -> Ex {
                     // agree. Without it the constructor and the rejoin path disagreed:
                     // `rootn(1/cosh(t), 4)` stayed put at construction but reduced to
                     // `cosh(t)^(-1/4)` after a projection round-trip, so the explicit form was not
-                    // a fixpoint (64k row 51607).
+                    // a fixpoint (found by the 64k fuzz gate).
                     //
                     // The licence also keeps the step sound. A NEGATIVE odd `k` is refused
                     // unless the base is certainly non-negative, because at `A = -inf` the inner
@@ -624,9 +624,9 @@ pub fn fun(op: Tok, args: Vec<Ex>, cx: &Cx) -> Ex {
                         }
                     }
                     // n >= 3 odd: the genuine signed root. The contract-blessed
-                    // inverse composition folds FIRST (SIMPLIFICATION_CONTRACT_v2 s5
-                    // Corollaries: pow1_3(pow3 t) = t at EVERY value including nan and
-                    // +-inf, hence _-sound): rootn(t^n, n) -> t for the SAME odd n.
+                    // inverse composition folds FIRST (pow1_3(pow3 t) = t at EVERY value
+                    // including nan and +-inf, hence _-sound): rootn(t^n, n) -> t for the SAME
+                    // odd n.
                     //
                     // The ODD guard is load-bearing and newly EXPLICIT: at even n the
                     // identity is false -- rootn(t^2, 2) is |t|, not t. It was previously

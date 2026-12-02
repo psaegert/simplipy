@@ -147,8 +147,8 @@ fn odd_literal_sign_is_route_independent() {
 /// pairings price alike) must land on the same resolved spelling
 /// when the same four opaque literals are interned in OPPOSITE orders and the
 /// factors arrive swapped -- an older `ex_struct_cmp` compared `Leaf`/`Fun`
-/// tokens by raw id and flipped the mirror decision with the interning (extreme
-/// fuzz rows 829655/866090, the two regressions at 1M rows).
+/// tokens by raw id and flipped the mirror decision with the interning (two
+/// extreme-lane fuzz cases, the two regressions at 1M rows).
 #[test]
 fn f72_tiebreak_is_interning_independent() {
     fn build(intern_first: &[&str], swap_factors: bool) -> String {
@@ -186,7 +186,7 @@ fn f72_partition_sign_host_is_route_invariant() {
     with_view(|view| {
         let cx = Cx::bare(view);
         // 0.9999999999999999 and 1e-300: the product's denominator 10^316 exceeds the
-        // f64 domain's 2^1022 (phase 2c; it used to be an i128 overflow), so the bag keeps
+        // f64 domain's 2^1022 (it used to be an i128 overflow), so the bag keeps
         // BOTH as members.
         let n = Rat::new(9999999999999999, 10000000000000000).unwrap();
         let p = Rat::from_big(

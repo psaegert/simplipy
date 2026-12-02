@@ -112,7 +112,7 @@
 //! | `settle.negation_twin` | L -> T entails -L -> -T | none | none |
 //! | `perm.reciprocal_projection` | a^-1*b^-1 = (a*b)^-1, as written | no step | none |
 //!
-//! An absorption is the specification's 3.2, a statement about families: for every value of
+//! An absorption is a rule with constants, a statement about families: for every value of
 //! the constants on the left there is one on the right, `d = c1 + r*c2 + q`, `d = r*c`,
 //! `d = -c`, `d = L(c)`, which is why none needs a premise. A fitted constant is finite: a real
 //! number, in `f64` a finite double (-0.0 included), so a value of the constants at which the

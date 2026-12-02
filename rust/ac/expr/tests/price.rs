@@ -434,7 +434,7 @@ fn a_literal_held_in_pieces_costs_at_most_its_value() {
     });
 }
 
-/// A piece whose exact value is zero and which float64 reads as -0 keeps its sign bit (canon-3):
+/// A piece whose exact value is zero and which float64 reads as -0 keeps its sign bit:
 /// `(-0.0)^3` and `(-0.0)*2` price as the written `-0.0`, `(-0.0)^2` as `0`, so the fold of the
 /// first to `-0.0` never rises.
 #[test]

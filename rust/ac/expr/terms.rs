@@ -812,8 +812,8 @@ pub(super) fn term_join(c: Coef, key: Ex, cx: &Cx) -> Ex {
         // |k| != 1 it ties with `-k * (a + b) * x`, and the tie goes to the positive
         // coefficient) is not the cheapest spelling once the coefficient is 1 -- `mul()`
         // reads `(-a - b) * x` as `-(a + b) * x`. Returned raw, the term printed
-        // `-(a + b)/..` inside the sum and re-read with the sign on its coefficient (srbf
-        // prediction 117892, permissive). Such a key takes the full assembly; a key without
+        // `-(a + b)/..` inside the sum and re-read with the sign on its coefficient (on one of
+        // srbf's predictions, permissive). Such a key takes the full assembly; a key without
         // a site cannot trade and is returned as it is.
         if unit_join_trades(&key, cx) {
             let items = match key {
@@ -873,7 +873,7 @@ pub(super) fn term_join(c: Coef, key: Ex, cx: &Cx) -> Ex {
             // decorated twin reads `c` -- and with `c = -1` from `negate_term` the sum
             // orientation comparison loses flip-antisymmetry, leaving TWO stable sign
             // spellings around such terms (the 5 idempotence failures across the 64k/1M
-            // gates: rows 29663/37873/59042 + 274133/514869).
+            // fuzz gates).
             if matches!(v.first(), Some(Ex::Num(r)) if r.is_zero()) {
                 return Ex::Mul(v);
             }
@@ -1071,7 +1071,7 @@ pub(super) fn as_rational_power<'a>(e: &'a Ex, cx: &Cx) -> Option<(&'a Ex, Rat)>
 ///     `E`-base rule `pow np.e _0 -> exp _0` is NOT -- `a = 1` needs no fold, so the arm
 ///     covers every exponent and the mine can no longer mint it.
 ///     Inside the fold condition the descent is universal, not merely measured: one whole
-///     operator node disappears, and §10.10's `L(n) = log2(1+|n|)` is subadditive on the
+///     operator node disappears, and the integer code `L(n) = log2(1+|n|)` is subadditive on the
 ///     numerator and the denominator alike, so the surviving literal never costs more than
 ///     the two it replaces.
 ///   * soundness. The one configuration where `(e^a)^b` and `e^(a*b)` disagree is `0 * inf`

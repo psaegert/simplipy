@@ -473,8 +473,8 @@ fn mul_assembled(items: Vec<Ex>, cx: &Cx, decide: bool) -> Ex {
         // (the sign is on `coeff`): each is absorbed like the coefficient.
         coeff_overflow.clear();
         inf_sign = Some(sign);
-        // `pi` and `e` are positive finite numbers too, absorbed as the coefficient is (canon-7,
-        // OOA-1): `x1*log(0)*pi` is `(-inf)*x1` and `e/(0*x1)` is `inf/x1` however the product
+        // `pi` and `e` are positive finite numbers too, absorbed as the coefficient is:
+        // `x1*log(0)*pi` is `(-inf)*x1` and `e/(0*x1)` is `inf/x1` however the product
         // is built, as the all-numeric `pi*(-inf)` already was.
         factors.retain(|f| !matches!(f, Ex::Pi | Ex::E));
         if has_const {
@@ -492,8 +492,8 @@ fn mul_assembled(items: Vec<Ex>, cx: &Cx, decide: bool) -> Ex {
     // `(x - 9.6) / (9.6 - x)` to `-1` (`collect_opposite_sums`). Without this
     // the pair survived wherever it met in one bag (`sign_place` skips a flip that collides
     // with another base) but collected wherever the parse built a smaller product first, in
-    // which the site traded alone: a state and the parse of its own print differed (srbf
-    // ground truth 4174, in all three modes). A flip's sign goes to the bag's sign host: the
+    // which the site traded alone: a state and the parse of its own print differed (on one of
+    // srbf's ground truths, in all three modes). A flip's sign goes to the bag's sign host: the
     // coefficient, a bare infinity, or a bare Const that absorbs it. A zero coefficient (which
     // eats every sign) and a coefficient partition keep their own owners. Only the scan runs on
     // every bag.
@@ -703,7 +703,7 @@ pub(super) fn collect_like_bases(factors: Vec<Ex>, cx: &Cx) -> (Vec<Ex>, bool) {
         } else {
             target.is_some_and(|t| buckets[t].exps.iter().any(|r| !r.is_integer()))
         };
-        // The root's own powers fold first, as its bucket alone folds them (canon-9): the pool it
+        // The root's own powers fold first, as its bucket alone folds them: the pool it
         // joins then holds what a second call reads, `rootn(t, 3)*rootn(t, 3)^-2` as
         // `rootn(t, 3)^-1`, so `t^(-3/4)*rootn(t, 3)*rootn(t, 3)^-2` is `t^(-13/12)` in one call.
         let root_exps = fold_exponents(&buckets[i].base, None, buckets[i].exps.clone(), cx);
@@ -944,7 +944,7 @@ pub(super) fn finish_product(mut coeff: Rat, mut out: Vec<Ex>, cx: &Cx) -> Ex {
     //   coefficient never coexists with a bare-inf Add factor: `Mul[-c, Add[S]]` and
     //   `Mul[c, Add[flip S]]` are one value, and the projections conflate them (the
     //   infix renderer spells the coefficient sign as a leading `-(..)`, which
-    //   re-parses as the sum flip -- fuzz row 10985). The distributed positive-coeff
+    //   re-parses as the sum flip -- a fuzz case). The distributed positive-coeff
     //   spelling is the one parse builds and the one whose members are visible rule
     //   sites (the sign-pull family fires on a `Mul[-1, F(..)]` MEMBER, never through
     //   a wrapper); `add(flipped)` re-enters the same inf-exit and returns flat, and
@@ -996,7 +996,7 @@ pub(super) fn finish_product(mut coeff: Rat, mut out: Vec<Ex>, cx: &Cx) -> Ex {
     // doctrine at the sum level. Two failed narrowings pinned the required scope:
     // keeping the wrapper handed the projections a sign no spelling can carry on a
     // Const term (`-<constant>` is not a token: the display redistribution silently ate
-    // it under pow bases, fuzz rows 148693/166766), and folding only the LONE
+    // it under pow bases, two fuzz cases), and folding only the LONE
     // `-1 x Add` shape was not a CONGRUENCE -- the same value routes the sign through a
     // negative divisor literal (`S/(-3.89)`, bag coefficient) or a wider bag
     // (`-(S)/rootn(..)`), while the infix display pulls it out front and re-parse folds

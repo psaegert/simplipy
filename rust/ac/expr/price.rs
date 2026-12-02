@@ -3,15 +3,15 @@
 
 use super::*;
 
-/// The COMPLEXITY functional IS the unified simplicity measure mu (stage 2, ratified in
-/// design/UNIFIED_SIMPLICITY_MEASURE.md): description length under an exactness-respecting
+/// The COMPLEXITY functional IS the unified simplicity measure mu
+/// (design/UNIFIED_SIMPLICITY_MEASURE.md): description length under an exactness-respecting
 /// cost model, measured on the CANONICAL internal form and never on a serialization.
 /// "Simplify is lossless compression" -- pi is one symbol with zero degrees of freedom,
 /// `23.14069263277927` is a ~52-bit object, `<constant>` is a full real degree of freedom.
 /// Costs are scaled integers in units of 1/8 (one grammar symbol = 8), so all arithmetic
 /// stays exact and the order is discrete -- no float comparisons anywhere in the ordering.
 ///
-/// The weight table (each row a ratified decision):
+/// The weight table:
 ///
 /// | construct                          | cost (1/8 units) | rationale                     |
 /// |------------------------------------|------------------|-------------------------------|
@@ -25,15 +25,15 @@ use super::*;
 /// |                                    |                  | materialization fork)         |
 /// | rational `Pow` exponent            | as coefficient   | `x^-1` = division = structure |
 /// | `<constant>`                       | c_free = 128     | a free real dof; the priciest |
-/// |                                    |                  | atom (owner floor: >= special)|
+/// |                                    |                  | atom (floor: >= special)      |
 ///
 /// (The sign rows of this preamble are superseded: a sign costs ONE BIT wherever it sits,
 /// `mu_sign` below. A magnitude-1 exponent is division, not a sign, and stays free.)
 /// The literal formula `max(2, bits(|p|) + bits(q) - 1)` is the unique reading
-/// consistent with the ratified doc's worked examples: cost(2)=2 (mu(2x)=18),
+/// consistent with the design doc's worked examples: cost(2)=2 (mu(2x)=18),
 /// cost(5/2)=4 (T5: mu(2.5*pi)=20), a 52-bit dyadic ~105, mu(0)=mu(1)=2.
 ///
-/// (Historical preamble; later rulings amended it in place: milli-bit carrier and the
+/// (Historical preamble; later changes amended it in place: milli-bit carrier and the
 /// literal sign bit, c_free DERIVED not floored, and mu-PRIME, where
 /// the numeric codebook gains the decimal-scientific codeword
 /// behind a one-bit selector, and c_free' re-derives to 67 bits. Current authority:
@@ -44,14 +44,14 @@ use super::*;
 /// `2.718281828459045*x` = ~117, `<constant>*x` = 144, `exp(pi*x)` = 32 < `pow(23.14..., x)` =
 /// ~121. Under the current table, in bits: `x + y` = `x*y` = 15, `2x` = `x^2` = 11.585, `1/x` = 9,
 /// `sin(x)` = 12, `sin(pi)` = 10, `E*x` = 13, `<constant>*x` = 76 (docs/formal.md, section 5).
-/// The symbol UNIT, in BITS: what one grammar symbol costs at the ratified 1/8 pin, and
+/// The symbol UNIT, in BITS: what one grammar symbol costs at the 1/8 pin, and
 /// the scale every entry of the symbol table below is expressed against;
 /// no node is priced at the bare unit except an unclassified function head -- the table
 /// holds the per-kind entries, and this is what they are read AGAINST. Literal costs are
 /// absolute bits and do not scale with it.
 const MU_SYM_UNIT: u64 = 8;
 
-/// A symbol-table entry, in MILLI-BITS: `bits` read at the ratified 8-bit unit.
+/// A symbol-table entry, in MILLI-BITS: `bits` read at the 8-bit unit.
 ///
 /// EXACT in integer arithmetic at every unit -- `MU_MILLI / 8 = 125` divides evenly, so
 /// no entry ever rounds. That is not cosmetic: the reduction ordering's well-foundedness
@@ -195,7 +195,7 @@ fn mu_fun_bits(name: &str) -> u64 {
         "asin" | "acos" | "atan" | "sinh" | "cosh" | "tanh" | "asinh" | "acosh" | "atanh" => {
             MU_BITS_TRANSCENDENTAL
         }
-        // The 0.15 heads, priced at the transcendental tier by ruling (no census yet).
+        // The 0.15 heads, priced at the transcendental tier (no census of them yet).
         "floor" | "ceil" | "max" | "min" | "mod" | "harmonic" | "erf" | "erfc" | "atan2"
         | "besselj" | "bessely" | "besseli" | "besselk" => MU_BITS_TRANSCENDENTAL,
         _ => 8,
@@ -208,7 +208,7 @@ pub(super) fn mu_head(name: &str) -> u64 {
     sym_bits(mu_fun_bits(name))
 }
 
-/// The head of a DEFINED FUNCTION (ruling 40: a config's `defined_functions:`, `crate::defined`),
+/// The head of a DEFINED FUNCTION (a config's `defined_functions:`, `crate::defined`),
 /// in milli-bits, priced by name like every head, at the tier of the function its definition
 /// applies: `sqrt` at rootn's (`rootn(u, 2)`, without the 2), `cot` at tan's (`1/tan(u)`), `sec` at
 /// cos's (`1/cos(u)`), `csc` at sin's (`1/sin(u)`) and `logn` at log's (`log(x)/log(n)`, the
@@ -228,7 +228,7 @@ pub(super) fn mu_defined_head(name: &str) -> u64 {
     })
 }
 
-/// The free constant's price, DERIVED rather than chosen (contract §10.10(5)) --
+/// The free constant's price, DERIVED rather than chosen --
 /// derived under the mu' codebook: the sup-construction
 /// RECIPE is untouched, the codebook under the sup changed.
 ///
@@ -1126,7 +1126,7 @@ pub(crate) fn priced(e: &Ex, view: &TokenView) -> (u64, bool) {
     priced_by(e, view, &mut |c| priced(c, view))
 }
 
-/// [`priced`] of the node `e`, its children priced by `child` (FX-85 B2: the search reads the
+/// [`priced`] of the node `e`, its children priced by `child` (the search reads the
 /// price of a child it already knows instead of walking it again). `child` is asked of each
 /// child of a sum, a product (but its literal coefficients), a power and a call, once, in order;
 /// [`priced`] itself walks them.
@@ -1195,9 +1195,9 @@ pub(crate) fn priced_by(
                 match f {
                     // The rational coefficient slot: +1 is no sign (free), -1 is a bare sign
                     // (`mu_sign`, one bit, as a literal's sign); any other magnitude pays its
-                    // description length, its sign bit included -- THE stage-2 decision (an
-                    // `E` factor at 8 now undercuts a `2.718...` coefficient at ~109 instead
-                    // of riding free below it).
+                    // description length, its sign bit included (so an `E` factor at 8
+                    // undercuts a `2.718...` coefficient at ~109 instead of riding free below
+                    // it).
                     Ex::Num(r) => {
                         if *r == Rat::NEG_ONE {
                             lit = lit.saturating_add(mu_sign());

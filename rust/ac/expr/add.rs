@@ -189,7 +189,7 @@ pub fn add(items: Vec<Ex>, cx: &Cx) -> Ex {
     }
     let mut buckets: Vec<Bucket> = Vec::new();
     let mut const_terms = false; // any r*Const term seen (merges into the bare-Const pool)
-                                 // The buckets a key may join, by the key's hash (FX-85): the first bucket of an equal key, as
+                                 // The buckets a key may join, by the key's hash: the first bucket of an equal key, as
                                  // a scan of the buckets in first-seen order finds it, at the cost of one hash per term. Only
                                  // the buckets of keys without a constant are indexed: those are the ones a term joins.
     let mut index: rustc_hash::FxHashMap<u64, Vec<usize>> = rustc_hash::FxHashMap::default();
@@ -237,7 +237,7 @@ pub fn add(items: Vec<Ex>, cx: &Cx) -> Ex {
     let mut rebuilt = vec![false; buckets.len()];
     if buckets.len() >= 2 {
         let sig: Vec<Option<u64>> = buckets.iter().map(|b| sign_blind_sig(&b.key)).collect();
-        // A key collides where another bucket's key has its signature (counted once, FX-85).
+        // A key collides where another bucket's key has its signature (counted once).
         let mut sigs: rustc_hash::FxHashMap<u64, usize> = rustc_hash::FxHashMap::default();
         for s in sig.iter().flatten() {
             *sigs.entry(*s).or_default() += 1;
@@ -409,7 +409,7 @@ pub fn add(items: Vec<Ex>, cx: &Cx) -> Ex {
     // caught a chain term `-1 * (x15 + C*x3) * (..C..)` whose re-parse folded while
     // the term did not), bare-inf-bearing (the bare-inf arm; `-(P + inf)*(T)` shipped as a
     // subtracted section while re-parse routed the same value through `mul()` and
-    // folded the sign INTO the inf sum -- 2/1M fuzz rows 212777/914946), or holding a
+    // folded the sign INTO the inf sum -- 2/1M fuzz rows), or holding a
     // negation-ABSORBING member (the absorbing arm, incl. its recursive nestings). The
     // predicate mirrors the UNION of the three `mul()` arms -- a re-settle that
     // matched fewer shapes would ship terms `mul()` itself refuses to build.
@@ -607,7 +607,7 @@ pub(super) fn content_magnitude(t: &Ex, view: &TokenView) -> Coef {
     .abs()
 }
 
-/// THE ADDENDS OF A SUM CHAIN STAY APART (FX-85, the reader's sum chains, `convert::parse_sum`):
+/// THE ADDENDS OF A SUM CHAIN STAY APART (the reader's sum chains, `convert::parse_sum`):
 /// no two of the terms the addends give a sum (a sum's members, a factored sum's terms, else the
 /// addend) can meet in any sum of some of them, so each such sum keeps a term with a variable
 /// and none is valued whole: every term other than one literal holds a variable (or a wildcard
@@ -709,7 +709,7 @@ pub(crate) fn spread_groups<'t>(terms: &'t [Ex], cx: &Cx) -> std::borrow::Cow<'t
 /// (absorption owns its coefficient: `const_owns_coefficient`) and a factored sum the flatten
 /// kept whole. A term holding a fitted constant elsewhere (`6.674e-11*<constant>^(x2)`) shares its
 /// number as any term does, so a name read as a fitted constant groups as it does read as a
-/// variable (S-4: `<constant_g>` used twice in the input and once in the answer), and the group's
+/// variable (`<constant_g>` used twice in the input and once in the answer), and the group's
 /// sign stays in its terms, which absorption owns ([`whole_primitive_sum`]).
 ///
 /// IN `f64` A GROUP IS THE WHOLE-SUM FACTORING OF ITS TERMS, with that factoring's premise
@@ -738,7 +738,7 @@ fn group_shared_numbers(terms: &[Ex], cx: &Cx) -> Option<Ex> {
     }
     let magnitude = |t: &Ex| shared_number(t, cx.view);
     let mut groups: Vec<(Coef, Vec<usize>)> = Vec::new();
-    // each magnitude's group, in first-seen order (FX-85: one lookup per term)
+    // each magnitude's group, in first-seen order (one lookup per term)
     let mut index: rustc_hash::FxHashMap<Coef, usize> = rustc_hash::FxHashMap::default();
     for (i, t) in terms.iter().enumerate() {
         let Some(m) = magnitude(t) else { continue };
@@ -834,7 +834,7 @@ pub(super) fn whole_primitive_sum(terms: Vec<Ex>, cx: &Cx) -> Ex {
     // wrap: two states, one spelling).
     //
     // A Const-bearing sum takes no SIGN decision, but its positive content is extracted as any
-    // sum's (S-4): a positive coefficient beside a Const-bearing sum is what `mul` keeps, so
+    // sum's: a positive coefficient beside a Const-bearing sum is what `mul` keeps, so
     // `2*x1 + 2*<constant>^x2` and `2*(x1 + <constant>^x2)` are one state, as they are with a
     // variable for the constant, and no fold arm unwraps it. A term a fitted constant
     // multiplies has coefficient one (absorption), so a sum holding one has no content.
@@ -1314,7 +1314,7 @@ pub(super) fn is_inf_carrying(t: &Ex) -> bool {
 /// factor multiset: the display splits co-factors (divisor-side literals render as
 /// `-(S)/den`), so re-parse associates the sign with the sum alone, routes it
 /// through `mul()`, and the absorbing member eats it -- the wrapper spelling is
-/// never re-parse-stable (the bare-inf conflation, one level up; fuzz row 18943 pinned
+/// never re-parse-stable (the bare-inf conflation, one level up; a fuzz case pinned
 /// the non-lone shape). `mul()`'s absorbing sign arm distributes unconditionally on this
 /// class, and `primitive_sum` never makes a sign decision for it (the same division
 /// of ownership as Const-bearing sums: absorption owns the sign).
@@ -1339,9 +1339,9 @@ fn orientation_coeff(t: &Ex, view: &TokenView) -> Coef {
     }
 }
 
-/// FX-85 MEASUREMENT (feature `search-counters`): one rebuild of the canonical sum `old` with its
+/// A SPEED MEASUREMENT (feature `search-counters`): one rebuild of the canonical sum `old` with its
 /// member `i` replaced by `new`, whose full construction gave `out`, classified against the
-/// planned incremental replacement (B1). `local`: `out` is `old` with exactly that member
+/// planned incremental replacement. `local`: `out` is `old` with exactly that member
 /// replaced (every other member kept, in order) -- what a replacement that costs only its change
 /// could return. The reasons are the conditions on which the planned fast path would hand the
 /// rebuild to the full constructor, the first that holds. Counted: `b1_fast` (local, no reason),

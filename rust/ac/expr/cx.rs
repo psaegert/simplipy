@@ -50,7 +50,7 @@ pub struct Cx<'a> {
     /// decided (`keeps_zero_sign`). A parse holds no other certificate, yet where it inverts a sum
     /// whose zero set may hold a region it distributes the inverse (`inverts_a_signed_zero`), a
     /// decision its canon cannot undo, so in `f64` it reads that region as the canon does while
-    /// every licence of the parse stays certificate-free. `None`: reading A's test
+    /// every licence of the parse stays certificate-free. `None`: the pole reading's test
     /// (`zero_set_null`).
     pub cert_region: Option<&'a dyn Fn(&Ex) -> bool>,
     /// The ENCLOSURE certificate: a closed float64 box `[lo, hi]` holding the value of a ground
@@ -114,7 +114,7 @@ pub struct Cx<'a> {
     pub confined: &'a [Ex],
 }
 
-/// PERMISSIVE'S OWN SIMPLIFICATIONS (the specification's 4.9), the one list, named here and
+/// PERMISSIVE'S OWN SIMPLIFICATIONS, the one list, named here and
 /// applied in `permissive` only. Permissive makes an expression prettier at the cost of some
 /// equivalence, the way one cancels by hand: naively, keeping the spirit of the expression. Every
 /// place the engine does something in `permissive` that the sound modes refuse names its entry
@@ -166,7 +166,7 @@ pub enum Permissive {
 }
 
 impl Permissive {
-    /// The whole list, in the specification's order.
+    /// The whole list, in its documented order.
     pub const ALL: [Permissive; 9] = [
         Permissive::InversePairs,
         Permissive::PowersCompose,
@@ -545,10 +545,10 @@ impl<'a> Cx<'a> {
     /// A useful induction the abs fold leans on: no clause below can EVALUATE to IEEE -0.0
     /// (even powers, exp/cosh, sums/products of such, ... all land on +0.0 when they vanish),
     /// so `abs t -> t` is exact even under signed-zero observation -- though the one-zero
-    /// contract (SIMPLIFICATION_CONTRACT_v2 s9.2) already makes the zero sign non-normative.
+    /// reading already makes the zero sign non-normative.
     /// Can this subtree NEVER evaluate to an infinity? FAIL-CLOSED: leaves only.
     ///
-    /// §9.1 quantifies variables, wildcard bindings and constants over the REALS, and §10.8's
+    /// The semantics quantifies variables, wildcard bindings and constants over the REALS, and its
     /// free-constant convention makes an infinity a LIMIT rather than an attained value, so no
     /// LEAF ever takes one as a value. Every COMPOUND is refused, and that refusal is the whole
     /// content of the predicate: `inv(x0)` is `+inf` at `x0 = 0` and `neg(inv(x0))` is `-inf`
@@ -643,8 +643,8 @@ impl<'a> Cx<'a> {
     /// both sides.
     ///
     /// `inv` is DELIBERATELY ABSENT and its absence is load-bearing. It is odd on the reals
-    /// minus the origin and NOT odd here: with one zero (contract §9.2) `neg(0) = 0`, so
-    /// `inv(neg 0) = +inf` while `neg(inv 0) = -inf` (measured, not argued). That is §9.8.4's
+    /// minus the origin and NOT odd here: with one zero `neg(0) = 0`, so
+    /// `inv(neg 0) = +inf` while `neg(inv 0) = -inf` (measured, not argued). That is the
     /// pole trilemma, which is a THEOREM: no total semantics with `+inf != -inf` keeps both
     /// pole symmetry and absorption, and this contract keeps absorption. Nothing is lost --
     /// the `Pow` arm of `drop_sign` takes POSITIVE odd exponents only, where `(-x)^n =

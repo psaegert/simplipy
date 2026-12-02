@@ -74,7 +74,7 @@ fn pow_folds_and_licences() {
             )
         );
         // rootn(x^n, n) -> x for the SAME odd n: total at every value including
-        // nan and +-inf (SIMPLIFICATION_CONTRACT_v2 s5 Corollaries), so the
+        // nan and +-inf, so the
         // CONSTRUCTOR folds it -- the composition pow refuses lives here soundly.
         let rootn_tok = view.intern("rootn");
         let e = fun(

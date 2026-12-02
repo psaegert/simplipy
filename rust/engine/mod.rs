@@ -97,7 +97,7 @@ pub struct Engine {
     mult_cache: [std::sync::Mutex<BangCache>; 2],
     /// The zero-set certificate's verdicts across calls (`interval::zero_set_null_generic_const`
     /// behind `engine/ac.rs::ac_zsn`), the same discipline, read and written only under the default
-    /// node budget, the one a simplify call reads (FX-85 C3).
+    /// node budget, the one a simplify call reads.
     zsn_cache: [std::sync::Mutex<BangCache>; 2],
     /// The DEFAULT mode's translated ruleset, built lazily on first `ac_simplify` (see
     /// `engine/ac.rs`) so consumers that never opt in pay nothing at construction.

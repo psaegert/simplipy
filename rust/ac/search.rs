@@ -14,7 +14,7 @@
 //! round there; a round that accepts nothing ends the search. `effort=k` is the first `k`
 //! descents of that walk.
 //!
-//! WHERE IT ENDS (FX-85): the uncapped search ends at the first landed state it has already
+//! WHERE IT ENDS: the uncapped search ends at the first landed state it has already
 //! searched from. It starts another round only from a state no round has started from, and it
 //! decides that by asking whether a round has already started from that state -- never by
 //! comparing a landed state with a read-back one, which differ wherever the root's landing
@@ -22,7 +22,7 @@
 //! are one set per call (`searched`), shared by the restarts inside the search ([`search`]) and
 //! the rounds the call runs from each landed endpoint (`engine::ac`).
 //!
-//! THE ALLOWANCE (FX-88): the default search (`effort=None`) spends at most the allowance `A(n)` of
+//! THE ALLOWANCE: the default search (`effort=None`) spends at most the allowance `A(n)` of
 //! the call's work (`meter`, THE CALL'S WORK: every member the constructors are handed, every node
 //! the walk visits, every rule it tries, every certificate's cells, ..., all in one deterministic
 //! count), `n` the nodes of the input as read. Once its own work reaches `A(n)`, the search stops
@@ -216,8 +216,8 @@ fn search(
         // (by the hash of their shape, `expr::shape_hash_by`, the states that meet one compared)
         let mut seen: rustc_hash::FxHashMap<u64, Vec<Ex>> = rustc_hash::FxHashMap::default();
         let mut accepted: Option<(Ex, Ex)> = None;
-        // The round's summaries of the best state's sums (B1), and what the search reads of the
-        // best state itself: its price, its nestings and its shape's hash (B2, `expr::Vals`).
+        // The round's summaries of the best state's sums ([`RoundBags`]), and what the search reads
+        // of the best state itself: its price, its nestings and its shape's hash (`expr::Vals`).
         let bags = RoundBags::default();
         let best_vals = crate::ac::expr::vals(&best, pass.cx);
         for groups in [Groups::Whole, Groups::Pairs] {
@@ -254,7 +254,7 @@ fn search(
                     return answer;
                 }
                 crate::count!("moved_nodes", crate::counters::nodes(&moved));
-                // The candidate and what the search reads of it (B2): from its sum's summary where
+                // The candidate and what the search reads of it (`expr::Vals`): from its sum's summary where
                 // the move rebuilt the best state's sum (`BagSummary::vals`), else walked.
                 let (rebuilt, known) = crate::timed!(
                     "t_rebuild",
@@ -329,12 +329,12 @@ fn search(
     }
 }
 
-/// A STATE AS ITS PRINT READS BACK (canon-10): the state re-walked by the constructors (`canon`),
+/// A STATE AS ITS PRINT READS BACK: the state re-walked by the constructors (`canon`),
 /// descended and landed. A move builds its state with the pieces as it writes them, and that is
 /// not always the state its print reads back as: a factoring written as it writes it
 /// (`expr::mul_keeping_sums`) nests a quantity's own powers, which the product constructor
-/// multiplies out where the distributive law's premises allow (ruling 38, R1: `x1*(x1 + x2*S)`
-/// reads back as `x1^2 + x1*x2*S`), and a distributed zero leaves a term's sign beside it
+/// multiplies out where the distributive law's premises allow (the canonical form never nests a
+/// quantity's own powers: `x1*(x1 + x2*S)` reads back as `x1^2 + x1*x2*S`), and a distributed zero leaves a term's sign beside it
 /// (`cosh(0*log(x3) - (-0.0)*x1)` reads back as `cosh(0*x1 + 0*log(x3))`). The search moves
 /// through the states as they are built (a factoring through `x1*((x1 + a)^2 + x1 + a)` reaches
 /// `x1*(x1 + a)*(x1 + a + 1)`), and returns the cheapest state its accepted states read back as,
@@ -461,8 +461,8 @@ fn seen_first(seen: &mut rustc_hash::FxHashMap<u64, Vec<Ex>>, hash: u64, state: 
     true
 }
 
-/// [`rebuild`] of the best state itself, and what the search reads of the candidate (B2,
-/// `expr::Vals`) where the best state is a sum the round's summary rebuilds: read from the summary
+/// [`rebuild`] of the best state itself, and what the search reads of the candidate
+/// (`expr::Vals`) where the best state is a sum the round's summary rebuilds: read from the summary
 /// (`BagSummary::vals`), else `None` (the caller walks the candidate).
 fn rebuild_root(
     best: &Ex,
@@ -505,8 +505,9 @@ fn rebuild_root(
     }
 }
 
-/// B2'S DIFFERENTIAL GATE (feature `b1-differential`): what the search read of a candidate
-/// (`vals`) against its walk: `complexity`, `own_power_nestings` and the shape's hash walked whole.
+/// THE CANDIDATE VALUES' DIFFERENTIAL GATE (feature `b1-differential`): what the search read of a
+/// candidate (`vals`) against its walk: `complexity`, `own_power_nestings` and the shape's hash
+/// walked whole.
 #[cfg(feature = "b1-differential")]
 fn b2_differential(rebuilt: &Ex, vals: &crate::ac::expr::Vals, cx: &Cx) {
     let full = crate::ac::expr::vals(rebuilt, cx);
@@ -525,7 +526,7 @@ fn b2_differential(rebuilt: &Ex, vals: &crate::ac::expr::Vals, cx: &Cx) {
     }
 }
 
-/// The smallest sum a round summarizes (B1): a smaller one is rebuilt by [`add`] alone, which costs
+/// The smallest sum a round summarizes: a smaller one is rebuilt by [`add`] alone, which costs
 /// about what a summary does.
 const B1_MIN_MEMBERS: usize = 6;
 
@@ -548,7 +549,7 @@ fn b1_min_members() -> usize {
     B1_MIN_MEMBERS
 }
 
-/// THE ROUND'S SUMS (FX-85 B1): the summary of each sum of the best state a candidate rebuilds
+/// THE ROUND'S SUMS: the summary of each sum of the best state a candidate rebuilds
 /// ([`BagSummary`]), built at its first rebuild in the round, by the sum's place in the state (the
 /// address of its node: the best state stands still through the round). A rebuild of the sum with
 /// one member replaced then costs the change ([`BagSummary::replace`]), and returns what [`add`]
@@ -677,9 +678,9 @@ fn rebuild(
     }
 }
 
-/// B1'S DIFFERENTIAL GATE (feature `b1-differential`): the incremental rebuild `out` of the sum
-/// `v` with member `i` replaced by `new` against [`add`]'s. A mismatch panics in tests and is
-/// counted (`b1_diff_mismatch`) in measurement runs, the first ones printed.
+/// THE INCREMENTAL REBUILD'S DIFFERENTIAL GATE (feature `b1-differential`): the incremental
+/// rebuild `out` of the sum `v` with member `i` replaced by `new` against [`add`]'s. A mismatch
+/// panics in tests and is counted (`b1_diff_mismatch`) in measurement runs, the first ones printed.
 #[cfg(feature = "b1-differential")]
 fn b1_differential(v: &[Ex], i: usize, new: &Ex, out: &Ex, cx: &Cx) {
     let mut items = v.to_vec();
@@ -700,9 +701,9 @@ fn b1_differential(v: &[Ex], i: usize, new: &Ex, out: &Ex, cx: &Cx) {
     }
 }
 
-/// B1'S DIFFERENTIAL GATE for the trade flips (feature `b1-differential`): the summary's trade flip
-/// `flip` of the sum `sum` against `sign_trade_flip`'s own, computed afresh. A mismatch panics in
-/// tests and is counted (`b1_diff_trade_mismatch`) in measurement runs.
+/// THE INCREMENTAL REBUILD'S DIFFERENTIAL GATE for the trade flips (feature `b1-differential`): the
+/// summary's trade flip `flip` of the sum `sum` against `sign_trade_flip`'s own, computed afresh. A
+/// mismatch panics in tests and is counted (`b1_diff_trade_mismatch`) in measurement runs.
 #[cfg(feature = "b1-differential")]
 fn b1_trade_differential(sum: &Ex, flip: &Option<Ex>, cx: &Cx) {
     let full = crate::ac::expr::sign_trade_flip_fresh(sum, cx);
@@ -1313,7 +1314,7 @@ fn single_piece(f: &Ex, cx: &Cx) -> bool {
 
 /// A DISTRIBUTED POLE: does moving the product of `piece` into the addends it `meets` -- each as
 /// `(co-piece, the addend built)` -- split a pole whose limit the product keeps? `f64` reads a
-/// pole by its limit (reading A): `P*(a + b)` keeps `P`'s one-signed limit (`1/x^2`, `abs(1/x)`,
+/// pole by its limit: `P*(a + b)` keeps `P`'s one-signed limit (`1/x^2`, `abs(1/x)`,
 /// `log(x)`, `x^(-1/2)`) times `sign(a + b)`, while `P*a + P*b` is `inf - inf`, NaN, wherever `a`
 /// and `b` differ in sign there: `(1 + x3 - x1 + 5/3*exp(x2))/abs(x3)` split as
 /// `5/3*exp(x2)*abs(1/x3) + (x3 + 1 - x1)*abs(1/x3)` is NaN at `x3 = 0` on the whole slab

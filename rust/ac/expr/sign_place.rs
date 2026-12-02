@@ -121,7 +121,7 @@ fn sign_placed(mut coeff: Rat, mut out: Vec<Ex>, zero: Option<bool>, cx: &Cx) ->
     // carrier-normalized; the owner must return only carrier-normalized spellings
     // too, or the arms and the owner mint two states for one value -- measured live
     // as 9 idem failures at 64k / 50 at 1M when `assemble` parked a raw `-1` beside
-    // a bare Const (row 1419) and a bare infinity (row 7320)):
+    // a bare Const and a bare infinity):
     //   * a bare Const factor: the sign VANISHES into the forall-exists refit -- every
     //     site orientation is value-equal as a family, so orientations are chosen
     //     freely;
@@ -133,7 +133,7 @@ fn sign_placed(mut coeff: Rat, mut out: Vec<Ex>, zero: Option<bool>, cx: &Cx) ->
     //   * a ZERO coefficient (the kept-zero bag `Mul[0, ..]`): the zero eats every
     //     sign -- `0 * X` and `0 * (-X)` are value-equal in EVERY case (finite -> 0,
     //     +-inf -> nan, nan -> nan), so the whole sign dimension collapses exactly
-    //     like a Const-carrier's (fuzz rows 392777/647852:
+    //     like a Const-carrier's (two fuzz cases:
     //     the kept-zero arm assembled RAW and froze the arrival mirror, so the
     //     direct build and the parse of its own rendering shipped two states);
     //   * otherwise: the rational coefficient.
@@ -232,7 +232,7 @@ fn sign_placed(mut coeff: Rat, mut out: Vec<Ex>, zero: Option<bool>, cx: &Cx) ->
             // bare-infinity signs alike, by the forall-exists refit), so with one present
             // the whole sign dimension collapses and orientations are chosen freely.
             // Checking Inf first split the orbit into two components joined only through
-            // the refit (fuzz row 39122: {PosInf, x4-x1} and {PosInf, x1-x4} both stable,
+            // the refit (a fuzz case: {PosInf, x4-x1} and {PosInf, x1-x4} both stable,
             // one value class). A zero coefficient is Free by the same collapse (see the
             // carrier list above). A Const-bearing sum comes next: it holds the signs of
             // the coefficient and the infinities (normalized above), so every toggle goes
@@ -773,8 +773,9 @@ pub(super) fn is_sign_trade_site(f: &Ex, cx: &Cx) -> bool {
 /// SIGNED total root is an odd bijection); the eight odd functions (`odd_fun`); and
 /// Pow(c, odd n >= 3) of either of the last two over a sum. A negative odd power of any of them
 /// is one too, its identity failing only at the pole: there the two sides disagree, so the sign
-/// of the pole's infinity is no value the answer keeps (reading A). A product flips the sites of
-/// one class only together (`sign_place`), so a one-signed pole keeps its infinity.
+/// of the pole's infinity is no value the answer keeps (poles are read by their limits). A product
+/// flips the sites of one class only together (`sign_place`), so a one-signed pole keeps its
+/// infinity.
 ///
 /// MEMOIZED for the dynamic extent of the outermost call: the flip is a pure function of
 /// `(f, cx)` and the thread's number domain, and computing it re-enters itself FOUR times per
@@ -787,7 +788,7 @@ pub(super) fn sign_trade_flip(f: &Ex, cx: &Cx) -> Option<Ex> {
     trade_flip(f, cx, false)
 }
 
-/// A TRADE FLIP DECIDED ELSEWHERE (FX-85 B1): the search's incremental sums
+/// A TRADE FLIP DECIDED ELSEWHERE: the search's incremental sums
 /// (`BagSummary::trade_flip`) decide the flip of a candidate sum that a product rebuilt around it
 /// asks next, and it is remembered as [`trade_flip`] remembers its own: among the call's decisions,
 /// where the context lives as long as the call (elsewhere it is not remembered, and the product
@@ -804,7 +805,8 @@ pub(crate) fn remember_sign_trade_flip(f: Ex, r: Option<Ex>, cx: &Cx) {
     });
 }
 
-/// [`sign_trade_flip`] decided afresh, past the memos of the flip itself (B1's differential gate).
+/// [`sign_trade_flip`] decided afresh, past the memos of the flip itself (the incremental rebuild's
+/// differential gate).
 #[cfg(feature = "b1-differential")]
 pub(crate) fn sign_trade_flip_fresh(f: &Ex, cx: &Cx) -> Option<Ex> {
     let outer = FLIP_MEMO.with(|m| {
@@ -1069,7 +1071,7 @@ fn sign_trade_flip_raw(f: &Ex, cx: &Cx, refit: bool) -> Option<Ex> {
         // absorbing-member, and BARE-infinity terms (the inf carries the
         // sign itself -- `term_absorbs_negation` only matches inf-carrying
         // PRODUCTS, so the bare member needs its own test; missing it let an
-        // odd-fun trade flip an inf-bearing sum and inflate mu: fuzz row 131227,
+        // odd-fun trade flip an inf-bearing sum and inflate mu: a fuzz case,
         // the one violation in 200k). Beside a bare `Const` (`refit`) the
         // constant owns every class's sign, theirs too: such a sum negates through
         // `add`, which files it bare (`primitive_sum` never wraps one).

@@ -1,4 +1,4 @@
-//! B1 (FX-85): A SUM WITH ONE MEMBER REPLACED, AT THE COST OF THE CHANGE.
+//! A SUM WITH ONE MEMBER REPLACED, AT THE COST OF THE CHANGE.
 //!
 //! The search rebuilds every candidate into the whole state it is (`ac::search`): a move inside a
 //! member of a sum rebuilds the sum through [`add`] over all its members, once per candidate, so a
@@ -1128,7 +1128,7 @@ impl BagSummary {
         };
         let a = complexity(&one, view);
         let b = complexity(&mul(vec![Ex::Num(Rat::NEG_ONE), other], &bare), view);
-        // B1's differential gate: the two prices against `strict_price`'s own
+        // The incremental rebuild's differential gate: the two prices against `strict_price`'s own
         #[cfg(feature = "b1-differential")]
         {
             let order = self.candidate_order(removed, placed);
@@ -1264,7 +1264,7 @@ impl BagSummary {
         Some(Some(Ex::Add(out)))
     }
 
-    /// B2 (FX-85): what the search reads of the candidate sum ([`Vals`]), from its terms' (each term
+    /// What the search reads of the candidate sum ([`Vals`]), from its terms' (each term
     /// read once: the base's once per round), not by walking the sum.
     pub(crate) fn vals(&self, r: &Replaced, cx: &Cx) -> Vals {
         let order = self.candidate_order(&r.removed, &r.placed);
@@ -1371,7 +1371,7 @@ struct StrictSide {
     negated_sum: BagSummary,
 }
 
-/// B2 (FX-85): WHAT THE SEARCH READS OF A CANDIDATE, each a fold over the node's children: its
+/// WHAT THE SEARCH READS OF A CANDIDATE, each a fold over the node's children: its
 /// price and whether it is a piece of a literal ([`priced`], `complexity`), how many of its products
 /// nest a quantity's own powers ([`own_power_nestings`]) and the hash of its shape
 /// ([`shape_hash_by`]). The search reads them of a candidate from the terms its sum's summary

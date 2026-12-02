@@ -49,8 +49,8 @@ pub(super) fn zero_set_null(e: &Ex, cx: &Cx) -> bool {
 /// confinement holds (`CONFINED_BIT`) but not its bases (`Cx::confined`), and needs none: the
 /// verdict reads the certificate closures (`nz_ae_licensed`, `fin_licensed`), never the bases,
 /// which only `Cx::confined_nonneg` reads (the composition of powers in `mul` and `laws`). So a
-/// verdict under one confinement is the verdict under any other and under none (the canon review of
-/// 2026-11-27 measured 0 re-ask differences over 300,000 random expressions in shuffled order).
+/// verdict under one confinement is the verdict under any other and under none (measured: 0 re-ask
+/// differences over 300,000 random expressions in shuffled order).
 type RegionMemo = rustc_hash::FxHashMap<FlipCxKey, rustc_hash::FxHashMap<Ex, bool>>;
 
 thread_local! {
@@ -104,10 +104,10 @@ impl Drop for RegionScope {
 /// to `+0` wherever a sum cancels, however it is written: `x1 - |x1|` and `|x1| - x1` are both
 /// `+0` for every `x1 >= 0`, so the negation `-(|x1| - x1)` is `-0` there. A sum and its terms
 /// negated one by one (its other orientation) are one value everywhere else, the rounding being
-/// symmetric in sign. Where the zero set is null its sign is no value the answer keeps (reading
-/// A: poles are read by their limits); where it may hold a region, the sign is a value where the
-/// zero is inverted (`region_signed_zero`, `inverts_a_signed_zero`). The region test is reading
-/// A's (`zero_set_null`: the certificate where the context has one; a context without it reads
+/// symmetric in sign. Where the zero set is null its sign is no value the answer keeps (poles
+/// are read by their limits); where it may hold a region, the sign is a value where the
+/// zero is inverted (`region_signed_zero`, `inverts_a_signed_zero`). The region test is the pole
+/// reading's (`zero_set_null`: the certificate where the context has one; a context without it reads
 /// the form, `zero_set_null_by_form`). A sum without a region of the variables' space
 /// (`Ex::has_measure_space`: a ground sum, or a pattern's) has no zero set to read, and a sum
 /// whose sign an absorption owner takes into its terms whatever its zero set -- one holding a

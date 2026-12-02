@@ -30,7 +30,7 @@ use super::*;
 /// never fold.
 ///
 /// EVERY NUMBER THE INPUT WRITES KEEPS ITS SPELLING; EVERY PURE NUMBER LANDS ONCE ON ONE OF THE TWO
-/// DOUBLES AROUND ITS EXACT VALUE; A LANDED NUMBER NEVER LANDS AGAIN ([`CallNumbers`], FX-78).
+/// DOUBLES AROUND ITS EXACT VALUE; A LANDED NUMBER NEVER LANDS AGAIN ([`CallNumbers`]).
 ///
 /// - Written: a decimal literal of the input (integers and small fractions, which rules and the
 ///   constructors write themselves, count as written). Since #64 literals read exactly as written;
@@ -44,16 +44,16 @@ use super::*;
 ///   number (a landing's result, a float the ground fold writes) never lands again.
 /// - A number derived from a landed one by further arithmetic (`3*c`, `c + 1`, `1/c`) is neither
 ///   written nor pure, and lands by base's rule where any literal lands, around its own exact
-///   value, which the landings before it already moved off the input's: base's own cascade
-///   (FX-80), which the census's true-bracket check (`tbracket.py`) counts. (Keeping `1/c` exact
-///   instead would write it as a division by `c`, which a second call reads as a quotient by a
-///   written literal and lands: no fixpoint.)
+///   value, which the landings before it already moved off the input's: base's own cascade, by
+///   which a literal can drift past the two doubles around the input's true value. (Keeping
+///   `1/c` exact instead would write it as a division by `c`, which a second call reads as a
+///   quotient by a written literal and lands: no fixpoint.)
 /// - THE ANSWER'S CHOICE ([`land_answer_numbers`]): this round's landing choice is made once, at
 ///   the answer, from the exact pure source: a float the ground fold wrote for a pure part takes
 ///   the cheaper of the two doubles around the part's value, so it is one of the two around the
-///   input's true value by construction (L1a: `x1 - 5.103636245534446*cos(1)` is
+///   input's true value by construction (`x1 - 5.103636245534446*cos(1)` is
 ///   `x1 - 2.757506431774477`, not the nearest `2.7575064317744764`). Two choices are reopened, as
-///   no fixpoint (a fix is coming soon): L2's reciprocal placement (`x/d` for a coefficient landed
+///   no fixpoint (a fix is coming soon): the reciprocal placement (`x/d` for a coefficient landed
 ///   from a pure quotient; a second call reads the divisor as written and lands the coefficient
 ///   as base does), and the shorter double for a pure number that already spells its nearest
 ///   one (`x1 + 1.000602477555869 + 6.23278492333406` keeps the exact `7.233387400889929`; landed
@@ -153,7 +153,7 @@ fn answer_choice(r: &Rat) -> Option<Rat> {
     }
 }
 
-/// The cheaper of the two doubles around a table value (L1a), spelled exactly; `None` where the
+/// The cheaper of the two doubles around a table value, spelled exactly; `None` where the
 /// value has no normal double.
 fn real_choice(v: &crate::table::Val, dps: i32) -> Option<Rat> {
     let (y, other) = crate::ground::float_bracket(v, dps)?;
@@ -395,7 +395,7 @@ fn lossy_literal_of(r: &Rat, computed: bool) -> Option<Rat> {
 /// [`lossy_literal`] for A COEFFICIENT (a product's, or a term's in a sum): a quotient by a decimal
 /// (a value whose reciprocal terminates and is no integer, and which does not terminate itself)
 /// may also land as the reciprocal of one of the two floats around its reciprocal, where that is
-/// cheaper, as strict writes a coefficient that is a quotient by a rounded divisor (FX-78 L2):
+/// cheaper, as strict writes a coefficient that is a quotient by a rounded divisor:
 /// the value moves by less than a unit in the last place of that float, inside the same licence,
 /// and `x1/(4*3.1415926535897*8.854e-12)` is `x1/1.112626454195328e-10` in both modes (it was
 /// `8987742437.988483*x1` in permissive, dearer by a tenth of a bit). A decimal lands on a float,
@@ -482,7 +482,7 @@ fn lossy_coefficient_of(r: &Rat, computed: bool) -> Option<Rat> {
 /// around a nonzero value are nonzero).
 ///
 /// NO LITERAL LANDS INSIDE A GROUND NODE in permissive ([`in_ground`]): a ground subtree is
-/// valued whole by the table and written as one float, rounded once (P3, the engine's ground
+/// valued whole by the table and written as one float, rounded once (the engine's ground
 /// fold), so `14.81 - cos(c)` with `c` a product of ten literals reads the cosine of the exact
 /// product.
 ///
@@ -493,7 +493,7 @@ pub fn land(r: Rat, cx: &Cx) -> Rat {
 }
 
 /// [`land`] for a coefficient (a product's, `finish_product`, or a term's, `term_join`): at
-/// intermediates by base's rule ([`lossy_literal`]); L2's reciprocal choice is the answer's
+/// intermediates by base's rule ([`lossy_literal`]); the reciprocal choice is the answer's
 /// ([`land_answer_numbers`]).
 #[inline]
 pub(super) fn land_coefficient(r: Rat, cx: &Cx) -> Rat {
@@ -680,14 +680,14 @@ pub(super) fn unfactors(r: &Coef, inner: &[Ex], cx: &Cx) -> bool {
 }
 
 /// STRICT'S NUMBERS, written as the cheapest value strict admits for them. Strict's arithmetic
-/// between numbers has one reading (ruling 24's text, R3): a fully numeric part as written is
-/// float64's double of the part or its exact value, the cheaper, decided by the parse's whole-part
-/// reading (`Engine::ground_part_whole`). A number the constructors build from numbers that are no
-/// part as written (`x0*a*b*c`, a spread, like terms) is a rule step with a variable (ruling 23),
-/// written by [`strict_built`]: the correctly rounded value of its operation on its operands'
-/// doubles or its exact value, whichever is cheaper. Either is written as its shortest decimal
-/// (float64 reads it as that double), the exact value at an equal price (ruling 24: "at equal
-/// price, (b)'s", the real value).
+/// between numbers has one reading: a fully numeric part as written is float64's double of the
+/// part or its exact value, the cheaper, decided by the parse's whole-part reading
+/// (`Engine::ground_part_whole`). A number the constructors build from numbers that are no part as
+/// written (`x0*a*b*c`, a spread, like terms) is a rule step with a variable (true in the reals,
+/// float64 only rounding it), written by [`strict_built`]: the correctly rounded value of its
+/// operation on its operands' doubles or its exact value, whichever is cheaper. Either is written
+/// as its shortest decimal (float64 reads it as that double), the exact value (the real one) at an
+/// equal price.
 /// `x0*0.30000000000000004*0.30000000000000004` is
 /// `0.09000000000000002*x0` (the exact product has 34 digits), `0.1 + 0.2` is `0.3` (the exact
 /// sum is cheaper than float64's `0.30000000000000004`). Float64's value is taken only where it
@@ -850,7 +850,7 @@ fn float_product(members: &[Rat]) -> f64 {
     })
 }
 
-/// A NUMBER STRICT BUILDS, written where it is built (R3 (a), ruling 24's text): float64's value
+/// A NUMBER STRICT BUILDS, written where it is built: float64's value
 /// of the operation that builds it on its operands' doubles, as the deployed evaluator computes
 /// it, or the operation's exact value where that is no dearer ([`strict_number`]), and only where
 /// the exact value reads back as itself: landed as a written literal is, it stays
@@ -892,7 +892,7 @@ pub(crate) fn built_sum(members: &[Rat], exact: Rat, cx: &Cx) -> Rat {
 /// operation's exact value rounds nothing: `1 + 1 + 1`, `3*(1/3)`), and, where a fold of the call
 /// already wrote the number, only if the operation rounds (its exact value is not the number
 /// written): a sum that adds a constant below the number's last place writes it again
-/// (`11615104667943704 - 0.5229420101197773` is `11615104667943704`, pred 20240), and its addend is
+/// (`11615104667943704 - 0.5229420101197773` is `11615104667943704`), and its addend is
 /// part of the answer's exact value, which the monitor reads, each fold's operands by the folds
 /// before it, so a reciprocal inverted twice (`pow(89.04865622109415, -1)` after
 /// `pow(4.465558571422166, -3)`) reads back as the first power. Permissive logs every fold.

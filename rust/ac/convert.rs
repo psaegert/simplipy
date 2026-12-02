@@ -375,7 +375,7 @@ enum Chain {
     Minus(Box<Chain>, usize, usize, usize),
 }
 
-/// A SUM SPELLED AS A CHAIN of binary `+` and `-` (FX-85): `+ a + b + c d` is read from its addends
+/// A SUM SPELLED AS A CHAIN of binary `+` and `-`: `+ a + b + c d` is read from its addends
 /// `a, b, c, d` at once, as a product spelling is (`parse_members`), where nothing makes the chain's
 /// bracketing matter: the addends stay apart (`expr::addends_apart`: no two of their terms can meet
 /// in a sum of some of them, so each sum the binary reading builds keeps a variable, is valued by
@@ -916,7 +916,7 @@ pub(crate) fn parse_leaf_token(t: Tok, s: &str, view: &TokenView) -> Ex {
     }
     // The tagged form's exact-fraction leaves: "1/3", "-7/4" (the numeral grammar's
     // fraction arm, `utils::split_fraction`; `1/-3` used to parse here as -1/3), at any size
-    // within the number domain (phase 2c: the printers write a big fraction as one token).
+    // within the number domain (the printers write a big fraction as one token).
     if let Some(r) = fraction_literal(s) {
         super::expr::record_written_reading(&r, r.to_f64_nearest());
         return Ex::Num(r);
@@ -941,7 +941,7 @@ pub(crate) fn parse_leaf_token(t: Tok, s: &str, view: &TokenView) -> Ex {
     // value built structurally kept a POSITIVE leaf under a subtracted section: two
     // canonical states, one function, conflated exactly at the infix boundary (the
     // infix renderer fuses a section sign into the literal and parse read it back as
-    // a signed leaf -- extreme-lane fuzz row 61). The sign splits into an ordinary
+    // a signed leaf -- an extreme-lane fuzz case). The sign splits into an ordinary
     // -1 coefficient (the enclosing constructors normalize it), and the unsigned
     // remainder stays the opaque leaf. Scope: the bare '-' prefix on a
     // grammar-numeric spelling -- reserved spellings ("-inf") are not numeric and
@@ -1800,7 +1800,7 @@ fn emit_tagged(e: &Ex, cx: &Cx, out: &mut Vec<Tok>) {
                         // a mul bag: the same-type nesting the census measured at 8,918
                         // events/1M. The grammar's >=1-numerator-member floor is kept by
                         // the post-loop `1` (below); partition bags stay verbatim.
-                        // Outside the bound the ratified divisor side comes first (below); a
+                        // Outside the bound the divisor side (`divisor_side`) comes first (below); a
                         // coefficient it does not move splits too when its one token would be a
                         // fraction (the tagged form writes none), and stays one token when it is
                         // a decimal.
@@ -1832,18 +1832,18 @@ fn emit_tagged(e: &Ex, cx: &Cx, out: &mut Vec<Tok>) {
                                 }
                             }
                             None => {
-                                // §8 DIVISOR-SIDE, restored for the OUT-OF-BOUND
+                                // THE DIVISOR SIDE, restored for the OUT-OF-BOUND
                                 // case. The split above is what replaced `divisor_side`
                                 // in the tagged form, and its whole point is that the
                                 // dialect "carries no atomic fraction or decimal token
                                 // at all". Outside the vocabulary bound that split is
                                 // unavailable and `emit_rational_tagged` emits an ATOMIC
                                 // token anyway -- so the invariant is ALREADY lost, and
-                                // discarding §8 as well left both rules unsatisfied at
+                                // discarding the divisor side as well left both rules unsatisfied at
                                 // once (`x0 / 0.3333333333333333` printing the 34-char
                                 // `10000000000000000/3333333333333333`, which is
-                                // verbatim the output §8 was ratified to fix). When an
-                                // atom must be emitted regardless, the ratified rule
+                                // verbatim the output the divisor side exists to fix). When an
+                                // atom must be emitted regardless, the divisor-side rule
                                 // applies again: spell the coefficient on whichever side
                                 // has the shorter exact token. In-bound behaviour is
                                 // untouched. The sign never enters
@@ -1870,7 +1870,7 @@ fn emit_tagged(e: &Ex, cx: &Cx, out: &mut Vec<Tok>) {
             }
             // When the COEFFICIENT SPLIT emptied the numerator side (unit
             // fraction, no plain factor, no sign to carry -- `(1/3)/x0`), the `1`
-            // is the numerator member the owner-ratified table pins:
+            // is the numerator member the pinned table holds:
             // `<mul> 1 <div> 3 x0 </mul>`. With a sign, the split-out `-1` below
             // already fills the slot (`(-1/3)/x0` -> `<mul> -1 <div> 3 x0 </mul>`).
             // Coefficient-FREE den-only bags keep their established empty-numerator
@@ -2419,8 +2419,8 @@ mod tests {
     use std::cell::RefCell;
 
     /// Build the legacy-vocabulary operator universe from the IN-REPO fixture so desugaring
-    /// sees the true arities (mult4, pow1_3, ...). The fixture ships with the repo (audit
-    /// No test depends on the dev_7-3 HF asset), so this never skips.
+    /// sees the true arities (mult4, pow1_3, ...). The fixture ships with the repo (no test
+    /// depends on the dev_7-3 HF asset), so this never skips.
     fn full_ops() -> Option<(Vec<String>, Operators)> {
         let cfg = std::fs::read_to_string(concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -2525,8 +2525,8 @@ mod tests {
             // ADJACENCY: + x3 (+ x8 (div5 x3)) -- the proof case. The two x3 spellings
             // meet in one bag and collect: x3 + x3/5 = (6/5) x3.
             // Stripped term order: the 1.2*x3 term (key x3) sorts before x8.
-            // The 6/5 coefficient spells as the decimal in the EXPLICIT dialect (argmin;
-            // §10.10(1)). The COLLECTION is what this case proves, and it is unchanged.
+            // The 6/5 coefficient spells as the decimal in the EXPLICIT dialect (the cheaper
+            // spelling). The COLLECTION is what this case proves, and it is unchanged.
             let out = roundtrip(view, &["+", "x3", "+", "x8", "div5", "x3"]);
             assert_eq!(out, ["+", "*", "1.2", "x3", "x8"]);
         });

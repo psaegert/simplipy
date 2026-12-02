@@ -50,7 +50,7 @@ use super::Engine;
 /// beyond-i128 literal spelling, or its structural negation? The composite-level
 /// class fold must not trust a Nan verdict computed over such a node: the interval
 /// walk re-brackets the exponent internally and its continuum convention asserts Nan
-/// for what is truly a parity-decided value (fuzz-extreme row 1756). Conservative
+/// for what is truly a parity-decided value (a fuzz-extreme case). Conservative
 /// over-approximation (some 2^53..2^64 integers are f64-exact and would classify
 /// fine); the consequence of a hit is a fold REFUSAL, which is always sound.
 fn contains_bracket_poisoned_pow(e: &Ex, view: &TokenView) -> bool {
@@ -711,11 +711,11 @@ impl Engine {
     /// function on its float64 range, where `tanh` and `atan` are constant on whole tails;
     /// `permissive` reads the real functions.
     ///
-    /// MEMOIZED (FX-85): a verdict is a function of the spelling, the reading and the node budget,
+    /// MEMOIZED: a verdict is a function of the spelling, the reading and the node budget,
     /// and in `strict` a call asks a third to a half of its zero-set questions again, a witness
-    /// search that runs its budget out among them. It is kept for the call (`zsn_scratch`, C2),
+    /// search that runs its budget out among them. It is kept for the call (`zsn_scratch`),
     /// and across calls for a spelling of table tokens under the default node budget, the one a
-    /// simplify call reads (`zsn_cache`, C3), as `ac_cert` keeps its own -- except in a default
+    /// simplify call reads (`zsn_cache`), as `ac_cert` keeps its own -- except in a default
     /// call, which reads and writes no cross-call cache and keeps no verdict its spent meter cut
     /// short (`meter`, THE CALL'S WORK: its work and answer are a function of its input alone).
     fn ac_zsn(&self, e: &Ex, ctx: &SimplifyCtx, f64: bool) -> bool {
@@ -887,9 +887,9 @@ impl Engine {
         }
     }
 
-    /// THE WHOLE PART, once built (`GroundAsk::Built`): ruling 24 reads a maximal fully numeric
-    /// part whole, never member by member, so what the constructors built stands for the part
-    /// as written only where the ground evaluator reads it as the part.
+    /// THE WHOLE PART, once built (`GroundAsk::Built`): strict's ground reading takes a maximal
+    /// fully numeric part whole, never member by member, so what the constructors built stands for
+    /// the part as written only where the ground evaluator reads it as the part.
     ///
     /// In `strict` the built form is the part where float64 gives it the part's double, as it
     /// does wherever the constructors only regroup: its real value is the part's (every law and
@@ -903,9 +903,9 @@ impl Engine {
     /// -36.63870901270898 (the built `log(-sin(1e-20))` is NaN), `ceil(1/0.9999999999999999)` is
     /// 2, `0.7234567890123457*1.3821548250604163` is float64's 0.9999292916561291 (the exact
     /// product has 32 digits; its nearest double, 0.9999292916561292, is neither value, and strict's
-    /// arithmetic has no such reading: R3, ruling 24's text). A number so written is one the walk
-    /// keeps: a value the landing would round to another double than float64's is written as
-    /// float64's.
+    /// arithmetic has no such reading: a fully numeric part is float64's double or its exact value,
+    /// never the exact value rounded once). A number so written is one the walk keeps: a value the
+    /// landing would round to another double than float64's is written as float64's.
     ///
     /// A part that is a member of a product spelling (`alone` false) is replaced only where its
     /// built form does not stand for it: its value beside the product's other members is the
@@ -932,7 +932,8 @@ impl Engine {
         // numbers at): the walk keeps the exact 1/4.834980760640676 and spells it
         // `/ 1 4.834980760640676`, which reads as float64's quotient, the part's, though the exact
         // value's nearest double is the other one beside it (so a second call keeps the answer).
-        // The part's exact value stands too (ruling 24 (b): `0.1 + 0.2` is `0.3`), where strict
+        // The part's exact value stands too (the reals' value where float64's kind agrees:
+        // `0.1 + 0.2` is `0.3`), where strict
         // keeps it as it lands; a number the landing would write as the double its printed
         // spelling reads as, another than the part's, does not stand
         // (`6400000000000/54365636569181` prints as the reciprocal codeword
@@ -1345,7 +1346,8 @@ impl Engine {
         // (`Law::AbsorbNanFamily`): a variable-free composite holding a `<constant>` whose value
         // class over every value of its constants is NaN (`acosh(acos(cosh C))`: acos(cosh 0) =
         // 0, and acosh(0) has no value either). A family finite at a single constant is not one
-        // (3.2 owes its value there: `asin(cosh C)` is pi/2 at C = 0), and its class is Mixed.
+        // (a rule with constants owes a value wherever its left side is finite: `asin(cosh C)` is
+        // pi/2 at C = 0), and its class is Mixed.
         // The ground classification above, with the constants ranging over the reals. Before
         // the absorptions below, which would read the family as a `<constant>`.
         if is_composite
@@ -1444,7 +1446,7 @@ impl Engine {
             && children.iter().any(|c| matches!(c, Ex::Const(_)));
         if const_or_fin {
             // THE CONSTANT COLLAPSE (`Law::AbsorbCollapse`), read by the collapse licence
-            // (`interval::collapse_licence`, the specification's 3.2 with 4.1) in the mode's
+            // (`interval::collapse_licence`: a rule with constants, with its evidence) in the mode's
             // values: `log(C)`, `acos(C)` and `pow(0, C)` are fitted constants wherever they are
             // finite, in any surroundings, since a fitted constant is finite; permissive
             // collapses without evidence.
@@ -1583,8 +1585,8 @@ impl Engine {
 
     /// Simplify in `mode` and return the RULE STEPS taken beside the answer: each fire's rule
     /// instance, its left side as matched and its right side as substituted, as prefix tokens,
-    /// in firing order (`ac::rules::FireLog`; the search's fires included). F8 holds each one
-    /// to the mode's criterion; the deployed monitor reads them.
+    /// in firing order (`ac::rules::FireLog`; the search's fires included). A whole answer's
+    /// promise holds each one to the mode's criterion; the deployed monitor reads them.
     pub fn ac_simplify_fires(
         &self,
         tokens: &[String],
@@ -1928,7 +1930,7 @@ impl Engine {
     /// `not-ordered-below`, `engine-owned-law`, `unparseable-side`), then `pole-class-change`
     /// (f64's pre-filter, named only where no policy's gate refuses the rule), then `subsumed`
     /// (both sides one canonical state) -- or `None` when the load serves it.
-    /// The load checks policies, not truth (the specification's 4.11); `licensed` reads its
+    /// The load checks policies, not truth; `licensed` reads its
     /// policies here. `canon` is the canon the rule is read in, as the load reads a file in
     /// the canon it was certified in.
     pub fn load_refusal(
@@ -2328,7 +2330,7 @@ impl Engine {
         // The interval layer reads this mode's values for the whole call: float64's in `f64`,
         // the reals' (the table's at every point) in `permissive`.
         let _reading = crate::interval::ReadingScope::open(!f64);
-        // The witness searches' verdicts are kept for the call (`interval::WitnessScope`, FX-85).
+        // The witness searches' verdicts are kept for the call (`interval::WitnessScope`).
         let _witnesses = crate::interval::WitnessScope::open();
         let cf = |e: &Ex| crate::timed!("t_cert_fin", self.ac_cert(e, &ctx, false, f64));
         let cfz = |e: &Ex| crate::timed!("t_cert_finnz", self.ac_cert(e, &ctx, true, f64));
@@ -2383,7 +2385,7 @@ impl Engine {
         }
         // THE NUMBERS OF THE CALL: every number the input writes keeps its spelling; every pure
         // number lands once on one of the two doubles around its exact value; a landed number
-        // never lands again (`expr::CallNumbers`, FX-78 L1a)
+        // never lands again (`expr::CallNumbers`)
         let _numbers = crate::ac::expr::CallNumbers::open();
         let Some(e0) = from_prefix(&toks, &pbare) else {
             return (ctx, None);
@@ -2565,7 +2567,7 @@ impl Engine {
             // take: so the search runs again from it. Each round descends the reduction ordering
             // or stops; `max_passes` bounds the rounds as it bounds the chain's passes.
             //
-            // WHERE IT ENDS (FX-85): the uncapped search ends at the first landed state it has
+            // WHERE IT ENDS: the uncapped search ends at the first landed state it has
             // already searched from; it starts another round only from a new landed state. It
             // asks whether a round has started from the landed endpoint (`searched`: every state a
             // round of this call started from, the search's own restarts included) and never
@@ -2629,7 +2631,7 @@ impl Engine {
             );
         }
         // The answer's landing choices, made from each number's exact pure source
-        // (`expr::land_answer_numbers`, FX-78 L1a, L2).
+        // (`expr::land_answer_numbers`).
         let current = crate::ac::expr::land_answer_numbers(current, &cx);
         // LOSSY OUTPUT PROJECTION: the returned endpoint gets the
         // mu-cheaper reciprocal spelling (`(a*b)^-1` vs `a^-1 * b^-1`) where the joined
@@ -3004,7 +3006,7 @@ mod tests {
 
     /// EACH MODE SERVES EXACTLY THE SET IT NAMES, in every direction: a rule present in
     /// one file only fires there and nowhere else, and a rule present in both fires in
-    /// both. This is the ruling's whole content, stated as behaviour.
+    /// both. This is the whole promise of per-mode rule files, stated as behaviour.
     #[test]
     fn each_mode_serves_exactly_its_own_set() {
         let Some(mut e) = engine() else { return };
@@ -3291,13 +3293,13 @@ mod tests {
         );
     }
 
-    /// REGRESSION (64k/1M-gate idempotence rows 29663/37873/59042 + 274133/514869): a
+    /// REGRESSION (five idempotence failures of the fuzz gates): a
     /// KEPT-ZERO term (`Mul[0, t]`, unlicensed zero-collapse) is sign-free, but
     /// `negate_term` used to thread `-1` through `term_join` and mint a non-canonical
     /// `Mul[-1, 0, t]` twin whose coefficient read -1 while the canonical spelling reads
     /// +1 -- the sum orientation comparison lost flip-antisymmetry and BOTH sign
     /// spellings of the enclosing sum were stable. `term_join` now lets a zero head
-    /// absorb any coefficient; this input (the tagged output of 64k row 29663) must
+    /// absorb any coefficient; this input (the tagged output of one of them) must
     /// reach its unique spelling in one call.
     #[test]
     fn ac_kept_zero_sign_regression() {
@@ -3348,7 +3350,7 @@ mod tests {
         assert_eq!(l1, t(&["x2"]));
     }
 
-    /// REGRESSION (64k-gate row 65198, shipped 4-3): a sum containing an uncertified
+    /// REGRESSION (a fuzz-gate case, shipped with acj-4-3): a sum containing an uncertified
     /// flip-symmetric pair plus an asymmetric term (`acosh x16 - acosh x16 - x17*(x16+x17)`)
     /// made the former positive-lead orientation rule ill-defined -- canon flip-flopped
     /// between two spellings and the rebuild re-walk climbed forever (stack overflow).
@@ -3971,13 +3973,13 @@ mod tests {
     fn sign_orientation_canonical_uniqueness() {
         let Some(e) = engine() else { return };
         let specimens: [&[&str]; 4] = [
-            // inf-bearing sum under an odd-function sign-pull (fuzz row 17001 family)
+            // inf-bearing sum under an odd-function sign-pull
             &["neg", "-", "tanh", "neg", "acos", "x0", "float(\"inf\")"],
-            // factored wrap built by a rewrite chain (row 7333 family)
+            // factored wrap built by a rewrite chain
             &["/", "-", "float(\"-inf\")", "acosh", "x1", "inv", "-2"],
             // atom-bearing constlike sum: primitive_sum's old skip left it unoriented
             &["cos", "inv", "-", "-2", "np.e"],
-            // negative coefficient with an inf-bearing Add factor (row 10985 family)
+            // negative coefficient with an inf-bearing Add factor
             &["/", "-", "float(\"inf\")", "inv", "asinh", "x0", "-3.253"],
         ];
         for s in specimens {
@@ -3997,8 +3999,8 @@ mod tests {
     /// `mul()`'s absorbing sign arm (any negative coefficient, any co-factor multiset),
     /// `primitive_sum`'s sign-decision skip, and `add()`'s widened term re-settle --
     /// so every construction route lands on the distributed orientation in ONE call.
-    /// Specimens: the 1M fuzz counterexamples (rows 212777 / 914946, the term-level
-    /// parking) and 200k row 18943 (the NON-lone wrapper `-1 x Add[S_abs] x den`,
+    /// Specimens: fuzz counterexamples, two of the term-level parking and one of the
+    /// NON-lone wrapper (`-1 x Add[S_abs] x den`,
     /// which the first lone-shape-gated fix missed: the display splits divisor-side
     /// co-factors, so re-parse associates the sign with the sum alone), regenerated
     /// verbatim; each pinned fixpoint is engine-verified.
@@ -4152,7 +4154,7 @@ mod tests {
                     "-0.159",
                 ],
                 // The `2000/159` coefficient now takes the DIVISOR
-                // side as `0.0795` (6 chars against 8), per the ratified §8 rule restored
+                // side as `0.0795` (6 chars against 8), per the divisor-side rule restored
                 // for out-of-bound fractions. Same value, spelling only -- the sign
                 // orientation this test guards is the `<add>` body, which is unchanged.
                 &[
@@ -4302,8 +4304,8 @@ mod tests {
         }
     }
 
-    /// Found by the lossy-idempotence oracle (fuzz rows
-    /// 92892 + 115616): the rejoin projection's coefficient completion is admissible
+    /// Found by the lossy-idempotence oracle (two fuzz
+    /// cases): the rejoin projection's coefficient completion is admissible
     /// only when the reciprocated coefficient SURVIVES VERBATIM as a member of the
     /// joined base. `mul()` inside the completion runs the Const sign fold, so a
     /// negative `cinv` beside a Const-bearing Add member was CONSUMED into the sum --
@@ -4319,7 +4321,7 @@ mod tests {
         let Some(e) = engine() else { return };
         // minimal repro: -x0 / (x1 * (C - x2))
         let minimal = t(&["/", "neg", "x0", "*", "x1", "-", "<constant>", "x2"]);
-        // fuzz row 115616: ((-x0)/asinh(x4)) / (C - rootn(x2^x4, x2))
+        // a fuzz case: ((-x0)/asinh(x4)) / (C - rootn(x2^x4, x2))
         let row115616 = t(&[
             "/",
             "/",
@@ -4349,7 +4351,7 @@ mod tests {
             l.contains(&"-1".to_string()) || l.contains(&"<sub>".to_string()),
             "the sign must survive the projection: {l:?}"
         );
-        // Non-Const class (fuzz row 147398): the -1 SURVIVES as a member of the
+        // Non-Const class (a fuzz case): the -1 SURVIVES as a member of the
         // joined base, so the negative completion is re-derivable -- and it prices
         // exactly as the join with the sign outside, `-1/(pi * rootn(3, x1))`, since a
         // sign costs one bit inside the base or standing alone. The sign key places it
@@ -4491,9 +4493,9 @@ mod tests {
             "positive twin distributes"
         );
         // A sign-trade site beside the coefficient sign -- still licensed. The pole at x1 = 5
-        // is two-signed, so the inverse's orientation is the product's choice (reading A): the
-        // sign goes into the sum, a bit cheaper than `-inv(x1 - 5)/2` (`5 - x1` and `x1 - 5` cost
-        // the same, and the coefficient `1/2` a bit less than `-1/2`).
+        // is two-signed, so the inverse's orientation is the product's choice (its limit has no
+        // one sign): the sign goes into the sum, a bit cheaper than `-inv(x1 - 5)/2` (`5 - x1` and
+        // `x1 - 5` cost the same, and the coefficient `1/2` a bit less than `-1/2`).
         for (mode, answer) in [
             (RuleMode::Strict, &["/", "inv", "-", "5", "x1", "2"][..]),
             (RuleMode::Permissive, &["/", "inv", "-", "5", "x1", "2"]),
@@ -4569,7 +4571,7 @@ mod tests {
     /// refit, every other term negates as ordinary structure -- at EVERY parking (lone
     /// `-1 x Add` wrapper, bag coefficient, collected term), so no projection ever
     /// faces a sign it cannot spell on a Const term (`-<constant>` is not a token; the
-    /// infix display silently ate it under pow bases -- fuzz rows 148693/166766,
+    /// infix display silently ate it under pow bases -- two fuzz cases,
     /// infix lane). The sign-parking congruence took three narrowings to get right: the
     /// lone-shape-only fold left the bag-coefficient and divisor-literal routes
     /// diverging (67 fuzz rows at 200k), and `divisor_side` had to stop
@@ -4634,14 +4636,14 @@ mod tests {
     }
 
     /// The b_pow honesty holes the in-run judge found on 1M fuzz rows.
-    /// * Fuzz row 540516: the general-path infinite-exponent fallback read
+    /// * A fuzz case: the general-path infinite-exponent fallback read
     ///   `pinf = true` regardless of base magnitude, so `pow(exp(e), -inf/x2)`
     ///   (exponent attaining BOTH infinities) classified PosInf-only, its inverse
     ///   classified FINITE, and the zero-absorption licence folded
     ///   `0 / pow(exp(np.e), -inf/x2)` to 0 -- the true value is nan on a half-line.
     ///   Now the magnitude step runs per component, the class is Mixed, absorption
     ///   refuses.
-    /// * Fuzz rows 809604 + 662833: an outward-rounded ENCLOSURE of a ground
+    /// * Two fuzz cases: an outward-rounded ENCLOSURE of a ground
     ///   exceptional exponent (a bracket around 3 from `atan(0) + 3`; around 0 from
     ///   `sin(sin(acos 1))`) was resolved to the enclosure-slack's a.e. class (nan)
     ///   although the ground's true exponent IS the exceptional point. Tight single-
@@ -4668,7 +4670,7 @@ mod tests {
             "(-inf)^3 must fold through the exact path, not ship the enclosure nan"
         );
         // In `permissive` the table reads the exponent exactly (acos(1) = 0, sin(0) = 0) and
-        // undefined propagates (V6): `pow(nan, 0)` has no value, so the fold is NaN, never
+        // undefined propagates: `pow(nan, 0)` has no value, so the fold is NaN, never
         // the a.e. class of an enclosure.
         let s3 = t(&["pow", "float(\"nan\")", "sin", "sin", "acos", "1"]);
         let out = e.ac_simplify(&s3, 48, RuleMode::Permissive).unwrap();
@@ -4679,7 +4681,7 @@ mod tests {
         );
         // In `f64` the exponent is not an enclosure at all: folding computes
         // acos(1) = 0, sin(0) = 0 exactly -- in f64 AND in mathematics -- and `b^0 = 1`
-        // for every base including NaN (contract 2, and IEEE agrees: nan**0.0 is 1.0).
+        // for every base including NaN (IEEE agrees: nan**0.0 is 1.0).
         // So the honest answer there is 1, and folding has PROVEN what the interval
         // layer could only bracket. The refusal was conservatism about a value that is
         // now known, not a soundness requirement.
@@ -4693,7 +4695,7 @@ mod tests {
     #[test]
     fn const_sum_sign_absorption() {
         let Some(e) = engine() else { return };
-        // Fuzz row 166766's shape: the wrapped Const sum under a fractional pow. The
+        // A fuzz case's shape: the wrapped Const sum under a fractional pow. The
         // canonical state is the unsigned sum (both constants refit).
         let powbase = t(&[
             "pow",
