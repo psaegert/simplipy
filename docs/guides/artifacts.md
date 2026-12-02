@@ -2,9 +2,11 @@
 
 Every published engine asset carries `config.yaml` (the operator table and engine
 configuration), the rule sets that config names. A mine produces one file per mode,
-`rules_strict.json` and `rules_permissive.json`, and `mine.yaml` (the exact mine
-configuration). Each artifact is byte-deterministically reproducible from the config with one
-`simplipy find-rules` command at the recorded environment
+`rules_strict.json` and `rules_permissive.json`, and the asset carries its mine kit:
+`mine.yaml` (the exact mine configuration) and the proposal file it names
+(`acj-4-llm_0.15`: `llm_and_manual_proposals.json`, the 415 proposals the mine read, which its
+sidecars pin by sha256). Each artifact is byte-deterministically reproducible from the config and
+its kit with one `simplipy find-rules` command at the recorded environment
 (see [environment qualification](../method/environment-qualification.md)). The rule-free
 `base_0.15` carries its `config.yaml` alone: the operator table and defined functions of
 `acj-4-llm_0.15`, naming no rule files, the starting point for a mine of your own.

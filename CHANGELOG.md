@@ -595,7 +595,8 @@ organised by who you are, then the highlights, then every change in detail.
   under names that carry the minor version. The default, `acj-4-llm_0.15`, mines sources and
   targets to length 4 with the LLM and manual proposals on: 3,963 rules in `strict`
   (`rules.json`) and 4,616 in `permissive` (`rules_permissive.json`), and `verify-mine` passes
-  both files. `acj-5-4-llm_0.15` (sources to length 5) follows in 0.15.1. `base_0.15` is the
+  both files. The asset carries its mine kit, `mine.yaml` and the 415 proposals it read
+  (`llm_and_manual_proposals.json`), so the mine is reproducible from the asset alone. `acj-5-4-llm_0.15` (sources to length 5) follows in 0.15.1. `base_0.15` is the
   rule-free config of 0.15's 36 operators and defined functions, the start of a mine of one's
   own (`base` stays the 23-operator one of 0.12 to 0.14). `simplipy.DEFAULT_ENGINE` names the
   artifact this version loads by default and `simplipy.DEFAULT_ENGINE_REVISION` the commit of

@@ -6,7 +6,7 @@
 # Universe (SEMANTICS 4.12, 4.13; rulings 41-43): the 36 operators of the config, of which erfc and harmonic are
 # supported but not mined (operator_max_length 0 below), and the Bessel family is slow (config `slow: true`: a rule
 # brings a Bessel function into its right side only where its left side holds one). The config's defined functions
-# (sqrt and the reciprocal trigonometric functions) and aliases are reading only and never mined.
+# (sqrt, the reciprocal trigonometric functions and logn) and aliases are reading only and never mined.
 #
 # No second number: the target cap is 4 and so is the source bound, so the cap refuses nothing.
 #
@@ -28,7 +28,7 @@ confirm: true
 relaxed_kruskal: true
 prune: covered
 promote_sorts: true
-# LLM channel: the acj-5-4-llm batch (194 proposals, sha256
-# b97573c2813d0bb535364ef32817c71549fe40e76a794c37b0403c09827bf359), placed beside this file.
+# Proposal channel: 415 proposals, the acj-5-4-llm LLM batch (194) and 221 written by hand, sha256
+# c9a771cfce128bf1518dfff7f5619ea1d2a69a5cadc904292dc36eb4ebe2a167, published beside this file.
 proposals: llm_and_manual_proposals.json
 operator_max_length: {erfc: 0, harmonic: 0}
