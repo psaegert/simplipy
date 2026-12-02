@@ -3,10 +3,10 @@
 #   simplipy find-rules -e config.yaml -c mine.yaml -o rules.json -v --reset-rules
 # It writes rules.json (strict) and rules_permissive.json, each with its provenance sidecar.
 #
-# Universe (SEMANTICS 4.12, 4.13; rulings 41-43): the 36 operators of the config, of which erfc and harmonic are
-# supported but not mined (operator_max_length 0 below), and the Bessel family is slow (config `slow: true`: a rule
-# brings a Bessel function into its right side only where its left side holds one). The config's defined functions
-# (sqrt, the reciprocal trigonometric functions and logn) and aliases are reading only and never mined.
+# Universe: the 36 operators of the config, of which erfc and harmonic are supported but not mined
+# (operator_max_length 0 below), and the Bessel family is slow (config `slow: true`: a rule brings a Bessel
+# function into its right side only where its left side holds one). The config's defined functions (sqrt,
+# the reciprocal trigonometric functions and logn) and aliases are reading only and never mined.
 #
 # No second number: the target cap is 4 and so is the source bound, so the cap refuses nothing.
 #
@@ -20,7 +20,7 @@ max_target_pattern_length: 4
 n_samples: 1024
 constants_fit_challenges: 16
 constants_fit_retries: 16
-rtol: 1.0e-11  # carried from acj-4-3 (2026-08-01 grid measurement)
+rtol: 1.0e-11  # carried from acj-4-3
 atol: 1.0e-12
 min_informative: null
 seed: 42
@@ -29,8 +29,8 @@ relaxed_kruskal: true
 prune: covered
 promote_sorts: true
 # Proposals: the file beside this one holds the 415 proposals in the order the mine read them, each a
-# source and a target prefix token list with the rule in infix. The miner reads source and target
-# only. The sidecars record the sha256 of the mine's own copy of the file,
+# source and a target prefix token list with the rule printed in infix. The miner reads source and
+# target only. The sidecars record the sha256 of the mine's own copy of the file,
 # c9a771cfce128bf1518dfff7f5619ea1d2a69a5cadc904292dc36eb4ebe2a167, which also carried annotations the
 # miner does not read. The rule files reproduce from this file.
 proposals: llm_and_manual_proposals.json

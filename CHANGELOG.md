@@ -930,8 +930,8 @@ model predictions.
   mine completed reads as that same rule and was refused as dead. The fix changes the mine and
   comes in 0.15.1. The permissive sidecar's recorded `gates.overlaps` (180) was recorded under
   the overlap gate's earlier reading: `verify-mine` of this release reads overlaps 0, with 179
-  left undecided by the mint (ruling 4.10) and 1,224 refused by named checks. No consumer reads
-  the recorded count.
+  left undecided by the mint (`overlaps_undecided`) and 1,224 refused by named checks. No
+  consumer reads the recorded count.
 - **In `permissive` a zero factor absorbs the product without a definedness check**, a step of
   its own named beside like-term cancellation (`_core.permissive_simplifications()` lists
   `a zero factor absorbs the product`, and the judge's permissive tier reads its schema
