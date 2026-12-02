@@ -594,6 +594,13 @@ or a function so steep that its rounding is magnified), the two can differ by mu
 rounding, though never in kind (arithmetic aside, below). The answer is then the closer of the
 two to the real value.
 
+A literal that float64 reads as the double of a number on the recognition list is that number
+from then on, so the identities of that number apply to it. `1/(atan(x1) - 1.5707963267948966)`
+is `-1/atan2(1, x1)`: the literal is read as π/2, and `π/2 - atan(x) = atan2(1, x)` holds in the
+reals. At x1 = 1e16 float64 gives the input `+inf`, the input's exact value (its literal read as
+its double) is -2.58e16, and the answer gives -1e16, the value with the literal read as π/2. Each
+step keeps its promise; the answer does not evaluate like the input in float64.
+
 Overflow and underflow are a special case. An operation overflows when its operands and its
 exact value are finite but its float is `±inf` (`exp(800)`), and underflows when its exact
 value is nonzero but its float is zero or subnormal (`exp(-800)`). At a point where an
@@ -620,7 +627,9 @@ every value computed from it (E1), and where float64 rounds a divisor of either 
 its real value is not zero (E2). Any regrouping of a product moves where float64 leaves its range,
 and these points may fill regions near the range's edges: `(0.25*x0)^4` is written `x0^4/256`,
 `inf` against 1.63e308 at x0 = 4.52e77, and `(x0*x1)^3` is written `x0^3*x1^3`, NaN against
-1e-150 at (1e-200, 1e150). The rule above still binds every other step: `exp(-0.1*x0)` is not
+1e-150 at (1e-200, 1e150). Collecting numbers is such a step too: `x1 + 1e308 + 1e308` is `inf`,
+where float64 in the written order gives 1e308 at x1 = -1e308. The rule above still binds every
+other step: `exp(-0.1*x0)` is not
 rewritten to `1/exp(x0)^0.1`. The 0.15 judge and monitor do not yet read this exception and
 refuse at these points, which is stricter ([the formal semantics](../formal.md)).
 

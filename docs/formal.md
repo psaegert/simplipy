@@ -755,7 +755,8 @@ near the range's edges:
   (overflow) or a zero from nonzero operands (underflow), with every value computed from such a
   result (an infinity, a zero, a NaN such as $0 \cdot \infty$ or $\infty - \infty$). A value the
   step is given (a slot, a variable, a fitted constant) that is infinite, zero or NaN is no range
-  point.
+  point. `x1 + 1e308 + 1e308` is `inf`: collecting the two numbers overflows, where float64 in the
+  written order gives 1e308 at x1 = -1e308.
 - (E2) a *rounding pole*: a double at which float64 evaluates a divisor of either side (the second
   argument of `/`, the argument of `inv`, the base of a power or root with a negative exponent) to
   $\pm 0$ while the reals give that divisor a nonzero value there (the run around a real zero of the

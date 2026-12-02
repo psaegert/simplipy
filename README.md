@@ -65,12 +65,13 @@ engine.simplify(engine.to_tagged(expr))      # convert, then simplify: the tagge
 # > ['<mul>', '<constant>', '<div>', 'log', 'x3', '</mul>']
 ```
 
-`simplify(expr, mode=...)` takes `'strict'`, the default, for outputs evaluated in float64:
-every step is reproduced by float64 or is true in the reals with float64's kind of value kept,
-except that a step may give the true value where an operation overflows or underflows, and a
-value at a point where the input has none in the reals (`x0/x0` is `1`). The promise is per
-step, not for the whole answer. Or it takes `'permissive'`, for training-corpus canonicalisation, which reads
-the reals' values and promises per rule. The `real` mode is retired: naming it raises.
+`simplify(expr, mode=...)` takes `'strict'`, the default, for outputs evaluated in float64. Each
+step either keeps float64's value within rounding or is an identity over the reals that keeps
+each value's kind; the answer as a whole is not promised to evaluate like the input in float64
+(`log(exp(x0))` is `x0`, where float64 gives `inf` past x0 = 709.78, and `floor(1 - exp(-200))`
+is `0`, where float64 gives 1). Or it takes `'permissive'`, for training-corpus
+canonicalisation, which reads the reals' values and promises per rule. The `real` mode is
+retired: naming it raises.
 
 `strict`'s rules are certified against float64 as the libm of the host that mined them computes
 it; each rule file's provenance sidecar records that host and its libm (for `acj-4-llm_0.15`:

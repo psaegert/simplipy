@@ -13,7 +13,11 @@ never-worse-than-input (in μ, as the mode reads the input) follow from that
 rule, and idempotence wherever a call runs to its fixpoint (see the
 [formal specification](formal.md#5-the-reduction-ordering)); three known
 answers break a cost guarantee in 0.15, and a fix is coming soon
-([the exceptions](guides/simplify.md#known-exceptions)).
+([the exceptions](guides/simplify.md#known-exceptions)). In `strict`, the default mode, each
+step either keeps float64's value within rounding or is an identity over the reals that keeps
+each value's kind; the answer as a whole is not promised to evaluate like the input in float64
+(`log(exp(x0))` is `x0`, `floor(1 - exp(-200))` is `0`;
+[what `strict` promises](guides/simplify.md#what-strict-mode-does-and-does-not-promise)).
 
 Tokens are parsed straight into the
 canonical state (interned ids in flat bags) and serialized straight back

@@ -315,8 +315,9 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
 
 **Everyone**
 
-- **`f64` is now `strict`.** The mode whose every step float64 reproduces, or that holds in the
-  reals with float64's kinds kept (see "What `strict` promises" below), is `Mode.strict`
+- **`f64` is now `strict`.** The mode each of whose steps keeps float64's value within rounding
+  or is an identity over the reals that keeps each value's kind (see "What `strict` promises"
+  below) is `Mode.strict`
   (`mode='strict'`), and its rule file is the one a config names under `rules:` (`rules.json`
   in the published `acj-4-llm_0.15`, `rules_strict.json` by the naming convention of a mine of
   one's own); a provenance sidecar records the mode as `strict`, and `find-rules --modes` defaults to
@@ -454,13 +455,15 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
 
 **`strict` users**
 
-- **What `strict` promises.** Each step: the deployed float64 evaluator reproduces it (within 8
-  units in the last place), or it is true in the reals with float64 giving both sides the same kind
-  of value at every point (both finite, the same infinity, both undefined, a zero's sign where it
-  changes a value on a region). Where an operation overflows or underflows, a rewrite may give the
-  true value instead, as the constructors always have (`exp(x0)/exp(x0)` is `1`), and the rule judge
-  now reads strict rules by the same standard. The promise is per step, not on a whole answer: an
-  answer is not promised to agree with float64's evaluation of its input within rounding where that
+- **What `strict` promises.** Each step either keeps float64's value within rounding (the
+  deployed float64 evaluator reproduces it within 8 units in the last place) or is an identity
+  over the reals that keeps each value's kind (both finite, the same infinity, both undefined, a
+  zero's sign where it changes a value on a region); the answer as a whole is not promised to
+  evaluate like the input in float64: `log(exp(x0))` is `x0`, where float64 gives `inf` past
+  x0 = 709.78, and `floor(1 - exp(-200))` is `0`, where float64 gives 1. Where an operation
+  overflows or underflows, a rewrite may give the true value instead, as the constructors always
+  have (`exp(x0)/exp(x0)` is `1`), and the rule judge now reads strict rules by the same standard.
+  An answer can differ from float64's evaluation of its input by more than rounding where that
   evaluation is ill-conditioned (`atanh(tanh(19*sin(x0)))` becomes `19*sin(x0)`, 19 where float64
   evaluates the input to 18.71 at `x0 = pi/2`, with no jump or pole between).
 - **The host's libm.** `strict`'s rules are certified against float64 as the libm of the host
@@ -678,7 +681,8 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
   true in the reals, and where the reals give a side no value, its limit still decides. Any
   regrouping of a product moves where float64 leaves its range: `(0.25*x0)^4 -> x0^4/256` (`inf`
   against 1.63e308 at x0 = 4.52e77) and `(x0*x1)^3 -> x0^3*x1^3` (NaN against 1e-150 at
-  (1e-200, 1e150)) hold. Every other step keeps float64's range, its answer never leaving it where
+  (1e-200, 1e150)) hold, and `x1 + 1e308 + 1e308` is `inf` (float64 in the written order gives
+  1e308 at x1 = -1e308). Every other step keeps float64's range, its answer never leaving it where
   its input does not: `exp(-0.1*x0) -> 1/exp(x0)^0.1` is refused. No engine law that is not
   arithmetic moves float64's range. 0.15 is stricter than this in two checks, both refusing, never
   admitting: the judge reads an answer's own range event on arithmetic rules, holding
@@ -984,7 +988,10 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
 ### Highlights
 
 - **Two modes**: `strict` (it was `f64`), the default, for answers evaluated in float64, and
-  `permissive` for training-corpus canonicalisation; the `real` mode is retired.
+  `permissive` for training-corpus canonicalisation; the `real` mode is retired. Each step of
+  `strict` either keeps float64's value within rounding or is an identity over the reals that
+  keeps each value's kind; the answer as a whole is not promised to evaluate like the input in
+  float64 (`log(exp(x0))` is `x0`, `floor(1 - exp(-200))` is `0`).
 - **`prettify()`** displays an answer for a reader, with shortest floats and readable fractions.
 - **Exact numbers beyond 128 bits.** A literal is an exact rational of up to 1,100 bits on each
   side, printed in Python's float notation.

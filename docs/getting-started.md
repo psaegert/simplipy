@@ -38,16 +38,12 @@ engine.to_infix(engine.simplify(expr))
 # -> '<constant> / log(x3)'
 ```
 
-`simplify`'s default `Mode.strict` is for expressions you will evaluate in float64. Every step
-it takes is either reproduced by float64 itself (within 8 units in the last place), or true in
-the real numbers with float64 giving both sides the same kind of value (both finite, the same
-infinity, or both undefined). Where an operation of the input overflows or underflows, a step
-may give the true value instead (`log(exp(x0))` is `x0`), and at a point where the reals give
-the input no value, a step may give it one (`x0/x0` is `1`, where float64 gives NaN at 0). That
-promise is made per step, not for the whole answer: where float64 rounds badly (near a pole, a
-jump, a saturation or a cancellation) the answer can differ from float64's evaluation of your
-input by more than rounding, even in kind (`x0/(x0 + 1 - 1)` is `1`, where float64 evaluates
-the input to `inf` at x0 = 1e-17). Where only a step's answer overflows or
+`simplify`'s default `Mode.strict` is for expressions you will evaluate in float64. Each step it
+takes either keeps float64's value within rounding (8 units in the last place) or is an identity
+over the reals that keeps each value's kind (finite, the same infinity, or undefined); the
+answer as a whole is not promised to evaluate like the input in float64. `log(exp(x0))` is
+`x0`, where float64 gives `inf` past x0 = 709.78, and `floor(1 - exp(-200))` is `0`, where
+float64 gives 1. Where only a step's answer overflows or
 underflows, to an infinity, 0 or NaN that is not its true value, strict refuses the step. The
 training-only `Mode.permissive` reads the reals' values and trades soundness for recall:
 `atanh(tanh(t)) → t` is true for every real `t` yet returns `inf` in float64 once `tanh`

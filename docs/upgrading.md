@@ -51,16 +51,12 @@ Mode('strict') is Mode.strict
 # -> True
 ```
 
-**What `strict` promises.** Every step it takes is either reproduced by float64 itself (the two
-sides agree within 8 units in the last place) or true in the real numbers with float64 giving
-both sides the same kind of value at every point where the reals give the input a value: both
-finite, the same infinity, both undefined, and a zero's sign wherever it changes a value on a
-region. At a point where the reals give the input no value, a step may give it one (`x0/x0` is
-`1`, where float64 gives NaN at 0), and where an operation overflows or underflows, a step may
-give the true value instead of float64's. The promise is made for each step, not for the whole
-answer: where float64's evaluation of your input is ill-conditioned, the answer can differ from
-it by much more than rounding, even in kind (`x0/(x0 + 1 - 1)` is `1`, where float64 evaluates
-the input to `inf` at x0 = 1e-17).
+**What `strict` promises.** Each step it takes either keeps float64's value within rounding (the
+two sides agree within 8 units in the last place) or is an identity over the reals that keeps
+each value's kind wherever the reals give the input a value: both finite, the same infinity,
+both undefined, and a zero's sign wherever it changes a value on a region. The answer as a whole
+is not promised to evaluate like the input in float64: `log(exp(x0))` is `x0`, where float64
+gives `inf` past x0 = 709.78, and `floor(1 - exp(-200))` is `0`, where float64 gives 1.
 [What `strict` mode does and does not promise](guides/simplify.md#what-strict-mode-does-and-does-not-promise)
 explains this with examples.
 
