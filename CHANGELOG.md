@@ -4,8 +4,312 @@
 
 0.15.0 changes what `simplify` returns and what `complexity` charges, in every mode, and a rule
 file is minimal and correctly ordered only under the canonical forms it was mined with, so the
-rule files are mined again for this release. The section starts with what to do when upgrading,
-organised by who you are, then the highlights, then every change in detail.
+rule files are mined again for this release. The section starts with 0.15 by example, then what
+to do when upgrading, organised by who you are, then the highlights, then every change in detail.
+
+### 0.15 by example
+
+Every example runs on 0.14.7 and on 0.15, each with its default engine (`acj-5-4-llm` and
+`acj-4-llm_0.15`) in its default mode (`f64` and `strict`) unless a line names a mode:
+
+```python
+import simplipy as sp
+engine = sp.SimpliPyEngine.load(install=True)
+```
+
+Each line shows what `engine.simplify(text)` returns for the input text, in the printer both
+versions answer text with (`^` for a power, `pi`, no spaces around `*` and `/`), or the
+exception it raises, as `Type: message`. `[n]` is an expression's length in prefix tokens. In a
+code block, `# ->` is the value a call returns.
+
+#### Simpler answers
+
+**Named functions.** The search finds the function a combination of terms spells.
+
+```text
+input:   (exp(x1) - exp(-1*x1))/2                     [9]
+0.14.7:  (exp(x1) - exp(-x1))/2                       [8]
+0.15:    sinh(x1)                                     [2]
+```
+
+**Common factors.** Factoring and distributing are moves of the search, taken only where the
+whole expression ends cheaper.
+
+```text
+input:   (x1*log(x3)/sin(x2) - x1)*sin(x2)            [12]
+0.14.7:  -sin(x2)*(x1 - x1*log(x3)/sin(x2))           [13]
+0.15:    x1*(log(x3) - sin(x2))                       [7]
+```
+
+**A fitted model reads as its law.** A symbolic-regression model's prediction, fitted constants
+included: 0.15 multiplies it out and folds its numbers into the quadratic underneath, which
+`prettify` (below) writes `3*x_0 + 3/2 - 4.905*x_0^2`.
+
+```text
+input:   -1.6600155837248888*x_0 + (18.651415531513866 - 37.33112151392633*x_0)*(0.13139171288360661*x_0 - 0.059183171012849922) + 2.6038499152712197   [17]
+0.14.7:  (18.651415531513866 - 37.33112151392633*x_0)*(0.13139171288360661*x_0 - 0.059183171012849922) + 2.6038499152712197 - 1.6600155837248888*x_0   [17]
+0.15:    2.9999999993248045*x_0 + 1.5000000002379094 - 4.904999999580837*x_0^2   [11]
+```
+
+**Any variable names.** An expression gets the answer it gets over `x1`, `x2`, ..., renamed.
+
+```text
+input:   x_1^-1*(x_1 + x_1*(x_2^-1*(x_3^-1*sin(x_1))))   [18]
+0.14.7:  (x_1 + x_1*sin(x_1)/x_2/x_3)/x_1                [12]
+0.15:    sin(x_1)/x_2/x_3 + 1                            [8]
+input:   x1^-1*(x1 + x1*(x2^-1*(x3^-1*sin(x1))))         [18]
+0.14.7:  sin(x1)/x2/x3 + 1                               [8]
+0.15:    sin(x1)/x2/x3 + 1                               [8]
+```
+
+**Masked expressions collapse.** A `<constant>` absorbs the constants beside it: the masked
+term below is one fitted constant.
+
+```text
+input:   x1 + log(<constant>)*(asin(<constant>) + <constant>)   [9]
+0.14.7:  x1 + log(<constant>)*(asin(<constant>) + <constant>)   [9]
+0.15:    x1 + <constant>                                        [3]
+```
+
+#### Numbers
+
+**Constants recognised, numeric parts valued.** A decimal that float64 reads as exactly the
+double of a short symbolic number is read as that number (the list is under "Literals on the
+recognition list" below), and a fully numeric part takes its value first: `sin(pi)` is 0, so
+`exp(sin(pi))` is 1.
+
+```text
+input:   1/(3.141592653589793*(1 + x1^2))
+0.14.7:  1000000000000000/3141592653589793/(x1^2 + 1)
+0.15:    1/pi/(x1^2 + 1)
+input:   0.3333333333333333*x1 + 0.6931471805599453
+0.14.7:  0.3333333333333333*x1 + 0.6931471805599453
+0.15:    x1/3 + log(2)
+input:   x1*exp(sin(3.141592653589793))
+0.14.7:  1.0000000000000002*x1
+0.15:    x1
+```
+
+**Numbers written as floats.** A number is priced as it is written, and `strict` writes a number
+it builds as float64's value where that is cheaper than the exact fraction.
+
+```text
+input:   cos((1.946622705814487e-05 + 1.565856302158563e-05*v1)/-1.8475994842428694e-05)   [8]
+0.14.7:  cos(7829281510792815*v1/9237997421214347 + 9733113529072435/9237997421214347)   [10]
+0.15:    cos(0.847508518763328*v1 + 1.0535956100963062)   [6]
+```
+
+**Exact numbers beyond 128 bits.** A literal is an exact rational of up to 1,100 bits on each
+side (it left the exact form at 128 bits), so literal arithmetic folds where it stayed apart.
+
+```text
+input:   3e-40*x1 - x1*1e-40*3
+0.14.7:  3e-40*x1 - 3*1e-40*x1
+0.15:    0
+input:   x1*1e-150*1e-150
+0.14.7:  1e-150^2*x1
+0.15:    1e-300*x1
+```
+
+**A shared number is written once.** A sum's terms that share a coefficient are grouped, in
+every mode, so the answer's mask holds one `<constant>` for it.
+
+```python
+engine.simplify('3.71649*x1 + 3.71649*x2 + x3')
+# -> 'x3 + 3.71649*(x1 + x2)'
+# 0.14.7: '3.71649*x1 + 3.71649*x2 + x3'
+engine.mask(engine.simplify('3.71649*x1 + 3.71649*x2 + x3'))
+# -> 'x3 + <constant> * (x1 + x2)'
+# 0.14.7: 'x3 + (<constant> * x1 + <constant> * x2)'
+```
+
+#### Canonical forms
+
+**The canonical form reads like a law.** A quantity's own powers are never nested, so a
+polynomial is written with its powers; a factor that does not reappear inside is still taken
+out.
+
+```text
+input:   x1*(x1*(0.4*x1 + 2.7) + 1.3)
+0.14.7:  x1*(x1*(0.4*x1 + 2.7) + 1.3)
+0.15:    1.3*x1 + 2.7*x1^2 + 0.4*x1^3
+input:   x1*(x1 + 1)
+0.14.7:  x1*(x1 + 1)
+0.15:    x1 + x1^2
+input:   x1*x2 + x1*x3
+0.14.7:  x1*x2 + x1*x3
+0.15:    x1*(x2 + x3)
+```
+
+**Poles are read by their limits.** A sum and its negation are one class, written in one
+orientation, and where a pole's two sides agree the answer keeps their limit: the input has no
+value at `x1 = 3` (float64 gives it `+inf`), and `-1/(x1 - 3)^2` is `-inf` there, the limit
+from both sides.
+
+```text
+input:   -1/(x1 - 3)
+0.14.7:  -1/(x1 - 3)
+0.15:    1/(3 - x1)
+input:   1/(3 - x1)
+0.14.7:  1/(3 - x1)
+0.15:    1/(3 - x1)
+input:   1/((x1 - 3)*(3 - x1))
+0.14.7:  1/(x1 - 3)/(3 - x1)
+0.15:    -1/(x1 - 3)^2
+```
+
+#### Operators and notation
+
+**Thirteen new operators.** `floor`, `ceil`, `mod`, `min`, `max`, `atan2`, `erf`, `erfc`,
+`harmonic`, `besselj`, `bessely`, `besseli` and `besselk` join 0.14.7's 23, each evaluated by a
+kernel of the compiled core. Of the formulas in srbf's benchmark catalogs, 3,784 distinct ones
+use `sqrt`, `floor`, `mod`, `min`, `max`, `atan2` or `besselj` (3,746 of them `sqrt` alone):
+0.14.7 raises on every one, and 0.15 answers all of them in both modes.
+
+```text
+input:   v1*(floor(-v1/(abs(v1) + 1)) + 1) - 3*v1*floor(-v1/(abs(v1) + 1))   [25]
+0.14.7:  ValueError: invalid or malformed prefix expression
+0.15:    v1*(2*ceil(v1/(abs(v1) + 1)) + 1)                                   [13]
+input:   min(x1, x2) + max(x1, x2)
+0.14.7:  ValueError: invalid or malformed prefix expression
+0.15:    x1 + x2
+input:   floor(x1) + ceil(-x1)
+0.14.7:  ValueError: invalid or malformed prefix expression
+0.15:    0
+```
+
+**Defined functions.** Every shipped config defines `sqrt`, the rest of the trigonometric
+family (`cot`, `sec`, `csc`, `acot`, `asec`, `acsc`) and a two-argument logarithm `logn(n, x)`,
+base first as numpy's, over its operators: they are read, simplified, priced and evaluated,
+never mined. A two-argument `log` stays refused.
+
+```text
+input:            sqrt(x1^2)
+0.14.7:           ValueError: invalid or malformed prefix expression
+0.15 strict:      abs(x1)
+0.15 permissive:  x1
+input:            1/cot(x1)
+0.14.7:           ValueError: invalid or malformed prefix expression
+0.15:             tan(x1)
+input:            logn(2, 8)
+0.14.7:           ValueError: invalid or malformed prefix expression
+0.15:             3
+input:            logn(2, x1)
+0.14.7:           ValueError: invalid or malformed prefix expression
+0.15:             log(x1)/log(2)
+input:            log(8, 2)
+0.14.7:           ValueError: invalid or malformed prefix expression
+0.15:             ValueError: log takes 1 argument, got 2
+```
+
+**Named constants.** `<constant_NAME>` is one unknown per name, shared by every occurrence of
+the name, where `<constant>` stays one unknown per occurrence. 0.14.7 read a named token as a
+variable.
+
+```text
+input:   <constant_a>*x1 + <constant_a>*x2 + sin(<constant_b>)
+0.14.7:  sin(constant_b) + constant_a*x1 + constant_a*x2
+0.15:    <constant_a>*(x1 + x2) + <constant_b>
+input:   <constant>*x1 + <constant>*x2 + sin(<constant>)
+0.14.7:  <constant>*x1 + <constant>*x2 + <constant>
+0.15:    <constant>*x1 + <constant>*x2 + <constant>
+```
+
+**Infix text.** Infix reads implicit multiplication, and whitespace separates tokens: a
+function name applies to the operand after it, and two operands with only whitespace between
+them are refused, where 0.14.7 joined them into one name.
+
+```text
+input:   2(x1 + 1)x2 - 2x2
+0.14.7:  ValueError: invalid or malformed prefix expression
+0.15:    2*x1*x2
+input:   sin x1
+0.14.7:  sinx1
+0.15:    sin(x1)
+input:   x0 x1
+0.14.7:  x0x1
+0.15:    ValueError: "x0" and "x1" are separated only by whitespace: write the operator between them ...
+```
+
+#### Modes
+
+**Two modes, `strict` and `permissive`.** `strict` (it was `f64`), the default, is for answers
+evaluated in float64: it keeps this input, which float64 evaluates to `-inf` at `x1 = -1e9`,
+where `asinh(x1)` is -21.4. `permissive`, for training-corpus canonicalisation, reads the reals'
+values. The `real` mode is retired.
+
+```text
+input:              log(x1 + rootn(x1^2 + 1, 2))   [10]
+0.14.7:             log(x1 + rootn(x1^2 + 1, 2))   [10]
+0.14.7 permissive:  log(x1 + rootn(x1^2 + 1, 2))   [10]
+0.15 strict:        log(x1 + rootn(x1^2 + 1, 2))   [10]
+0.15 permissive:    asinh(x1)                      [2]
+0.15 real:          ValueError: the real mode is retired (simplipy 0.15): use mode='strict' ...
+```
+
+#### Tools
+
+**`prettify()`** writes an answer for a reader: `simplify` keeps every number exact, and
+`prettify` writes each in its shortest float, or to `precision` significant digits, with
+readable fractions and `pi`.
+
+```python
+engine.prettify(engine.simplify('x1/(2*3.141592653589793)'))
+# -> 'x1/(2*pi)'
+# 0.14.7 raises AttributeError: 'SimpliPyEngine' object has no attribute 'prettify'
+fit = '-1.6600155837248888*x_0 + (18.651415531513866 - 37.33112151392633*x_0)*(0.13139171288360661*x_0 - 0.059183171012849922) + 2.6038499152712197'
+engine.prettify(engine.simplify(fit), precision=4)
+# -> '3*x_0 + 3/2 - 4.905*x_0^2'
+# 0.14.7 raises AttributeError: 'SimpliPyEngine' object has no attribute 'prettify'
+```
+
+**`written_complexity()`** prices an expression exactly as written, in milli-bits, beside
+`complexity()`, which prices the canonical state a mode reads it into.
+
+```python
+engine.written_complexity('x0 + 0'), engine.complexity('x0 + 0')
+# -> (11000, 6000)
+# 0.14.7 raises AttributeError: 'SimpliPyEngine' object has no attribute 'written_complexity'
+engine.written_complexity('logn(2, x0)'), engine.complexity('logn(2, x0)')
+# -> (14585, 26585)
+# 0.14.7 raises AttributeError: 'SimpliPyEngine' object has no attribute 'written_complexity'
+```
+
+**A bounded default search.** A default call does a bounded amount of work, set by its input's
+size: `simplipy.DEFAULT_EFFORT` is `None`. `effort=simplipy.UNBOUNDED` removes the bound,
+`effort=k` caps the search at `k` candidates, and `return_status=True` names the caps that
+stopped a call.
+
+```python
+sp.DEFAULT_EFFORT, sp.UNBOUNDED
+# -> (None, inf)
+# 0.14.7 raises AttributeError: module 'simplipy' has no attribute 'UNBOUNDED'
+engine.simplify('x1*(x1 + 1)', return_status=True)
+# -> ('x1 + x1^2', SimplifyStatus(interrupted=False, caps=()))
+# 0.14.7 raises TypeError: SimpliPyEngine.simplify() got an unexpected keyword argument 'return_status'
+```
+
+**A pinned default engine.** `SimpliPyEngine.load()` reads the manifest at the commit the
+release pins, installs `acj-4-llm_0.15`'s files with `install=True`, checks them against their
+sha256 digests, and refuses an installed copy whose files differ.
+
+```python
+sp.DEFAULT_ENGINE, sp.DEFAULT_ENGINE_REVISION
+# -> ('acj-4-llm_0.15', '358867dc2d9db9fa93f2eef0af8c44c0b5b7df4b')
+# 0.14.7: ('acj-5-4-llm', None)
+```
+
+**Rule files per mode.** Each rule file is mined in its own mode and records it in its own
+provenance sidecar; `simplipy verify-mine <file> --mode <mode> -e <engine>` checks a file against
+the re-mine gates in that mode, and a config names the simplipy versions that serve it
+(`requires_simplipy`).
+
+```python
+import json, os
+folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
+[json.load(open(os.path.join(folder, f'{name}.provenance.json')))['mode'] for name in ('rules.json', 'rules_permissive.json')]
+# -> ['strict', 'permissive']
+```
 
 ### Upgrading from 0.14.x
 
@@ -660,24 +964,41 @@ organised by who you are, then the highlights, then every change in detail.
 
 ### Highlights
 
+- **Two modes**: `strict` (it was `f64`), the default, for answers evaluated in float64, and
+  `permissive` for training-corpus canonicalisation; the `real` mode is retired.
 - **`prettify()`** displays an answer for a reader, with shortest floats and readable fractions.
 - **Exact numbers beyond 128 bits.** A literal is an exact rational of up to 1,100 bits on each
   side, printed in Python's float notation.
+- **Literals on the recognition list**: a decimal that float64 reads as exactly the double of a
+  short symbolic number is that number (`3.141592653589793` is `pi`, `0.6931471805599453` is
+  `log(2)`).
 - **Poles are read by their limits**, and a sum and its negation are one class in every mode.
 - **The search owns the distributive law**, in every mode alike, with whole-state acceptance.
+- **A bounded default search**: a default call does a bounded amount of work, set by its input's
+  size; `effort=simplipy.UNBOUNDED` removes the bound, and `return_status=True` names the cap
+  that stopped a call.
 - **One complexity measure per mode**, every number priced as it is written.
 - **A fully numeric part takes its value first**, read by one ground evaluator per mode.
-- **`permissive` is one walk**, like every mode: never above its input, and idempotent.
+- **`permissive` is one walk**, like every mode: never above its input, and idempotent where a
+  call reaches its fixpoint; where the call's work allowance binds, a second call can continue.
 - **Rule files per mode.** Each file is mined in its own mode, `verify-mine` checks it, and an
   artifact names the simplipy versions that serve it.
+- **A pinned default engine**: `SimpliPyEngine.load()` reads `acj-4-llm_0.15` at the manifest
+  commit the release pins (`simplipy.DEFAULT_ENGINE_REVISION`), checks its files against their
+  digests, and refuses an installed copy that differs.
+- **Any variable names**: an expression over `x_1` or `v1` gets the answer it gets over `x1`,
+  renamed.
 - **Infix text** reads implicit multiplication, and whitespace separates tokens.
 - **Named constants** `<constant_NAME>`: one shared unknown per name, a parameter everywhere.
-- **A number its terms share is written once**, in every mode, so a mask holds one `<constant>`
-  for it.
+- **A number its terms share is written once**, in every mode, so the answer's mask holds one
+  `<constant>` for it.
 - **The canonical form reads like a law**: no quantity's own powers nested, polynomials written
   with their powers.
 - **`written_complexity()`** prices an expression exactly as written, beside `complexity()`,
   which prices its canonical state.
+- **Thirteen new operators**: `floor`, `ceil`, `mod`, `min`, `max`, `atan2`, `erf`, `erfc`,
+  `harmonic` and the Bessel functions `besselj`, `bessely`, `besseli` and `besselk`, each
+  evaluated by a kernel of the compiled core; the default engine reads 36 operators.
 - **Defined functions**: a config defines `sqrt` and the rest of the trigonometric family (`cot`,
   `sec`, `csc`, `acot`, `asec`, `acsc`) over its operators; they are read, simplified, priced and
   evaluated without being mined.
