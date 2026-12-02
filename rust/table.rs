@@ -199,7 +199,7 @@ pub struct Ctx {
     /// the smallest distance to its bound of a bounded function left inside its band
     /// (`note_distance`), zero where none was
     pub band: BigFloat,
-    /// THE FLOAT-RESOLUTION READING (P3): a bounded function inside its boundary band
+    /// THE FLOAT-RESOLUTION READING: a bounded function inside its boundary band
     /// (`tanh` within 1e-40 of +-1 at 50 digits) reads as the working float's value there,
     /// whose nearest double is the limit's, where the exact reading is Unresolved (it cannot
     /// tell the value from the limit). For a double's worth of digits only, never for an exact
@@ -764,7 +764,7 @@ fn mul(a: &Val, b: &Val, ctx: &mut Ctx) -> Out {
 }
 
 /// Division. A zero divisor is undefined: the quotient tends to +inf on one side of it and to
-/// -inf on the other (V4).
+/// -inf on the other (the limit rule).
 fn div(a: &Val, b: &Val, ctx: &mut Ctx) -> Out {
     if is_undef(a) || is_undef(b) || is_zero(b) {
         return Some(undef());
@@ -805,7 +805,8 @@ fn abs_val(a: &Val) -> Val {
     }
 }
 
-/// `a^b` at the real numbers, by the limit rule at its boundaries (V4, V5, V6).
+/// `a^b` at the real numbers, by the limit rule at its boundaries and at infinite arguments, and
+/// undefined where an operand is.
 fn pow(a: &Val, b: &Val, ctx: &mut Ctx) -> Out {
     if is_undef(a) || is_undef(b) {
         return Some(undef());
@@ -2226,8 +2227,8 @@ impl Expr {
         }
     }
 
-    /// Does float64's value at `env` TURN ON A ZERO'S SIGN? It does where the value changes (F6,
-    /// `f64_agree`) when every negative zero an operation that reads a zero's sign receives
+    /// Does float64's value at `env` TURN ON A ZERO'S SIGN? It does where the value changes
+    /// (`f64_agree`) when every negative zero an operation that reads a zero's sign receives
     /// (`battery::ZERO_SIGN_READERS`) is read as +0, the reals' one zero: `atan2(0*x, -1)` is -pi
     /// for x < 0 and pi so read; `cos(atan2(0*x, 1))` is 1 either way, and `pow(0*x, -2)` is +inf.
     /// The same evaluation as `eval_f64`, the zeros so read; strict's reading of a zero's sign
@@ -2276,13 +2277,14 @@ impl Expr {
         }
     }
 
-    /// FLOAT64 AS PERMISSIVE INCLUDES IT (ruling 48): float64's value at `env` with a division by
-    /// an exact zero read as no value (ruling 11), the NaN carried up as float64 carries it, and
-    /// whether any operation divided so. The divisions are the operations that read an exact zero
-    /// as a pole (`pole_operand`: `/`'s divisor, `inv`, the base of `pow` and `rootn` at a negative
-    /// exponent or index); a remainder by zero is NaN in float64 already. `exp(-inf/x)` is +inf at
-    /// x = -1 and `0^(1/x)` NaN there (float64: +inf); `log(rootn(x, -10))` is NaN at x = 0
-    /// (float64: +inf), where `-0.1*log(x)` is +inf. `None` where an operator has no f64 kernel.
+    /// FLOAT64 AS PERMISSIVE INCLUDES IT: float64's value at `env` with a division by an exact zero
+    /// read as no value (in permissive a division by zero has no value, however it is written), the
+    /// NaN carried up as float64 carries it, and whether any operation divided so. The divisions
+    /// are the operations that read an exact zero as a pole (`pole_operand`: `/`'s divisor, `inv`,
+    /// the base of `pow` and `rootn` at a negative exponent or index); a remainder by zero is NaN
+    /// in float64 already. `exp(-inf/x)` is +inf at x = -1 and `0^(1/x)` NaN there (float64: +inf);
+    /// `log(rootn(x, -10))` is NaN at x = 0 (float64: +inf), where `-0.1*log(x)` is +inf. `None`
+    /// where an operator has no f64 kernel.
     pub fn eval_f64_r11(&self, env: &[f64]) -> Option<(f64, bool)> {
         let mut divided = false;
         let v = self.node_r11(self.root, env, &mut divided)?;
@@ -2404,12 +2406,12 @@ impl Expr {
     }
 }
 
-/// THE OPERATIONS THAT READ AN EXACT ZERO AS A POLE, the one predicate (ruling 11's divisions on
-/// float64's values): the operand at which `name` applied to `args` divides by an exact zero --
-/// `/`'s divisor, `inv`'s argument, the base of `pow` and `rootn` at a negative exponent or index,
-/// where float64 gives the zero an infinity of its sign (`1/(-0)` is -inf, `pow(0, -1)` +inf) --
-/// or `None`. The pole-sign reading (`pole_flipped_f64`), the poles' places (`poles_near`) and
-/// float64 as permissive includes it (`eval_f64_r11`) read it here.
+/// THE OPERATIONS THAT READ AN EXACT ZERO AS A POLE, the one predicate (the divisions by zero that
+/// have no value in permissive, on float64's values): the operand at which `name` applied to `args`
+/// divides by an exact zero -- `/`'s divisor, `inv`'s argument, the base of `pow` and `rootn` at a
+/// negative exponent or index, where float64 gives the zero an infinity of its sign (`1/(-0)` is
+/// -inf, `pow(0, -1)` +inf) -- or `None`. The pole-sign reading (`pole_flipped_f64`), the poles'
+/// places (`poles_near`) and float64 as permissive includes it (`eval_f64_r11`) read it here.
 fn pole_operand(name: &str, args: &[f64]) -> Option<usize> {
     match (name, args) {
         ("/", [_, d]) => (*d == 0.0).then_some(1),
@@ -2598,7 +2600,7 @@ pub fn cmp_with_f64(v: &Val, y: f64, ctx: &mut Ctx) -> Option<std::cmp::Ordering
 /// The double nearest to a FINITE value (a value beyond the doubles' range reads as an
 /// infinity, which the caller refuses): exact for a rational with a certified rounding, else
 /// the working float's top 128 mantissa bits rounded once to 53. `None` for an infinity or an
-/// undefined value. Permissive writes its ground values so (P3).
+/// undefined value. Permissive writes its ground values so.
 pub fn nearest_f64(v: &Val, ctx: &mut Ctx) -> Option<f64> {
     let _exact = number_domain(false);
     match v {
@@ -2814,7 +2816,7 @@ fn kind_f64(v: f64) -> &'static str {
     }
 }
 
-/// THE f64 AGREEMENT (F6): both undefined, the same infinity, or both finite and at most
+/// THE f64 AGREEMENT: both undefined, the same infinity, or both finite and at most
 /// `REALISED_ULP` units in the last place apart, the two zeros counting as one value.
 pub fn f64_agree(a: f64, b: f64) -> Cmp {
     if let Some(c) = compare_classes(kind_f64(a), kind_f64(b)) {
@@ -2845,10 +2847,10 @@ pub fn f64_structural(a: f64, b: f64) -> Cmp {
 /// four library calls of at most one unit of error, which can oppose: 2 x 4 x 1.
 pub const REALISED_ULP: u64 = 8;
 
-/// THE f64 AGREEMENT OF A FULLY NUMERIC REWRITE (F8, the semantics' 3.3): the same double, the
-/// sign of a zero included, both undefined agreeing; no tolerance, and no range standard, since a
-/// ground rule's one point is its whole domain and a fully numeric rewrite is bit-exact.
-/// `exp(sin(np.pi)) -> 1` is refused: the left side is 1.0000000000000002.
+/// THE f64 AGREEMENT OF A FULLY NUMERIC REWRITE: the same double, the sign of a zero included, both
+/// undefined agreeing; no tolerance, and no range standard, since a ground rule's one point is its
+/// whole domain and a fully numeric rewrite is bit-exact. `exp(sin(np.pi)) -> 1` is refused: the
+/// left side is 1.0000000000000002.
 pub fn f64_same(a: f64, b: f64) -> bool {
     a.to_bits() == b.to_bits() || (a.is_nan() && b.is_nan())
 }
@@ -3150,10 +3152,11 @@ mod tests {
         }
     }
 
-    /// RULING 48: float64 as permissive includes it reads a division by an exact zero as no value
-    /// (`eval_f64_r11`), at each operation that reads a zero as a pole and nowhere else, and the
-    /// inclusion refuses a rule where float64 agrees through such a division and the left side keeps
-    /// a value the right side loses (`battery::division_refuses`).
+    /// A rule whose float64 truth rests on a division by an exact zero is tier `strict`: float64 as
+    /// permissive includes it reads a division by an exact zero as no value (`eval_f64_r11`), at
+    /// each operation that reads a zero as a pole and nowhere else, and the inclusion refuses a
+    /// rule where float64 agrees through such a division and the left side keeps a value the right
+    /// side loses (`battery::division_refuses`).
     #[test]
     fn a_division_by_an_exact_zero_has_no_value_in_the_float64_permissive_includes() {
         let x0 = vec!["x0".to_string()];
@@ -3207,8 +3210,8 @@ mod tests {
         }
     }
 
-    /// The limit rule's poles and boundaries (V4) and infinite arguments (V5), and undefined
-    /// propagating (V6).
+    /// The limit rule at poles and boundaries and at infinite arguments, and an undefined operand
+    /// making the whole undefined.
     #[test]
     fn the_limit_rule() {
         for (expr, want) in [

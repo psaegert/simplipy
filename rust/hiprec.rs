@@ -806,7 +806,7 @@ pub fn rescue(
         ) {
             // a confirmed disagreement: keep the f64 verdict. Permissive excuses none at a point
             // (it binds every slot to any subexpression, so no point is isolated in every
-            // instance: the owner's ruling of 2026-10-31)
+            // instance)
             Some(RowVerdict::Fail) => return false,
             Some(_) => read += 1,
             None => {}
@@ -3653,8 +3653,9 @@ mod tests {
     /// The range standard re-reads every row where nothing left the range by the mint's one row
     /// agreement (`battery::strict_row_agrees`), as the constant-free check reads it: a pair with
     /// an overflow row and a rounding row is accepted. `log(exp(x))` is x past exp's overflow in
-    /// the reals, and 34 units in the last place from x at 0.0137421 (past F6, within the
-    /// tolerances); `atanh(tanh(x))` saturates to +inf inside the range at 20, no event.
+    /// the reals, and 34 units in the last place from x at 0.0137421 (past float64's agreement of 8
+    /// units in the last place, within the tolerances); `atanh(tanh(x))` saturates to +inf inside
+    /// the range at 20, no event.
     #[test]
     fn range_rescue_reads_the_other_rows_by_the_mints_row_agreement() {
         let Some(e) = crate::test_engine() else {
@@ -4457,7 +4458,7 @@ mod magnitude_probe {
     /// resolves residue/0 = inf where f64 sees 0/0 = nan) and must come back UNRESOLVED
     /// (`None` -> the caller rejects); a once-spelled
     /// cancellation is exact at every precision and reads as a confirmed EXT event
-    /// (tolerated, the ratified null-set-completion class).
+    /// (tolerated, the null-set-completion class).
     #[test]
     fn contract_verdict_separates_seam_from_stable_null_completion() {
         fn s(v: &[&str]) -> Vec<String> {

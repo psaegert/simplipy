@@ -823,7 +823,7 @@ mod aligned_pow_tests {
         let p = binary_fn("pow").unwrap();
         assert_eq!(p(f64::NEG_INFINITY, 2.0), f64::INFINITY);
         assert_eq!(p(f64::NEG_INFINITY, 3.0), f64::NEG_INFINITY);
-        // §9.4 magnitude-step at infinite exponents, including negative t:
+        // the magnitude step at infinite exponents, including negative t:
         assert_eq!(p(f64::NEG_INFINITY, f64::INFINITY), f64::INFINITY);
         assert_eq!(p(f64::NEG_INFINITY, f64::NEG_INFINITY), 0.0);
         assert_eq!(p(-2.0, f64::INFINITY), f64::INFINITY);

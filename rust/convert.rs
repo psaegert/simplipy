@@ -1101,7 +1101,7 @@ fn handle_pow(base: Ir, exponent: Ir, ops: &Operators) -> Result<Ir, String> {
             // a digit string (the huge power then died at the factorize gate and kept
             // binary pow anyway) -- the i128 parse error was PORT-MINTED, and it
             // raised on the engine's OWN rendered infix
-            // (`^(170141183460469231731687303715884105728)`, extreme-lane fuzz rows).
+            // (`^(170141183460469231731687303715884105728)`).
             let Ok(v) = tok.parse::<i128>() else {
                 return Ok(pow_keep(base, exponent));
             };
@@ -1241,8 +1241,8 @@ fn handle_pow(base: Ir, exponent: Ir, ops: &Operators) -> Result<Ir, String> {
                 } else {
                     // The legacy dead branch RAISED here (`int('2.0')`
                     // failure-parity) -- but the ENGINE'S OWN infix can render an
-                    // exponent as a float division (divisor-side literal spelling,
-                    // extreme-lane fuzz row 355), and the engine's own serialization
+                    // exponent as a float division (divisor-side literal spelling),
+                    // and the engine's own serialization
                     // must always re-parse. KEEP binary pow; the AC core reads the
                     // division exactly.
                     Ok(pow_keep(base, exponent))
@@ -1474,7 +1474,7 @@ pub fn parse(
     }
     // The tokenizer reads `inf`/`nan`/`1_000` as NAME tokens; refuse them HERE,
     // before `numbers_to_constant` (whose `float()` semantics WOULD read them) can
-    // silently absorb a reserved spelling into `<constant>`. Same ruling as the token-list
+    // silently absorb a reserved spelling into `<constant>`. Same rule as the token-list
     // boundary (`ensure_tokens_are_tokens`).
     if let Some(t) = parsed
         .iter()

@@ -13,7 +13,7 @@
 //! The core implements the contract semantics as a single engine line: numeric constant
 //! folding (incl. `1/0 -> float("inf")`, via the `numeric` module's f64 + libm evaluator),
 //! the corrected conversions, and atomic inf/nan tokens. Byte-exact reproduction of the
-//! historical dev_7-3 / v23.0-era behavior is served by installing `simplipy<=0.6.0`.
+//! historical dev_7-3 engine's behavior is served by installing `simplipy<=0.6.0`.
 use pyo3::exceptions::PyValueError;
 
 // See the `mimalloc` entry in Cargo.toml: glibc malloc grows RSS steadily under the miner's
@@ -1897,8 +1897,8 @@ impl PyEngine {
         .map_err(PyValueError::new_err)
     }
 
-    /// THE OVERLAP GATE'S UNDECIDED READING (`worker::variable_free_reading`, the
-    /// specification's 4.10): does the mint refuse the completion source `source` (over the
+    /// THE OVERLAP GATE'S UNDECIDED READING (`worker::variable_free_reading`, failing
+    /// closed): does the mint refuse the completion source `source` (over the
     /// mine's variables `var_names`) as one it cannot decide, under the mine's scan budget
     /// (`node_budget`; `None`: the process's)? The predicate the mint's scan reads, so the gate
     /// never demands a completion the mint is barred from minting.
@@ -2202,8 +2202,8 @@ fn miss_counters() -> (u64, u64, u64, u64) {
     )
 }
 
-/// FX-85's measurement counters of this thread since the last read, by name, and reset
-/// (`counters.rs`; built only with the `search-counters` feature).
+/// The search's and the certificates' measurement counters of this thread since the last read, by
+/// name, and reset (`counters.rs`; built only with the `search-counters` feature).
 #[cfg(feature = "search-counters")]
 #[pyfunction]
 fn search_counters() -> Vec<(String, u64)> {
@@ -2294,7 +2294,7 @@ type SortedBar = (bool, usize, Option<Vec<f64>>, Vec<Vec<f64>>, Vec<Vec<f64>>);
 /// over its slot sort's values (`sorts[i]` one of `?!$_`), and the probes that differ where an
 /// operation overflowed or underflowed returned for the judge to read by the true value. With
 /// `kinds`, a probe's two sides are read in kind (`battery::Agreement::Kind`, strict's (b)), else
-/// by F6.
+/// within 8 units in the last place (`battery::Agreement::F6`).
 #[pyfunction]
 #[pyo3(signature = (lhs, rhs, var_names, sorts, arity, *, kinds = false))]
 fn f64_bar_sorted(
@@ -2358,11 +2358,11 @@ fn zero_sign_bar_sorted(
         })
 }
 
-/// J-5'S READING as the contract judge reads it (`battery::answer_range_bar`), strict's alone: the
-/// first of the f64 bar's probes (each variable over its slot sort's values, `sorts[i]` one of
-/// `?!$_`) and, with `ladder`, the magnitude ladder's, where only the answer left float64's range,
-/// to +-inf, 0 or NaN, and its double is not its true value (the used variables' values), or
-/// `None`.
+/// THE READING OF AN ANSWER'S OWN RANGE EVENT as the contract judge reads it
+/// (`battery::answer_range_bar`), strict's alone: the first of the f64 bar's probes (each variable
+/// over its slot sort's values, `sorts[i]` one of `?!$_`) and, with `ladder`, the magnitude
+/// ladder's, where only the answer left float64's range, to +-inf, 0 or NaN, and its double is not
+/// its true value (the used variables' values), or `None`.
 #[pyfunction]
 #[pyo3(signature = (lhs, rhs, var_names, sorts, arity, *, ladder = false))]
 fn answer_range_bar(
@@ -2383,12 +2383,13 @@ fn answer_range_bar(
     })
 }
 
-/// RULING 48'S READING as the contract judge reads it (`battery::division_bar`), permissive's
-/// inclusion of float64: the first of the f64 bar's probes (each variable over its slot sort's
-/// values, `sorts[i]` one of `?!$_`) and, with `ladder`, the magnitude ladder's, where float64's
-/// sides agree, a side divides by an exact zero, and read with that division as no value
-/// (ruling 11) the left side has a value the right side does not agree with (the used variables'
-/// values), or `None`.
+/// THE DIVISION BY AN EXACT ZERO as the contract judge reads it (`battery::division_bar`),
+/// permissive's inclusion of float64 (a rule whose float64 truth rests on one is tier `strict`):
+/// the first of the f64 bar's probes (each variable over its slot sort's values, `sorts[i]` one of
+/// `?!$_`) and, with `ladder`, the magnitude ladder's, where float64's sides agree, a side divides
+/// by an exact zero, and read with that division as no value (a division by zero has no value) the
+/// left side has a value the right side does not agree with (the used variables' values), or
+/// `None`.
 #[pyfunction]
 #[pyo3(signature = (lhs, rhs, var_names, sorts, arity, *, ladder = false))]
 fn division_bar(
@@ -2428,10 +2429,10 @@ fn table_zero_sign_refusal(
         .map(|e| e.name().to_string())
 }
 
-/// RULING 48 AT ONE POINT (`battery::division_refuses`): does float64 as permissive includes it,
-/// a division by an exact zero read as no value, refuse the sides `lhs` and `rhs` (compiled over
-/// one name list) at `env`? The contract judge's f64 lane reads it at every point it reads.
-/// `None` where a side has no f64 kernel.
+/// A DIVISION BY AN EXACT ZERO AT ONE POINT (`battery::division_refuses`): does float64 as
+/// permissive includes it, a division by an exact zero read as no value, refuse the sides `lhs` and
+/// `rhs` (compiled over one name list) at `env`? The contract judge's f64 lane reads it at every
+/// point it reads. `None` where a side has no f64 kernel.
 #[pyfunction]
 fn table_division_refuses(
     lhs: PyRef<'_, PyTableExpr>,
@@ -2549,9 +2550,8 @@ fn nonconstant_entire(
     })
 }
 
-/// PERMISSIVE'S OWN SIMPLIFICATIONS (the specification's 4.9), as the core names them
-/// (`ac::expr::Permissive`): every step `permissive` takes that the sound modes refuse is one of
-/// these.
+/// PERMISSIVE'S OWN SIMPLIFICATIONS, as the core names them (`ac::expr::Permissive`): every step
+/// `permissive` takes that the sound modes refuse is one of these.
 #[pyfunction]
 fn permissive_simplifications() -> Vec<&'static str> {
     crate::ac::expr::Permissive::ALL
@@ -2561,7 +2561,7 @@ fn permissive_simplifications() -> Vec<&'static str> {
 }
 
 /// THE SCHEMAS OF PERMISSIVE'S NAMED STEPS (`named_steps::schemas`): `(name, [(lhs, rhs)])` for
-/// every entry of `ac::expr::Permissive`, in the specification's order, an entry that is a
+/// every entry of `ac::expr::Permissive`, in its declared order, an entry that is a
 /// reading with none. The judge rewrites a rule's two sides by them and records the names.
 #[pyfunction]
 #[allow(clippy::type_complexity)]
@@ -2582,7 +2582,7 @@ fn laws() -> Vec<(&'static str, &'static str)> {
         .collect()
 }
 
-/// EVIDENCE (policy 4.1): is `tokens` finite on a set of positive measure of its variables AND
+/// EVIDENCE: is `tokens` finite on a set of positive measure of its variables AND
 /// its `<constant>`s (each constant its own dimension), in the mode's values -- float64's with
 /// `f64`, else the reals', every point a cell holds read by THE TABLE? `None`: undecided (no
 /// evidence, fail closed).
@@ -2599,7 +2599,7 @@ fn table_evidence(
     })
 }
 
-/// EVIDENCE IN A MODE (policy 4.1, `interval::evidence_in`): float64's for `f64`; for
+/// EVIDENCE IN A MODE (`interval::evidence_in`): float64's for `f64`; for
 /// `permissive`, which includes f64, float64's or the reals'. `None`: undecided (no evidence,
 /// fail closed).
 #[pyfunction]
@@ -2616,13 +2616,13 @@ fn table_mode_evidence(
     }))
 }
 
-/// PERMISSIVE'S READING AT FLOAT RESOLUTION (P3) of `lhs` against `rhs` at one point, each of
-/// `names` bound to the table value its spec in `values` gives (`interval::float_resolution`):
+/// PERMISSIVE'S READING AT FLOAT RESOLUTION of `lhs` against `rhs` at one point, each of `names`
+/// bound to the table value its spec in `values` gives (`interval::float_resolution`):
 /// `("agree", nan, nan)` or `("differ", nan, nan)` from a rigorous enclosure of both sides at the
-/// point, `("doubles", a, b)` the doubles nearest to the two sides read at the precision the
-/// point demands, or `None` where nothing was read. Running out of precision never reads as
-/// equality. With `enclosure_only`, the enclosure's verdict alone
-/// (`interval::float_resolution_enclosed`), `None` where it cannot tell.
+/// point, `("doubles", a, b)` the doubles nearest to the two sides read at the precision the point
+/// demands, or `None` where nothing was read. Running out of precision never reads as equality.
+/// With `enclosure_only`, the enclosure's verdict alone (`interval::float_resolution_enclosed`),
+/// `None` where it cannot tell.
 #[pyfunction]
 #[pyo3(signature = (lhs, rhs, names, values, arity, *, enclosure_only = false))]
 fn table_float_resolution(
@@ -2653,7 +2653,7 @@ fn table_float_resolution(
     }
 }
 
-/// ELIGIBILITY (the specification's 3.2): does `tokens`, its `<constant>`s bound to `params`, owe
+/// ELIGIBILITY: does `tokens`, its `<constant>`s bound to `params`, owe
 /// a witness there, being finite on a set of positive measure of its variables, in the reals'
 /// values or with `f64` in float64's? The one evidence function decides it at the tuple
 /// (`interval::owes_at`); where it cannot, a witness is owed.
@@ -2942,7 +2942,7 @@ impl PyTableExpr {
 
     /// The REAL value at `env` and `dps` in the float-resolution reading (a saturation inside
     /// the boundary band reads as the working float's value there): a value to round to a
-    /// double (P3), never one to compare exactly. `None` where it has none at this precision.
+    /// double, never one to compare exactly. `None` where it has none at this precision.
     fn eval_float_resolution(
         &self,
         py: Python<'_>,
@@ -3040,14 +3040,14 @@ fn table_compare_classes(left: &str, right: &str) -> Option<&'static str> {
     table::compare_classes(left, right).map(|c| c.name())
 }
 
-/// THE TABLE's f64 agreement of two doubles (F6): `eq`, `EXT`, `SHRINK`, `INF-CHANGE` or
+/// THE TABLE's f64 agreement of two doubles: `eq`, `EXT`, `SHRINK`, `INF-CHANGE` or
 /// `REAL-CHANGE`.
 #[pyfunction]
 fn table_f64_agree(a: f64, b: f64) -> &'static str {
     table::f64_agree(a, b).name()
 }
 
-/// THE TABLE's f64 agreement of a fully numeric rewrite (F8): the same double, the sign of a zero
+/// THE TABLE's f64 agreement of a fully numeric rewrite: the same double, the sign of a zero
 /// included, both NaN agreeing (`table::f64_same`).
 #[pyfunction]
 fn table_f64_same(a: f64, b: f64) -> bool {

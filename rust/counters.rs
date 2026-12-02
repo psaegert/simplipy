@@ -1,5 +1,5 @@
-//! FX-85 MEASUREMENT COUNTERS: what one simplify call spends in the search and in the
-//! certificates, by name, read and reset by `_core.search_counters()`.
+//! MEASUREMENT COUNTERS: what one simplify call spends in the search and in the certificates, by
+//! name, read and reset by `_core.search_counters()`.
 //!
 //! Compiled only with the `search-counters` feature, which no default, test or wheel build
 //! enables: without it every [`count!`](crate::count) site expands to `()` and nothing here
@@ -200,8 +200,10 @@ macro_rules! count {
     };
 }
 
-/// Is the FX-85 piece `name` switched off for measurement (`FX85_OFF=rootn,c1,c2,c3`)? Read once per
-/// process; feature `search-counters` only.
+/// Is the speed-up `name` switched off for measurement (`FX85_OFF=rootn,c1,c2,c3`)? The names are
+/// the pieces that make canonicalizing high-dimensional sums of products fast (the search's
+/// incremental sums, the certificates' probe cells, memos and caches). Read once per process;
+/// feature `search-counters` only.
 #[cfg(feature = "search-counters")]
 pub fn off(name: &str) -> bool {
     static OFF: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
@@ -214,8 +216,8 @@ pub fn off(name: &str) -> bool {
     .any(|s| s == name)
 }
 
-/// `fx85_off!(name)`: is the FX-85 piece `name` switched off for measurement? Always `false`
-/// without the feature `search-counters`.
+/// `fx85_off!(name)`: is the speed-up `name` switched off for measurement (`counters::off`)?
+/// Always `false` without the feature `search-counters`.
 #[cfg(feature = "search-counters")]
 #[macro_export]
 macro_rules! fx85_off {
@@ -224,7 +226,7 @@ macro_rules! fx85_off {
     };
 }
 
-/// `fx85_off!(name)`: is the FX-85 piece `name` switched off for measurement? Always `false`
+/// `fx85_off!(name)`: is the speed-up `name` switched off for measurement? Always `false`
 /// without the feature `search-counters`.
 #[cfg(not(feature = "search-counters"))]
 #[macro_export]

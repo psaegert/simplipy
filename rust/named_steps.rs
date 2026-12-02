@@ -1,4 +1,4 @@
-//! THE SCHEMAS OF PERMISSIVE'S NAMED STEPS (the specification's 4.9), for the judge. `permissive`
+//! THE SCHEMAS OF PERMISSIVE'S NAMED STEPS (its own simplifications), for the judge. `permissive`
 //! takes some steps the sound modes refuse inside its constructors, not as rules
 //! (`ac::expr::Permissive`), so a rule that is an instance of one is judged by the step's name:
 //! the judge rewrites both of its sides by the schemas below, reads the rewritten rule by

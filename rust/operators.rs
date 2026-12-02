@@ -145,11 +145,11 @@ pub struct Operators {
     /// `realization_to_operator`: the inverse, built in config order so a (here
     /// absent) realization collision would resolve last-wins exactly as Python's dict comprehension.
     pub realization_to_operator: FxHashMap<String, String>,
-    /// The config's DEFINED FUNCTIONS (`crate::defined`, ruling 40): read and written by the
-    /// readers and printers like declared functions ([`Operators::syntax_arity`], and the
-    /// infix tables above), expanded into their definitions before the canonical state and
-    /// evaluation see them, and absent from [`Operators::arity`], so nothing that reads the
-    /// config's operators (the kernel, the measure, the miner) meets them.
+    /// The config's DEFINED FUNCTIONS (`crate::defined`; the config is a floor for what the engine
+    /// supports): read and written by the readers and printers like declared functions
+    /// ([`Operators::syntax_arity`], and the infix tables above), expanded into their definitions
+    /// before the canonical state and evaluation see them, and absent from [`Operators::arity`], so
+    /// nothing that reads the config's operators (the kernel, the measure, the miner) meets them.
     pub defined: crate::defined::DefinedTable,
     /// `family:` of every operator that declares one (`OperatorSpec::family`).
     pub family: FxHashMap<String, String>,

@@ -941,11 +941,11 @@ pub(crate) fn collapse_spans(
     (i == source.len()).then_some(spans)
 }
 
-/// THE WITNESS OF A CONSTANT COLLAPSE (the specification's 3.2): where a candidate is its source
-/// with variable-free subtrees that hold a `<constant>` each replaced by a `<constant>`
-/// (`collapse_spans`), the subtrees' own values at the source's constants are a witness.
-/// `atan2(x0, atan(C)) -> atan2(x0, C)` has the witness `atan(c)`, which at c = -0.0 is the -0.0
-/// no search from a random start reaches. The fit reads it before it searches.
+/// THE WITNESS OF A CONSTANT COLLAPSE: where a candidate is its source with variable-free subtrees
+/// that hold a `<constant>` each replaced by a `<constant>` (`collapse_spans`), the subtrees' own
+/// values at the source's constants are a witness. `atan2(x0, atan(C)) -> atan2(x0, C)` has the
+/// witness `atan(c)`, which at c = -0.0 is the -0.0 no search from a random start reaches. The fit
+/// reads it before it searches.
 pub(crate) struct CollapseWitness {
     /// Per candidate `<constant>`, in order: the source subtree's tape and the index of its first
     /// constant among the source's.

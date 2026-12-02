@@ -135,19 +135,19 @@ fn source_const_magnitudes(
     out
 }
 
-/// §5 DIRAC REFUTER for a LITERAL target. Refuter ONLY: it can subtract a rule, never license
+/// DIRAC REFUTER for a LITERAL target. Refuter ONLY: it can subtract a rule, never license
 /// one, so it is sound by construction and unsound only if read as a certificate.
 ///
-/// WHY IT EXISTS. A variable-free `<constant>`-bearing source is quantified over its constants
-/// (the specification's 3.2): at every constant where the source is FINITE the target must agree,
-/// in the mode's values and by the mode's agreement, and at one where it is not, nothing is owed.
-/// The interval classifier answers a MEASURE question
-/// ("what is the value class almost everywhere?") and the all-constant short-circuit then
-/// republished that answer as an ATTAINABILITY claim ("the source is nan, full stop"). Measured
-/// consequences of that republication: `pow (-1) <constant> -> nan` (false at every integer C,
-/// where the source is +-1) and the IEEE absorption pairs `pow <constant> acos np.e -> nan`
-/// (false at C=1, since pow(1, nan) = 1) and `pow acos np.e <constant> -> nan` (false at C=0,
-/// since pow(nan, 0) = 1) -- 22 of which shipped in the queued production artifact.
+/// WHY IT EXISTS. A variable-free `<constant>`-bearing source is quantified over its constants (a
+/// constant owes a value only where its expression is finite): at every constant where the source
+/// is FINITE the target must agree, in the mode's values and by the mode's agreement, and at one
+/// where it is not, nothing is owed. The interval classifier answers a MEASURE question ("what is
+/// the value class almost everywhere?") and the all-constant short-circuit then republished that
+/// answer as an ATTAINABILITY claim ("the source is nan, full stop"). Measured consequences of that
+/// republication: `pow (-1) <constant> -> nan` (false at every integer C, where the source is +-1)
+/// and the IEEE absorption pairs `pow <constant> acos np.e -> nan` (false at C=1, since pow(1, nan)
+/// = 1) and `pow acos np.e <constant> -> nan` (false at C=0, since pow(nan, 0) = 1) -- 22 of which
+/// shipped in the queued production artifact.
 ///
 /// A measure abstraction over C subset of R provably cannot express "C is an integer", so this
 /// question does not belong to the interval layer at all: it belongs to the EXACT-POINT layer.
@@ -156,10 +156,10 @@ fn source_const_magnitudes(
 /// constants, it routes an existing question to the instrument that can decide it.
 ///
 /// SCOPE, deliberately narrow: LITERAL targets only. A `<constant>` target is NOT judged here.
-/// Under a strict §5 reading `inv <constant> -> <constant>` would die at the witness C = 0
-/// (inv(0) = +inf under the ratified one-zero convention, and +inf is DEFINED), taking the whole
-/// ratified `inv`/`log`/`atanh <constant>` family with it. Whether the constant axis inherits
-/// §9.8.3's data-null tolerance is an owner ratification, not a decision for this function.
+/// Under a strict reading `inv <constant> -> <constant>` would die at the witness C = 0
+/// (inv(0) = +inf under the one-zero convention, and +inf is DEFINED), taking the whole
+/// `inv`/`log`/`atanh <constant>` family with it. Whether the constant axis inherits the data's
+/// null-set tolerance is not a decision for this function.
 /// The exact mathematical inverse of each LIVE unary operator, BY NAME. Used only to widen the
 /// Dirac refuter's witness set; the engine already implements every one of these, so this is a
 /// name mapping and not new numerics. The retired hyper-operator ring (`mult3`, `div4`, `pow2`,
@@ -469,12 +469,13 @@ fn dirac_refutes_literal(
             }
         }
         // The source's value at the witness in the mode's values: f64's fold (the engine's own
-        // kernels), permissive's the reals' value as its nearest double (P3); `None` (unfoldable,
+        // kernels), permissive's the reals' value as its nearest double; `None` (unfoldable,
         // unreadable) is no evidence.
         let Some(got) = constant_value(&toks, ops, mode) else {
             continue;
         };
-        // Owed only where the source is finite there (3.2), and by the mode's agreement (F6, P3).
+        // Owed only where the source is finite there, and by the mode's agreement (within 8 units
+        // in the last place: float64's in f64, the reals' at float resolution in permissive).
         // f64's second reading (`battery::kind_holds`) passes two finite values where the reals
         // give the source a value at the witness (the target is a literal) and agree there.
         let second = || {
@@ -1387,7 +1388,7 @@ fn candidate_matches(
         // The domain gate needs `c` to bind the candidate's `<constant>` leaves.
         // The source's range events on this instance (f64 only; see `f64_range_rescue`).
         let ev_src = src_events.get(inst).and_then(|e| e.as_deref());
-        // NOTHING IS OWED WHERE THE SOURCE IS NOT FINITE ON A SET OF POSITIVE MEASURE (3.2): an
+        // NOTHING IS OWED WHERE THE SOURCE IS NOT FINITE ON A SET OF POSITIVE MEASURE: an
         // instance of the source's constants at which no row is finite (`pow(0, C)` at C < 0,
         // +inf everywhere), or at which the source is finite on a null set alone (`owed_at`:
         // `log(pow(C, x))` at C < 0, finite at the even integers), binds nothing, as a vacuous
@@ -1402,17 +1403,16 @@ fn candidate_matches(
             //
             // - f64 (no rescue): the deployed evaluator's values decide, read by strict's row
             //   agreement (`strict_rows_agree`, `battery::strict_row_agrees`): both sides of the
-            //   same kind, and within F6 or the mine's tolerances, past which a difference is
-            //   refused here (an identity whose rounding a function magnifies past them stays
-            //   permissive's; the judge decides what the tolerances pass). A fully numeric
-            //   source is read by the ground evaluator: `sin(np.pi) -> 0` holds (the reals
+            //   same kind, and within 8 units in the last place or the mine's tolerances, past
+            //   which a difference is refused here (an identity whose rounding a function magnifies
+            //   past them stays permissive's; the judge decides what the tolerances pass). A fully
+            //   numeric source is read by the ground evaluator: `sin(np.pi) -> 0` holds (the reals
             //   give both sides 0, float64's 1.2e-16 and 0 are both finite), `sin(np.pi) -> 0.1`
-            //   does not. At a row where an operation
-            //   of either side overflows or underflows, the true value is accepted beside the
-            //   evaluator's (the f64 range standard, `f64_range_rescue`), every other row read
-            //   by the same row agreement: `rootn(exp(x), 2) -> exp(x/2)` and `log(exp(x)) -> x`
-            //   certify past exp's overflow, `atanh(tanh(x)) -> x` does not (tanh saturates in
-            //   range: +inf against x).
+            //   does not. At a row where an operation of either side overflows or underflows, the
+            //   true value is accepted beside the evaluator's (the f64 range standard,
+            //   `f64_range_rescue`), every other row read by the same row agreement:
+            //   `rootn(exp(x), 2) -> exp(x/2)` and `log(exp(x)) -> x` certify past exp's overflow,
+            //   `atanh(tanh(x)) -> x` does not (tanh saturates in range: +inf against x).
             // - permissive (rescue): A CONST-FREE PAIR AGREES RELATIVELY, `|s - c| <= rtol*|c|`,
             //   so zero agrees only with zero: a band would let any value smaller than it equal
             //   0 (`exp(sinh(-5)) -> 0` is false by 5.9e-33). f64 is a PRE-FILTER, and a
@@ -1692,7 +1692,7 @@ fn candidate_matches(
     //    C*exp(x)` at C = 0 has the witness 0 in the reals, where float64's 0*exp(838) is NaN):
     //    there an unfitted instance binds nothing, and the judge decides it. A binding instance
     //    must agree at the contract points. Scoped to single-constant sources -- multi-constant
-    //    shapes have no ratified special-constant semantics beyond one constant.
+    //    shapes have no defined special-constant semantics beyond one constant.
     //    A constant collapse (`fit::collapse_spans`) is left out, as the judge reads it: its
     //    witness is the replaced parts' own values, where they are finite the two sides are one
     //    function, and a constant at which a part has none is no member of the family. Read at a
@@ -1769,8 +1769,8 @@ fn candidate_matches(
 }
 
 /// THE MODE A PAIR IS MINTED FOR, which the mint's numeric acceptance reads:
-/// - `f64` reads the deployed evaluator's values, agreeing at float resolution (F6, 8 units in
-///   the last place) under the range standard;
+/// - `f64` reads the deployed evaluator's values, agreeing at float resolution (8 units in the
+///   last place) under the range standard;
 /// - `permissive` pre-filters in f64 and re-judges a near miss by the table
 ///   (`hiprec::rescue`); it owes no clause (b) (its criterion is agreement alone) and
 ///   collapses a constant without evidence. Permissive includes f64: a pair f64's lane
@@ -1958,7 +1958,7 @@ fn source_instances(
     out
 }
 
-/// THE SPECIFICATION'S 3.2 ELIGIBILITY at one instance of a source's constants (`params`): is a
+/// THE ELIGIBILITY at one instance of a source's constants (`params`): is a
 /// witness owed there -- the source finite on a set of positive measure of its variables, in the
 /// mode's values? Nothing else is asked of an instance: one that owes nothing binds nothing,
 /// whatever its rows hold. The one evidence function decides it at the tuple
@@ -1988,10 +1988,10 @@ fn owed_at(
 /// REACHABILITY gate reads (the finite values the source owes over its constants must be
 /// reachable by the candidate over its own, `interval::reaches_finite_of`); `None` for a source
 /// with a variable (the class the interval engine is validated on is the variable-free one) and
-/// where the layer cannot enclose it. `undecided` is the specification's 4.10 for such a source:
+/// where the layer cannot enclose it. `undecided` flags such a source, which the mint cannot judge:
 /// variable-free, no value set, and a head whose arm may refuse (`interval::holds_partial_head`),
-/// so its reachability and class gates cannot run and the mint refuses every candidate of it,
-/// fail closed (`SourceCtx::blind`, counted in `MINT_UNDECIDED`). The one definition: the mint
+/// so its reachability and class gates cannot run and the mint refuses every candidate of it, fail
+/// closed (`SourceCtx::blind`, counted in `MINT_UNDECIDED`). The one definition: the mint
 /// reads it per source, and the overlap gate reads it for a completion's source
 /// (`Engine::mint_undecided`), so a completion the mint cannot decide is left undecided there
 /// and never demanded. `besselj(<constant>, acos(0)) -> <constant>` holds, and the layer
@@ -2011,9 +2011,9 @@ pub fn variable_free_reading(
     (reach, undecided)
 }
 
-/// The sources the mint could not judge and refused, fail closed (the specification's 4.10): a
-/// source with evidence whose rows fall short of the evidence floor and cannot be topped up from
-/// a certified cell (`evidence_rows`), and a variable-free source the interval layer cannot read
+/// The sources the mint could not judge and refused, fail closed: a source with evidence whose rows
+/// fall short of the evidence floor and cannot be topped up from a certified cell
+/// (`evidence_rows`), and a variable-free source the interval layer cannot read
 /// (`SourceCtx::blind`). Counted, never read as a judgment; the mine records the count.
 pub static MINT_UNDECIDED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -2068,7 +2068,7 @@ fn evidence_rows(
     // source without it over its variables and constants, in the mode's values, holds no witness
     // in any instance. A variable-free source of constants reads the collapse licence, the same
     // function in the mode (`interval::collapse_licence`: permissive collapses a constant
-    // without evidence, its named simplification, 4.9).
+    // without evidence, one of its own named simplifications).
     let constants_only =
         !source.iter().any(|t| var_names.contains(t)) && source.iter().any(|t| t == "<constant>");
     let licensed = if constants_only {
@@ -2360,8 +2360,8 @@ struct SourceCtx<'s> {
     /// Rows were appended, so a library candidate's cached values do not cover them.
     augmented: bool,
     y: Vec<(Vec<f64>, Vec<f64>)>,
-    /// Per instance of `y`, whether a witness is owed there (`owed_at`): the specification's 3.2
-    /// eligibility, the judge's own certificate.
+    /// Per instance of `y`, whether a witness is owed there (`owed_at`): the source finite on a
+    /// set of positive measure at that instance, the judge's own certificate.
     owed: Vec<bool>,
     /// Per special source constant (`battery::SPECIAL_CONSTS`) of a single-constant source,
     /// whether a witness is owed there; empty for any other source.
@@ -2518,9 +2518,9 @@ impl<'s> SourceCtx<'s> {
 /// `battery::f64_magnitudes_mint`; a zero's sign is strict's alone, `battery::f64_bar_mint`) and
 /// the pole entry does not refuse it (`refusals::pole_refusal`) -- what f64's own acceptance
 /// applies to every pick (`engine::miner::Acceptor::license`) -- and float64 so read with a
-/// division by an exact zero as no value (ruling 48, `battery::division_bar`) does not refuse it
-/// either: `exp(-inf/x) -> 0^(1/x)` is +inf against no value at x = -1. The refusal's name, as
-/// f64's acceptance names it, or `None`.
+/// division by an exact zero as no value (`battery::division_bar`: a rule whose float64 truth rests
+/// on one is tier `strict`) does not refuse it either: `exp(-inf/x) -> 0^(1/x)` is +inf against no
+/// value at x = -1. The refusal's name, as f64's acceptance names it, or `None`.
 fn f64_refusal(
     source: &[String],
     target: &[String],
@@ -2585,7 +2585,7 @@ fn same_bits(a: &[f64], b: &[f64]) -> bool {
 /// mode's own check refuses. A pair is certified where the mode's own check certifies it, or
 /// where f64's lane does and f64's own acceptance takes it (`f64_refusal`): permissive serves
 /// every rule f64 holds as permissive reads float64 (one zero, and no value for a division by an
-/// exact zero: ruling 48). `ceil(abs(cos(x)))`'s collapse to 1 is refused in the reals (0 at
+/// exact zero). `ceil(abs(cos(x)))`'s collapse to 1 is refused in the reals (0 at
 /// pi/2) and certified in float64, where `cos(asin(1.0))` is 6.1e-17.
 struct Lanes<'s> {
     lane: Lane,
@@ -2830,7 +2830,7 @@ fn certify_candidate(
     if sc.blind {
         return Err(("blind", Vec::new()));
     }
-    // A collapse to a bare `<constant>` owes a witness only where the source is finite (3.2):
+    // A collapse to a bare `<constant>` owes a witness only where the source is finite:
     // it need not reach the source's infinities (`pow(0, C)` is +inf on C < 0), and the
     // collapse licence below decides it.
     let collapse = sc.n_const > 0
@@ -2984,7 +2984,7 @@ fn certify_candidate(
     // `pow 0 <constant>` collapse; `pow (-1) <constant>`, finite only at the integers, does
     // not. The engine's fold (`engine/ac.rs::ac_fold`) reads the same function, so what the
     // mint would collapse the engine already does, and the mine never writes it. A literal
-    // target owes the source's value where the source is finite and nothing elsewhere (3.2):
+    // target owes the source's value where the source is finite and nothing elsewhere:
     // the reach of the finite part above, the rows, the special constants and the Dirac
     // refuter decide it, and the source's value CLASS beyond its finite part is no obligation.
     let var_free = !source.iter().any(|t| var_names.contains(t));
@@ -3457,9 +3457,10 @@ pub fn x_columns(x_flat: &[f64], n_rows: usize, n_vars: usize) -> Result<Vec<Vec
 mod tests {
     use super::*;
 
-    /// Strict's row check reads kinds and the mine's tolerances beside F6: a rounding past 8 units
-    /// passes (sin(0 + pi) is 1.2e-16 against -0), a difference past the tolerances and a change
-    /// of kind do not, and a row where the source is undefined may be extended.
+    /// Strict's row check reads kinds and the mine's tolerances beside float64's agreement: a
+    /// rounding past 8 units passes (sin(0 + pi) is 1.2e-16 against -0), a difference past the
+    /// tolerances and a change of kind do not, and a row where the source is undefined may be
+    /// extended.
     #[test]
     fn strict_rows_read_kinds_within_the_tolerances() {
         let (rtol, atol) = (1e-11, 1e-12);
@@ -3502,7 +3503,7 @@ mod tests {
         ));
         assert!(!strict_rows_agree(&[1.0], &[f64::NAN], rtol, atol, valued));
         // strict's second reading holds a row only where the reals give both sides a value; at
-        // any other row the two agree as F6 asks
+        // any other row the two agree within 8 units in the last place
         let unvalued = |_: usize| Some(false);
         let unread = |_: usize| None;
         assert!(!strict_rows_agree(
@@ -4239,9 +4240,9 @@ mod tests {
         assert_eq!(b, vec![2.999_999_7]);
     }
 
-    /// The specification's 3.2 at an instance (`owed_at`): `log(C^x)` at C = -1.5 is finite at the
-    /// integers alone and owes nothing, in either mode's values; at C = 2.5 it is owed, and a
-    /// source without constants always is.
+    /// A constant owes a value only where its expression is finite, read at an instance
+    /// (`owed_at`): `log(C^x)` at C = -1.5 is finite at the integers alone and owes nothing, in
+    /// either mode's values; at C = 2.5 it is owed, and a source without constants always is.
     #[test]
     fn a_constant_finite_on_a_null_set_owes_nothing() {
         let Some(e) = crate::test_engine() else {
@@ -4330,10 +4331,10 @@ mod tests {
             );
             // 5. pow-of-cos in CONSTANT space: in float64 pow(cos c, inf) = 1 at c = 0 -- the
             //    special source-constant battery reaches what no random draw does. In the reals
-            //    pow(1, inf) has no value, so f64 owes F6 there (strict's second reading reads
-            //    kind only where the reals give both sides a value) and refuses 1 against 0;
-            //    nothing is owed in the reals at c = 0 and the left side is 0 wherever it has
-            //    one: permissive mints it, as its judge admits.
+            //    pow(1, inf) has no value, so f64 owes float64's agreement there (strict's second
+            //    reading reads kind only where the reals give both sides a value) and refuses 1
+            //    against 0; nothing is owed in the reals at c = 0 and the left side is 0 wherever
+            //    it has one: permissive mints it, as its judge admits.
             assert_eq!(
                 fr(&["pow", "cos", "<constant>", "float(\"inf\")"], &["0"]).is_some(),
                 !f64,
@@ -4399,7 +4400,7 @@ mod tests {
             7
         ));
         // (x+y)^3/(x+y)^2 -> x+y: the cancellation is spelled ONCE, cancels exactly at every
-        // precision, 0/0 = nan stably -- the ratified null-set-completion class stays.
+        // precision, 0/0 = nan stably -- the null-set-completion class stays.
         let stable = s(&[
             "/", "pow", "+", "x0", "x1", "3", "pow", "+", "x0", "x1", "2",
         ]);

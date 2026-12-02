@@ -288,25 +288,25 @@ fn ulp_at(x: f64) -> f64 {
 /// Row semantics at the special points, each mode on its own values, refusing only at a
 /// counterexample there.
 ///
-/// - **f64** reads float64's values at the points' doubles, as the judge's f64 lane does, and
-///   both of strict's readings there (`verify._contract.strict_reading`). A row where the two
-///   sides agree by the mint's row agreement (`strict_row_agrees`: F6, or both finite within the
-///   tolerances where the reals give both sides a value) passes. Where an operation of either
-///   side overflowed or underflowed (`events`),
-///   the true value at the doubles is accepted (the range standard, `hiprec::range_rescue`; a row
-///   the table cannot read passes, as the judge skips it). The left side without a value against
-///   a value is an extension at a point, measured by the domain gate, and passes. Two finite
-///   values that differ pass where the reals give both sides a value at the doubles and agree at
-///   the point, which a point can read and a row cannot (strict's second reading, `kind_holds`:
-///   `pow(sin(x), inf) -> 0` at pi/2's double, 1 against 0, where the reals' left side is 0).
-///   Any other disagreement refuses.
-/// - **permissive** reads the reals' values at the points themselves (pi/2 is pi/2), each side
-///   as the double nearest to it (P3, `point_doubles`), at every point, as the judge's permissive
-///   lane does: float64 agreeing at a point is no reading of the reals there (`asin(1.0)` is
-///   pi/2 exactly, where `ceil(cos(asin(x)))` is 0 and float64 gives 1). The two doubles
-///   agreeing (F6; a fitted constant within its band) passes, and so does an extension (the left
-///   side without a value); anything else refuses: `ceil(asinh(cos(x))) -> ceil(cos(x))` is 0
-///   against -1 at x = pi, and `asin(1e-8) -> 1e-8` agrees. A point the table cannot read passes.
+/// - **f64** reads float64's values at the points' doubles, as the judge's f64 lane does, and both
+///   of strict's readings there (`verify._contract.strict_reading`). A row where the two sides
+///   agree by the mint's row agreement (`strict_row_agrees`: within 8 units in the last place, or
+///   both finite within the tolerances where the reals give both sides a value) passes. Where an
+///   operation of either side overflowed or underflowed (`events`), the true value at the doubles
+///   is accepted (the range standard, `hiprec::range_rescue`; a row the table cannot read passes,
+///   as the judge skips it). The left side without a value against a value is an extension at a
+///   point, measured by the domain gate, and passes. Two finite values that differ pass where the
+///   reals give both sides a value at the doubles and agree at the point, which a point can read
+///   and a row cannot (strict's second reading, `kind_holds`: `pow(sin(x), inf) -> 0` at pi/2's
+///   double, 1 against 0, where the reals' left side is 0). Any other disagreement refuses.
+/// - **permissive** reads the reals' values at the points themselves (pi/2 is pi/2), each side as
+///   the double nearest to it (`point_doubles`), at every point, as the judge's permissive lane
+///   does: float64 agreeing at a point is no reading of the reals there (`asin(1.0)` is pi/2
+///   exactly, where `ceil(cos(asin(x)))` is 0 and float64 gives 1). The two doubles agreeing
+///   (within 8 units in the last place; a fitted constant within its band) passes, and so does an
+///   extension (the left side without a value); anything else refuses:
+///   `ceil(asinh(cos(x))) -> ceil(cos(x))` is 0 against -1 at x = pi, and `asin(1e-8) -> 1e-8`
+///   agrees. A point the table cannot read passes.
 #[allow(clippy::too_many_arguments)]
 pub fn rows_consistent(
     y_src: &[f64],
@@ -333,8 +333,8 @@ pub fn rows_consistent(
             dep_realised(s, c, rtol, atol) == P::Eq
         }
     };
-    // the reals' reading at a point, each side as the double nearest to it (P3): a counterexample
-    // there, or none
+    // the reals' reading at a point, each side as the double nearest to it (float resolution): a
+    // counterexample there, or none
     let reals_refute = |r: usize| {
         use crate::interval::FloatReading;
         match point_reading(
@@ -409,10 +409,10 @@ pub fn rows_consistent(
 }
 
 /// Both sides' values in the reals at a battery point (`atoms`, read exactly: pi/2 is pi/2, each
-/// `<constant>` its double), as the doubles nearest to them -- permissive's reading of a value
-/// (P3, `interval::float_resolution`: a rigorous enclosure at the point, else the table's
-/// readings at the precision the point demands; running out of precision is no reading). The
-/// judge's permissive lane reads its points so (`_contract._float_resolution`).
+/// `<constant>` its double), as the doubles nearest to them -- permissive's reading of a value at
+/// float resolution (`interval::float_resolution`: a rigorous enclosure at the point, else the
+/// table's readings at the precision the point demands; running out of precision is no reading).
+/// The judge's permissive lane reads its points so (`_contract._float_resolution`).
 fn point_reading(
     source: &[String],
     src_params: &[f64],
@@ -642,13 +642,13 @@ pub const NEW_HEADS: [&str; 13] = [
     "besseli", "besselk",
 ];
 
-/// The operations whose float64 value reads a zero's sign, beyond carrying it (F7): a divisor
-/// (`1/(-0)` is -inf), `inv`, `pow` and `rootn` at an odd negative exponent (`pow(-0, -3)` and
+/// The operations whose float64 value reads a zero's sign, beyond carrying it: a divisor (`1/(-0)`
+/// is -inf), `inv`, `pow` and `rootn` at an odd negative exponent (`pow(-0, -3)` and
 /// `rootn(-0, -3)` are -inf), and `atan2` (`atan2(-0, -1)` is -pi, `atan2(0, -0)` is pi). Measured
 /// over every operator at +0 and -0 in each argument: the others carry the sign (`sin`, `*`,
-/// `floor`, ...) or ignore it (`log(-0)` is -inf as `log(+0)` is, `cos`, `exp`, `mod`, the
-/// Bessel functions). Strict's reading of a zero's sign (`zero_sign_event`) and the ground
-/// evaluator's (`table::Expr::reads_a_negative_zero`) read them.
+/// `floor`, ...) or ignore it (`log(-0)` is -inf as `log(+0)` is, `cos`, `exp`, `mod`, the Bessel
+/// functions). Strict's reading of a zero's sign (`zero_sign_event`) and the ground evaluator's
+/// (`table::Expr::reads_a_negative_zero`) read them.
 pub(crate) const ZERO_SIGN_READERS: [&str; 5] = ["/", "inv", "pow", "rootn", "atan2"];
 
 /// What strict reads of a zero's sign at one point (`zero_sign_event`).
@@ -657,9 +657,9 @@ pub enum ZeroSign {
     /// float64 gives the two sides zeros of opposite sign: `0*asin(x)` is -0 and `0*acos(x)` +0
     /// for x < 0
     Opposite,
-    /// float64's two sides are finite and differ (F6), and exactly one side's value turns on a
-    /// zero's sign (`table::Expr::turns_on_a_zero_sign`): `atan2(0*x, -1)` is -pi against pi
-    /// for x < 0, where the reals' one zero gives pi
+    /// float64's two sides are finite and differ (`table::f64_agree`), and exactly one side's value
+    /// turns on a zero's sign (`table::Expr::turns_on_a_zero_sign`): `atan2(0*x, -1)` is -pi
+    /// against pi for x < 0, where the reals' one zero gives pi
     Turns,
 }
 
@@ -673,17 +673,17 @@ impl ZeroSign {
     }
 }
 
-/// STRICT'S READING OF A ZERO'S SIGN AT ONE POINT, the core's one definition, which the judge's
-/// f64 lane (`verify._contract`), the zero-sign bar (`zero_sign_bar_sorted`) and the f64 mint
-/// read: float64's values of the sides `l` and `r` (compiled over one name list) at `env` are
-/// zeros of opposite sign (`ZeroSign::Opposite`), or finite values that differ (F6) where exactly
-/// one side's value turns on a zero's sign (`ZeroSign::Turns`). The second is read only where F6
-/// fails: where the two sides agree, a zero's sign one side reads is no change float64 can see
-/// (`inv(0*x) -> inf/x`). `None` where neither holds, where a side cannot be evaluated, and where
-/// an operation of either side overflowed or underflowed: there the range standard reads the true
-/// value, which carries no zero's sign (`erf(x) - 1` against `-erfc(x)` past x = 27.3, where
-/// `erfc` underflows to 0). A strict rule's sides show an event only on a null set
-/// (`zero_sign_isolated`).
+/// STRICT'S READING OF A ZERO'S SIGN AT ONE POINT, the core's one definition, which the judge's f64
+/// lane (`verify._contract`), the zero-sign bar (`zero_sign_bar_sorted`) and the f64 mint read:
+/// float64's values of the sides `l` and `r` (compiled over one name list) at `env` are zeros of
+/// opposite sign (`ZeroSign::Opposite`), or finite values that differ (`table::f64_agree`) where
+/// exactly one side's value turns on a zero's sign (`ZeroSign::Turns`). The second is read only
+/// where that agreement fails: where the two sides agree, a zero's sign one side reads is no change
+/// float64 can see (`inv(0*x) -> inf/x`). `None` where neither holds, where a side cannot be
+/// evaluated, and where an operation of either side overflowed or underflowed: there the range
+/// standard reads the true value, which carries no zero's sign (`erf(x) - 1` against `-erfc(x)`
+/// past x = 27.3, where `erfc` underflows to 0). A strict rule's sides show an event only on a null
+/// set (`zero_sign_isolated`).
 pub fn zero_sign_event(
     l: &crate::table::Expr,
     r: &crate::table::Expr,
@@ -707,12 +707,12 @@ pub fn zero_sign_event(
     None
 }
 
-/// Is the zero-sign `event` at `env` ISOLATED, on a null set (ruling 15's measure for float64)?
-/// It is where, along some coordinate of `along`, the neighbouring doubles on both sides show no
-/// such event: `log(exp(x)) -> x` at x = -0, where the left side is +0, and at the neighbours
-/// 5e-324 and -5e-324 neither side is a zero. Only a data variable or a fitted constant guards a
-/// null set: a slot that matches any subexpression (`_`, `!`) can bind one that is a zero of
-/// either sign on a region (`ceil(x1)` is -0 on (-1, 0)), so the caller names none of them in
+/// Is the zero-sign `event` at `env` ISOLATED, on a null set (measure for float64 is taken on the
+/// real cells)? It is where, along some coordinate of `along`, the neighbouring doubles on both
+/// sides show no such event: `log(exp(x)) -> x` at x = -0, where the left side is +0, and at the
+/// neighbours 5e-324 and -5e-324 neither side is a zero. Only a data variable or a fitted constant
+/// guards a null set: a slot that matches any subexpression (`_`, `!`) can bind one that is a zero
+/// of either sign on a region (`ceil(x1)` is -0 on (-1, 0)), so the caller names none of them in
 /// `along`.
 pub fn zero_sign_isolated(
     l: &crate::table::Expr,
@@ -745,14 +745,14 @@ fn isolated_along(env: &[f64], along: &[usize], shown: impl Fn(&[f64]) -> bool) 
 }
 
 /// A WHOLE ANSWER'S READING OF A ZERO'S SIGN, IN ITS CONTEXT: does float64's value of the answer
-/// `r` differ from the input `l`'s (F6) at `env`, an infinity included, where exactly one side's
-/// value turns on a zero's sign (`table::Expr::turns_on_a_zero_sign`)? An engine step is held at
-/// its own points, and in its context only to a zero's sign, which the engine keeps under an
-/// operation that reads it (F7): `1/(0*sinh(x))` is -inf against `1/0`'s +inf for x < 0. Any
-/// other difference of the two is float64's rounding of a step's input, magnified by an
-/// operation around the step (`1/log(exp(x))` is +inf against `1/x` at x = 1e-17). The answer's
-/// root is no reader, so two zeros of opposite sign are one value there. No event where an
-/// operation of either side overflowed or underflowed, as in `zero_sign_event`.
+/// `r` differ from the input `l`'s (`table::f64_agree`) at `env`, an infinity included, where
+/// exactly one side's value turns on a zero's sign (`table::Expr::turns_on_a_zero_sign`)? An engine
+/// step is held at its own points, and in its context only to a zero's sign, which the engine keeps
+/// under an operation that reads it: `1/(0*sinh(x))` is -inf against `1/0`'s +inf for x < 0. Any
+/// other difference of the two is float64's rounding of a step's input, magnified by an operation
+/// around the step (`1/log(exp(x))` is +inf against `1/x` at x = 1e-17). The answer's root is no
+/// reader, so two zeros of opposite sign are one value there. No event where an operation of either
+/// side overflowed or underflowed, as in `zero_sign_event`.
 pub fn answer_turns_on_a_zero_sign(
     l: &crate::table::Expr,
     r: &crate::table::Expr,
@@ -790,16 +790,16 @@ pub fn zero_sign_refusal(
     (!zero_sign_isolated(l, r, env, along, event)).then_some(event)
 }
 
-/// STRICT'S READING OF A POLE'S SIGN AT ONE POINT, the core's one definition, which the judge's
-/// f64 lane (`verify._contract`) and the deployed bar (`deployed_exact_over`) read: float64's
-/// values of the sides `l` and `r` at `env` differ (F6), no operation of either side overflowed or
-/// underflowed (where the range standard reads the true value), and they agree once the zeros
-/// one side's operations read as poles are read with the other sign
+/// STRICT'S READING OF A POLE'S SIGN AT ONE POINT, the core's one definition, which the judge's f64
+/// lane (`verify._contract`) and the deployed bar (`deployed_exact_over`) read: float64's values of
+/// the sides `l` and `r` at `env` differ (`table::f64_agree`), no operation of either side
+/// overflowed or underflowed (where the range standard reads the true value), and they agree once
+/// the zeros one side's operations read as poles are read with the other sign
 /// (`table::Expr::pole_flipped_f64`). `-1/(x - 3)` is -inf and `1/(3 - x)` +inf at x = 3, and so
-/// are `atan(-1/(x - 3))`'s -pi/2 and `atan(1/(3 - x))`'s pi/2. Strict does not promise the sign
-/// of an infinity at an isolated pole: such a point agrees where it is isolated
-/// (`pole_sign_reading`), as two zeros of opposite sign do. A change of kind (an infinity
-/// against a finite value or NaN) is no such event.
+/// are `atan(-1/(x - 3))`'s -pi/2 and `atan(1/(3 - x))`'s pi/2. Strict does not promise the sign of
+/// an infinity at an isolated pole: such a point agrees where it is isolated (`pole_sign_reading`),
+/// as two zeros of opposite sign do. A change of kind (an infinity against a finite value or NaN)
+/// is no such event.
 pub fn pole_sign_event(l: &crate::table::Expr, r: &crate::table::Expr, env: &[f64]) -> bool {
     let (Some((a, a_in)), Some((b, b_in))) = (l.eval_f64(env), r.eval_f64(env)) else {
         return false;
@@ -914,14 +914,15 @@ pub enum Agreement {
 /// definition (`verify._contract.kind_holds`): both finite, at a point where the reals give both
 /// sides a value (`valued()`, `hiprec::reals_both_valued` at the probe's doubles) and agree
 /// (`agrees()`, `Some(true)`), where their difference is rounding. At any other point they agree
-/// only as F6 asks (`tanh(1/(abs(x) - x))` is 1 against `tanh(-1/(x - abs(x)))`'s -1 on x > 0,
-/// where the reals give neither side a value). `agrees` is the reals' reading at float resolution
-/// at a probe the reals read nowhere else (the judge's f64 bar's, `reals_agree_at`; a probe it
-/// leaves unread is a kind row, the judge's to read by its precision ladder,
-/// `DeployedExact::kind_rows`), the special points' own reading (`rows_consistent`), or
-/// `Some(true)` where the caller's agreement is read elsewhere: a mine row's by the judge, which
-/// reads every row of its own where float64 differs (`_contract`'s `mint_rows`), and the mint's
-/// pre-filters' (`Agreement::KindPrefilter`, `f64_magnitudes_mint`) by the judge's bar and lane.
+/// only within 8 units in the last place (`tanh(1/(abs(x) - x))` is 1 against
+/// `tanh(-1/(x - abs(x)))`'s -1 on x > 0, where the reals give neither side a value). `agrees` is
+/// the reals' reading at float resolution at a probe the reals read nowhere else (the judge's f64
+/// bar's, `reals_agree_at`; a probe it leaves unread is a kind row, the judge's to read by its
+/// precision ladder, `DeployedExact::kind_rows`), the special points' own reading
+/// (`rows_consistent`), or `Some(true)` where the caller's agreement is read elsewhere: a mine
+/// row's by the judge, which reads every row of its own where float64 differs (`_contract`'s
+/// `mint_rows`), and the mint's pre-filters' (`Agreement::KindPrefilter`, `f64_magnitudes_mint`) by
+/// the judge's bar and lane.
 pub fn kind_holds(
     a: f64,
     b: f64,
@@ -931,23 +932,23 @@ pub fn kind_holds(
     a.is_finite() && b.is_finite() && valued() == Some(true) && agrees() == Some(true)
 }
 
-/// J-5 (owner, 2026-11-27): AN ANSWER'S OWN RANGE EVENT EXCUSES NOTHING. At a probe where float64's
-/// left side (the input) stayed in range (`l_in`) and an operation of the right side (the answer)
-/// overflowed or underflowed (`r_in` false, `numeric::RangeKind`), making the answer `r` +-inf, 0
-/// or NaN (the events do not tell an overflow from an underflow), the rule is refused in strict
-/// where the answer's double also differs from its true value there (`answer_misread`):
+/// AN ANSWER'S OWN RANGE EVENT EXCUSES NOTHING (strict). At a probe where float64's left side (the
+/// input) stayed in range (`l_in`) and an operation of the right side (the answer) overflowed or
+/// underflowed (`r_in` false, `numeric::RangeKind`), making the answer `r` +-inf, 0 or NaN (the
+/// events do not tell an overflow from an underflow), the rule is refused in strict where the
+/// answer's double also differs from its true value there (`answer_misread`):
 /// `exp(-0.1*x) -> rootn(exp(x), -10)` is +inf at x = -800, where the true value is 5.5e34. The
 /// input's range events keep the range standard's excuse. Strict's alone, its own reading
-/// (`answer_range_bar`), as a zero's sign is: permissive's f64 route reads float64 without it.
-/// The judge's lane reads the same (`_contract.answer_left_range`).
+/// (`answer_range_bar`), as a zero's sign is: permissive's f64 route reads float64 without it. The
+/// judge's lane reads the same (`_contract.answer_left_range`).
 pub fn answer_left_range(r: f64, l_in: bool, r_in: bool) -> bool {
     l_in && !r_in && (r.is_infinite() || r == 0.0 || r.is_nan())
 }
 
-/// J-5: does the answer's double `r` differ from the answer's true value at the probe `row`, read
-/// at float resolution (`interval::float_resolution` against a name bound to `r`)? `false` where
-/// they agree, where the reals give the answer no value, and where nothing was read, as the
-/// judge's lane reads it (`_contract.answer_misread`).
+/// An answer's own range event: does the answer's double `r` differ from the answer's true value at
+/// the probe `row`, read at float resolution (`interval::float_resolution` against a name bound to
+/// `r`)? `false` where they agree, where the reals give the answer no value, and where nothing was
+/// read, as the judge's lane reads it (`_contract.answer_misread`).
 fn answer_misread(
     rhs: &[String],
     r: f64,
@@ -1037,13 +1038,14 @@ fn bar_rows(
     Some((le, re, used, rows))
 }
 
-/// J-5'S READING, STRICT'S ALONE (`answer_left_range`, `answer_misread`): the first probe, in the
-/// order of `used`'s variables, where float64's two sides differ (F6), only the answer left the
-/// range, to +-inf, 0 or NaN, and its double is not its true value; `None` where there is none.
-/// The probes are `bar_rows`': the f64 bar's for a pair with a 0.15 head, and with `ladder` the
-/// magnitude ladder's, which the judge's lanes read themselves. Strict's mint bar refuses on it
-/// (`f64_bar_mint`), the judge's strict reading too (`_contract._with_answer_range_bar`); the
-/// one-zero bar (`f64_bar_mint_one_zero`), permissive's f64 route, does not.
+/// THE READING OF AN ANSWER'S OWN RANGE EVENT, STRICT'S ALONE (`answer_left_range`,
+/// `answer_misread`): the first probe, in the order of `used`'s variables, where float64's two
+/// sides differ (`table::f64_agree`), only the answer left the range, to +-inf, 0 or NaN, and its
+/// double is not its true value; `None` where there is none. The probes are `bar_rows`': the f64
+/// bar's for a pair with a 0.15 head, and with `ladder` the magnitude ladder's, which the judge's
+/// lanes read themselves. Strict's mint bar refuses on it (`f64_bar_mint`), the judge's strict
+/// reading too (`_contract._with_answer_range_bar`); the one-zero bar (`f64_bar_mint_one_zero`),
+/// permissive's f64 route, does not.
 pub fn answer_range_bar(
     lhs: &[String],
     rhs: &[String],
@@ -1064,15 +1066,17 @@ pub fn answer_range_bar(
     })
 }
 
-/// RULING 48 AT ONE PROBE: does float64 as permissive includes it refuse the rule there? It does
-/// where float64's two sides agree (F6, the two zeros one value) and no operation of either side
-/// overflowed or underflowed, a side divides by an exact zero (`table::Expr::eval_f64_r11`), and read
-/// so, with that division no value (ruling 11), the left side has a value and the right side does
-/// not agree with it: `exp(-inf/x) -> 0^(1/x)` at x = -1 (+inf against no value),
-/// `-0.1*log(x) -> log(rootn(x, -10))` at x = 0. Where only the left side divides, it has no value so
-/// read and permissive owes nothing there (an extension: `1/(0*x) -> inf/x` stays held through
-/// float64). A zero float64 reaches by underflow is no exact zero: at a range event the range
-/// standard reads the true values (`1/exp(-1e17)`). `None` where a side has no f64 kernel.
+/// A DIVISION BY AN EXACT ZERO AT ONE PROBE (a rule whose float64 truth rests on one is tier
+/// `strict`, which permissive does not include): does float64 as permissive includes it refuse the
+/// rule there? It does where float64's two sides agree (within 8 units in the last place, the two
+/// zeros one value) and no operation of either side overflowed or underflowed, a side divides by an
+/// exact zero (`table::Expr::eval_f64_r11`), and read so, with that division no value (a division
+/// by zero has no value), the left side has a value and the right side does not agree with it:
+/// `exp(-inf/x) -> 0^(1/x)` at x = -1 (+inf against no value), `-0.1*log(x) -> log(rootn(x, -10))`
+/// at x = 0. Where only the left side divides, it has no value so read and permissive owes nothing
+/// there (an extension: `1/(0*x) -> inf/x` stays held through float64). A zero float64 reaches by
+/// underflow is no exact zero: at a range event the range standard reads the true values
+/// (`1/exp(-1e17)`). `None` where a side has no f64 kernel.
 pub fn division_refuses(
     le: &crate::table::Expr,
     re: &crate::table::Expr,
@@ -1093,12 +1097,12 @@ pub fn division_refuses(
     )
 }
 
-/// RULING 48'S READING AT A PAIR'S BAR PROBES (`bar_rows`: the f64 bar's for every pair and, with
-/// `ladder`, the magnitude ladder's): the first probe where float64 as permissive includes it
-/// refuses the rule (`division_refuses`), the used variables' values, or `None`. Permissive's
-/// float64 route in the mint refuses on it (`worker::f64_refusal`), the judge's permissive
-/// inclusion too (`_contract._with_division_bar`), which reads the same probes and every other
-/// point of its lanes (`_contract`'s `division_at`). Strict's readings do not read it.
+/// THE DIVISION BY AN EXACT ZERO AT A PAIR'S BAR PROBES (`bar_rows`: the f64 bar's for every pair
+/// and, with `ladder`, the magnitude ladder's): the first probe where float64 as permissive
+/// includes it refuses the rule (`division_refuses`), the used variables' values, or `None`.
+/// Permissive's float64 route in the mint refuses on it (`worker::f64_refusal`), the judge's
+/// permissive inclusion too (`_contract._with_division_bar`), which reads the same probes and every
+/// other point of its lanes (`_contract`'s `division_at`). Strict's readings do not read it.
 pub fn division_bar(
     lhs: &[String],
     rhs: &[String],
@@ -1113,10 +1117,10 @@ pub fn division_bar(
     })
 }
 
-/// THE READING AT FLOAT RESOLUTION AT A PROBE'S DOUBLES (P3, `interval::float_resolution`): both
-/// sides at `row`, each name of `var_names` bound to its double exactly, as the judge reads a
-/// point (`_contract._float_reading`): a rigorous enclosure first, else the table at the precision
-/// the point demands, twice.
+/// THE READING AT FLOAT RESOLUTION AT A PROBE'S DOUBLES (`interval::float_resolution`): both sides
+/// at `row`, each name of `var_names` bound to its double exactly, as the judge reads a point
+/// (`_contract._float_reading`): a rigorous enclosure first, else the table at the precision the
+/// point demands, twice.
 fn float_reading_at(
     lhs: &[String],
     rhs: &[String],
@@ -1132,9 +1136,9 @@ fn float_reading_at(
 }
 
 /// Do the reals agree at a probe's doubles (`float_reading_at`)? `Some(true)` where their two
-/// values agree at float resolution (F6), `Some(false)` where they differ, `None` where nothing
-/// was read: the agreement strict's second reading asks at a probe float64 reads alone
-/// (`kind_holds`).
+/// values agree at float resolution (8 units in the last place), `Some(false)` where they differ,
+/// `None` where nothing was read: the agreement strict's second reading asks at a probe float64
+/// reads alone (`kind_holds`).
 fn reals_agree_at(
     lhs: &[String],
     rhs: &[String],
@@ -1153,18 +1157,17 @@ fn reals_agree_at(
 
 /// THE MINT'S ROW AGREEMENT in f64, strict's reading at a row of the mine's matrix, its one
 /// definition: the source `s` without a value (an extension at the row, which the domain gate
-/// measures), or (a) F6 (`table::f64_agree`: the same infinity included), or (b) the two within
-/// the tolerance of where the candidate's value `c` came from. An evaluated side (`fitted`
-/// false) is off by rounding: within the mine's tolerances (`atol + rtol*|c|`, the prefilter's
-/// bound on strict's unbounded (b)) and of one kind where the reals give both sides a value
-/// (`kind_holds`, `valued` read only here; the reals' agreement at a row is the judge's to read,
-/// which reads every row of its own where float64 differs). A side holding a fitted constant
-/// (`fitted`) is off by
-/// the fit: within its witness band (`dep_realised`; `besselj(cos(1), C) -> C'` at C = 0.1, a
-/// witness 3.2e-12 off). The constant-free rows (`worker::strict_rows_agree`), the range
-/// standard's re-reading of the rows where nothing left the range (`hiprec::range_rescue`), the
-/// special points (`rows_consistent`) and the overlap gate's prefilter reading
-/// (`worker::prefilter_agrees`) read it.
+/// measures), or (a) float64's agreement (`table::f64_agree`: the same infinity included), or (b)
+/// the two within the tolerance of where the candidate's value `c` came from. An evaluated side
+/// (`fitted` false) is off by rounding: within the mine's tolerances (`atol + rtol*|c|`, the
+/// prefilter's bound on strict's unbounded (b)) and of one kind where the reals give both sides a
+/// value (`kind_holds`, `valued` read only here; the reals' agreement at a row is the judge's to
+/// read, which reads every row of its own where float64 differs). A side holding a fitted constant
+/// (`fitted`) is off by the fit: within its witness band (`dep_realised`;
+/// `besselj(cos(1), C) -> C'` at C = 0.1, a witness 3.2e-12 off). The constant-free rows
+/// (`worker::strict_rows_agree`), the range standard's re-reading of the rows where nothing left
+/// the range (`hiprec::range_rescue`), the special points (`rows_consistent`) and the overlap
+/// gate's prefilter reading (`worker::prefilter_agrees`) read it.
 pub fn strict_row_agrees(
     s: f64,
     c: f64,
@@ -1426,7 +1429,7 @@ pub fn f64_bar_mint(lhs: &[String], rhs: &[String], var_names: &[String], ops: &
         return false;
     }
     if answer_range_bar(lhs, rhs, var_names, &sorts, true, ops).is_some() {
-        return false; // J-5, strict's alone
+        return false; // an answer's own range event, strict's alone
     }
     f64_bar_mint_one_zero(lhs, rhs, var_names, ops)
 }
@@ -1465,20 +1468,21 @@ pub fn f64_bar_mint_one_zero(
 /// same way (`_contract`'s `magnitudes`): along each variable either side uses, every magnitude of
 /// the ladder in both signs, the other variables at 1.7 and then at -1.3. A pre-filter of strict's
 /// judgment, it reads a probe by strict's two readings: a probe where float64's two sides agree
-/// (F6), or agree in kind where the reals give both a value (`kind_holds`), passes. Whether the
-/// reals' two values agree there is the judge's to read, at every rung of its own lane: a
-/// pre-filter that refuses less than the judge loses no rule, and the mint's pair is no rule to
-/// read the reals of where it holds a fitted constant as the double of its fit (`exp(log(x)/3)
-/// -> pow(x, c)` with c the double 0.3333333333333333 is 66 units in the last place from the left
-/// side at 1e300, and the judge reads c as its polished witness 1/3). So `sinh(asinh(x)) -> x`,
-/// 66 units apart at 1e100, and `tanh(min(1e5*|x|, 1)) -> tanh(min(1e300*|x|, 1))`, tanh(1e-3)
-/// against tanh(1) at 1e-8 in float64 and in the reals, both reach the judge, which holds the
-/// first and refuses the second; one where an operation of either side overflowed or underflowed passes
-/// where the rewrite gives the true value (`range_row_true`, the table; an unreadable one passes,
-/// as the judge skips it); one where the left side alone has no value passes where that is
-/// isolated along a variable (`isolated_extension`, the judge's `isolated_f64`); any other change
-/// of kind refuses, as it refuses strict in the judge. A pair holding a `<constant>` is left to
-/// the judge, which reads the ladder at its own fitted witness.
+/// (`table::f64_agree`), or agree in kind where the reals give both a value (`kind_holds`), passes.
+/// Whether the reals' two values agree there is the judge's to read, at every rung of its own lane:
+/// a pre-filter that refuses less than the judge loses no rule, and the mint's pair is no rule to
+/// read the reals of where it holds a fitted constant as the double of its fit
+/// (`exp(log(x)/3) -> pow(x, c)` with c the double 0.3333333333333333 is 66 units in the last place
+/// from the left side at 1e300, and the judge reads c as its polished witness 1/3). So
+/// `sinh(asinh(x)) -> x`, 66 units apart at 1e100, and
+/// `tanh(min(1e5*|x|, 1)) -> tanh(min(1e300*|x|, 1))`, tanh(1e-3) against tanh(1) at 1e-8 in
+/// float64 and in the reals, both reach the judge, which holds the first and refuses the second;
+/// one where an operation of either side overflowed or underflowed passes where the rewrite gives
+/// the true value (`range_row_true`, the table; an unreadable one passes, as the judge skips it);
+/// one where the left side alone has no value passes where that is isolated along a variable
+/// (`isolated_extension`, the judge's `isolated_f64`); any other change of kind refuses, as it
+/// refuses strict in the judge. A pair holding a `<constant>` is left to the judge, which reads the
+/// ladder at its own fitted witness.
 pub fn f64_magnitudes_mint(
     lhs: &[String],
     rhs: &[String],
@@ -1557,18 +1561,18 @@ pub fn f64_magnitudes_mint(
 /// THE PERMISSIVE MAGNITUDE LADDER AT THE MINT, read in the reals: the probes of
 /// `f64_magnitudes_mint` (along each variable either side uses, every magnitude of
 /// `table::F64_MAGNITUDES` in both signs, the other variables at 1.7 and then at -1.3), each read
-/// at its doubles exactly as permissive reads a point (P3, `float_reading_at`: both sides' real
-/// values as the doubles nearest to them), the points and the reading of the judge's ladder
-/// (`_contract`'s `magnitudes`, which reads every rung in the reals, the rungs at and below 1e-8
-/// at float resolution alone), so this pre-filter refutes only where the judge's own criterion
-/// does. A probe refutes where the reals' doubles differ (F6), unless the left side alone has
-/// no value there (permissive may give one); an unread probe passes. `floor(atan(atan(x))) ->
-/// floor(erf(x))` is refuted at x = -1e5, -2 against -1 in the reals (the sides part at
-/// |x| = 74.69), a finite difference f64's ladder leaves to the judge; float64's erf is exactly 1.0
-/// from 5.9, where the reals still agree. A pair holding a `<constant>` is left to the judge, as
-/// f64's ladder leaves it. The mint reads it as
-/// permissive's own check: where it refutes, f64's lane may still certify the pair, which
-/// permissive serves (`worker::Lanes::certify`).
+/// at its doubles exactly as permissive reads a point (`float_reading_at`: both sides' real values
+/// as the doubles nearest to them), the points and the reading of the judge's ladder (`_contract`'s
+/// `magnitudes`, which reads every rung in the reals, the rungs at and below 1e-8 at float
+/// resolution alone), so this pre-filter refutes only where the judge's own criterion does. A probe
+/// refutes where the reals' doubles differ (by more than 8 units in the last place), unless the
+/// left side alone has no value there (permissive may give one); an unread probe passes.
+/// `floor(atan(atan(x))) -> floor(erf(x))` is refuted at x = -1e5, -2 against -1 in the reals (the
+/// sides part at |x| = 74.69), a finite difference f64's ladder leaves to the judge; float64's erf
+/// is exactly 1.0 from 5.9, where the reals still agree. A pair holding a `<constant>` is left to
+/// the judge, as f64's ladder leaves it. The mint reads it as permissive's own check: where it
+/// refutes, f64's lane may still certify the pair, which permissive serves
+/// (`worker::Lanes::certify`).
 pub fn permissive_magnitudes_mint(
     lhs: &[String],
     rhs: &[String],
@@ -1608,13 +1612,13 @@ pub fn permissive_magnitudes_mint(
 }
 
 /// Is float64's extension at `row` -- the left side undefined, the right side a value -- ISOLATED,
-/// a null set of the data (ruling 15)? It is where, along some variable of `along`, the
-/// neighbouring doubles on both sides are no extension: the left side has a value there, or the
-/// right side has none, or an operation of either side overflowed or underflowed there, where the
-/// true value stands (the range standard). The judge's `isolated_f64`, and the one reading of
-/// every f64 probe of the core (the bar and the magnitude ladder): `x/x -> 1` at 0, where
-/// 5e-324/5e-324 is 1; `atan2(x0, x1)/atan2(-x0, x1) -> -1` at x0 = 0, x1 = 2, where
-/// `atan2(5e-324, 2)` underflows to 0.
+/// a null set of the data (measure for float64 is taken on the real cells)? It is where, along some
+/// variable of `along`, the neighbouring doubles on both sides are no extension: the left side has
+/// a value there, or the right side has none, or an operation of either side overflowed or
+/// underflowed there, where the true value stands (the range standard). The judge's `isolated_f64`,
+/// and the one reading of every f64 probe of the core (the bar and the magnitude ladder):
+/// `x/x -> 1` at 0, where 5e-324/5e-324 is 1; `atan2(x0, x1)/atan2(-x0, x1) -> -1` at x0 = 0, x1 =
+/// 2, where `atan2(5e-324, 2)` underflows to 0.
 fn isolated_extension(
     tl: &crate::eval::Tape,
     tr: &crate::eval::Tape,
@@ -1705,17 +1709,17 @@ fn range_row_true(
     matches!(d.cmp(&tol), Some(o) if o <= 0)
 }
 
-/// THE DEPLOYED BAR: do `lhs` and `rhs` AGREE in float64 (F6, `table::f64_agree`: NaN with NaN,
-/// one infinity, finite values within `REALISED_ULP`, the two zeros as one value), with the
-/// engine's own kernels, at every probe (`bar_probes`)? A zero's sign is the zero-sign bar's to
-/// read (`zero_sign_bar_sorted`), for every rule. A probe where the left side alone has no value
-/// is excused where it is isolated: a data (`?`) variable's move to its neighbouring double, in
-/// each direction, gives the left side a value there, a null set of the data, which float64's
+/// THE DEPLOYED BAR: do `lhs` and `rhs` AGREE in float64 (`table::f64_agree`: NaN with NaN, one
+/// infinity, finite values within `REALISED_ULP`, the two zeros as one value), with the engine's
+/// own kernels, at every probe (`bar_probes`)? A zero's sign is the zero-sign bar's to read
+/// (`zero_sign_bar_sorted`), for every rule. A probe where the left side alone has no value is
+/// excused where it is isolated: a data (`?`) variable's move to its neighbouring double, in each
+/// direction, gives the left side a value there, a null set of the data, which float64's
 /// constructors fill as the rewrite does (`ceil(atan(x)/x) -> 1` at x = +-0). So is a probe where
 /// the two sides differ only by the sign of an infinity at an isolated pole (`pole_sign_reading`:
 /// `-1/(x - 3) -> 1/(3 - x)` at x = 3), and one where the left side has an isolated two-signed pole
-/// (`two_signed_pole`: `1/(x - 3) + 1/(3 - x) -> 0` at x = 3). The last
-/// `n_finite` names of `var_names` are fitted constants, probed over the finite values only.
+/// (`two_signed_pole`: `1/(x - 3) + 1/(3 - x) -> 0` at x = 3). The last `n_finite` names of
+/// `var_names` are fitted constants, probed over the finite values only.
 ///
 /// It is the verdict of the f64 bar (`f64_bar`), which the contract judge ANDs into strict's two
 /// readings, each read its way (`agreement`), and which the f64 mint applies in kind to every
@@ -2111,8 +2115,8 @@ mod deployed_bar_tests {
             ("max x0 x1", "max x1 x0"),
             ("min x0 float(\"inf\")", "x0"),
             ("erf neg x0", "neg erf x0"),
-            // F6: the two zeros are one value (their signs are the zero-sign bar's), and values
-            // 8 units in the last place apart agree
+            // float64's agreement: the two zeros are one value (their signs are the zero-sign
+            // bar's), and values 8 units in the last place apart agree
             ("mod floor x0 1", "* 0 x0"),
             ("floor + floor x0 0.5", "floor x0"),
             ("erf * 0.1 x0", "erf / x0 10"),
@@ -2121,7 +2125,7 @@ mod deployed_bar_tests {
             assert!(d.ok, "{l} -> {r} at {:?}", d.first);
             assert!(d.probes > 300);
         }
-        // a fully numeric rewrite is bit-exact (F8): ceil(asinh(-1)) is -0, not the double 0
+        // a fully numeric rewrite is bit-exact: ceil(asinh(-1)) is -0, not the double 0
         let ground = |r: &str| {
             deployed_exact_over(
                 &s("ceil asinh -1"),

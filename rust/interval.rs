@@ -214,13 +214,12 @@ impl Vs {
         if self.has_fin && self.nan {
             return Class::Mixed;
         }
-        // An INFINITY together with nan is ambiguous too: the
-        // finite+nan arm above was added when that gap shipped `<constant>` for
-        // `log <constant>`, but the inf+nan twin was left behind -- `{+inf, nan}`
-        // classified PosInf and the ground fold shipped an inf LITERAL for
-        // `atanh(pow(x, nan))`-shaped values whose true behaviour is nan a.e.
-        // (surfaced when the outward-rounded arms' null-point components met
-        // atanh's pole arm). Same ratified licence: collapse only the unambiguous.
+        // An INFINITY together with nan is ambiguous too: the finite+nan arm above was added when
+        // that gap shipped `<constant>` for `log <constant>`, but the inf+nan twin was left behind
+        // -- `{+inf, nan}` classified PosInf and the ground fold shipped an inf LITERAL for
+        // `atanh(pow(x, nan))`-shaped values whose true behaviour is nan a.e. (surfaced when the
+        // outward-rounded arms' null-point components met atanh's pole arm). Same licence: collapse
+        // only the unambiguous.
         if (self.pinf || self.ninf) && self.nan {
             return Class::Mixed;
         }
@@ -747,8 +746,8 @@ fn reaches_zero(v: &Vs) -> bool {
 }
 
 /// THE VALUE AT A ZERO DIVISOR, kept beside the hull of a reciprocal (`inv`, `/`, a negative
-/// power): no value in the reals (a division by zero, the table's V8), and in float64 the
-/// infinities `(negative, positive)` the divisor's zero gives. A hull's zero (an interval that
+/// power): no value in the reals (a division by zero has no value, as in the table), and in float64
+/// the infinities `(negative, positive)` the divisor's zero gives. A hull's zero (an interval that
 /// holds 0, not a point) carries no sign: the layer writes a zero endpoint of a hull as +0.0, and a
 /// node may give either zero there (`atan2(-0.0, 0)` and `mod(1, -1)` are -0.0, `mod(1, 1)` is
 /// +0.0), so its reciprocal is both infinities (`HULL_ZERO`), and an even power's +inf alone (both
@@ -915,8 +914,9 @@ fn u_inv(v: &Vs, zero_null: ZeroNull) -> Vs {
         // denominator produces on positive measure.
         if v.fin_is_point() {
             if v.lo == 0.0 {
-                // THE RECIPROCAL OF A POINT ZERO: in the reals a division by zero, no value (V8);
-                // in float64 the infinity of each sign the zero may carry (`zero_signs`; F4, F7:
+                // THE RECIPROCAL OF A POINT ZERO: in the reals a division by zero, no value; in
+                // float64 the infinity of each sign the zero may carry (`zero_signs`: float64's
+                // poles are what it computes, and a zero's sign is a value a reciprocal reads:
                 // `1/(-0.0)` is -inf).
                 if real_reading() {
                     r.nan = true;
@@ -2622,7 +2622,7 @@ fn settle_overflow(mut r: Vs) -> Vs {
 
 /// THE SIGNS A ZERO POINT MAY CARRY in float64's reading, `(negative, positive)`, as its bounds
 /// write them: `[-0.0, -0.0]` is -0 alone, `[+0.0, +0.0]` is +0 alone, `[-0.0, +0.0]` either.
-/// Float64 tells the two apart through a reciprocal (`1/(-0.0)` is -inf, F4, F7), so a point's
+/// Float64 tells the two apart through a reciprocal (`1/(-0.0)` is -inf), so a point's
 /// zero is signed where the layer computes IEEE's sign: a literal, a negation, `abs`, a sum, a
 /// product of two points, the reciprocal of an infinity. Every other node's zero point may carry
 /// either sign (`settle_zero_sign`). The reals have one zero, +0.0.
@@ -2803,15 +2803,13 @@ fn b_add(a: &Vs, b: &Vs) -> Vs {
 fn b_mul(a: &Vs, b: &Vs, a_zero_null: ZeroNull, b_zero_null: ZeroNull) -> Vs {
     let mut r = Vs::empty();
     r.nan = a.nan || b.nan;
-    // Extreme fuzz row 433087: these three infinite blocks used to
-    // decide with `if x.pinf { .. } else { .. }` -- written for a SINGLE-signed
-    // infinite operand. A MIXED operand (pinf AND ninf, e.g. `inf * sign-unknown`)
-    // collapsed to one sign, DROPPING the other flag; `cls()` then read the
-    // under-set as a DEFINITE PosInf/NegInf and the classification fold shipped a
-    // fabricated literal (`(A * -inf)/pi -> +inf` for a -inf truth). The flags are
-    // reachability claims and every fold/witness consumer reads Vs as an
-    // OVER-approximation, so each sign contribution must propagate independently:
-    // dropping a true flag is exactly as unsound as inventing a false one.
+    // These three infinite blocks used to decide with `if x.pinf { .. } else { .. }` -- written for
+    // a SINGLE-signed infinite operand. A MIXED operand (pinf AND ninf, e.g. `inf * sign-unknown`)
+    // collapsed to one sign, DROPPING the other flag; `cls()` then read the under-set as a DEFINITE
+    // PosInf/NegInf and the classification fold shipped a fabricated literal
+    // (`(A * -inf)/pi -> +inf` for a -inf truth). The flags are reachability claims and every
+    // fold/witness consumer reads Vs as an OVER-approximation, so each sign contribution must
+    // propagate independently: dropping a true flag is exactly as unsound as inventing a false one.
     if (a.pinf || a.ninf) && b.has_fin {
         if b.hi > 0.0 {
             r.pinf |= a.pinf;
@@ -2873,8 +2871,8 @@ fn b_mul(a: &Vs, b: &Vs, a_zero_null: ZeroNull, b_zero_null: ZeroNull) -> Vs {
         let m = |x: f64, y: f64| -> f64 {
             if (x == 0.0 && y.is_infinite()) || (y == 0.0 && x.is_infinite()) {
                 // A zero endpoint against an OPEN infinite endpoint: the values near that corner
-                // are 0 * (huge finite), i.e. a zero -- THE zero (§9.2 one-zero: the sign of an
-                // f64 zero is measurement rendering, never a value). IEEE `0 * inf = NaN` is the
+                // are 0 * (huge finite), i.e. a zero -- THE zero (the reals' one zero: the sign of
+                // an f64 zero is measurement rendering, never a value). IEEE `0 * inf = NaN` is the
                 // wrong answer for the open corner, hence the case; +0.0 is the only zero.
                 return 0.0;
             }
@@ -2956,20 +2954,18 @@ fn b_pow(a: &Vs, b: &Vs, a_zero_null: ZeroNull) -> Vs {
         return z;
     }
 
-    // The x^0 == 1 TOTALITY also holds on the {exponent == 0} SLICE
-    // of a TIGHT exponent range -- an outward-rounded ENCLOSURE of a ground whose exact
-    // value IS 0 but which could not fold to the literal (`sin(sin(acos 1))` brackets
-    // 0). The value 1 is reachable there for EVERY base including nan and the
-    // infinities; without this point a nan-based pow classified nan-ONLY and the
-    // determined-ground fold SHIPPED nan for an expression whose true value is 1 (fuzz
-    // row 662833). TIGHTNESS GATE (contains 0 and no other integer, i.e. within
-    // (-1, 1)): wide ranges keep the ruled null-drop conventions -- the x^0 arm's
-    // "`<constant>` does not qualify" note and the continuum nan convention -- because
-    // Vs carries no null annotation on its inf flags and a broad hull would poison
-    // downstream ranges (the `log(pow(0, <constant>))` pin). Null-supported: for a
-    // measured family the slice is measure-zero (value_class's null-kill keeps the
-    // a.e. verdicts), while a GROUND has no measure space, the class reads Mixed, and
-    // the fold REFUSES -- fail closed, the ground stays symbolic.
+    // The x^0 == 1 TOTALITY also holds on the {exponent == 0} SLICE of a TIGHT exponent range -- an
+    // outward-rounded ENCLOSURE of a ground whose exact value IS 0 but which could not fold to the
+    // literal (`sin(sin(acos 1))` brackets 0). The value 1 is reachable there for EVERY base
+    // including nan and the infinities; without this point a nan-based pow classified nan-ONLY and
+    // the determined-ground fold SHIPPED nan for an expression whose true value is 1. TIGHTNESS
+    // GATE (contains 0 and no other integer, i.e. within (-1, 1)): wide ranges keep the
+    // null-drop conventions -- the x^0 arm's "`<constant>` does not qualify" note and the continuum
+    // nan convention -- because Vs carries no null annotation on its inf flags and a broad hull
+    // would poison downstream ranges (the `log(pow(0, <constant>))` pin). Null-supported: for a
+    // measured family the slice is measure-zero (value_class's null-kill keeps the a.e. verdicts),
+    // while a GROUND has no measure space, the class reads Mixed, and the fold REFUSES -- fail
+    // closed, the ground stays symbolic.
     if b.has_fin && b.lo <= 0.0 && 0.0 <= b.hi && b.lo.ceil() == 0.0 && b.hi.floor() == 0.0 {
         r.merge_pt(1.0);
         r.fin_null = true;
@@ -2977,18 +2973,16 @@ fn b_pow(a: &Vs, b: &Vs, a_zero_null: ZeroNull) -> Vs {
 
     // exponent is the +-inf LITERAL: a STEP function of |a| vs 1 (a REGION behaviour)
     //
-    // THE |t| = 1 ROW, in every magnitude-step arm (D8(iii)): `pow(t, +-inf)`
-    // is 1 at |t| = 1 (the ratified Sec 9.8.2 magnitude-step exception, negative t
-    // included), and that value is REACHABLE whenever the magnitude range CONTAINS 1 --
-    // not only for an exact +-1 point base. The old `is_const && |lo| == 1` read missed
-    // every BRACKETED base (outward rounding: `cos(np.pi)` encloses
-    // [-1, -0.9999999999999991]), so this arm asserted a DEFINITE infinity where the
+    // THE |t| = 1 ROW, in every magnitude-step arm: `pow(t, +-inf)` is 1 at |t| = 1 (the
+    // magnitude-step exception, negative t included), and that value is REACHABLE whenever the
+    // magnitude range CONTAINS 1 -- not only for an exact +-1 point base. The old
+    // `is_const && |lo| == 1` read missed every BRACKETED base (outward rounding: `cos(np.pi)`
+    // encloses [-1, -0.9999999999999991]), so this arm asserted a DEFINITE infinity where the
     // contract value is 1 -- the 46-row fabricated-Inf family, escaping as
-    // `x0 + pow(cos(np.pi), -inf) -> inf` -- and it under-reported every genuinely
-    // straddling range (x0 in [1/2, 2]: the true set is {0, 1, +inf} and 1 was
-    // absent), the under-approximation direction `lib.rs` calls fatal. Merging 1 only
-    // WIDENS; for a bracketed +-1 ground the class turns Mixed and the fold REFUSES
-    // (fail closed, D8(i): refusal is the fix).
+    // `x0 + pow(cos(np.pi), -inf) -> inf` -- and it under-reported every genuinely straddling range
+    // (x0 in [1/2, 2]: the true set is {0, 1, +inf} and 1 was absent), the under-approximation
+    // direction `lib.rs` calls fatal. Merging 1 only WIDENS; for a bracketed +-1 ground the class
+    // turns Mixed and the fold REFUSES (fail closed: refusal is the fix).
     if b.pinf && !b.has_fin && !b.ninf {
         if let Some((amin, amax)) = ar {
             if amax > 1.0 {
@@ -3029,9 +3023,9 @@ fn b_pow(a: &Vs, b: &Vs, a_zero_null: ZeroNull) -> Vs {
     // base is the constant 0: 0^b = 0 (b>0), a division by zero (b<0), 1 (b=0, measure-zero)
     if a.is_const() && a.lo == 0.0 {
         if b.has_fin {
-            // A NEGATIVE POWER OF ZERO: no value in the reals (V8); in float64 +inf, and at an
-            // odd integer exponent the infinity of each sign the zero may carry (`zero_signs`:
-            // `pow(-0.0, -1)` is -inf).
+            // A NEGATIVE POWER OF ZERO: no value in the reals (a division by zero); in float64
+            // +inf, and at an odd integer exponent the infinity of each sign the zero may carry
+            // (`zero_signs`: `pow(-0.0, -1)` is -inf).
             if b.lo < 0.0 {
                 if real_reading() {
                     r.nan = true;
@@ -3064,7 +3058,7 @@ fn b_pow(a: &Vs, b: &Vs, a_zero_null: ZeroNull) -> Vs {
     // aligned real semantics: defined only at integer exponents -- a const integer k gives
     // +-inf by parity (k>0) or 0 (k<0); a const non-integer gives nan; a CONTINUUM exponent
     // is non-integer a.e. -> nan (null-lattice contributions dropped, the same convention as
-    // the negative-finite-const-base branch below). Infinite exponents keep the ratified
+    // the negative-finite-const-base branch below). Infinite exponents keep the
     // magnitude-step rows handled in the b-infinite branches above.
     if (a.pinf || a.ninf) && !a.has_fin {
         if a.pinf && b.has_fin {
@@ -3105,16 +3099,14 @@ fn b_pow(a: &Vs, b: &Vs, a_zero_null: ZeroNull) -> Vs {
                 }
             } else if b.has_fin {
                 r.nan = true;
-                // A TIGHT exponent range containing EXACTLY ONE
-                // integer -- an outward-rounded ENCLOSURE of a ground integer
-                // (`atan(0) + 3` brackets 3) -- reaches `(-inf)^k` on that slice.
-                // nan-only asserted "the exponent is not an integer" about enclosure
-                // slack: the determined-ground fold SHIPPED nan for an expression
-                // whose true value is (-inf)^3 = -inf (fuzz row 809604). Union the
-                // contained integer's value so the class reads Mixed and the fold
-                // REFUSES (the exact rule path then finishes the true fold). Wide
-                // ranges keep the documented continuum convention (nan a.e.,
-                // null-lattice contributions dropped -- the `[0.1, 5]` pin).
+                // A TIGHT exponent range containing EXACTLY ONE integer -- an outward-rounded
+                // ENCLOSURE of a ground integer (`atan(0) + 3` brackets 3) -- reaches `(-inf)^k` on
+                // that slice. nan-only asserted "the exponent is not an integer" about enclosure
+                // slack: the determined-ground fold SHIPPED nan for an expression whose true value
+                // is (-inf)^3 = -inf. Union the contained integer's value so the class reads Mixed
+                // and the fold REFUSES (the exact rule path then finishes the true fold). Wide
+                // ranges keep the documented continuum convention (nan a.e., null-lattice
+                // contributions dropped -- the `[0.1, 5]` pin).
                 let (klo, khi) = (b.lo.ceil(), b.hi.floor());
                 if klo == khi && klo.is_finite() {
                     if klo >= 1.0 {
@@ -3446,15 +3438,14 @@ fn b_pow(a: &Vs, b: &Vs, a_zero_null: ZeroNull) -> Vs {
             r.fin_null = a.fin_null || b.fin_null || !(a.hi > 0.0 || b_int);
         }
     }
-    // Infinite exponent components on the GENERAL path (mixed with finite exponent
-    // values, or both infinities at once -- the dedicated pure-inf arms above require
-    // `!b.has_fin` and a single infinity). Fuzz row 540516: this
-    // fallback read `r.pinf = true` regardless of base magnitude, so
-    // `pow(exp(np.e), -inf/x2)` -- exponent attaining BOTH infinities -- classified
-    // PosInf-only where the true value set is {0 on one half-line, +inf on the other};
-    // its inverse then classified FINITE and the zero-absorption licence folded
-    // `0 / pow(exp(np.e), -inf/x2)` to 0 where the true value is nan on a half-line.
-    // The step function of |a| vs 1, per component, exactly as the dedicated arms.
+    // Infinite exponent components on the GENERAL path (mixed with finite exponent values, or both
+    // infinities at once -- the dedicated pure-inf arms above require `!b.has_fin` and a single
+    // infinity). This fallback read `r.pinf = true` regardless of base magnitude, so
+    // `pow(exp(np.e), -inf/x2)` -- exponent attaining BOTH infinities -- classified PosInf-only
+    // where the true value set is {0 on one half-line, +inf on the other}; its inverse then
+    // classified FINITE and the zero-absorption licence folded `0 / pow(exp(np.e), -inf/x2)` to 0
+    // where the true value is nan on a half-line. The step function of |a| vs 1, per component,
+    // exactly as the dedicated arms.
     if b.pinf || b.ninf {
         if let Some((amin, amax)) = ar {
             if b.pinf {
@@ -3856,23 +3847,21 @@ fn leaf_vs(t: &str, doms: &[Vs], params: &[f64], k: &mut usize) -> Option<Vs> {
         *k += 1;
         return Some(v);
     }
-    // TRANSCENDENTAL ATOMS ARE ENCLOSURES, NOT POINTS: rendering
-    // `np.pi`/`np.e` as their exact f64 rationals let this layer certify facts about the
-    // RENDERING that are false of the atom -- `sin(np.pi)` evaluated to the point
-    // {1.22e-16}, a value interval excluding 0, and `analytic_nonzero_witness` minted a
-    // NONZERO-a.e. certificate for an expression whose ratified exact value IS 0 (the
-    // engine's own mined rule folds `sin pi -> 0`). That false certificate licensed the
-    // pow-over-mul distribution `inv(sin(pi) * u) -> inv(sin(pi)) * inv(u)`, splitting a
-    // true zero factor: +inf identically (one-zero absorption, s9.2) became +-inf by the
-    // sign of u -- a positive-measure INF-CHANGE (fuzz row 172346). An outward-rounded
-    // bracket is the honest rigorous enclosure of the real pi/e: every exact-zero identity
-    // ground (`sin pi`, `log e - 1`, ...) now evaluates to an interval CONTAINING 0, so
-    // every nonzero/zero-freeness certificate fails closed and the certified exact rules
-    // fold the zero first. Rational and decimal literals stay exact points: they denote
-    // rationals in the value model, and their exact-zero combinations are algebraic --
-    // folded exactly by the structural layer, never asked of this one.
-    // (`f64::next_up`/`next_down` need Rust 1.86; the crate's MSRV floor is 1.83 (pyo3),
-    // so bracket by ULP-stepping the bit pattern -- exact for positive normals like pi/e.)
+    // TRANSCENDENTAL ATOMS ARE ENCLOSURES, NOT POINTS: rendering `np.pi`/`np.e` as their exact f64
+    // rationals let this layer certify facts about the RENDERING that are false of the atom --
+    // `sin(np.pi)` evaluated to the point {1.22e-16}, a value interval excluding 0, and
+    // `analytic_nonzero_witness` minted a NONZERO-a.e. certificate for an expression whose
+    // exact value IS 0 (the engine's own mined rule folds `sin pi -> 0`). That false certificate
+    // licensed the pow-over-mul distribution `inv(sin(pi) * u) -> inv(sin(pi)) * inv(u)`, splitting
+    // a true zero factor: +inf identically (one-zero absorption) became +-inf by the sign of u -- a
+    // positive-measure INF-CHANGE. An outward-rounded bracket is the honest rigorous enclosure of
+    // the real pi/e: every exact-zero identity ground (`sin pi`, `log e - 1`, ...) now evaluates to
+    // an interval CONTAINING 0, so every nonzero/zero-freeness certificate fails closed and the
+    // certified exact rules fold the zero first. Rational and decimal literals stay exact points:
+    // they denote rationals in the value model, and their exact-zero combinations are algebraic --
+    // folded exactly by the structural layer, never asked of this one. (`f64::next_up`/`next_down`
+    // need Rust 1.86; the crate's MSRV floor is 1.83 (pyo3), so bracket by ULP-stepping the bit
+    // pattern -- exact for positive normals like pi/e.)
     fn ulp_bracket(c: f64) -> Vs {
         debug_assert!(c.is_finite() && c > 0.0);
         let lo = f64::from_bits(c.to_bits() - 1);
@@ -4479,7 +4468,7 @@ fn point_value_set(tokens: &[String], ops: &Operators, env: &[crate::table::Val]
     go(tokens, 0, ops, env, &mut ctx).map(|(v, _, _)| v)
 }
 
-/// What permissive reads of a pair of sides at one point at FLOAT RESOLUTION (P3): the two sides'
+/// What permissive reads of a pair of sides at one point at FLOAT RESOLUTION: the two sides'
 /// values as the doubles nearest to them, agreeing when at most `table::REALISED_ULP` units in
 /// the last place apart.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -4503,7 +4492,7 @@ pub enum FloatReading {
 fn resolution_verdict(l: &Vs, r: &Vs) -> Option<FloatReading> {
     let finite =
         |v: &Vs| v.has_fin && !v.nan && !v.pinf && !v.ninf && v.lo.is_finite() && v.hi.is_finite();
-    // a side whose enclosure holds no value reads as undefined there: two such sides agree (F6),
+    // a side whose enclosure holds no value reads as undefined there: two such sides agree,
     // and one beside a finite side reads as its NaN against that side's value (`acosh(erf(10))`:
     // erf lies in (-1, 1), where acosh has none). The caller confirms each such side by the table
     // (`confirmed_verdict`): a point enclosure widens where an operand overflows, and can hold NaN
@@ -4628,7 +4617,7 @@ fn point_enclosures(
     })
 }
 
-/// PERMISSIVE'S READING AT FLOAT RESOLUTION (P3) of `lhs` against `rhs` at one point: each name
+/// PERMISSIVE'S READING AT FLOAT RESOLUTION of `lhs` against `rhs` at one point: each name
 /// of `names` bound to the table value its spec gives (`env`, `table::val_from_spec`). Running
 /// out of precision never reads as equality:
 ///
@@ -4831,7 +4820,8 @@ pub fn value_set(tokens: &[String], ops: &Operators, dom: &Vs) -> Option<Vs> {
 /// May `tokens`, its `<constant>`s bound to `params`, be finite on a set of positive measure of
 /// its variables? The enclosure over every finite binding of the variables: `Some(false)` only
 /// where it holds no finite part of positive measure, a certificate that the constants are owed
-/// nothing (the specification's 3.2); `None` where the layer cannot enclose it.
+/// nothing (a constant owes a value only where its expression is finite); `None` where the layer
+/// cannot enclose it.
 pub fn finite_somewhere(tokens: &[String], ops: &Operators, params: &[f64]) -> Option<bool> {
     if let Some(d) = dummy_spelling(&[tokens], ops) {
         return finite_somewhere(&d[0], ops, params);
@@ -4846,7 +4836,7 @@ pub fn value_class(tokens: &[String], ops: &Operators) -> Option<Class> {
     }
     let v = value_set(tokens, ops, &Vs::reals())?;
     // THE CLASS OVER EVERY BINDING, a finite part on a null set included: a family that is
-    // finite at one constant owes its value there (the specification's 3.2), so `asin(cosh C)`,
+    // finite at one constant owes its value there, so `asin(cosh C)`,
     // pi/2 at C = 0 and undefined elsewhere, is no NaN family. A null-supported finite part the
     // layer cannot prove attained (an outward-rounded graze, `asin(cosh(inv C))`) reads the same:
     // Mixed, and nothing collapses (fail closed).
@@ -5647,20 +5637,18 @@ fn zero_set_null_in_reading(tokens: &[String], ops: &Operators, f64: bool) -> bo
     }
 }
 
-/// `zero_set_null` with `<constant>` as a GENERIC
-/// PARAMETER. Each occurrence is an INDEPENDENT existentially quantified constant
-/// (the ratified `Const` semantics), so the question moves to the JOINT (x, c)-space:
-/// occurrence j is renamed to the fresh variable `x<K+j>` and the ordinary analysis
-/// runs there. The lemma (via Fubini): a null zero set in the joint space yields, for
-/// almost every parameter draw, a null x-zero-set -- and a null exceptional set in
-/// c-space is exactly the tolerance the ruled bare-`Const` doctrine already grants at
-/// the licence level ("{c = 0} is a null set of the mask's own parameter space",
-/// `Cx::nz_ae_licensed`). SCOPE: consumed ONLY by the odd-negative power-distribution
-/// licence (`engine::ac::ac_zsn`). Deliberately NOT wired into `finite_nonzero_ae`:
-/// the `$`-cancel licence keeps its SELFCANCEL asymmetry (the c = 0 atom stays
-/// protected there), pinned by test. `f64` (the `f64` mode) reads the expression in float64,
-/// where `tanh` and `atan` are constant on whole tails (`on_float64_tails`); `permissive`
-/// reads it over the reals.
+/// `zero_set_null` with `<constant>` as a GENERIC PARAMETER. Each occurrence is an INDEPENDENT
+/// existentially quantified constant (the `Const` semantics), so the question moves to the JOINT
+/// (x, c)-space: occurrence j is renamed to the fresh variable `x<K+j>` and the ordinary analysis
+/// runs there. The lemma (via Fubini): a null zero set in the joint space yields, for almost every
+/// parameter draw, a null x-zero-set -- and a null exceptional set in c-space is exactly the
+/// tolerance the bare-`Const` doctrine already grants at the licence level ("{c = 0} is a null set
+/// of the mask's own parameter space", `Cx::nz_ae_licensed`). SCOPE: consumed ONLY by the
+/// odd-negative power-distribution licence (`engine::ac::ac_zsn`). Deliberately NOT wired into
+/// `finite_nonzero_ae`: the `$`-cancel licence keeps its SELFCANCEL asymmetry (the c = 0 atom stays
+/// protected there), pinned by test. `f64` (the `f64` mode) reads the expression in float64, where
+/// `tanh` and `atan` are constant on whole tails (`on_float64_tails`); `permissive` reads it over
+/// the reals.
 pub fn zero_set_null_generic_const(tokens: &[String], ops: &Operators, f64: bool) -> bool {
     with_reading(!f64, || {
         zero_set_null_generic_const_in_reading(tokens, ops, f64)
@@ -5809,17 +5797,15 @@ fn replace_subtree(t: &[String], site: &[String], c: f64, ops: &Operators) -> Ve
     out
 }
 
-/// `e2`:
-/// the denominator-clearing fallback (`cleared_witness`) fires only from the
-/// `zero_set_null_generic_const` entry -- the odd-negative distribution
-/// licence's scoped certificate, mirroring the generic-parameter scoping. The plain
-/// `zero_set_null` (and through it `finite_nonzero_ae`, the `$`-cancel) keeps
-/// its current strength, pinned by test; widening is a separate future ruling.
-/// The identity theorem on the expression's domain (`domain_witness`), a factor
-/// the terms of a sum share (`common_factor_witness`) and a slope in one
-/// variable (`slice_witness`) are scoped the same way: they serve the zero-set
-/// certificate the core reads (`engine::ac::ac_zsn`: reading A, the
-/// distribution licences, orientation).
+/// `e2`: the denominator-clearing fallback (`cleared_witness`) fires only from the
+/// `zero_set_null_generic_const` entry -- the odd-negative distribution licence's scoped
+/// certificate, mirroring the generic-parameter scoping. The plain `zero_set_null` (and through it
+/// `finite_nonzero_ae`, the `$`-cancel) keeps its current strength, pinned by test; widening it is
+/// a separate change. The identity theorem on the expression's domain (`domain_witness`), a factor
+/// the terms of a sum share (`common_factor_witness`) and a slope in one variable (`slice_witness`)
+/// are scoped the same way: they serve the zero-set certificate the core reads
+/// (`engine::ac::ac_zsn`: the reading of two-signed poles, the distribution licences,
+/// orientation).
 fn zsn(t: &[String], ops: &Operators, d: u32, e2: bool) -> bool {
     if d > CERT_RECURSION_MAX || t.is_empty() {
         return false;
@@ -5943,7 +5929,7 @@ fn zsn_read(t: &[String], ops: &Operators, d: u32, e2: bool) -> bool {
         // Literal integer exponents have EXACT zero sets:
         //   q > 0: Z(b^q) = Z(b)      (±inf^q = ±inf; nan^q = nan; neither is 0)
         //   q < 0: Z(b^q) = {b = ±inf} (0^q = +inf one-zero; finite nonzero exact)
-        //   q = 0: b^0 = 1 everywhere (incl. NaN base, contract §2): never zero.
+        //   q = 0: b^0 = 1 everywhere (incl. NaN base): never zero.
         // A general exponent keeps the inclusion Z(b^g) ⊆ Z(b) ∪ {b = ±inf} ∪
         // {g = ±inf} (|b| ≷ 1 with g = ∓inf lives inside the last member; a NaN of
         // either side is NaN, never 0).
@@ -6239,7 +6225,7 @@ fn cw_pow(base: Vec<String>, q: i64) -> Option<Vec<String>> {
 /// A transcendental function's argument must be denominator-free up to a
 /// nonzero RATIONAL literal scale, rewritten as multiplication by the exact
 /// reciprocal ("pole inside a function argument stays refused until its own
-/// lemma" -- the ratified boundary).
+/// lemma" -- the boundary).
 fn cw_arg(n: Vec<String>, d: Vec<String>) -> Option<Vec<String>> {
     if d.len() == 1 && d[0] == "1" {
         return Some(n);
@@ -6349,7 +6335,7 @@ fn clear_pair(
             Some((jb, cw_mul(na, db)?, cw_mul(da, nb)?))
         }
         // abs, log, asin, acos, acosh, atanh, rootn, odd-root sugar, anything
-        // else: out of the ratified scope -- refuse.
+        // else: out of scope -- refuse.
         _ => None,
     }
 }
@@ -6362,13 +6348,12 @@ fn cleared_witness(t: &[String], ops: &Operators) -> bool {
     if end != t.len() || n.len() > CLEAR_BUDGET {
         return false;
     }
-    // The clearing identity Z(t) = Z(n) PRESUMES the cleared denominator is finite
-    // a.e.: `1/g = 0` exactly on {g = +-inf}, so an a.e.-infinite denominator mints
-    // a FAT zero set the numerator never sees. Without this side condition the
-    // certificate declared `inv(inf + h)` nonzero-a.e. while it is identically 0,
-    // licensing a per-factor move that flips the sign of infinity on positive
-    // measure (benchmark row 17425). `infinite_set_null` is the existing
-    // authority for exactly this question; an empty denominator cleared nothing.
+    // The clearing identity Z(t) = Z(n) PRESUMES the cleared denominator is finite a.e.: `1/g = 0`
+    // exactly on {g = +-inf}, so an a.e.-infinite denominator mints a FAT zero set the numerator
+    // never sees. Without this side condition the certificate declared `inv(inf + h)` nonzero-a.e.
+    // while it is identically 0, licensing a per-factor move that flips the sign of infinity on
+    // positive measure. `infinite_set_null` is the existing authority for exactly this question; an
+    // empty denominator cleared nothing.
     if !d.is_empty() && !infinite_set_null(&d, ops) {
         return false;
     }
@@ -6384,7 +6369,7 @@ thread_local! {
     /// (0 the analytic witness, 1 the domain's), the expression, `far` and the reading. A search is
     /// a function of these alone -- its budget is a constant, its box the expression's horizon,
     /// its cells read in the reading -- so a verdict read again is the verdict searched again
-    /// (FX-85: within one call the same expression's search recurs, budget-exhausted searches
+    /// (within one call the same expression's search recurs, budget-exhausted searches
     /// included).
     static WITNESS_MEMO: std::cell::RefCell<Option<WitnessMemo>> = const { std::cell::RefCell::new(None) };
 }
@@ -6496,7 +6481,7 @@ fn analytic_nonzero_witness_searched(t: &[String], ops: &Operators, far: bool) -
     searched.is_some_and(|(found, _)| found)
 }
 
-/// FX-85 MEASUREMENT (feature `search-counters`, under `FX85_CLASSIFY`): a witness search that ran
+/// MEASUREMENT (feature `search-counters`, under `FX85_CLASSIFY`): a witness search that ran
 /// its budget out, classified -- (a) a witness exists: the bisection at ten times the budget finds
 /// it (`a_10x`; the probe cells, horizon, near and origin, are read by every search before it
 /// bisects, so none is left to them); (b) not (`b`). Counted with the time the exhausted
@@ -6548,16 +6533,16 @@ fn classify_exhausted_witness(t: &[String], ops: &Operators, far: bool, spent: u
     }
 }
 
-/// The probe cell sets the witness searches read before they bisect (FX-85).
+/// The probe cell sets the witness searches read before they bisect.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Probe {
-    /// C1's sixteen cells: four at each of the scales r, r/4, r/16, r/64 of the box (-r, r)^n,
+    /// Sixteen cells: four at each of the scales r, r/4, r/16, r/64 of the box (-r, r)^n,
     /// relative width 2^-20.
     Horizon,
-    /// D2's 104 cells near the origin: four at each of the absolute scales 4^2 .. 4^-10, relative
+    /// 104 cells near the origin: four at each of the absolute scales 4^2 .. 4^-10, relative
     /// widths 2^-20 and 2^-40 (the same centres).
     Near,
-    /// D2''s sixteen cells at the origin: four at each of the absolute scales 2^-50, 2^-100, 2^-150,
+    /// Sixteen cells at the origin: four at each of the absolute scales 2^-50, 2^-100, 2^-150,
     /// 2^-200, relative width 2^-20.
     Origin,
 }
@@ -6610,7 +6595,7 @@ fn probe_cells(r: f64, n: usize, set: Probe) -> Vec<Vec<(f64, f64)>> {
     out
 }
 
-/// THE PROBE CELLS (FX-85 C1, D2, D2'), read before the bisection: is a cell of `set`
+/// THE PROBE CELLS (horizon, near and origin), read before the bisection: is a cell of `set`
 /// ([`probe_cells`]) a witness of the entire `t`? A cell on which the function is certainly nonzero
 /// is the bisection's proof (one cell of positive measure anywhere proves the zero set null), found
 /// where the depth-first bisection, halving the widest side from the whole box, would not reach a
@@ -6638,7 +6623,7 @@ fn witness_probe(
     })
 }
 
-/// IS `t` NaN AT EVERY POINT? (FX-85.) A ground subterm (no variable, no `<constant>`) whose
+/// IS `t` NaN AT EVERY POINT? A ground subterm (no variable, no `<constant>`) whose
 /// enclosure holds NaN and nothing else is NaN in the reading (an enclosure holds the value);
 /// where every operation above it propagates NaN in both readings -- `+`, `-`, `*`, `/`, `neg`,
 /// `inv`, `abs`, `rootn` and the elementary functions, not `pow`, whose `pow(NaN, 0)` and
@@ -6732,8 +6717,8 @@ fn abs_on_piece(
     changed.then_some(out)
 }
 
-/// DOES `t` VANISH WHEREVER IT IS DEFINED, read as a polynomial? (FX-85.) The expression is read
-/// as a polynomial with exact rational coefficients over its ATOMS: `+`, `-`, `*` and `neg` are the
+/// DOES `t` VANISH WHEREVER IT IS DEFINED, read as a polynomial? The expression is read as a
+/// polynomial with exact rational coefficients over its ATOMS: `+`, `-`, `*` and `neg` are the
 /// ring's, a division by a subtree that reads as a nonzero constant is a multiplication by its
 /// inverse, and `pow` to a literal natural (at most 64) a power; a decimal literal is the rational
 /// it denotes (a literal whose float64 parse is not finite, or 0 for a nonzero denotation, is an
@@ -6741,9 +6726,9 @@ fn abs_on_piece(
 /// `true` only for the zero polynomial; `false` past the polynomial bounds (`ac::poly`), for an
 /// expression of more than `POLY_TOKENS` (256) tokens, or past `POLY_WORK` (1,000) units of work (a
 /// node read, an atom compared, a sum's terms, a product's term pairs), so the reading costs a
-/// bounded amount on any expression (on srbf's census rows the searches' vanishing readings have
-/// at most 127 tokens and take at most 675 units), and not at all where the expression's
-/// enclosure at one point excludes 0.
+/// bounded amount on any expression (on the benchmark expressions measured, the searches' vanishing
+/// readings have at most 127 tokens and take at most 675 units), and not at all where the
+/// expression's enclosure at one point excludes 0.
 ///
 /// Where it is `true`, no cell is a witness, so the searches answer `false` without reading one,
 /// as they would after reading all of theirs. At a point where every atom has a finite value the
@@ -6921,7 +6906,7 @@ fn vanishes_read(t: &[String], ops: &Operators) -> bool {
         work: 0,
     };
     let vanishes = matches!(read(&mut r, 0), Some((p, j)) if j == t.len() && p.0.is_empty());
-    // FX-85 measurement: the work each verdict took
+    // measurement: the work each verdict took
     #[cfg(feature = "search-counters")]
     if crate::counters::armed() && crate::counters::dump_all() {
         eprintln!("VANISH\t{vanishes}\t{}\t{}", r.work, t.len());
@@ -6929,11 +6914,12 @@ fn vanishes_read(t: &[String], ops: &Operators) -> bool {
     vanishes
 }
 
-/// The search of [`analytic_nonzero_witness_searched`]: C1's probe cells ([`witness_probe`]), then,
-/// unless the expression vanishes as a polynomial over its atoms ([`vanishes_as_polynomial`]), the
-/// near and origin cells (D2, D2') and the bisection under `budget` cells. The verdict and the bisection's cells left (all of them where a
-/// probe cell is the witness or no cell can be one), or `None` where it refuses before searching
-/// (no entire composition, no horizon).
+/// The search of [`analytic_nonzero_witness_searched`]: the horizon's probe cells
+/// ([`witness_probe`]), then, unless the expression vanishes as a polynomial over its atoms
+/// ([`vanishes_as_polynomial`]), the near and origin cells and the bisection under `budget` cells.
+/// The verdict and the bisection's cells left (all of them where a probe cell is the witness or no
+/// cell can be one), or `None` where it refuses before searching (no entire composition, no
+/// horizon).
 fn analytic_witness_bisection(
     t: &[String],
     ops: &Operators,
@@ -6967,7 +6953,7 @@ fn analytic_witness_bisection(
     let near_on = !ground;
     if probe_on && witness_probe(t, ops, r, &used, width, &mut memo, Probe::Horizon) {
         crate::count!("witness_probe_found", 1);
-        // FX-85 measurement: the witnesses the bisection alone does not find, printed
+        // measurement: the witnesses the bisection alone does not find, printed
         #[cfg(feature = "search-counters")]
         if crate::counters::armed() && crate::counters::dump_all() {
             let was = crate::counters::set_probe_suppressed(true);
@@ -7254,7 +7240,7 @@ fn domain_witness(t: &[String], ops: &Operators) -> bool {
     witness_memoized(1, t, false, || domain_witness_searched(t, ops, 1))
 }
 
-/// [`domain_witness`]'s search, its budget `scale` times the served one (1; FX-85's measurement
+/// [`domain_witness`]'s search, its budget `scale` times the served one (1; the measurement
 /// reads 10 where the served search ran its budget out).
 fn domain_witness_searched(t: &[String], ops: &Operators, scale: u32) -> bool {
     #[cfg(feature = "search-counters")]
@@ -7271,7 +7257,7 @@ fn domain_witness_searched(t: &[String], ops: &Operators, scale: u32) -> bool {
     domain_witness_bisection(t, ops, scale)
 }
 
-/// [`domain_witness_searched`]'s body (`frame`: the search's start, for FX-85's measurement).
+/// [`domain_witness_searched`]'s body (`frame`: the search's start, for the measurement).
 fn domain_witness_bisection(
     t: &[String],
     ops: &Operators,
@@ -7442,7 +7428,7 @@ fn domain_witness_bisection(
         width,
         depth_max: depth_per_dim * n as u32,
     };
-    // D1, D2 (FX-85): the probe cells, C1's horizon cells and the near ones, each read as the
+    // The probe cells, the horizon cells and the near ones, each read as the
     // bisection reads a cell (its pieces' restrictions, then the value where it lies inside one),
     // at the depth where it splits no further, on a budget of their own. A cell inside a piece on
     // which the function is certainly nonzero is that piece's witness, as a bisected cell is.
@@ -7460,7 +7446,7 @@ fn domain_witness_bisection(
             }
         }
     }
-    // FX-85 measurement: the searches whose pieces the probe cells found witnesses for
+    // measurement: the searches whose pieces the probe cells found witnesses for
     #[cfg(feature = "search-counters")]
     if found != before && crate::counters::armed() && crate::counters::dump_all() {
         let all = found.iter().all(|&f| f);
@@ -8255,14 +8241,13 @@ fn nfn(t: &[String], ops: &Operators, d: u32) -> bool {
     }
 }
 
-/// {x : f(x) = ±inf} is Lebesgue-null, for every `<constant>` value -- the
-/// INFINITE-set certificate (division-tower campaign). Strictly weaker
-/// than `nonfinite_null`: a NaN is NOT an infinity, and the domain-restricted
-/// operators (`acosh`, `asin`, `pow1_2`, ...) mint NaN, never new infinities --
-/// their fat NaN domains are harmless to consumers whose disagreement sets involve
-/// only ±inf (`Z(1/A) = {A = ±inf}`, the odd-negative-power distribution's
-/// reciprocal factors). Fail-closed like every certificate in this module; the
-/// zero-set sub-claims inherit `zero_set_null`'s `<constant>` refusal.
+/// {x : f(x) = ±inf} is Lebesgue-null, for every `<constant>` value -- the INFINITE-set
+/// certificate. Strictly weaker than `nonfinite_null`: a NaN is NOT an infinity, and the
+/// domain-restricted operators (`acosh`, `asin`, `pow1_2`, ...) mint NaN, never new infinities --
+/// their fat NaN domains are harmless to consumers whose disagreement sets involve only ±inf
+/// (`Z(1/A) = {A = ±inf}`, the odd-negative-power distribution's reciprocal factors). Fail-closed
+/// like every certificate in this module; the zero-set sub-claims inherit `zero_set_null`'s
+/// `<constant>` refusal.
 ///
 /// Read by the denominator-clearing certificate (`cleared_witness`): `1/g` is zero exactly
 /// where `g` is infinite.
@@ -8579,7 +8564,7 @@ pub fn positive_ae(tokens: &[String], ops: &Operators) -> bool {
     }
 }
 
-/// Can `cand` reach the values a variable-free `src` OWES (the specification's 3.2)?
+/// Can `cand` reach the values a variable-free `src` OWES (its value wherever it is finite)?
 ///
 /// The two sides' constants are quantified DIFFERENTLY: a rule must hold for EVERY source
 /// constant at which the source is finite (∀), while the candidate's constants are CHOSEN by the
@@ -8757,7 +8742,7 @@ pub fn defined_measure_p_at(
     Some(best)
 }
 
-/// EVIDENCE (the specification's 4.1), defined here once: is `tokens` finite on a set of positive
+/// EVIDENCE, defined here once: is `tokens` finite on a set of positive
 /// measure of its variables AND its `<constant>`s, each constant a dimension of its own, in the
 /// mode's values -- float64's with `f64` (`finite_cells`' float64 reading), else the reals', every
 /// point a cell holds read by THE TABLE (`with_real_reading`)? `None`: undecided (the horizon or
@@ -8773,7 +8758,7 @@ pub fn defined_measure_p_at(
 /// A root whose index varies is read as NaN first ([`roots_of_varying_index_as_nan`]): it is
 /// finite only where its index is a nonzero integer, a null set, and the cells of its index never
 /// narrow to the point its interval arm needs, so the search would bisect toward the integers
-/// until its budget ran out (FX-85: `rootn(C, C)`, 60-116 ms, undecided).
+/// until its budget ran out (`rootn(C, C)`, 60-116 ms, undecided).
 pub fn evidence(tokens: &[String], ops: &Operators, f64: bool) -> Option<bool> {
     let spelled = constants_as_variables(tokens);
     let read_as_nan = if crate::fx85_off!("rootn") {
@@ -8836,7 +8821,7 @@ fn roots_of_varying_index_as_nan(t: &[String], ops: &Operators) -> Option<Vec<St
     changed.then_some(out)
 }
 
-/// EVIDENCE IN A MODE (4.1): f64's is float64's (`evidence` with `f64`). Permissive includes f64,
+/// EVIDENCE IN A MODE: f64's is float64's (`evidence` with `f64`). Permissive includes f64,
 /// so its evidence is float64's or the reals': `(-1)^erf(C)` is finite in float64 on |C| >= 5.92,
 /// where erf rounds to +-1, and so has evidence in permissive, though in the reals it is finite at
 /// C = 0 alone. `None` where neither reading certifies a cell and one of them is undecided.
@@ -8857,7 +8842,7 @@ pub fn evidence_in(
 }
 
 /// EVIDENCE AT ONE TUPLE of the constants (`params`, in order): `evidence` with the constants
-/// bound, the one function that decides positive measure (4.1). `Some(true)` where a certified
+/// bound, the one function that decides positive measure. `Some(true)` where a certified
 /// cell of the variables' box is finite in the reading's values and confirmed at its points;
 /// `Some(false)` where the search completes without one; `None` where it cannot decide. A
 /// variable-free expression has one point, which decides.
@@ -8900,7 +8885,7 @@ pub fn evidence_at(tokens: &[String], params: &[f64], ops: &Operators, f64: bool
     Some(false)
 }
 
-/// THE ELIGIBILITY OF ONE TUPLE (3.2): does `tokens`, its constants at `params`, owe a witness
+/// THE ELIGIBILITY OF ONE TUPLE: does `tokens`, its constants at `params`, owe a witness
 /// there, being finite on a set of bindings of positive measure, in the reading's values (`f64`:
 /// float64's, else the reals')? The one evidence function decides it (`evidence_at`), after the
 /// whole-domain enclosure, which certifies no finite part of positive measure at no search
@@ -9012,14 +8997,14 @@ fn confirmed_cell(
     read > 0
 }
 
-/// THE COLLAPSE LICENCE (the specification's 3.2 with 4.1), the one function the engine's constant
-/// fold reads: may a variable-free, `<constant>`-bearing expression collapse to a free
-/// `<constant>`? `L(C) -> C` holds in every mode -- the witness is L's own value wherever L is
-/// finite, and nothing is owed where it is not -- so the licence is EVIDENCE, in the mode's
-/// values. `pow(0, C)` collapses (0 for C > 0, 1 at 0, owed nothing where it is +inf), `log(C)`
-/// and `acos(C)` collapse, `(-1)^C` (finite only at the integers) does not. `permissive`
-/// collapses without evidence, one of its own simplifications
-/// (`ac::expr::Permissive::ConstantCollapse`).
+/// THE COLLAPSE LICENCE (a constant owes a value where its expression is finite, and evidence is
+/// finiteness on a set of positive measure), the one function the engine's constant fold reads: may
+/// a variable-free, `<constant>`-bearing expression collapse to a free `<constant>`? `L(C) -> C`
+/// holds in every mode -- the witness is L's own value wherever L is finite, and nothing is owed
+/// where it is not -- so the licence is EVIDENCE, in the mode's values. `pow(0, C)` collapses (0
+/// for C > 0, 1 at 0, owed nothing where it is +inf), `log(C)` and `acos(C)` collapse, `(-1)^C`
+/// (finite only at the integers) does not. `permissive` collapses without evidence, one of its own
+/// simplifications (`ac::expr::Permissive::ConstantCollapse`).
 pub fn collapse_licence(tokens: &[String], ops: &Operators, mode: crate::engine::RuleMode) -> bool {
     if crate::ac::expr::Permissive::ConstantCollapse.applies_in(mode) {
         return true;
@@ -9686,7 +9671,7 @@ mod tests {
                 "{src:?}: an unproven graze must stay the null-marked edge: {v:?}"
             );
             // the class keeps the null-supported finite part, which may be attained (a family
-            // finite at one constant owes its value there, 3.2): nothing collapses
+            // finite at one constant owes its value there): nothing collapses
             assert_eq!(value_class(&s(src), ops), Some(Class::Mixed));
         }
         // The outward-rounding artifact graze (`acosh(cos x0)`, cos's enclosure [1-8u, 1]
@@ -9756,15 +9741,14 @@ mod tests {
         assert!(a.ninf && a.pinf, "1/pow(0, 3) is either infinity: {a:?}");
     }
 
-    /// `np.pi`/`np.e` are outward-rounded ENCLOSURES inside this layer,
-    /// never exact f64 points -- a point rendering certified `sin(np.pi) != 0` (the value of
-    /// the RENDERING, {1.22e-16}) while the ratified exact value is 0, and that false
-    /// NONZERO-a.e. certificate licensed a pow-over-mul distribution that split a true zero
-    /// factor (`inv(sin(pi)*u)` shipped +-inf for a +inf truth; fuzz row 172346). The
-    /// `<constant>` is a generic parameter for the DISTRIBUTION licence's
-    /// zero-set question -- and ONLY there. The plain `zero_set_null` (and through it
-    /// the `$`-certificate `finite_nonzero_ae`) keeps the blanket refusal: the
-    /// SELFCANCEL asymmetry protects the c = 0 atom.
+    /// `np.pi`/`np.e` are outward-rounded ENCLOSURES inside this layer, never exact f64 points -- a
+    /// point rendering certified `sin(np.pi) != 0` (the value of the RENDERING, {1.22e-16}) while
+    /// the exact value is 0, and that false NONZERO-a.e. certificate licensed a pow-over-mul
+    /// distribution that split a true zero factor (`inv(sin(pi)*u)` shipped +-inf for a +inf
+    /// truth). The `<constant>` is a generic parameter for the DISTRIBUTION licence's zero-set
+    /// question -- and ONLY there. The plain `zero_set_null` (and through it the `$`-certificate
+    /// `finite_nonzero_ae`) keeps the blanket refusal: the SELFCANCEL asymmetry protects the c = 0
+    /// atom.
     #[test]
     fn e1_const_as_generic_parameter() {
         let Some(e) = crate::test_engine() else {
@@ -9776,7 +9760,7 @@ mod tests {
             zero_set_null_generic_const(&s(&["acos", "<constant>"]), ops, false),
             "acos(<constant>) vanishes only at C = 1: null in parameter space"
         );
-        // The bare atom, consistent with the ruled licence doctrine.
+        // The bare atom, consistent with the licence doctrine.
         assert!(
             zero_set_null_generic_const(&s(&["<constant>"]), ops, false),
             "{{c = 0}} is a null set of the mask's own parameter space"
@@ -9808,11 +9792,10 @@ mod tests {
         );
     }
 
-    /// The denominator-clearing certificate -- rational-
-    /// level factors rewrite to an entire numerator N with Z(factor) subset
-    /// Z(N), and the EXISTING identity-theorem witness decides N. Unlock pins,
-    /// sound-refusal pins, the ratified boundary, the tier-0 ground-literal
-    /// gate rider, and the scoping asymmetry (plain zsn / $-cancel untouched).
+    /// The denominator-clearing certificate -- rational-level factors rewrite to an entire
+    /// numerator N with Z(factor) subset Z(N), and the EXISTING identity-theorem witness decides N.
+    /// Unlock pins, sound-refusal pins, the boundary, the tier-0 ground-literal gate rider, and the
+    /// scoping asymmetry (plain zsn / $-cancel untouched).
     #[test]
     fn e2_cleared_numerator_witness() {
         let Some(e) = crate::test_engine() else {
@@ -9862,7 +9845,7 @@ mod tests {
             !zero_set_null_generic_const(&s(&["-", "x0", "abs", "x0"]), ops, false),
             "x - |x| is the genuinely forbidden class: no spelling may certify it"
         );
-        // Pole inside a transcendental argument: the ratified boundary of the clearing.
+        // Pole inside a transcendental argument: the boundary of the clearing.
         assert!(
             !cleared_witness(&s(&["+", "x1", "sin", "inv", "x2"]), ops),
             "sin(1/x) class: clearing cannot pull a denominator through sin"
@@ -9942,7 +9925,7 @@ mod tests {
                 zero_set_null_generic_const(&s(null), ops, false),
                 "{null:?}: never zero on a region of its domain"
             );
-            // the plain certificate keeps its strength (the `$`-cancel's ruling)
+            // the plain certificate keeps its strength (the `$`-cancel licence reads it)
             assert!(!zero_set_null(&s(null), ops, false), "{null:?}");
         }
         for region in [
@@ -10151,7 +10134,7 @@ mod tests {
         }
     }
 
-    /// FX-85 C1: the witness search reads its probe cells before it bisects. In the largest box
+    /// The witness search reads its probe cells before it bisects. In the largest box
     /// (`far`) `sin(x2^4)` and `1 + tanh(x2)` hold 0 in their enclosure over every cell the
     /// bisection reaches within its budget (`sin` of a quartic over a wide cell, `tanh` reaching
     /// -1 on a float64 tail), and a probe cell of relative width 2^-20 near the origin is a
@@ -10177,7 +10160,7 @@ mod tests {
         }
     }
 
-    /// FX-85 D1, D2, D2': the near cells (`sin(11343013.5*x1)`, whose argument moves by more than a
+    /// The near cells (`sin(11343013.5*x1)`, whose argument moves by more than a
     /// period over every cell the far box's scales reach), the origin cells (`cos(8e32*x1 - 24.85)`
     /// at the scale 2^-50) and the probe cells inside the domain search's pieces
     /// (`x2*x1 - (x2^(5/2) + x1*x2)`, which is `-x2^(5/2)` where x2 > 0, its two `x1*x2` holding a
@@ -10209,7 +10192,7 @@ mod tests {
         }
     }
 
-    /// FX-85: an expression NaN at every point (a NaN ground subterm below operations that
+    /// An expression NaN at every point (a NaN ground subterm below operations that
     /// propagate NaN) and a piece of the domain search on which the expression vanishes, its
     /// `abs` read by the piece's sign, hold no witness.
     #[test]
@@ -10254,7 +10237,7 @@ mod tests {
         assert!(!domain_witness(&split("+ x1 abs x1"), ops));
     }
 
-    /// FX-85: an expression that vanishes as a polynomial over its atoms has no witness, and the
+    /// An expression that vanishes as a polynomial over its atoms has no witness, and the
     /// searches say so without reading a cell; a ground expression is read on one cell.
     #[test]
     fn what_vanishes_as_a_polynomial_has_no_witness() {
@@ -10270,7 +10253,7 @@ mod tests {
             "- 0.3 + 0.1 0.2",
             "- / * x1 x2 4 * 0.25 * x2 x1",
             "- pow + x1 x2 2 + + pow x1 2 * 2 * x1 x2 pow x2 2",
-            // srbf prediction 71850's question in `strict`
+            // a benchmark prediction's question in `strict`
             "* - * * * 16.939929723263276 + * * x2 pow 1 2 pow 1 2 * pow x2 2 pow x2 2 x1 * x2 \
              pow 1 2 * * 16.939929723263276 + * x1 pow 1 2 * * x1 pow x2 2 x2 * pow x2 2 pow 1 2 \
              pow 1 2",
@@ -10331,14 +10314,12 @@ mod tests {
         }
     }
 
-    /// enclosure makes every exact-zero identity ground contain 0 (certificates fail closed)
-    /// while grounds rigorously bounded away from 0 keep certifying.
-    /// Extreme fuzz row 433087: b_mul's infinite blocks collapsed a
-    /// MIXED operand to a single sign, and `cls()` read the under-set flags as a
-    /// DEFINITE PosInf -- the classification fold then shipped `+inf` for a value
-    /// whose exact truth is -inf. The flags are reachability claims and Vs is an
-    /// over-approximation for every fold/witness consumer: dropping a true flag
-    /// fabricates a definite class.
+    /// enclosure makes every exact-zero identity ground contain 0 (certificates fail closed) while
+    /// grounds rigorously bounded away from 0 keep certifying. b_mul's infinite blocks collapsed a
+    /// MIXED operand to a single sign, and `cls()` read the under-set flags as a DEFINITE PosInf --
+    /// the classification fold then shipped `+inf` for a value whose exact truth is -inf. The flags
+    /// are reachability claims and Vs is an over-approximation for every fold/witness consumer:
+    /// dropping a true flag fabricates a definite class.
     #[test]
     fn f82_mixed_infinity_survives_multiplication() {
         let Some(e) = crate::test_engine() else {
@@ -10716,7 +10697,7 @@ mod tests {
             "source is +inf on the band C in (1.683, 2) -- the grid straddles it"
         );
 
-        // the source owes its value only where it is finite (3.2): a literal 0 reaches that part,
+        // the source owes its value only where it is finite: a literal 0 reaches that part,
         // and the +inf band is owed nothing, so reachability does not refuse `-> 0` (the rows,
         // the special constants and the Dirac refuter judge its value)
         let zero = value_set(&s(&["0"]), ops, &Vs::reals()).unwrap();
@@ -11502,8 +11483,8 @@ mod enclosure_fuzz {
     }
 
     /// The magnitude-step arms must reach the value 1 whenever the base's
-    /// magnitude range CONTAINS 1 -- `pow(t, +-inf)` is 1 at |t| = 1 (ratified
-    /// exception), and the old exact-point row missed both the bracketed grounds
+    /// magnitude range CONTAINS 1 -- `pow(t, +-inf)` is 1 at |t| = 1 (the
+    /// magnitude-step exception), and the old exact-point row missed both the bracketed grounds
     /// (`cos(np.pi)`: the 46-row fabricated-Inf family) and every straddling range.
     /// The box surface hulls {0} with the inf flag into [0, inf], hiding the interior
     /// gap, so this pin reads the `Vs` directly: the FINITE part must contain 1.

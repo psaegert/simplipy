@@ -1,5 +1,6 @@
-//! DEFINED FUNCTIONS (ruling 40, 2026-11-26): "We should always support at least that what is
-//! written in the config. This can also be more."
+//! DEFINED FUNCTIONS: the config is a floor for what the engine supports, not a ceiling. Every
+//! operator a config declares is read, evaluated, simplified and priced, and the engine may
+//! support more without any mined rule.
 //!
 //! A config's `defined_functions:` section gives a function by a name, an arity and a
 //! DEFINITION over the engine's own operators, written in infix with the arguments `_0`, `_1`,

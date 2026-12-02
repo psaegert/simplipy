@@ -1,4 +1,4 @@
-//! THE CALL'S WORK (FX-88): one deterministic meter over a default simplify call.
+//! THE CALL'S WORK: one deterministic meter over a default simplify call.
 //!
 //! The default call (`effort=None`) counts all of its work in one meter, charged where the work
 //! is done: every member the sum and product constructors are handed, every node the rewrite walk

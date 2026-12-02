@@ -10,7 +10,7 @@
 //!   double nearest to it, the sign of a zero, the infinities and NaN included, and whether an
 //!   operation overflowed or underflowed on the way (a range event, `numeric::RangeKind`).
 //!   Strict's float64 value of an elementary function (`sin`, `exp`, `tanh`, ...) is
-//!   `numeric::elementary`'s, the one place that value is decided: a ruling on it changes what
+//!   `numeric::elementary`'s, the one place that value is decided: a change to it changes what
 //!   that module calls and nothing here.
 //! - *The reals'*: the table's value (`table::ground_value`), read at the judge's precision
 //!   ladder: exact where the table carries it exactly (rationals, rational multiples of pi, the
@@ -41,13 +41,13 @@ use crate::table::{self, Exact, Val};
 
 /// The two modes' readings. `Strict` is the engine's `RuleMode::Strict`.
 ///
-/// STRICT'S ARITHMETIC BETWEEN NUMBERS HAS ONE READING (ruling 24's text; the owner's R3 decision
-/// of 2026-11-27): a fully numeric part is float64's double of the part (numpy's value, in the
-/// written order) or its exact value, the cheaper, and nothing else -- not the exact value rounded
-/// once: `0.7234567890123457*1.3821548250604163` is float64's 0.9999292916561291 alone, as an
-/// addend and as a coefficient (the exact product's nearest double, 0.9999292916561292, is neither).
-/// A product or a sum of literals that is no fully numeric part as written (the coefficient of
-/// `x0*a*b*c`) is a rule step with a variable, ruling 23's, not a part's value.
+/// STRICT'S ARITHMETIC BETWEEN NUMBERS HAS ONE READING: a fully numeric part is float64's double of
+/// the part (numpy's value, in the written order) or its exact value, the cheaper, and nothing else
+/// -- not the exact value rounded once: `0.7234567890123457*1.3821548250604163` is float64's
+/// 0.9999292916561291 alone, as an addend and as a coefficient (the exact product's nearest double,
+/// 0.9999292916561292, is neither). A product or a sum of literals that is no fully numeric part as
+/// written (the coefficient of `x0*a*b*c`) is a rule step with a variable, judged as a rule is
+/// (float64's agreement, or true in the reals with float64's kinds kept), not a part's value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     Strict,
@@ -335,10 +335,10 @@ pub fn nearest_double(v: &Val, dps: i32) -> Option<f64> {
     table::nearest_f64(v, &mut ctx)
 }
 
-/// THE TWO DOUBLES AROUND a finite real value, where permissive lands it (P3, as a literal lands,
-/// `ac::expr::lossy_literal`): the nearest, and its neighbour on the value's side, `None` where
-/// the value is that double, the reading cannot tell the side, or the neighbour leaves the
-/// doubles.
+/// THE TWO DOUBLES AROUND a finite real value, where permissive lands it (at float resolution, as a
+/// literal lands, `ac::expr::lossy_literal`): the nearest, and its neighbour on the value's side,
+/// `None` where the value is that double, the reading cannot tell the side, or the neighbour leaves
+/// the doubles.
 pub fn float_bracket(v: &Val, dps: i32) -> Option<(f64, Option<f64>)> {
     if let Val::Exact(Exact::Rat(r)) = v {
         let _exact = crate::ac::rat::number_domain(false);
