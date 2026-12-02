@@ -76,11 +76,12 @@ SimpliPy's own answers are judged the same way, from the input as it stands, as 
 This reading refuses some of SimpliPy's own answers as well (a zero's sign on a region, a
 divisor float64 rounds to an exact zero on one side only, a number computed from several
 others), so the control's counts stand beside SymPy's. An answer equal to its input token for
-token is no rewrite and is not judged ("unchanged"). A judgment that reaches no answer, runs past
-{{judge.meta.timeout_s:.0f}} s, or refuses where the judge reaches no decision over the reals
-(its verdicts NO-WITNESS, UNRESOLVED-COVERAGE, UNSUPPORTED-SHAPE, JUDGE-TIMEOUT and
-UNDECIDED-MEASURE) is undecided, not refused. Censored, unchanged, allowed, refused and
-undecided answers add up to the rows; shares are of the answers, censored rows aside. The column
+token is no rewrite and is not judged ("unchanged"). A rewrite is undecided, not refused, where
+its judgment runs past {{judge.meta.timeout_s:.0f}} s, reaches no answer, or would refuse it only
+because one of the judge's checks could not be finished (SimpliPy's own monitor refuses such a
+rewrite as it stands, to be safe; it is not counted as refused here); the second table below
+counts the reasons. Censored, unchanged, allowed, refused and undecided answers add up to the
+rows; shares are of the answers, censored rows aside. The column
 "refused, value changed at a named point" counts the refusals with a point the judge names
 where the input evaluates in float64 to a finite value, no operation leaving float64's range,
 and SymPy's or SimpliPy's answer there is infinite or undefined, or differs by more than the
@@ -102,6 +103,18 @@ measurement.
 {{@judge_table}}
 
 ¹ Refusals of a computed number's spelling alone (below) not counted.
+
+Why answers are undecided, by reason (each undecided answer counted once):
+
+{{@judge_undecided_table}}
+
+"Ran past the time limit": the judgment did not finish in {{judge.meta.timeout_s:.0f}} s.
+"No values found for the answer's constants": the answer holds constants, and the judge's search
+found no values of them at which to check the answer against the input, so it neither confirms
+nor refutes the rewrite. "Region check not finished": the judge could not finish deciding
+whether the two sides differ on a region of inputs rather than at isolated points (its interval
+search reached its depth or work limit). "Other": the judge could not read the rewrite, or
+reached no answer for another reason.
 
 Of SymPy's answers `strict` refuses, {{judge.counts.unmasked.sympy.strict.refused_from_bridge:,}} /
 {{judge.counts.masked.sympy.strict.refused_from_bridge:,}} / {{judge.counts.external.sympy.strict.refused_from_bridge:,}}

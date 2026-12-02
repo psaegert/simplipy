@@ -11,7 +11,7 @@ Placeholders:
                     or ``pct``: a share as a percent with the digits its size needs
                     (12.3%, 0.04%, 0.003%, 0.0%)
   {{@name}}         a block this script renders from the summary (``judge_table``,
-                    ``judge_examples``, ``judge_scope``)
+                    ``judge_undecided_table``, ``judge_examples``, ``judge_scope``)
 A key the summary lacks is an error: nothing is written.
 
 Usage: fill_benchmark_text.py [--from DIR] [--summary PATH] [--check]
@@ -108,6 +108,48 @@ def judge_table(summary):
     return '\n'.join(rows)
 
 
+#: The undecided answers' reasons as the summary records them (``undecided_by_reason``:
+#: 'timeout', 'error', 'no answer (VERDICT)', 'refused fail-closed (VERDICT)', VERDICT the
+#: judge's own name), grouped by what kept the judge from deciding, in plain words.
+UNDECIDED_GROUPS = (('timeout', 'ran past the time limit'),
+                    ('fit', "no values found for the answer's constants"),
+                    ('measure', 'region check not finished'),
+                    ('other', 'other'))
+
+
+def undecided_groups(c):
+    """An undecided count split by ``UNDECIDED_GROUPS``: a timeout; the judge's NO-WITNESS (no
+    witness values for the answer's constants); its UNDECIDED-MEASURE (the interval check of a
+    region not finished); anything else (an error, an unreadable rewrite, another verdict with
+    no answer). The groups add up to the undecided count."""
+    out = dict.fromkeys([key for key, _ in UNDECIDED_GROUPS], 0)
+    for reason, n in c['undecided_by_reason'].items():
+        key = ('timeout' if reason == 'timeout' else 'fit' if 'NO-WITNESS' in reason
+               else 'measure' if 'UNDECIDED-MEASURE' in reason else 'other')
+        out[key] += n
+    if sum(out.values()) != c['undecided']:
+        raise KeyError(f"the undecided reasons {c['undecided_by_reason']} do not add up to "
+                       f"{c['undecided']}")
+    return out
+
+
+def judge_undecided_table(summary):
+    """The undecided answers per corpus, answers and mode, by reason: every cell a value."""
+    counts = lookup(summary, 'judge.counts')
+    head = ' | '.join(label for _, label in UNDECIDED_GROUPS)
+    rows = [f'| corpus | answers by | reading | undecided | {head} |',
+            '|---|---|---|---:|' + '---:|' * len(UNDECIDED_GROUPS)]
+    for corpus in ('unmasked', 'masked', 'external'):
+        for arm in ('sympy', 'strict', 'permissive'):
+            for mode in ('strict', 'permissive'):
+                c = counts[corpus][arm][mode]
+                parts = undecided_groups(c)
+                cells = ' | '.join(f'{parts[key]:,}' for key, _ in UNDECIDED_GROUPS)
+                rows.append(f"| {CORPUS_NAME[corpus]} | {ARM_NAME[arm]} | `{mode}` | "
+                            f"{c['undecided']:,} | {cells} |")
+    return '\n'.join(rows)
+
+
 def judge_examples(summary):
     """The refused SymPy answers the summary carries (each one whose value changes at a point the
     judge named), each with that point and both sides' doubles."""
@@ -145,7 +187,7 @@ def judge_scope(summary):
 
 
 BLOCKS = {'judge_table': judge_table, 'judge_examples': judge_examples,
-          'judge_scope': judge_scope}
+          'judge_scope': judge_scope, 'judge_undecided_table': judge_undecided_table}
 PLACEHOLDER = re.compile(r'\{\{(@?)([A-Za-z0-9_./-]+)(?::([^}]+))?\}\}')
 
 
