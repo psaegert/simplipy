@@ -114,16 +114,26 @@ Coming from 0.14? [Upgrading to 0.15](https://simplipy.readthedocs.io/en/latest/
 
 # Performance
 
-<!-- TO BE RE-MEASURED after the re-mine: the table and the figure below were measured
-     with acj-5-4-llm at effort=4 under 0.14.x; re-run the benchmark for 0.15.0. -->
-On a 65,536-expression symbolic-regression benchmark, paired per-row against SymPy's `simplify` (serial single-core, 1 s cap):
+On a 65,536-expression symbolic-regression benchmark, paired per row against SymPy's `simplify` (under a 1 s cap), each row timed alone on one pinned core, SimpliPy's default engine and call (`acj-4-llm_0.15`, `strict`):
 
 | | SimpliPy | SymPy |
 |---|---:|---:|
-| Mean size ratio (lower is better) | **0.97** | 1.09 |
-| Expressions strictly simplified | 13.2% | 22.3% |
-| Expressions made bigger | **0.00%** | 45.1% |
-| Median per-row speedup | **≈260×** | 1× |
+| Mean size ratio (lower is better) | 0.969 | 1.110 |
+| Expressions strictly simplified | 31.2% | 18.1% |
+| Expressions made bigger | 0.0% | 45.4% |
+| Median time per expression | 320 µs | 63.2 ms |
+| Median per-row speedup | 208× | 1× |
+| Answers refused by SimpliPy's `strict` judge¹ | 6.7% | 19.2% |
+| Refused, and the value changes at a point the judge names² | 2.0% | 7.9% |
+| Answers the judge does not decide³ | 61.2% | 55.9% |
+
+SymPy's rows that hit the cap or answer outside SimpliPy's language (10.8%) score a ratio of 1 and are not judged; its median time covers the rows it finished.
+
+¹ The share of the answers (on a random sample drawn before the judgment (seed 20261202, the same rows for every arm): 2,048 of the 65,536 rows of the unmasked SR prior, 2,048 of the 65,536 rows of the masked SR prior, all 600 rows of the external set; an answer equal to its input is no rewrite and is not judged) that SimpliPy's rule judge refuses in its `strict` reading of the rewrite input → answer; SymPy's rewrite is judged from the input as SymPy received it (a root as the power `x**(1/n)`). It allows a rewrite where float64's values of the two sides agree within rounding, or where the identity holds over the reals and float64 gives both sides the same kind of value (both finite, the same infinity, or both undefined); each number is read as the exact value of its double. Where the judge reaches no decision, the answer is undecided, not refused. This is SimpliPy's float64 reading over the reals, not SymPy's own semantics, and it refuses some of SimpliPy's own answers too.
+
+² Refusals with a point the judge names where the input evaluates in float64 to a finite value, no operation leaving float64's range, and the answer there is infinite or undefined, or differs by more than the judge's agreement of 8 units in the last place at a point where the judge refutes the rewrite over the reals. Not counted: points where the input is undefined (an answer may take any value there), infinite or out of range, and the refusals of a computed number's spelling alone (allowed once each number the answer computed is written as the part of the input with the same double).
+
+³ The share of the answers neither allowed nor refused: the judgment ran past 60 s, reached no answer, or could not finish one of its checks. The [guide](https://simplipy.readthedocs.io/en/stable/guides/simplify/) counts the reasons.
 
 ![Compression on the SR benchmark](docs/assets/benchmarks/ecdf_readme.png)
 

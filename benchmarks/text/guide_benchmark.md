@@ -73,9 +73,14 @@ an answer's constants, it reaches no answer. Every number of an answer is read a
 value of its double: a number SymPy or SimpliPy computed (`0.1*3` written as
 `0.30000000000000004`) is judged as written, not as the computation it came from.
 SimpliPy's own answers are judged the same way, from the input as it stands, as the control.
-This reading refuses some of SimpliPy's own answers as well (a zero's sign on a region, a
-divisor float64 rounds to an exact zero on one side only, a number computed from several
-others), so the control's counts stand beside SymPy's. An answer equal to its input token for
+This reading refuses some of SimpliPy's own answers as well, so the control's counts stand
+beside SymPy's. These refusals come from float64's rounding of a regrouped expression or from
+the judge's own search: a zero's sign on a region, a divisor float64 rounds to an exact zero
+on one side only, an argument rounded onto the edge of a function's domain on one side only
+(`acosh` at 1, `asin` at -1), a large argument of a periodic function rounded differently
+(`cos` of 10^10), a value that underflows on one side only, a number computed from several
+others, and, where the answer holds constants, a constant of the answer the judge's search
+sets to another value than the input's. An answer equal to its input token for
 token is no rewrite and is not judged ("unchanged"). A rewrite is undecided, not refused, where
 its judgment runs past {{judge.meta.timeout_s:.0f}} s, reaches no answer, or would refuse it only
 because one of the judge's checks could not be finished (SimpliPy's own monitor refuses such a

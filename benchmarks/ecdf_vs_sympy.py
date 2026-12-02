@@ -820,7 +820,7 @@ def make_readme(plt, A, S, figdir):
     style_ax(axl, fs=10.5)
     ratio_panel(axl, A, S, 'unmasked', ARMS, lw=3.0)
     panel_title(fig, 0.055, 0.945, 'Expression size after simplification',
-                'output complexity / input complexity, paired per row;  SR prior, '
+                'output / input complexity, paired per row;  SR prior, '
                 f'unmasked (n={n:,})', fs=14.5, sfs=11, dy=0.037)
 
     ci = S['boot_ci_mean_ratio']
@@ -836,7 +836,7 @@ def make_readme(plt, A, S, figdir):
            ('bigger', 0.497)], rows, fs=9.2, sw=0.010, sh=0.022)
     cens_pct = S['unmasked']['sympy']['censored_ratio'] / n * 100
     footnote(fig, 0.055, 0.055,
-             "'smaller'/'equal'/'bigger' = ratio <1/=1/>1;  sympy censored "
+             "'smaller'/'equal'/'bigger' = ratio <1/=1/>1;  SymPy censored "
              f'rows ({cens_pct:.1f}%: timeout/unpriceable)', fs=8.3)
     footnote(fig, 0.055, 0.022,
              'score ratio 1 and end the curve below 1;  engine acj-4-llm_0.15 '
@@ -862,7 +862,7 @@ def make_readme(plt, A, S, figdir):
     n_pairs = S['unmasked']['strict']['paired_speedup']['n_pairs']
     cap_pct = S['unmasked']['sympy']['censored_t'] / n * 100
     footnote(fig, 0.575, 0.055,
-             f'median paired speedup {med:,.0f}x (sympy/strict, rows where '
+             f'median paired speedup {med:,.0f}x (SymPy/strict, rows where '
              f'SymPy finished: {n_pairs:,})', fs=8.3)
     footnote(fig, 0.575, 0.022,
              f'{cap_pct:.1f}% of rows hit the cap (censored): curve ends '

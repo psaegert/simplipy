@@ -324,13 +324,22 @@ inside distributed). So, as in every mode, its answer never prices above the inp
 ground truths aside, [above](#known-exceptions)) and, wherever the call's work allowance does not
 bind, never above its answer at a smaller `effort`, and a second call returns it unchanged.
 
-<!-- TO BE RE-MEASURED after the re-mine: this paragraph was measured before the search took
-     over the distributive law and before permissive became one walk (permissive then: mean ratio
-     0.961 -> 0.950, strictly simplified 21.2% -> 33.9%, about 64% more median time). -->
-What the search buys, on the 129,490 simplify inputs of flash-ansr's training-data generator
-(output price over input price, `complexity(.., mode=m)`): in `strict` it moves the mean ratio from 0.979
-with the search off to 0.972 and lifts the strictly simplified answers from 5.7% to 13.5%, for
-about 30% more median time per call.
+What the search buys, on the [published benchmark](#performance)'s unmasked corpus
+(65,536 symbolic-regression inputs; output price over input price,
+`complexity(.., mode=m)`): in `strict` the mean ratio is 0.9856 with
+the search off (`effort=0`), 0.9708 with it capped at 4 candidate
+descents (`effort=4`, the default before 0.15) and 0.9695 at the default
+call, and the strictly simplified answers are 7.8%,
+30.5% and 31.2%, at a median of
+140, 306 and
+320 µs per call. In `permissive` the search moves the mean
+ratio from 0.9954 to 0.9800 and the
+strictly simplified answers from 7.3% to
+30.4%, at a median of 208
+and 563 µs per call. The default call's allowance binds on
+5 of these inputs in `strict` and
+26 in `permissive`
+([figure](../assets/benchmarks/ecdf_effort_sweep.png)).
 
 Every guarantee above survives any budget: candidates are built under the same
 certificates (soundness), the incumbent is only ever replaced by something strictly
@@ -788,59 +797,207 @@ nothing, and the fixpoint loop memoizes whole passes and rule-normal subtrees. T
 engine line; the published ruleset artifacts are the distinguishing factor between engines,
 and rule application always considers every pattern in the loaded artifact.
 
-<!-- TO BE RE-MEASURED after the re-mine: this benchmark (table, figures and timings) was
-     measured with acj-5-4-llm at effort=4, before 0.15.0. -->
-The published benchmark is pre-registered: every arm runs serially on one
-pinned core of an otherwise idle AMD Ryzen 9 9950X (BLAS thread caps at 1),
-paired per row against SymPy 1.14.0's `simplify()` under a 1 s cap, on
-three declared corpora — a symbolic-regression training prior of flash-ansr (seed 20260830,
+The published benchmark is pre-registered, and `benchmarks/ecdf_vs_sympy.py` runs it end to end.
+Each arm is paired per row against SymPy 1.14.0's `simplify()` under a 1 s cap, on three declared
+corpora: a symbolic-regression training prior of flash-ansr (seed 20260830,
 n = 65,536), the same prior under the engine mask policy 'all'
 (n = 65,536), and an external neutral problem set (SOOSE fc/nc/wc,
 n = 600; every row compiles in the engine language). The engine is the
-pinned acj-5-4-llm artifact: `strict` is the shipped default, `permissive` is
-`Mode.permissive`, every arm at `effort=4`, the
-default before 0.15.0. Scoring runs in the deployment space:
-ratio = `complexity(output)` / `complexity(input)`, priced by the engine's
-shipped `complexity()` instrument in the default (strict) canonicalization;
-lower is better, means carry bootstrap 95% CIs, and "made bigger" is the
-fraction of rows an arm inflated. SymPy is censored — a 1 s timeout, or an
-output with no spelling in the engine's language — on 8,232 / 5,895 / 8
-rows of the three corpora (12.6% / 9.0% / 1.3%); censored rows score
-ratio 1.0 in every mean and table stat, the charitable choice, and end the
-ratio ECDFs below 1. 5,689 / 5,485 / 8 rows (8.7% / 8.4% / 1.3%) hit the
-cap and end the wall-clock ECDFs below 1.
+release's default, `acj-4-llm_0.15` at its pinned revision, loaded with
+`SimpliPyEngine.load(install=True)`: `strict` is `simplify(expr)`, the shipped default, and
+`permissive` is `simplify(expr, mode='permissive')`, both at the default call. The machine is an
+otherwise idle AMD Ryzen 9 9950X (BLAS and Rayon thread caps at 1). For each corpus SymPy's rows
+run first, on 14 worker processes, each pinned to a core of its own, the
+core's second hardware thread idle, and each row is timed in its worker around `simplify()`
+alone; SimpliPy's arms then run one after another on one pinned core, timed as the median of 3
+calls per row after a 20-row warm-up. Scoring runs in the deployment space: ratio =
+`complexity(output, mode)` / `complexity(input, mode)`, each SimpliPy arm priced in its own mode
+(the measure that mode's `simplify` descends) and SymPy's answers in `strict`'s; lower is better,
+means carry bootstrap 95% CIs, and "made bigger" is the fraction of rows an arm inflated. SymPy
+is censored (a 1 s timeout, or an answer with no spelling in the engine's language) on
+7,056 / 4,769 /
+8 rows of the three corpora
+(10.8% / 7.3% /
+1.3%); censored rows score ratio 1.0 in every mean and
+table stat, the charitable choice, and end the ratio ECDFs below 1.
+4,486 / 4,358 /
+8 rows (6.8% /
+6.6% / 1.3%) hit
+the cap and end the wall-clock ECDFs below 1.
 
-| corpus | arm | mean ratio | wins | made bigger |
-|---|---|---|---|---|
-| SR prior, unmasked | simplipy strict (default) | **0.966** | 13.2% | **0.0%** |
-| | simplipy permissive | **0.936** | **36.9%** | 0.003% |
-| | sympy simplify | 1.085 | 22.3% | 45.1% |
-| SR prior, masked | simplipy strict (default) | **0.998** | 1.8% | **0.0%** |
-| | simplipy permissive | **0.958** | **33.5%** | **0.0%** |
-| | sympy simplify | 1.068 | 18.3% | 43.2% |
-| external set | simplipy strict (default) | 0.995 | 3.8% | **0.0%** |
-| | simplipy permissive | 0.992 | 9.8% | **0.0%** |
-| | sympy simplify | 1.006 | 26.3% | 15.0% |
+| corpus | arm | mean ratio [95% CI] | strictly simplified | made bigger | median time |
+|---|---|---|---|---|---|
+| SR prior, unmasked | SimpliPy strict (default) | 0.969 [0.969, 0.970] | 31.2% | 0.0% | 320 µs |
+| SR prior, unmasked | SimpliPy permissive | 0.980 [0.980, 0.980] | 30.4% | 0.0% | 563 µs |
+| SR prior, unmasked | SymPy simplify | 1.110 [1.105, 1.115] | 18.1% | 45.4% | 63.2 ms |
+| SR prior, masked | SimpliPy strict (default) | 0.980 | 30.4% | 0.002% | 179 µs |
+| SR prior, masked | SimpliPy permissive | 0.970 | 40.0% | 0.002% | 280 µs |
+| SR prior, masked | SymPy simplify | 1.074 | 18.8% | 43.3% | 55.0 ms |
+| external set | SimpliPy strict (default) | 0.975 | 21.5% | 0.0% | 63 µs |
+| external set | SimpliPy permissive | 0.963 | 27.3% | 0.0% | 94 µs |
+| external set | SymPy simplify | 1.009 | 15.2% | 15.2% | 19.6 ms |
 
-The strict arm at effort 4 (the default when this was measured) made no expression bigger: 0 of
-131,072 SR rows and 0 of 600 external rows. The permissive arm
-minimizes its own mode's reduction ordering, which is not the default
-pricing: under the table's measure it returned a form pricing above
-the input on a handful of rows (2/65,536 unmasked and 0 masked). Every such output is
-that mode's idempotent fixpoint; the increase enters through
-mode-specific respells — exact rational folds and pole materialization
-to `float("inf")` — never through an uphill rule application or search
-acceptance, which are descent-gated by construction. SymPy's `simplify`
-inflates 43–45% of rows on the SR-shaped corpora. Paired wall-clock on
-the same rows: median
-speedup **≈260× / 300× / 420×** across corpora (strict vs sympy, over rows
-where sympy finished), strict medians at 70–327 µs per row against SymPy's
-27–83 ms. On the external set both systems are near the fixpoint;
-SymPy's wins there are dominated by number-respelling (floats rewritten
-as exact rationals), not structural simplification.
+Rows made bigger, each arm in its own measure: 1 of the
+131,072 SR rows in `strict`, 1 in
+`permissive`, and 58,125 for SymPy's `simplify` (in `strict`'s
+measure); on the external set 0, 0
+and 91 of 600. SymPy's medians cover the
+rows it finished. Paired wall clock on the same rows: median speedup
+208× / 302× /
+333× across the corpora (`strict` against SymPy,
+over the rows SymPy finished), and the slowest `strict` row took
+18.8 / 16.9 /
+1.0 ms.
+
+**SymPy's answers in SimpliPy's reading.** On a random sample drawn before the judgment (seed 20261202, the same rows for every arm): 2,048 of the 65,536 rows of the unmasked SR prior, 2,048 of the 65,536 rows of the masked SR prior, all 600 rows of the external set, each rewrite SymPy made (its
+censored rows aside) is judged by SimpliPy's rule judge as a whole answer, as SimpliPy's own
+answers are held to their modes, here without SimpliPy's steps or its record of the numbers it
+computed, which only SimpliPy's answers have: in `strict`, float64's values of the two sides
+agree within rounding at every point the judge reads, or the identity holds over the reals and
+float64 gives both sides the same kind of value (both finite, the same infinity, or both
+undefined; a zero's sign counts where an operation reads it); in `permissive`, the reals' values
+agree at float resolution, or `strict` allows the rewrite, or one of permissive's named steps
+makes it (they may drop a domain or a sign: `sqrt(x^2)` becomes `x`). This is SimpliPy's reading
+in float64 over the reals, not SymPy's own semantics: SymPy reads its symbols as real numbers
+too, but makes its own choices where an expression has no value. SymPy's rewrite is judged from
+the input as SymPy received it: the benchmark hands SymPy each root `rootn(x, n)` as the power
+`x**(1/n)`, which SymPy reads as the principal root (not real for `x < 0` and odd `n`), so in the
+450 / 976 /
+0 judged rows whose input holds a root of odd
+index or of an index that is no integer, the judged input writes every root as that power,
+`pow(x, 1/n)`; every other input is judged as it stands. One reading of constants holds for
+SymPy's answers and SimpliPy's: a constant of the input takes any value, and a constant of the
+answer is fitted to it (SymPy's constants are written back as such); where the judge cannot fit
+an answer's constants, it reaches no answer. Every number of an answer is read as the exact
+value of its double: a number SymPy or SimpliPy computed (`0.1*3` written as
+`0.30000000000000004`) is judged as written, not as the computation it came from.
+SimpliPy's own answers are judged the same way, from the input as it stands, as the control.
+This reading refuses some of SimpliPy's own answers as well, so the control's counts stand
+beside SymPy's. These refusals come from float64's rounding of a regrouped expression or from
+the judge's own search: a zero's sign on a region, a divisor float64 rounds to an exact zero
+on one side only, an argument rounded onto the edge of a function's domain on one side only
+(`acosh` at 1, `asin` at -1), a large argument of a periodic function rounded differently
+(`cos` of 10^10), a value that underflows on one side only, a number computed from several
+others, and, where the answer holds constants, a constant of the answer the judge's search
+sets to another value than the input's. An answer equal to its input token for
+token is no rewrite and is not judged ("unchanged"). A rewrite is undecided, not refused, where
+its judgment runs past 60 s, reaches no answer, or would refuse it only
+because one of the judge's checks could not be finished (SimpliPy's own monitor refuses such a
+rewrite as it stands, to be safe; it is not counted as refused here); the second table below
+counts the reasons. Censored, unchanged, allowed, refused and undecided answers add up to the
+rows; shares are of the answers, censored rows aside. The column
+"refused, value changed at a named point" counts the refusals with a point the judge names
+where the input evaluates in float64 to a finite value, no operation leaving float64's range,
+and SymPy's or SimpliPy's answer there is infinite or undefined, or differs by more than the
+judge's agreement of 8 units in the last place at a point where the judge refutes the rewrite
+over the reals. Points where the input is undefined (an answer may take any value there),
+infinite, or out of float64's range (where the agreement does not apply) are not counted:
+57 / 8 /
+1 of SymPy's `strict` refusals and
+1 / 0 /
+1 of SimpliPy's show a change only
+there. The other refusals show no change at the judge's points: values apart only where the
+reals hold or the judge reaches no answer over the reals (float64's rounding of a rearranged
+expression), an infinity's or a zero's sign, or values within that agreement. Before any answer,
+a gate runs through the same pipeline: `sqrt(x0^2) -> x0` must be refused in `strict`,
+`log(x0^2) -> 2*log(x0)`, `sin(x0) -> x0` and `C*x0 -> x0^2` in both modes, and
+`x0 + x0 -> 2*x0` and `C1*x0 + C2*x0 -> C*x0` allowed in both; any other verdict voids the
+measurement.
+
+| corpus | answers by | reading | answers | unchanged | allowed | refused | refused, value changed at a named point¹ | undecided | censored (not judged) |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| SR prior, unmasked | SymPy | `strict` | 1,822 | 3 (0.2%) | 450 (24.7%) | 350 (19.2%) | 144 (7.9%) | 1,019 (55.9%) | 226 |
+| SR prior, unmasked | SymPy | `permissive` | 1,822 | 3 (0.2%) | 1,523 (83.6%) | 164 (9.0%) | 104 (5.7%) | 132 (7.2%) | 226 |
+| SR prior, unmasked | SimpliPy strict (default) | `strict` | 2,048 | 6 (0.3%) | 650 (31.7%) | 138 (6.7%) | 41 (2.0%) | 1,254 (61.2%) | 0 |
+| SR prior, unmasked | SimpliPy strict (default) | `permissive` | 2,048 | 6 (0.3%) | 1,894 (92.5%) | 36 (1.8%) | 13 (0.6%) | 112 (5.5%) | 0 |
+| SR prior, unmasked | SimpliPy permissive | `strict` | 2,048 | 6 (0.3%) | 600 (29.3%) | 244 (11.9%) | 90 (4.4%) | 1,198 (58.5%) | 0 |
+| SR prior, unmasked | SimpliPy permissive | `permissive` | 2,048 | 6 (0.3%) | 1,873 (91.5%) | 57 (2.8%) | 45 (2.2%) | 112 (5.5%) | 0 |
+| SR prior, masked | SymPy | `strict` | 1,911 | 7 (0.4%) | 164 (8.6%) | 91 (4.8%) | 26 (1.4%) | 1,649 (86.3%) | 137 |
+| SR prior, masked | SymPy | `permissive` | 1,911 | 7 (0.4%) | 428 (22.4%) | 18 (0.9%) | 16 (0.8%) | 1,458 (76.3%) | 137 |
+| SR prior, masked | SimpliPy strict (default) | `strict` | 2,048 | 814 (39.7%) | 302 (14.7%) | 58 (2.8%) | 7 (0.3%) | 874 (42.7%) | 0 |
+| SR prior, masked | SimpliPy strict (default) | `permissive` | 2,048 | 814 (39.7%) | 547 (26.7%) | 7 (0.3%) | 1 (0.05%) | 680 (33.2%) | 0 |
+| SR prior, masked | SimpliPy permissive | `strict` | 2,048 | 590 (28.8%) | 302 (14.7%) | 83 (4.1%) | 11 (0.5%) | 1,073 (52.4%) | 0 |
+| SR prior, masked | SimpliPy permissive | `permissive` | 2,048 | 590 (28.8%) | 563 (27.5%) | 7 (0.3%) | 0 (0.0%) | 888 (43.4%) | 0 |
+| external set | SymPy | `strict` | 592 | 17 (2.9%) | 346 (58.4%) | 186 (31.4%) | 85 (14.4%) | 43 (7.3%) | 8 |
+| external set | SymPy | `permissive` | 592 | 17 (2.9%) | 418 (70.6%) | 157 (26.5%) | 71 (12.0%) | 0 (0.0%) | 8 |
+| external set | SimpliPy strict (default) | `strict` | 600 | 125 (20.8%) | 305 (50.8%) | 147 (24.5%) | 52 (8.7%) | 23 (3.8%) | 0 |
+| external set | SimpliPy strict (default) | `permissive` | 600 | 125 (20.8%) | 376 (62.7%) | 99 (16.5%) | 34 (5.7%) | 0 (0.0%) | 0 |
+| external set | SimpliPy permissive | `strict` | 600 | 110 (18.3%) | 272 (45.3%) | 197 (32.8%) | 108 (18.0%) | 21 (3.5%) | 0 |
+| external set | SimpliPy permissive | `permissive` | 600 | 110 (18.3%) | 334 (55.7%) | 156 (26.0%) | 96 (16.0%) | 0 (0.0%) | 0 |
+
+¹ Refusals of a computed number's spelling alone (below) not counted.
+
+Why answers are undecided, by reason (each undecided answer counted once):
+
+| corpus | answers by | reading | undecided | ran past the time limit | no values found for the answer's constants | region check not finished | other |
+|---|---|---|---:|---:|---:|---:|---:|
+| SR prior, unmasked | SymPy | `strict` | 1,019 | 82 | 0 | 935 | 2 |
+| SR prior, unmasked | SymPy | `permissive` | 132 | 82 | 0 | 45 | 5 |
+| SR prior, unmasked | SimpliPy strict (default) | `strict` | 1,254 | 68 | 0 | 1,184 | 2 |
+| SR prior, unmasked | SimpliPy strict (default) | `permissive` | 112 | 68 | 0 | 41 | 3 |
+| SR prior, unmasked | SimpliPy permissive | `strict` | 1,198 | 68 | 0 | 1,129 | 1 |
+| SR prior, unmasked | SimpliPy permissive | `permissive` | 112 | 68 | 0 | 41 | 3 |
+| SR prior, masked | SymPy | `strict` | 1,649 | 307 | 1,127 | 198 | 17 |
+| SR prior, masked | SymPy | `permissive` | 1,458 | 307 | 1,125 | 16 | 10 |
+| SR prior, masked | SimpliPy strict (default) | `strict` | 874 | 140 | 523 | 196 | 15 |
+| SR prior, masked | SimpliPy strict (default) | `permissive` | 680 | 140 | 519 | 14 | 7 |
+| SR prior, masked | SimpliPy permissive | `strict` | 1,073 | 161 | 713 | 184 | 15 |
+| SR prior, masked | SimpliPy permissive | `permissive` | 888 | 161 | 707 | 13 | 7 |
+| external set | SymPy | `strict` | 43 | 0 | 0 | 43 | 0 |
+| external set | SymPy | `permissive` | 0 | 0 | 0 | 0 | 0 |
+| external set | SimpliPy strict (default) | `strict` | 23 | 0 | 0 | 23 | 0 |
+| external set | SimpliPy strict (default) | `permissive` | 0 | 0 | 0 | 0 | 0 |
+| external set | SimpliPy permissive | `strict` | 21 | 0 | 0 | 21 | 0 |
+| external set | SimpliPy permissive | `permissive` | 0 | 0 | 0 | 0 | 0 |
+
+"Ran past the time limit": the judgment did not finish in 60 s.
+"No values found for the answer's constants": the answer holds constants, and the judge's search
+found no values of them at which to check the answer against the input, so it neither confirms
+nor refutes the rewrite. "Region check not finished": the judge could not finish deciding
+whether the two sides differ on a region of inputs rather than at isolated points (its interval
+search reached its depth or work limit). "Other": the judge could not read the rewrite, or
+reached no answer for another reason.
+
+Of SymPy's answers `strict` refuses, 74 /
+25 / 0
+are judged from an input whose roots are written as powers
+(40 /
+8 /
+0 of them in the column
+above), and 331 /
+72 / 166
+spell a number the input does not (109 /
+35 / 111
+of SimpliPy's `strict` refusals). Each refused answer is judged again with every number it
+computed written back as the part of the input made of numbers alone that has the same double
+(`0.30000000000000004` as `0.1*3`, a 17-digit literal of the input as written there):
+4 / 0 /
+44 of SymPy's `strict` refusals and
+3 / 0 /
+32 of SimpliPy's are then allowed: the
+number's spelling alone was refused. Without them, the refusals whose value changes at a named
+point are 7.9% /
+1.4% /
+14.4% of SymPy's answers
+and 2.0% /
+0.3% /
+8.7% of SimpliPy's in
+`strict`. Among the rows SymPy made smaller, `strict` refuses
+22.2% / 5.3% /
+74.7%. Some of SymPy's answers `strict`
+refuses whose value changes at a point the judge names, each with the input as judged, that
+point and both sides' doubles there, evaluated by SimpliPy's evaluator:
+
+- `2.5990088921741314 * log(0.6187895596058275 * x1 / sin(0.52652051283009779 / x1))` → `-1.2474983624313842 + 2.5990088921741314 * log(x1 * (1/sin(0.5265205128300978 * (1/x1))))` (external set; `permissive` refuses it too): at x1 = 0.011173112300825303 the input is `72.46050970200677` and SymPy's answer `nan` in float64.
+- `-x3 + (-x1 + x2) / log(x2) - 1` → `1/log(x2) * (x2 + -1 * x1 + -1 * (1 + x3) * log(x2))` (external set; `permissive` refuses it too): at x1 = 0.0, x2 = 0.0, x3 = -1.0 the input is `0.0` and SymPy's answer `nan` in float64.
+- `sinh(acos(x3 / sin(pow(x12 / pow(x6 / x17, -4), -3.8834219296))))` → `sinh(acos(x3 * (1/sin(pow(x12 * pow(x17, -4), -3.8834219296) * abs(pow(x6, -15.5336877184))))))` (unmasked SR prior; `permissive` refuses it too): at x12 = 0.5, x17 = 3.0, x3 = -0.25, x6 = -1.5 the input is `3.0342950143680136` and SymPy's answer `nan` in float64.
+- `-x3 + 0.2211178642328785 * (-x1 + x2) / log(x2) - 1` → `1/log(x2) * (0.2211178642328785 * x2 + -0.2211178642328785 * x1 + -1 * (1 + x3) * log(x2))` (external set; `permissive` refuses it too): at x1 = 0.0, x2 = 0.0, x3 = -1.0 the input is `0.0` and SymPy's answer `nan` in float64.
+- `x13 + x3 + x16 * x9 / (x3 + (x13 * log(x8) + x1))` → `1/(x1 + x3 + x13 * log(x8)) * (x16 * x9 + (x13 + x3) * (x1 + x3 + x13 * log(x8)))` (masked SR prior; `permissive` refuses it too): at x1 = -0.5, x13 = 3.0, x16 = 0.7853981633974483, x3 = 0.7853981633974483, x8 = 0.0, x9 = 2.718281828459045 the input is `3.7853981633974483` and SymPy's answer `nan` in float64.
+- `pow(abs(-(x8 * (sin(x8) * (x8 + x8) + x8))), 1/3) / (atanh(x8) * x8) + x8` → `x8 + 1/x8 * (1/atanh(x8)) * abs(pow(x8, 2/3) * pow(1 + 2 * sin(x8), 1/3))` (unmasked SR prior; its roots as the powers SymPy received; `permissive` refuses it too): at x8 = -0.5 the input is `0.2918599263552103` and SymPy's answer `nan` in float64.
 
 ![ECDF, masked corpus](../assets/benchmarks/ecdf_masked_raw.png)
 
 Full panels: [unmasked](../assets/benchmarks/ecdf_unmasked.png) ·
 [masked](../assets/benchmarks/ecdf_masked_raw.png) ·
-[external](../assets/benchmarks/ecdf_external.png)
+[external](../assets/benchmarks/ecdf_external.png) ·
+[search budget](../assets/benchmarks/ecdf_effort_sweep.png)
