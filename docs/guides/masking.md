@@ -97,5 +97,5 @@ Masking **destroys information**: feed `mask` an expression, never a
 skeleton. The collect pass can turn structure into a literal (a `<sub>`
 becoming a `-1` coefficient inside an odd function), and a second masking
 pass then abstracts that literal into a degree of freedom the original never
-had — measured at ~0.15% of skeletons over 20k rows. Mask exactly once, as
+had. Mask exactly once, as
 the last step.

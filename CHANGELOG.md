@@ -680,9 +680,9 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
   (1e-200, 1e150)) hold. Every other step keeps float64's range, its answer never leaving it where
   its input does not: `exp(-0.1*x0) -> 1/exp(x0)^0.1` is refused. No engine law that is not
   arithmetic moves float64's range. 0.15 is stricter than this in two checks, both refusing, never
-  admitting: the judge tiers 8
-  arithmetic rules on an answer's own range event (`inv(rootn(_0, k)) -> rootn(inv(_0), k)`, k = 3,
-  5, 7, 9; both sides price alike, so neither direction is mined), and the monitor refuses an
+  admitting: the judge reads an answer's own range event on arithmetic rules, holding
+  `inv(rootn(_0, k)) -> rootn(inv(_0), k)` (k = 3, 5, 7, 9) in `permissive` alone and its reverse
+  in both modes (both sides price alike, so neither direction is mined), and the monitor refuses an
   arithmetic step's exceptional points. Reading the exceptional points in both is coming soon.
 - **The monitor's reading of a fold is the same whatever the fold log spells.** Each number a
   fold wrote is read as one number, the exact value of the operations that built it, so a fold that
@@ -1850,16 +1850,10 @@ model predictions.
   `tanh(x1 - x2)*(tanh(x1 - x2)*(-1))` is `-tanh(x1 - x2)^2`, as written flat (0.14.7:
   `(x1 - x2)*(x2 - x1)`, `(x1 - x2)/(x2 - x1)` and `tanh(x1 - x2)*tanh(x2 - x1)`). An odd function of a negative literal multiple has one spelling
   in a product: `x2*atan(-2*x1)` and `-x2*atan(2*x1)` reach one answer, so
-  `x2*atan(-2*x1) + x2*atan(2*x1)` is `0` (0.14.7 keeps both terms). On 1,653 generated products
-  over opposite sums, odd functions and odd roots, each in up to eleven spellings (four
-  bracketings and the tagged bag for all; two division spellings, the inverse of a product, a
-  chain of divisions and the tagged bag with `<div>` where the product has a divisor; a negation
-  for 72), no product in `strict` reaches two answers (0.14.7: 616), and none changes on
-  a second call at the same effort. In `strict` no answer changes on a second call on any of the
+  `x2*atan(-2*x1) + x2*atan(2*x1)` is `0` (0.14.7 keeps both terms). In `strict` no answer changes on a second call on any of the
   three sets wherever the allowance does not bind (0.14.7: 59 of the training-data inputs,
   4 ground truths, 31 predictions). The debug-build check that every intermediate state
-  reads back as itself printed in a spelling no caller receives; it now prints as the callers do
-  and passes on all ground truths, predictions and training-data inputs in every mode.
+  reads back as itself printed in a spelling no caller receives; it now prints as the callers do.
 - **A fitted constant beside a sum keeps its family.** A product of a sum and a sum holding
   `<constant>` let the constant's sum take the product's sign as if the constant absorbed it:
   `(x2 - x1)*(x1 - <constant>)` became `(x1 + <constant>)*(x1 - x2)`, which no value of the
@@ -2025,8 +2019,9 @@ model predictions.
   one), so its answer and its work are a function of its input alone, on every machine and
   whatever the caches hold. On srbf's 6,531 ground truths and 125,127 predictions the allowance
   binds on 30 rows in `strict` and 380 in `permissive`, and 7 and 190 answers come out longer than
-  the unbounded search makes them (+102 and +11,653 bits in total). `effort=simplipy.UNBOUNDED` (`math.inf`) names the
-  unbounded search; mining and the verification monitor use it. `effort=k` keeps its meaning.
+  the unbounded search makes them (+102 and +11,653 bits in total). `effort=simplipy.UNBOUNDED`
+  (`math.inf`) names the unbounded search; mining and the verification monitor use it. `effort=k`
+  keeps its meaning.
 - **The zero-set certificate does not search a function that is NaN everywhere, or zero on a
   piece.** A ground part that is NaN, below operations that all carry NaN through
   (`x1 + acos(1.5707963267948966)`, `x10 + rootn(-1, 2)`), makes the function NaN at every point;
@@ -2120,9 +2115,7 @@ model predictions.
   `-1e300*1e300*(x1 + x2)`. A negative such
   coefficient writes its sign on its smallest literal, as a single number carries its own sign,
   in every notation: `-1e300*1e300*x1` in the text answer, `* -1e300 * 1e300 x1` in the explicit
-  list and `<mul> -1e300 1e300 x1 </mul>` in the tagged list. On 20,000 random sums of products
-  of literals at the cap and float64 boundaries no answer changes on a second call in either mode
-  with the search off, nor on 6,000 at the default effort.
+  list and `<mul> -1e300 1e300 x1 </mul>` in the tagged list.
 - **What the wider range moves.** Literal arithmetic beyond 128 bits folds, so a truth's or a
   prediction's coefficients can fold to one form (`3.097*x2 + 0.966*14.68*x2` is
   `17.27788*x2`). The constructor computes `(±0.1)^n` for n ≥ 40, and the load drops a rule whose
@@ -2217,10 +2210,7 @@ model predictions.
     `to_tagged`, `complexity`, `mask`), and `is_valid` returns `False`. In 0.14.7
     `to_prefix('x0 x1')` returned the name `x0x1`.
 
-  No real string has whitespace in a position these rules change: none of 12.9 million
-  strings (srbf's ground truths, every method's predictions and candidates, symbolic-data's
-  catalogs and upstream formulas) reads differently. That shows ordinary spacing around
-  operators is unaffected; the new rules are covered by the tests.
+  Spacing around operators reads as it did; the new rules are covered by the tests.
 - **An interrupted mine is not final.** On SIGINT the miner stops after the running length and
   writes what it has, with the proposal channel, the symbolic gate and sort promotion skipped,
   and its sidecar said `"final": true`. It now says `"final": false` and `"interrupted": true`,
@@ -2312,7 +2302,7 @@ model predictions.
 - **Sort promotion is deterministic.** In 0.14.7 a rule's sort depended on random draws from one
   stream shared by the whole pass, so on where the stream stood when the rule's turn came,
   and on whether a draw fell where float64 rounds too coarsely to decide: `atan(sinh(x)) ->
-  asin(tanh(x))` passed the `!` bar on 4 of 12 seeds and shipped at `?` otherwise. Promotion
+  asin(tanh(x))` passed the `!` bar at some seeds and shipped at `?` at others. Promotion
   now has no evaluator or probe list of its own: each rung (the rule with every slot respelled
   at one sort) asks the contract judge for its licence in the rule's mode
   (`simplipy.verify.licensed`), so a mine's rules promoted in any order get the same sorts.
@@ -2323,9 +2313,9 @@ model predictions.
   set (`asin(cosh(x))`, finite at 0 alone) gets no rule. Whether a source had evidence was a
   count of the rows of the mine's random matrix where it was finite, held against the floor
   (`min_informative`, an eighth of the rows), and a source finite on a narrow band fell on
-  either side of it by seed: `atanh(floor(x))` is finite on [0, 1) alone, about 13% of the
-  mixture, so `asinh(atanh(floor(x))) -> atanh(floor(x))` and three siblings were mined at seed
-  42 (79 rows of 512) and not at seed 7 (63). A source now has evidence iff the interval layer
+  either side of it by seed: `atanh(floor(x))` is finite on [0, 1) alone, so
+  `asinh(atanh(floor(x))) -> atanh(floor(x))` and three siblings were mined at some seeds and not
+  at others. A source now has evidence iff the interval layer
   certifies a cell of its box on which it is finite everywhere, in the mode's own semantics
   (below); an undecided search certifies nothing. A cell the interval layer cannot read is
   split like a mixed one, so a source holding `harmonic`, `besselj` or `mod` has evidence where
@@ -2800,7 +2790,8 @@ model predictions.
 - **The mint reads the judge's values and licences.** `permissive` re-judges a near miss by the
   table, the values the judge reads, at the precision the row's intermediates demand and
   confirmed at a finer one: `cosh(x)^2 - sinh(x)^2 -> 1` cancels 565 digits at x = 650 and is
-  read there at 1,180 (a row the table cannot read there is skipped, below). A source row float64 reads off a rounded
+  read there at a precision that carries them (a row the table cannot read there is skipped,
+  below). A source row float64 reads off a rounded
   pole is the table's: `tan(asin(ceil(x)))` has no value at ceil(x) = 1, where float64 gives
   1.633e16, and the source's evidence is counted in those values, so `tan(atan2(x, 0))`, which
   has no value off x = 0, has none. `strict` compares the rows of a pair
@@ -2829,9 +2820,8 @@ model predictions.
   `_core.Engine.ac_simplify_fires`) licensed in the mode, and the rewrite licensed as a whole
   or, the engine's own algebra being exact, true in the reals with float64's disagreements what
   rounding does, never a zero's sign or an infinity gained or lost. On the acj-4 engine with no
-  rules, 186 of a 223-row corpus are rewritten: 2 are refused, both the engine's own
-  (`1/(0 - x0^4) -> -1/x0^4` turns +inf into -inf at x0 = 0, the sign of a zero;
-  `(-x0)^(-1/2) -> 1/(-x0)^(1/2)` loses the value at 0), and 8 are undecided;
+  rules it refuses two of the engine's own rewrites (`1/(0 - x0^4) -> -1/x0^4` turns +inf into
+  -inf at x0 = 0, the sign of a zero; `(-x0)^(-1/2) -> 1/(-x0)^(1/2)` loses the value at 0);
   `tan(x0 + pi) -> tan(x0)`, exact, is not refused. Its poison self-test catches all five
   poisons.
 - **The mint refuses only what the judge refuses.** A pre-filter stricter than the judge would
@@ -2931,8 +2921,8 @@ model predictions.
     C = 0.001 (D = log(0.001), pinned only where x0 < -6.9); at C = 0, where no finite D exists,
     it is refused.
   - A root is a witness only where each of its constants moves the right side at an
-    environment it was not solved at: at C = 0 the search ends at D = -13, which the other
-    environments reproduce without reading it.
+    environment it was not solved at: at C = 0 the search ends at a D the other environments
+    reproduce without reading it.
 - **The rule monitor labels a rewrite by its mode's verdict.** `judge_pair` reads the mode's
   own answer: `OK` where the mode holds the rewrite, `VIOLATION` where it refuses it, `UNSCORED`
   where it reaches no answer. The reals' verdict is no mode's label: `(x - x)/(x - x) -> 1`,
