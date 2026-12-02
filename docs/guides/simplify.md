@@ -698,8 +698,9 @@ a rule at isolated points: glibc 2.43 gives `acosh(cosh(1.0))` = 0.9999999999999
 `floor(acosh(cosh(1)))` is 0 there, while the rule `floor(acosh(cosh(x))) -> floor(abs(x))`
 gives 1. `verify-mine` on such a host refuses those rules: on glibc 2.43 it refuses 3 of
 `acj-4-llm_0.15`'s 3,963 strict rules, `floor(acosh(cosh(x))) -> floor(abs(x))`,
-`1/cos(atan(x)) -> cosh(asinh(x))` and `max(x, acosh(x)) -> cosh(acosh(x))`. Run `verify-mine` on
-a host with the recorded fingerprint. Comparing the fingerprint at load and in `verify-mine` is
+`1/cos(atan(x)) -> cosh(asinh(x))` and `max(x, acosh(x)) -> cosh(acosh(x))`. On glibc 2.39, the
+libm the sidecars record, both files pass every gate. Run `verify-mine` on a host with the
+recorded fingerprint. Comparing the fingerprint at load and in `verify-mine` is
 coming soon.
 {: #the-hosts-libm }
 

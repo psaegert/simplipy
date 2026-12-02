@@ -474,6 +474,7 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
   `floor(acosh(cosh(x))) -> floor(abs(x))` gives 1. `verify-mine` on such a host refuses those
   rules: 3 of `acj-4-llm_0.15`'s 3,963 strict rules on glibc 2.43, `floor(acosh(cosh(x))) ->
   floor(abs(x))`, `1/cos(atan(x)) -> cosh(asinh(x))` and `max(x, acosh(x)) -> cosh(acosh(x))`.
+  On glibc 2.39, the libm the sidecars record, both files pass every gate.
   Run `verify-mine` on a host with the recorded fingerprint; comparing the fingerprint at load and
   in `verify-mine` is coming soon.
 - **A fully numeric part is float64's value, or the reals' where float64's kind agrees.**

@@ -410,7 +410,8 @@ a function differently, `verify-mine` refuses the rules that disagree there: on 
 refuses 3 of `acj-4-llm_0.15`'s 3,963 strict rules, mined on glibc 2.39, `floor(acosh(cosh(x))) -> floor(abs(x))`, `1/cos(atan(x)) -> cosh(asinh(x))` and
 `max(x, acosh(x)) -> cosh(acosh(x))`
 (glibc 2.43 gives `acosh(cosh(1.0))` = 0.9999999999999999, so float64's `floor(acosh(cosh(1)))` is
-0 there, and the rule gives 1). Run `verify-mine` on a host with the recorded fingerprint.
+0 there, and the rule gives 1). On glibc 2.39, the libm the sidecars record, both files pass every
+gate. Run `verify-mine` on a host with the recorded fingerprint.
 Comparing the fingerprint at load and in `verify-mine` is coming soon.
 
 ## LLM-proposed rules

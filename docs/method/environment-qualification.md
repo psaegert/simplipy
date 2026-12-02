@@ -102,7 +102,8 @@ machines runs every part in this environment.
   differently. `verify-mine` of `acj-4-llm_0.15`'s strict file, mined on
   glibc 2.39, refuses 3 of its 3,963 rules on glibc 2.43, which gives
   `acosh(cosh(1.0))` = 0.9999999999999999 (float64's `floor(acosh(cosh(1)))` is 0
-  there, while the rule `floor(acosh(cosh(x))) -> floor(abs(x))` gives 1). The judge's arbitrary-precision contract evaluator narrows
+  there, while the rule `floor(acosh(cosh(x))) -> floor(abs(x))` gives 1); on glibc 2.39,
+  the libm the sidecars record, both files pass every gate. The judge's arbitrary-precision contract evaluator narrows
   this to the deployed-check comparisons; refusals (the fatal buckets) are
   the honest answer where evaluation itself is environment-marginal.
 
