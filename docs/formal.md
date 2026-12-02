@@ -1040,8 +1040,8 @@ selector, so every priced numeric leaf pays exactly one selector bit and the cod
 is a genuine prefix code. An integer, and a value whose decimal codeword is the cheaper
 one, prints from the same decomposition $\pm m \cdot 10^{k}$ (`Rat::decimal_parts`): positionally for
 $10^{-4} \leq |v| < 10^{16}$, and as `<m>e<exponent>` with one digit before the point
-outside that range where that is shorter (`1e-300`, `1e16`, `2.5e21`; `0.001`, `1000` and
-`12345678901234567890` keep their digits). **A sign costs one bit wherever it sits**: the
+outside that range where that is shorter (`1e-300`, `1e16`, `2.5e21`; `0.001`, `1000` and,
+in `strict`, `12345678901234567890` keep their digits). **A sign costs one bit wherever it sits**: the
 sign bit of a literal (a number, a coefficient, an exponent), the coefficient $-1$ of a
 product beside its other factors ($-x_1 x_2$ costs a bit more than $x_1 x_2$), and a negation
 standing alone, which is a sign and not a product: $-x$ pays $x$ and one bit, and no `Mul`
@@ -1124,8 +1124,8 @@ quotient by a decimal as a decimal too (`x/(4*3.1415926535897*8.854e-12)` is
 `8987742437.988483*x`, in `strict` too): the reciprocal placement
 is no fixpoint, since a second call reads its divisor as a written literal and lands the
 coefficient again, and goes to 0.15.1 with a written-divisor clause. Every number the input writes
-keeps its spelling, literals
-reading exactly as written (`x + 6.286223954398879` stays); every pure number (the exact result of
+reads exactly as written (`x + 6.286223954398879` stays) and keeps its spelling, but for a
+written integer beyond $2^{53}$ and a quotient by a written integer (below); every pure number (the exact result of
 arithmetic on written numbers alone) lands once on one of the two doubles around its exact value;
 a landed number never lands again. The walk lands numbers as it builds them, a float spelling
 keeping its exact value, and the shorter double for a fully numeric part is chosen at the answer
@@ -1135,8 +1135,16 @@ where float64's sum is `7.23338740088993`): landed on the shorter double, it wou
 from another literal of the answer by the exact number it did, and a second call could take
 another path, so that choice goes to 0.15.1 too. The limit in 0.15: `permissive`'s numbers agree with the real value to within
 1e-9, but a number computed through several folds is not always the nearest double of the real
-value; 0.15.1 carries exact values through the walk. An integer keeps its exact spelling in both,
-the integer of a reciprocal too (`x/89875517873681764`). A piece whose
+value; 0.15.1 carries exact values through the walk. In `strict` a written integer keeps its exact
+spelling (`89875517873681764*x1` stays), a divisor as below. In `permissive` in 0.15, a written integer beyond $2^{53}$
+where a literal lands (a coefficient, a sum's term, an exponent, the answer itself) is written as
+the shorter of the two doubles around it where that prints cheaper (`89875517873681764*x1` is
+`89875517873681760*x1`, `10000000000000000001*x1` is `1e19*x1`), within permissive's number
+bound; 0.15.1 keeps every written literal. A quotient by a written integer keeps the integer in
+both modes (`x/89875517873681764`, `x1/18014398509481984`, `x1/7`) unless float64's reciprocal,
+written as a decimal coefficient, costs less: `x1/1000` is `0.001*x1`, `x1/9223372036854775807`
+is `1.0842021724855044e-19*x1` (the integer reads as $2^{63}$) and `x1/10000000000000000001` is
+`1e-19*x1`. A piece whose
 exact value is zero and which float64 reads as -0 keeps its sign bit (`(-0.0)^3` prices as
 `-0.0`). The float64 domain admits a number
 only where its numerator and denominator are at most $2^{1022}$ and holds any other value in
