@@ -492,8 +492,8 @@ def besselj(nu: Any, x: Any) -> Any:
     The core carries scipy 1.18.1's ``scipy.special.jv`` code (AMOS, with the reflection
     through Y for a negative order and Cephes where AMOS fails), and so scipy's accuracy. Its
     bits are scipy's where measured, not on every platform: on the development host (Linux,
-    glibc 2.43) none of the 167,361 points of the repository grid differ, and another host
-    measured 65 of them apart, by at most 30 ulp. Accuracy: measured against 50-digit mpmath on
+    glibc 2.43) none of the 167,361 points of the repository grid differ, and another host's
+    libm can give other bits. Accuracy: measured against 50-digit mpmath on
     nu in [0, 50], x in [0, 100], within 1.4e-14 absolute (6.1e-15 the largest error found).
     In ulps of the value the median is about 8 at an integer order and 17 at a non-integer
     one, and the error reaches about 7,000 ulp where J_nu is small, 0.1 away from one of its

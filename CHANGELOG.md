@@ -2466,13 +2466,12 @@ model predictions.
   and runtimes differ between machines in the last bits of a quotient. The core computes both
   itself, with the algorithms of GCC's runtime: C99 Annex G's product, and Smith's quotient
   with the scaling of Baudin and Smith (2012). Against GCC's runtime on Linux, 29 million
-  operand sets per function, drawn to reach every branch, give the same values, and on the
-  development host the kernels are bit for bit scipy's: `besselj` on a million points,
-  `bessely`, `besseli`, `besselk` and `erfc` on 1.3 to 1.6 million each. Where a
-  platform's scipy divides with another routine, the Bessel functions differ from that scipy
-  in the last bits: LLVM's quotient (macOS) makes `besselj` differ at about 9% of points, by
-  4.5e-16 relative at the median and 1e-10 at most, and Ubuntu 26.04's runtime rounds some
-  quotients of the scaling branches one unit in the last place apart.
+  operand sets per function, drawn to reach every branch, give the same values, and the
+  repository's tests check the kernels bit for bit against scipy: `besselj` on 167,361
+  (order, argument) pairs, `bessely`, `besseli` and `besselk` on 246,897 each and `erfc` on
+  407,025 arguments, with every special cell. Where a platform's scipy divides with another
+  routine, as LLVM's runtime does on macOS, the Bessel functions differ from that scipy in the
+  last bits.
 - **A rule with more than one `<constant>` on its left side is judged.** The matcher binds
   each `<constant>` of a left side to a value of its own, and such a rule can be false:
   `pow(rootn(x, C1), C2) -> pow(x, C3)` at C1 = 3, C2 = 1 turns the real cube root, defined for
@@ -3276,9 +3275,8 @@ written.
   1e-320 < |x| < 1e-306, `H(-0) = -0`, NaN at every negative integer), `erf` and `atan2(y, x)` (the platform libm's), and `besselj(nu, x)`, the
   Bessel function of the first kind of real order: scipy 1.18.1's `jv` carried in the core
   (AMOS and Cephes, BSD-3-Clause, notices in `LICENSES_bundled.txt`), with scipy's accuracy;
-  its bits are scipy's where measured, not on every platform (the development host: 0 of the
-  167,361 points of the repository grid differ; another host: 65 of them, by at most 30
-  ulp). Each is a core kernel, and the
+  its bits are scipy's where measured, not on every platform (the repository's tests check
+  167,361 points; another host's libm can give other bits). Each is a core kernel, and the
   evaluator dispatches it, so the folds, the miner, simplify and the realization compute the
   same bits. `max(a, b, c)` reads as one bag of three members (and `min` alike).
 - **The nine heads in every layer.**
@@ -3464,8 +3462,9 @@ written.
     `besselj(2**31, -1.0)` is `0.0` (scipy gives NaN: its integer test is a C `int` cast).
     Where scipy's routines give up under orders of about 3e17 and more, a value a bound puts
     below the subnormals is `0.0` (`besselj(1e300, 100)`; scipy gives NaN). Everywhere else the
-    value is `scipy.special.jv`'s bit for bit on the development host, over 2.5 million (order,
-    argument) pairs with orders to 1e308, and within 30 ulp where another host differs. scipy's other NaN cells stay: the oscillating region of orders beyond
+    value is `scipy.special.jv`'s bit for bit where the platform's libm and runtime compute as
+    the development host's (the repository's tests check 167,361 (order, argument) pairs).
+    scipy's other NaN cells stay: the oscillating region of orders beyond
     3e17, and negative non-integer orders below about -470 where the value nears the float
     range's end.
   - *High precision and the judge.* `besselj` has a high-precision kernel in the core (the
@@ -3489,8 +3488,9 @@ written.
   order first as `besselj` is. A config declares them with the realizations
   `simplipy.operators.erfc`, `bessely`, `besseli` and `besselk`.
   - *The kernels* are scipy 1.18.1's `erfc`, `yv`, `iv` and `kv` code (Cephes and AMOS),
-    carried in the core with no departure: bit for bit `scipy.special`'s on the development host
-    over 1.3 to 1.6 million points each, scipy's cells included. So float64's values are
+    carried in the core with no departure: bit for bit `scipy.special`'s on the repository's test
+    grids (407,025 arguments for `erfc`, 246,897 pairs for each Bessel function), scipy's cells
+    included. So float64's values are
     scipy's where scipy leaves the function: `yv` and `kv` are `-inf` and `+inf` below
     x = 2.2e-305 (AMOS's cut; the true values at order 0 are about -447 and 702), `yv` is `+-0`
     on 7.2e8 <= x <= 2^51 at orders from 86, `iv` is 0 near 0 below order 50 wherever its

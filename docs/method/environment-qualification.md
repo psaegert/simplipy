@@ -12,19 +12,15 @@ correct, standards-conforming libms may round a handful of values one ulp
 apart — and a one-ulp difference at a fold is enough to change what the miner
 can prove. This is not hypothetical; it is measured:
 
-> `cosh(acosh(2))` rounds to exactly `2` on glibc 2.43 and to a value one
-> ulp away on glibc 2.39, the publish host's. A judgment that reads that value
-> can come out differently on the two hosts; both results are sound, they are
-> simply different, and only the environment record makes the difference
-> attributable.
+> `acosh(cosh(1.0))` is `0.9999999999999999` on glibc 2.43 and `1.0` on glibc
+> 2.39, the publish host's. A judgment that reads that value can come out
+> differently on the two hosts (`floor(acosh(cosh(x))) -> floor(abs(x))` holds
+> in float64 on one and not on the other), and only the environment record
+> makes the difference attributable.
 
-Nor is it always a handful. One build of the core, run on glibc 2.39 and on
-glibc 2.43 over the same 1.26 million arguments, gives different bits for
-`asinh` at 11% of them, `atanh` at 3.7%, `acosh` at 3.4% and `erf` at 2.2%
-(by one or two ulp; at those points glibc 2.43's value is the correctly rounded
-one, glibc 2.39's up to 1.4 ulp off), and the same bits for
-every other operator, the Bessel functions and `erfc` included (650,000 and
-1.26 million points).
+Nor is it always a handful: one build of the core, run on glibc 2.39 and on
+glibc 2.43 over the same arguments, gives different bits for `asinh`, `atanh`,
+`acosh` and `erf` at many of them, by one or two ulp.
 
 The exact-rational core is unaffected (rational arithmetic has no libm); the
 qualification is about the fold path and the numeric confirmation/judging
@@ -55,7 +51,7 @@ last bits:
 | Platform | scipy's compiled kernels call | The engine against that scipy |
 |---|---|---|
 | Linux (x86_64, aarch64) | the system's libgcc | identical values where libgcc computes as GCC 15.2's and 16's do |
-| macOS (x86_64, arm64) | LLVM's on x86_64 (the system's); none on arm64 | LLVM's quotient rounds differently (its product gives identical values): `besselj` differs at about 9% of a million points spanning orders and arguments from tiny to huge, by 4.5e-16 relative at the median and at most 1e-10, and never in class (a finite value stays finite, an infinity or NaN stays one) |
+| macOS (x86_64, arm64) | LLVM's on x86_64 (the system's); none on arm64 | LLVM's quotient rounds differently (its product gives identical values), so the values differ in the last bits |
 | Windows (x64) | libgcc's, linked into scipy's build | identical values where the runtime scipy's build links computes as GCC 15.2's and 16's do |
 
 `bessely` and `besselk` call the same product and quotient as `besselj`; their
