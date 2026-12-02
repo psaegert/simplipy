@@ -4,7 +4,7 @@
 admits: in `strict` float64's double where that is cheaper than the exact value, so a literal
 longer than a float becomes its double. A canonical form can still hold numbers longer than a
 float: a fraction cheaper than its double stays exact, and an expression given to `prettify` as
-it is keeps every digit it was given. `prettify` is the display of a canonical form. It decides
+it is keeps every digit it was given (read in `strict`, the default). `prettify` is the display of a canonical form. It decides
 how each number is written for a reader and leaves the expression's structure as it is: it
 changes how a number is written, never the structure, and applies no rules.
 
@@ -34,7 +34,7 @@ short exact sum; or as its float.
 A **number that fits the budget is written exactly, as `simplify` writes it**. The budget
 decides only whether a number is written exactly or as its float; how an exact number is
 written is `simplify`'s own rule: the decimal where it is the cheaper spelling (`0.3`), else a
-fraction, or the divisor where the reciprocal of a decimal is the cheaper (`x1/0.333`; `5/21`
+fraction, or the divisor where the reciprocal of a decimal is the cheaper (`x1*10/33` is `x1/3.3`; `5/21`
 beside a factor is `5*x1/21`).
 
 ```python
@@ -238,11 +238,12 @@ engine.prettify("x1 + 1.000000000000000000003", keep_grouping=True)
 ```
 
 The grouping is that of the canonical form's tokens, not of the input: `simplify` orders the
-terms and factors of the canonical form, and the display groups them in that order. A number
-the canonical form holds exactly is still written by the rules above, so where the explicit
-tokens divide by an integer (`/ * 3.1415926535897e37 * x1 x2 3313`) the display writes one
-float (`9.482621954692726e33*(x1*x2)`), and the one-slash layout still joins every divisor of a
-product into one denominator.
+terms and factors of the canonical form, and the display groups them in that order. At full
+precision each number the tokens write is written at its exact value, so where the explicit tokens
+divide by an integer (`/ * 3.1415926535897e37 * x1 x2 3313`) the display writes the quotient,
+`3.1415926535897e37*(x1*x2)/3313`, where the default display writes its float,
+`9.482621954692726e33`, and the one-slash layout still joins every divisor of a product into one
+denominator.
 
 ## Modes
 

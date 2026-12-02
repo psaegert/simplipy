@@ -88,8 +88,8 @@ it applies:
     1. exact rule lookup; on a miss, the pattern scan, most specific pattern first (the
        most nodes beyond one per placeholder; file order among equals), first match wins;
     2. a match that binds wide slots must pass the bind-time `!`/`$` certificates
-       (skipped in permissive mode); verdicts are memoized per call and in a
-       generational per-engine cache;
+       (skipped in permissive mode); verdicts are memoized per call and, outside a
+       default call, in a generational per-engine cache;
     3. no match: the exact fold with the `<constant>` collapse (positive-measure
        licence; relaxed in permissive mode);
     4. still nothing: recurse into the operands and re-check the rebuilt node.
@@ -176,13 +176,13 @@ engine.complexity('x0*x1/(4*np.pi*x2*x3**2)')          # -> 47907
 On a canonical form written as its state is held — one run per bag, one divisor per reciprocal,
 each sign where the state holds it — the two prices agree, but that is measured, not promised:
 the canonical *serializations* write some states otherwise. Over the census's canonical answers
-(31,993 per mode: srbf's 6,531 ground truths and a tenth of flash-ansr's training inputs and of
-srbf's predictions), the written price of the answer equals `complexity`:
+from `acj-4-llm_0.15` (31,993 per mode: srbf's 6,531 ground truths and a tenth of flash-ansr's
+training inputs and of srbf's predictions), the written price of the answer equals `complexity`:
 
 | answer | `strict` | `permissive` |
 |---|---|---|
-| infix print (`simplify(str)`) | 28,732 (89.81%) | 28,467 (88.98%) |
-| prefix tokens | 28,044 (87.66%) | 27,863 (87.09%) |
+| infix print (`simplify(str)`) | 28,720 (89.77%) | 28,463 (88.97%) |
+| prefix tokens | 28,023 (87.59%) | 27,872 (87.12%) |
 
 Every difference is the serializer's (an answer can show more than one cause):
 
@@ -204,8 +204,8 @@ Every difference is the serializer's (an answer can show more than one cause):
 
 ## The search budget
 
-Strict descent cannot cross a μ-hill. `x2*(x2 + (x1+1)/x2)` reaches the strictly
-cheaper `1 + x1 + x2**2` only by distributing first — which prices *higher* at that
+Strict descent cannot cross a μ-hill. `(x1 + 1)**2 - x1**2` reaches the strictly
+cheaper `2*x1 + 1` only by expanding the power first — which prices *higher* at that
 node — and recollecting after, so the chain above, which only ever takes descending
 steps, never finds that valley. The search budget exists for exactly this class.
 
@@ -223,11 +223,12 @@ Each move is a law of the catalogue with its own premise (`search.distribute`,
 `search.pow_expand`, `search.factor`, `search.reciprocal_join`): the two sides of the law differ
 only where a piece it multiplies into two or more terms, or collects out of them, is infinite, so
 in `strict` such a piece is infinite only at points and may have no value on a region
-(`x1*sqrt(x0) + sqrt(x0)` is `sqrt(x0)*(x1 + 1)`), and a pole two or more terms keep is split
+(`x1*sqrt(x0) + sqrt(x0)` is `rootn(x0, 2)*(x1 + 1)`), and a pole two or more terms keep is split
 only where each of those terms carries two-signed poles only, the sign of its infinity an isolated
-zero's, no value kept, or where they take one strict sign there: `(x1 + x2)/abs(x0)` stays, `+inf`
-at `x0 = 0` where `x1 = x2 = 1`, whose split is NaN wherever `x1` and `x2` differ in sign, and so
-does `(1/x0 + x1)^2 - x1^2`, `+inf` at `x0 = 0`, where `1/x0^2 + 2*x1/x0` is NaN for `x1 < 0`.
+zero's, no value kept, or where they take one strict sign there: `(x1 + x2)/abs(x0)` is not split
+(it is `abs(1/x0)*(x1 + x2)`), `+inf` at `x0 = 0` where `x1 = x2 = 1`, whose split is NaN wherever
+`x1` and `x2` differ in sign, and `(1/x0 + x1)^2 - x1^2` is not expanded, `+inf` at `x0 = 0`, where
+`1/x0^2 + 2*x1/x0` is NaN for `x1 < 0`.
 `(x1 + x2)/x0 - x2/x0` is `x1/x0` in one factoring. `permissive` reads no value at a pole.
 
 The chain takes a step that rises at its node where the whole expression's price falls, the
@@ -252,8 +253,8 @@ every machine, and whatever any cache holds. Where a limit binds, the search ret
 state it accepted, a certificate asked past it refuses (fails closed), the walk takes no further
 step past the call's ceiling, and the call reports the `'allowance'` cap (`return_status=True`); a
 second call can continue it. On the reference machine no default call of the time ECDF's prefix
-corpora takes more than 38 ms; the allowance binds on 25 of srbf's census rows in `strict` and 134
-in `permissive`, and 14 and 78 of those answers come out longer. `effort=simplipy.UNBOUNDED`
+corpora takes more than 38 ms; the allowance binds on 11 of the census's rows (above) in `strict`
+and 74 in `permissive`, and 8 and 40 of those answers come out longer. `effort=simplipy.UNBOUNDED`
 (`math.inf`, so `float('inf')` is the same) searches without it, until a round finds nothing
 however long that takes. `simplify(expr, effort=64)` caps the search at 64
 candidate descents, and `effort=0` never enters the phase — byte-identical to the chain alone.
@@ -291,10 +292,12 @@ they land: a literal that becomes a constant term, a coefficient, a function's a
 power's operand beside a non-literal moves to whichever of the two floats around it prints
 shorter, when that spelling is cheaper (`3*(1/3 + 1e-20)` is `1`, `x1*0.0766…` with 64 digits is
 `0.07665412684716773*x1`, and `4/(2.7167019109484434*3.1415926535897)` is `0.4686710527952964`,
-not the nearest float's `0.46867105279529636`, which `strict` writes); a number that already spells
+not the nearest float's `0.46867105279529636`). A written integer is a literal too: past 2^53 it
+can land on the shorter of its two doubles (`89875517873681764*x1` is `89875517873681760*x1` and
+`10000000000000000001*x1` is `1e19*x1`, where `strict` keeps both as written). A number that already spells
 its nearest float keeps its spelling, written or computed (`x1 + 6.286223954398879` stays, and
 `x1 + 1.000602477555869 + 6.23278492333406` is `x1 + 7.233387400889929`). The limit in 0.15: its numbers agree with the real value to within
-1e-9 (P3), but a number computed through several folds is not always the nearest double of the real
+1e-9, but a number computed through several folds is not always the nearest double of the real
 value; 0.15.1 carries exact values through the walk. Its search has one move of its own, joining reciprocal sums
 (`c/(A*B)` is held as `c * A^-1 * B^-1`, and the move proposes `(A*B)^-1` and `(A/c)^-1` with the
 inside distributed). So, as in every mode, its answer never prices above the input or above its
@@ -379,16 +382,20 @@ floating point and mathematically false:
 
 Neither rule is "more sound" than the other, so there is no rung to put them on, and `<`
 between modes raises `TypeError`. The rule sets are nested all the same: `permissive` includes
-`strict`. Every rule that holds in `strict` holds in `permissive`, which serves it with its own
+`strict`. Every rule that holds in `strict` holds in `permissive` (except a rule whose float64
+truth rests on a division by an exact zero, below), which serves it with its own
 matcher and promises for that step what `strict` promises; `permissive` adds the rules true in the
 reals at float resolution and its own simplifications.
 
 - **`Mode.strict`** (the default) is for outputs that will be evaluated in floating point. Every
   step it takes is reproduced by the deployed float64 evaluator (within 8 units in the last
-  place), or is true in the reals with float64 giving both sides the same kind of value at every
-  point (both finite, the same infinity, both undefined). Where an operation overflows or
-  underflows, an answer may hold the evaluator's value there or the true one: `log(exp(x0))` is
-  `x0`, where float64 computes `inf` past x0 = 709.78. The promise is per step: the answer is not
+  place), or is true in the reals with float64 giving both sides the same kind of value (both
+  finite, the same infinity, both undefined) at every point where the reals give its input a
+  value. Where they give it none, the input's real limit decides (`x0/x0` is `1`, where float64
+  computes NaN at x0 = 0), and an infinity's sign at an isolated pole is not promised. Where an
+  operation overflows or underflows, an answer may hold the evaluator's value there or the true
+  one: `log(exp(x0))` is `x0`, where float64 computes `inf` past x0 = 709.78. A step of arithmetic
+  alone promises nothing at float64's exceptional points (below). The promise is per step: the answer is not
   promised to match float64's evaluation of the input within rounding (see
   [What `strict` mode does and does not promise](#what-strict-mode-does-and-does-not-promise)).
 
@@ -403,8 +410,8 @@ reals at float resolution and its own simplifications.
   `floor`, `ceil` and cancellations magnify them (`floor` of a value one unit in the last place
   below an integer is a whole unit off). Every rule placeholder binds any subtree (the `!`-certificate is skipped), cancellation drops
   its group-axiom gate, the constant-fold drops its finiteness gate, and an exact literal whose
-  fraction prices above the shortest float spelling of its value folds to that float (the
-  quotient of two 16-digit decimals becomes `0.46867105279529636` instead of a 60-digit
+  fraction prices above the shortest float spelling of its value folds to that float
+  (`4/(2.7167019109484434*3.1415926535897)` becomes `0.4686710527952964` instead of a 60-digit
   fraction; `1/2` and `15/37` stay, being cheaper as fractions). It is *not*
   equivalence-preserving. Do not use it on an inference or scoring path: the training data is
   generated *from* the simplified form, so the target equals the data and there is no external
@@ -420,8 +427,10 @@ takes out. A coefficient of magnitude one is no number to share, and a term hold
 constant keeps its own. In `strict` each group is the factoring of a whole sum, which float64 only
 rounds otherwise (`c*a + c*b` against `c*(a + b)`), with that factoring's premise: a sign leaves
 a group only where nothing reads the zero of the group's sum. Where two spellings of a sum then
-cost the same in `permissive`, the one `strict` prices lower is taken, so a permissive answer is
-never dearer than `strict`'s on `strict`'s yardstick. `prettify` displays the groups.
+cost the same in `permissive`, the one `strict` prices lower is taken. One known input still
+answers dearer in `permissive` than in `strict` on `strict`'s yardstick: `permissive` leaves
+`cos(atan2(-1, x0))` as written (22 bits), where `strict` writes `sin(atan(x0))` (20 bits).
+`prettify` displays the groups.
 
 ```python
 engine.simplify('3.71649*(x1 + x2) + x3')                           # -> 'x3 + 3.71649*(x1 + x2)'
@@ -434,7 +443,8 @@ The canonical form reads like a law, in both modes: a quantity's own powers are 
 A product of a sum with a factor that reappears in it, itself or the base of one of its powers,
 as a multiplicative factor of a term, is multiplied out (the reappearing factors only), and the
 search takes no move that nests one. A factor that does not reappear inside is taken out;
-products and powers of sums stay products, and a quotient by a power keeps the form it comes in.
+products and powers of sums stay products, and in `strict` a quotient by a power keeps the form it
+comes in (`(x1 + 1)/x1^2`, which `permissive` writes `1/x1^2 + 1/x1`).
 The step is the distributive law with its `strict` premises, in both modes; where they refuse it,
 the product stays.
 
@@ -462,7 +472,7 @@ engine.simplify('x0*0.6161904304948905/2.010813809437')        # -> '0.306438332
 ```
 
 A literal that float64 reads as exactly the double of a short symbolic number is that number:
-`k*pi/m` and `k*e/m` (k and m coprime, m at most 24), a fraction `k/m` with no finite decimal
+`k*pi/m` and `k*e/m` (k and m coprime, each at most 24), a fraction `k/m` with no finite decimal
 (m at most 24, at most 100 in size), `log(2)`, `log(3)`, `log(10)`, `sqrt(2)`, `sqrt(3)` and
 `sqrt(5)`, with either sign. The same list spells an answer's numbers, so an answer reads back
 as itself:
@@ -537,7 +547,9 @@ engine.simplify('atanh(tanh(30))', mode=Mode.permissive)  # -> '30'    what is t
 of the rewrite are evaluated in floating point across the verifier's battery and grid, and a
 rule enters the `strict` set where they agree to within 8 ULP, or where the rule is true in the
 reals wherever they give both sides a value and the two floating-point sides agree in kind --
-both finite -- at every such point, and within 8 ULP at every other point. The 8 ULP are derived rather than chosen: a rewrite has two sides, each a
+both finite -- at every such point, and within 8 ULP at every other point, except where the
+reals give the left side no value: there its real limit decides what the right side owes
+(`x0/x0` is `1`, NaN against 1 at x0 = 0). The 8 ULP are a chosen tolerance, not a theorem: a rewrite has two sides, each a
 composition of up to four implementation-defined library calls whose errors are independent
 and can oppose. The second reading admits the identities float64 only rounds: `sin(x0 + pi)`
 is `-sin(x0)` in the reals, and float64's two sides differ by its rounding of `x0 + pi` (at
@@ -546,11 +558,13 @@ x0 = 0, 1.2e-16 against -0), as `floor(x0 + 1)` and `floor(x0) + 1` differ at x0
 float64 makes zeros of opposite sign there (`0*asin(x0)` and `0*acos(x0)` for x0 < 0), or whose
 one side turns on a zero's sign that the other does not read (`atan2(0*x0, -1)` against `pi`),
 is not in the `strict` set; one whose sides differ at an isolated point only (`log(exp(x0))` and
-`x0` at x0 = -0) is. So a rewrite keeps float64's kind of every value. It does not promise
+`x0` at x0 = -0) is. So a rewrite keeps float64's kind of every value wherever the reals give
+its input one. It does not promise
 that float64 computes the answer within rounding of the input: where float64's own evaluation
 of the input is ill-conditioned (a jump or a pole between float64's argument and the real one,
 or a function so steep that its rounding is magnified), the two can differ by much more than
-rounding, though never in kind. The answer is then the closer of the two to the real value.
+rounding, though never in kind (arithmetic aside, below). The answer is then the closer of the
+two to the real value.
 
 Overflow and underflow are a special case. An operation overflows when its operands and its
 exact value are finite but its float is `±inf` (`exp(800)`), and underflows when its exact
@@ -589,7 +603,7 @@ value where a further operation reads it across a region: `sin(np.pi)` is 0, so 
 0, `log(x1*sin(np.pi))` is `-inf`, `rootn(x1*sin(np.pi), 2)` and `floor(x1*sin(np.pi))` are 0 and
 `x1 + sin(np.pi)` is `x1`, though float64 reads `x1*sin(np.pi)` as a tiny number of `x1`'s sign.
 Where the maximal part itself holds the further operation, float64's value decides:
-`log(sin(np.pi))` is `-36.63870901270898` in `strict`.
+`log(sin(np.pi))` keeps float64's value, -36.63870901270898, in `strict`.
 
 A pole is not an overflow (`atanh(1)` and `log(0)` are infinite exactly), and saturation is
 not one either: `tanh(20)` is exactly `1.0` in float64 without leaving the range, so
@@ -662,8 +676,8 @@ uses each mode on a different side of its pipeline:
   is what makes that safe.
 
 That split is the whole reason the permissive mode exists: `permissive` maximizes canonicalization where the
-simplified form *defines* the data, and `strict` keeps every step faithful to the reals and to
-float64's kinds where the function must not change.
+simplified form *defines* the data, and `strict` keeps every step faithful to float64, or to the
+reals with float64's kinds, where the function must not change.
 
 ## Key components
 
