@@ -3220,7 +3220,7 @@ written.
   keeps one id per distinct subtree, where it kept a copy of every subtree it marked, which grew
   with the square of the depth on a chain at the input cap of 4,096 tokens. Answers are unchanged.
 - **The core's tests are lint-clean.** `cargo clippy --all-targets -- -D warnings` passes, the
-  test targets included.
+  test targets included (checked with clippy 0.1.97); CI runs `cargo clippy --lib --all-features`.
 - **`masking.Role.ORDER`** is the role of `besselj`'s order (its first operand). Like a `pow`
   exponent it decides the domain (a non-integer order is NaN for every negative argument), so
   it types its whole subtree and `mask_fittable` keeps it; `mask_all` masks it.
