@@ -84,17 +84,15 @@ serialization-stability check `stable()` in `ac_simplify_ex`]:
   $2^{1022}$, a set closed under negation and reciprocals); an exponent merge also needs its
   branch-cut licence. No two members of a partition fold, so it is the partition of each of its
   subsets and re-reads to itself in any printed order. *Known residuals* [EMPIRICAL]:
-  the partition makes each group re-read to itself, not every form around it. Measured against
-  the same code with 128-bit literals, two boundary fuzzes with literals at the 128-bit,
-  float64-range and cap boundaries gave fewer canonical-form idempotence failures (at effort 0)
-  in every mode: 3 strict, 1 permissive over 60,000 calls per mode (128 bits: 6, 3), and
-  10, 5 over another 52,000 (128 bits: 16, 19; exact McNemar p = 0.26, 0.001, so
-  only permissive's gap is significant). The classes: sums whose sign orientation stays open
+  the partition makes each group re-read to itself, not every form around it. Two boundary
+  fuzzes with literals at the 128-bit, float64-range and cap boundaries gave canonical-form
+  idempotence failures (at effort 0) in every mode: 3 strict, 1 permissive over 60,000 calls
+  per mode, and 10, 5 over another 52,000. The classes: sums whose sign orientation stays open
   because they hold literals that stay opaque leaves (beyond the cap, or in the float64 domain outside the
   admissible set: `1e400`, subnormals, `1.7976931348623157e308`, and the decimal
   `2.2250738585072014e-308`, whose exact denominator is $10^{324}$) or stand beside a
   $\pm\infty$ factor; a like term whose coefficient is itself a refused two-member partition,
-  whose coefficient and key split differently on re-read (also with 128-bit literals); and
+  whose coefficient and key split differently on re-read; and
   odd-function sign extraction. The like-term class is closed: a term's coefficient is every
   literal member of the term, the whole partition, so `add`'s collection, its scaling of a
   factored sum and the primitive-sum content all read one coefficient, and two of a key fold
@@ -103,7 +101,7 @@ serialization-stability check `stable()` in `ac_simplify_ex`]:
   partition's sign on its smallest member (`-1e300*1e300*x1`), which a re-read factors out
   again; on 20,000
   sums of products of boundary literals, no answer changes on a second call in any mode at
-  effort 0 (before: 80 strict, 81 permissive). A class independent of literal size is
+  effort 0. A class independent of literal size is
   closed: a product with more than six sign-trade sites kept the placement it entered with, two
   sums that are each
   other's negation stayed apart, and a join whose coefficient became 1 kept its key's signs, so
@@ -141,16 +139,12 @@ round-trip (serialize → parse → canon) onto the *same state*, debug-asserted
 `simplify` call and exercised by the full suite and the corpus gates. The one measured
 divergence class (the odd-function literal-sign pair: `mul()`-built vs collector-built
 spellings of one value) was removed by the shared sign-trade owner; zero
-specimens remain. The instrument itself printed each state with the mode's certificate
-context, a spelling no caller receives (every caller prints with the bare context), which
-raised false alarms and hid three real classes (the closed I3 class above); it now prints as
-the callers do, and in a debug build it holds on every state of srbf's ground truths and
+specimens remain. The instrument prints each state as the callers do (with the bare
+context), and in a debug build it holds on every state of srbf's ground truths and
 predictions and of the 129,490 simplify inputs of flash-ansr's training-data generator, in every
-mode. A second measured class sat not in `canon()` but in the *pricing instrument*:
-`complexity()` once parsed without the folds a mode's chain applies at parse, so on 10 of 65,536
-benchmark rows it priced a different state than the chain descended from and
-$\mu(\mathrm{simplify}(e)) \le \mu(e)$ failed *as measured* while holding per route. Closed by
-construction: the instruments price each mode through that mode's own parse route. No proof
+mode. The *pricing instrument* prices each mode through that mode's own parse route
+[BY CONSTRUCTION — `complexity()` reads the parse and certified canonicalization the mode's
+simplify chain starts from], so it prices the state the chain descends from. No proof
 that `canon()` is route-invariant is claimed; the assert's failure diagnostics tell a
 *value-changing* divergence at entry canon from a μ-equal one.
 
@@ -184,7 +178,7 @@ arguments that must be nonzero. The zero set is null when interval evaluation fi
 piece a cell on which every restricted argument lies in its domain and the expression is
 nonzero: an analytic function that vanished on a set of positive measure in a connected piece
 would vanish on all of it. So `log(x2) - x2`, `sqrt(x2) - x2`, `log(x3) - log(x2)`,
-`asin(x1) - x1` and `sin(x3)/x1 - sqrt(x2)` are null, while `x1 - |x1|` (zero on all of
+`asin(x1) - x1` and `sin(x3)/x1 - sqrt(x2)` are null, while `x1 - abs(x1)` (zero on all of
 `x1 > 0`) and `asin(sin(x1)) - x1` are not. The certificate fails closed on a piece where it
 finds no such cell, on a restricted argument that is not affine, on `tan` (whose poles cut the
 line into infinitely many pieces) and on more than three arguments that must be nonzero. The
@@ -205,7 +199,7 @@ interval of its domain, whose domain edge is countably many points (`log` at 0, 
 direction. Any other sum or product of two parts that move is nonconstant where its derivative
 in $x_k$ (the textbook rules, exact where every operator is analytic) has a null zero set, read
 again, though not through a second derivative. So `log(x1*x2) - x1`, `sqrt(x1 - x2^2) - x3`,
-`log(log(x1)) - x2`, `x1 + log(cos(x1))` and `x1 - log(sqrt(x1))` are null, and `x1 - |x1|`,
+`log(log(x1)) - x2`, `x1 + log(cos(x1))` and `x1 - log(sqrt(x1))` are null, and `x1 - abs(x1)`,
 `x2*(x1/x1) - x2` and `x1*|1/x1| + 1` are not. A sum whose terms all share a factor $g$ is $g$
 times the sum of its cofactors wherever $g$ is finite, and infinite or NaN where $g$ is not, so its
 zero set is null where both are: `-10.7*cos(u) - 8.9*x2*cos(u)` is null wherever `cos(u)` is,
@@ -365,7 +359,7 @@ product (`sin(-x1)` is `-sin(x1)`, `x2*sin(-x1)` is `-x2*sin(x1)`), and an odd f
 literal multiple and of its negation are one class: `sin(2*x1)/sin(-2*x1)` and
 `sin(x1)/sin(-x1)` are `-1`, `sin(2*x1)*sin(-2*x1)` is `-sin(2*x1)^2`, and an even power of one over a negative literal files
 the positive one (`sin(-2*x1)^2` is `sin(2*x1)^2`); `x2*atan(-2*x1)` and `-x2*atan(2*x1)` are
-one answer, so their sum is `0`, and `x3*sin(x1) - sin(x1)` is `sin(x1)*(x3 - 1)`. A join whose
+one answer, so their difference is `0`, and `x3*sin(x1) - sin(x1)` is `sin(x1)*(x3 - 1)`. A join whose
 coefficient becomes 1 re-places its key's
 signs (`term_join`). The decision is two-tier:
 
@@ -385,9 +379,9 @@ a sign-trade site, the product table, a sum's orientation, and the reduction ord
 every rule application -- the one with fewer signs wins, then the one whose signs stand
 further out, then `cmp_ex`: `sin(-x1)` is `-sin(x1)`, `x1 + sin(-x1)` is `x1 - sin(x1)`, and
 `-sin(x1 - x2)` is `sin(x2 - x1)` (one sign, not two). A site standing alone is decided as a
-product's one factor, so a class has one orientation wherever it stands: `(x3(x3 - x1) - x2)^3`
-is `-(x2 + x3(x1 - x3))^3` alone as beside other factors (two signs either way, the second's
-further out). A power over a negated site reads its class, $(-F)^s = \bar F^s$ for the flip
+product's one factor, so a class has one orientation wherever it stands: `(x3*(x3 - x1) - x2)^3`
+is `-(x2 + x1*x3 - x3^2)^3` alone as beside other factors (`x4*(x3*(x3 - x1) - x2)^3` is
+`-x4*(x2 + x1*x3 - x3^2)^3`; two signs either way, the second's further out). A power over a negated site reads its class, $(-F)^s = \bar F^s$ for the flip
 $\bar F$ of $F$, so `1/S^3` and `(S^3)^(1/2)` are read over one class whichever orientation `S^3`
 stands in. A rule whose two sides differ only in
 where the core places a sign has one canonical state on both sides and is refused at load as
@@ -444,7 +438,7 @@ zero is not read, the class's cheapest orientation can leave that value off the 
 multiple whose cofactor has no constant sign at the zero: `1/((x2^2 - x3^2)*(x2 - x3))` is `+inf`
 at `x2 = x3 = -1` where its limit is `-inf`); a sum one of whose terms is defined on one side of
 its zero only is a class like any other, so its pole is not read as one-sided
-(`-2/(sqrt(x1) - x1)` is `2/(x1 - sqrt(x1))`, `+inf` at `x1 = 0`, where the limit from `x1 > 0` is
+(`-2/(sqrt(x1) - x1)` is `2/(x1 - rootn(x1, 2))`, `+inf` at `x1 = 0`, where the limit from `x1 > 0` is
 `-inf`); FACTOR asks its content to be infinite only on a null set, as the law
 fails only where the content is infinite, so a content with no value on a region factors in `strict`
 too: `log(3 - x3)/(x3 - 3) + log(3 - x3)` is `log(3 - x3)*(1/(x3 - 3) + 1)` in both modes, `-inf`
@@ -460,7 +454,7 @@ vanishes at a class's zero only through a term that vanishes faster there
 root keeps the sign of zero like every odd function (IEEE-754 `rootn(-0, n) = -0` for odd `n`), so
 it reads at the zero as its radicand does.
 
-A zero that holds everywhere (`x2 - x2`) has no limit to read. In `strict` and `permissive`, whose
+A zero that holds everywhere (`x2 - x2`) has no limit to read. In `strict`, whose
 evaluator is float64, it is IEEE-754's signed zero: where a product holding an exact zero is
 inverted, the inverse distributes over its members, the zero giving `+inf` (it is `+0`) and each
 other member its own power, so the answer keeps the sign the members give the zero:
@@ -476,11 +470,11 @@ of the other members, the reciprocal of `-inf` being `-0` too. A head that keeps
 sign and NaN (an odd function with $f(\pm 0) = \pm 0$, `floor`, `ceil`, an odd root, `sqrt`) is
 the product itself. So the sign reaches an inverse taken later, through such a head, an odd power
 or a sum: `1/sin(0*x1)` is `inf/x1`, `1/(0*x1 + 0*x2)` keeps its sum (`-inf` where
-`x1, x2 < 0`, as float64 gives it) and `1/(x1/(-\infty))` is `-inf/x1`. Where nothing reads the
+`x1, x2 < 0`, as float64 gives it) and `1/(x1/(-inf))` is `(-inf)/x1`. Where nothing reads the
 sign the product drops the factors that only gave it its sign: the answer itself (`0*x1` and
 `0*x1 + 0*x2` are `0`), a sum whose other terms are not -0 on a region (`x2 + 0*x1` is `x2`, as for
 the `+0` term below), a head with $f(-0) = f(+0)$ (`exp(0*x1)` is `1`) and a power that makes every
-zero `+0` (`(0*x1)^{3/2}` is `0`). `permissive` reads one zero.
+zero `+0` (`(0*x1)^(3/2)` is `0`). `permissive` reads one zero.
 
 **In `strict` the sign of an isolated zero of a sum is no value the answer keeps, nor the sign of
 the infinity a pole makes of it** (`class.pole_orientation`). An exactly cancelling sum is `+0` in
@@ -494,23 +488,23 @@ product's choice in both modes (`-1/(x1 - 3)` and `1/(3 - x1)` are one answer, a
 hold a region keeps its zero's sign under its readers (below).
 
 **A sum that vanishes on a region keeps its zero's sign where it is inverted, in `strict`.** float64
-adds to `+0` wherever a sum cancels, however the sum is written: `|x1| - x1` and `x1 - |x1|` are
-both `+0` for every x1 ≥ 0, and the negation `-(|x1| - x1)` is `-0` there. The canonical form holds
-a sum and its negation as one sum in one orientation, so it read `1/-(|x1| - x1)` as
-`1/(x1 - |x1|)`: `+inf` there, where float64 gives `-inf`. Where a sum's zero set is null, the sign
+adds to `+0` wherever a sum cancels, however the sum is written: `abs(x1) - x1` and `x1 - abs(x1)` are
+both `+0` for every x1 > 0, and the negation `-(abs(x1) - x1)` is `-0` there. The canonical form holds
+a sum and its negation as one sum in one orientation, so it read `1/-(abs(x1) - x1)` as
+`1/(x1 - abs(x1))`: `+inf` there, where float64 gives `-inf`. Where a sum's zero set is null, the sign
 of its zero is no value the answer keeps, at a pole either (above). Where it may hold a
 region, because the zero-set certificate cannot show it null, and the sum is inverted, `strict` keeps
-the sign with the inverse instead of in the sum: `1/-(|x1| - x1)` is `-1/(|x1| - x1)`. The same
+the sign with the inverse instead of in the sum: `1/-(abs(x1) - x1)` is `-1/(abs(x1) - x1)`. The same
 holds through an odd power, an odd function or an odd root of such a sum (`1/-(S^3)`,
 `1/sin(-S)`, `1/rootn(-S, 3)`), and in a product holding one, whose inverse then distributes over
-its members (`1/(x2*-(|x1| - x1))` is `-(1/(|x1| - x1))/x2`). Under an inverse the search does
+its members (`1/(x2*-(abs(x1) - x1))` is `-1/x2/(abs(x1) - x1)`). Under an inverse the search does
 not factor out of such a sum a content that is not certainly positive. A ground sum, and a sum
 holding a `<constant>` or an infinity, are read as before. `permissive` reads a value up to the
 sign of a zero.
 
 The rule acts where an inverse meets the sum, and a sum turned around before that would lose its
-zero's sign: `1/(-x1 - |x1|)` is `+inf` for every x1 ≤ 0, where the sum is `+0`, and
-`-1/(x1 + |x1|)` is `-inf` there. So in `strict` a sum the zero-set test cannot clear holds its sign
+zero's sign: `1/(-x1 - abs(x1))` is `+inf` for every x1 < 0, where the sum is `+0`, and
+`-1/(x1 + abs(x1))` is `-inf` there. So in `strict` a sum the zero-set test cannot clear holds its sign
 wherever the expression around it reads the sign of its zero: its sign does not leave it
 (`-a - b` is not `-(a + b)`), no sign trades into it (`2(-a - b)` is not `-2(a + b)`, nor is
 `sin(-a - b)` `-sin(a + b)`), and inside a sum no negative coefficient spreads over it
@@ -521,8 +515,9 @@ and `ceil` carry it up to what reads it;
 a sum carries it only where its other terms may all be -0 on a region; and the answer itself, an
 even power and a head blind to it (`exp`, `cos`, `cosh`, `abs`, `log`, `acos`, `acosh`, `erfc`)
 do not read it. Where nothing reads it, or the certificate shows its zero set null, the sum takes
-the orientation the constructors give any sum: `-ceil(x1) - ceil(x2)` is `-(ceil(x1) + ceil(x2))`
-as an answer and under `exp`, and `1/(-ceil(x1) - ceil(x2))` stays as written. A construction does
+the orientation the constructors give any sum: `-ceil(x1) - ceil(x2)` is the state
+`-(ceil(x1) + ceil(x2))` (prefix `neg + ceil x1 ceil x2`, printed `-ceil(x1) - ceil(x2)`) as an
+answer and under `exp`, and `1/(-ceil(x1) - ceil(x2))` stays as written. A construction does
 not see what is around it, so it holds every sum whose form does not show its zero set null (a
 polynomial, or a sum with a variable that one term alone holds, as a function of that variable
 with null level sets and no `tanh` or `atan`, which float64 holds constant on a tail, beside
@@ -530,9 +525,7 @@ factors whose zero sets are null: for almost every value of the other variables 
 vanishes on a null set of that one), and the walk that lands each state at its root gives every
 held sum its orientation where nothing reads its zero or the certificate clears it. A held sum's
 negation is written as the negation it is (`-(a - b)`, not `b - a`), so an answer reads back to
-its state. On srbf's ground truths 5 `strict` answers change (0 cheaper, 5 dearer, 0 at an equal price), on a tenth of the training-data inputs 22 (0, 19, 3) and on a tenth of the predictions 98 (4, 73, 21); the dearer ones hold a sum under an inverse whose zero set the certificate
-cannot show null, or take another path through a sum held while the search ran. `permissive`
-reads a value up to the sign of a zero.
+its state. `permissive` reads a value up to the sign of a zero.
 
 **A sum keeps a `+0` term where its other terms may all be -0 on a region, in `strict`.** float64's
 sum of zeros is -0 only where every term is -0 (`-0 + 0` is `+0`, and a cancellation is `+0`), and
@@ -553,7 +546,7 @@ one point `x1 = -0`, a null set.
 
 **Convention (factored vs. flat scaling, finite and infinite alike).** The constructors
 extract a sum's content only in the unanimity case (it must never lengthen a term), so with
-the search off (`effort=0`) a factored spelling like `-2*(x1 - 5/2)` and its distributed equal
+the search off (`effort=0`) a factored spelling like `2*(5/2 - x1)` and its distributed equal
 `5 - 2*x1` are *both* stable representatives. The search (§4) joins such a pair where
 distributing is strictly cheaper: at the default effort both are `5 - 2*x1`, in every mode. It
 does not factor a numeric content out of a sum (FACTOR takes shared bases, not a shared
@@ -606,7 +599,17 @@ and the registry refuses none.
 the same infinity, or both are finite and at most 8 units in the last place apart (the two
 zeros count as one value here), and, at a range event (an operation that overflows or
 underflows), when one of them is the true value. The 8 units are a chosen tolerance, not a
-theorem.
+theorem. `strict` does not promise float64 agreement at every point: it holds a rule where
+float64's two sides agree, or where the rule is true in the reals and, at every point the judge
+reads where the reals give both sides a value, float64's two sides are both finite (elsewhere
+float64 agreement decides). The difference there is rounding, which cancellation can magnify
+past any number of units in the last place: `strict` answers
+`x10^2/((x17 + x17)*x10 + (x3 - x17 - x6)*x10)` with `x10/(x17 + x3 - x6)`, and at
+(x10, x17, x3, x6) = (1.7, 1.7, 1.7, 3.4000000000000004) float64 gives the input
+-3253850730775183.0 and the answer -3828059683264921.5, the true value. The judge refuses that
+rewrite as a rule: it does not yet read an arithmetic step's exceptional points (below), and at
+x6 = 3.3999999999999995 float64 rounds the input's divisor to 0, a rounding pole, where the
+input is +inf and the answer 3828059683264921.5.
 
 **How a rule is mined, per mode.** Each mode $m$'s file is mined in $m$. For a source $s$
 (the canonical projection of its class in $m$'s reading) the mark is $m$'s own answer
@@ -816,8 +819,9 @@ shipped row satisfies $J \in L_m$ in its file spelling and in every entry $m$ se
   infinity), a member of $u$ with that value, the exact rational or multiple of $\pi$ the reals
   give, and the recognition list's entry for either double; of those the evaluator admits, the
   cheapest is kept, the reals' value at an equal price. So `floor(tanh(100))` and `sin(np.pi)`
-  are 0 and `exp(sin(np.pi))` is 1 in both modes, `tanh(100)` is 1, and `tan(asin(1))` keeps
-  float64's 1.633e16 in `strict`, the reals giving it no value, and is NaN in `permissive`.
+  are 0 and `exp(sin(np.pi))` is 1 in both modes, `tanh(100)` is 1, and `tan(asin(1))` stays
+  `tan(asin(1))` in `strict` (float64's 1.633e16, the reals giving it no value) and is NaN in
+  `permissive`.
 
   *A fully numeric part is read first.* The parse reads every maximal fully numeric part, as
   written, before any constructor builds it: where the part's only value is an atom (in `strict`
@@ -832,28 +836,28 @@ shipped row satisfies $J \in L_m$ in its file spelling and in every entry $m$ se
   where it is admitted (`log(sin(1e-20 + np.pi))` is float64's -36.63870901270898, not the NaN of
   the built `log(-sin(1e-20))`; `ceil(1/0.9999999999999999)` is 2). `complexity` parses with the
   same evaluator, so its reading is the walk's start. A step inside a fully numeric part is
-  admitted for the whole part, not only for the operand it rewrites (`1/sin(np.pi)` keeps
-  float64's 8.2e15 in `strict`: `sin(np.pi)` alone is 0, but `1/0` is no value of the whole). The
+  admitted for the whole part, not only for the operand it rewrites (`1/sin(np.pi)` is
+  `1/sin(pi)`, float64's 8.2e15, in `strict`: `sin(np.pi)` alone is 0, but `1/0` is no value of the whole). The
   whole part is read on the canonical form too: in a sum or a product that is not fully numeric,
   its fully numeric members are one part, their sum or their product, and a product raised to a
   fully numeric exponent raises its part with it, so a step on one member is admitted for that
   part, and where a member would fold alone the part folds whole
-  (`x*(sin(np.pi)/sin(np.pi))` is `x`, float64's 1, never `x*0/0`; `1/(x*sin(np.pi))` keeps
-  float64's reciprocal 8.2e15, never `inf/x`). The maximal fully numeric part is read alone: a
+  (`x*(sin(np.pi)/sin(np.pi))` is `x`, float64's 1, never `x*0/0`; `1/(x*sin(np.pi))` is
+  `1/(x*sin(pi))`, float64's reciprocal 8.2e15, never `inf/x`). The maximal fully numeric part is read alone: a
   part written as its real value keeps that value where a further operation reads it across a
   region, though float64 reads the product with a
   variable as a tiny number of the variable's sign: `x*sin(np.pi)` is 0, so `log(x*sin(np.pi))` is
   -inf, `rootn(x*sin(np.pi), 2)`, `acosh(x*sin(np.pi) + 1)` and `floor(x*sin(np.pi))` are 0, and
   `x + sin(np.pi)` is `x` (`atan2(x*sin(np.pi), -1)` is `atan2(0*x, -1)`, the zero keeping `x`'s
   sign as in float64). Where the maximal part itself holds the further operation, float64's value
-  decides as before: `log(sin(np.pi))` keeps float64's -36.63870901270898. `permissive`'s own simplifications
+  decides as before: `log(sin(np.pi))` is `log(sin(pi))`, float64's -36.63870901270898. `permissive`'s own simplifications
   never act on a fully numeric operand (`asin(sin(4))` keeps its value, $\pi - 4$).
 
   *A literal on the recognition list.* A decimal literal that float64 reads as exactly the
   double of a short symbolic number is read as that number, its sign outside it: the list is
   $k\pi/m$ and $ke/m$ for coprime $1 \le k, m \le 24$, $k/m$ for coprime $m \le 24$ whose
   decimal does not terminate and $|k/m| \le 100$, $\log 2$, $\log 3$, $\log 10$, $\sqrt 2$,
-  $\sqrt 3$, $\sqrt 5$ (`3.141592653589793` is `np.pi`, `0.3333333333333333` is `1/3`). In
+  $\sqrt 3$, $\sqrt 5$ (`3.141592653589793` is `pi`, `0.3333333333333333` is `1/3`). In
   `strict` float64 reads the same double, so the step changes no value; in `permissive` it moves
   by less than a unit in the last place. The fold spells a value from the same list.
 
@@ -870,7 +874,7 @@ shipped row satisfies $J \in L_m$ in its file spelling and in every entry $m$ se
   `14170.787488305117` in `strict` (float64's root of its exp) and `14170.787488305128` in
   `permissive` (the root of e^19.11787581094798, the decimal read exactly, is
   14170.7874883051273...); `asin(1e-8)` is `1e-8` in both;
-  `sin(91618929858.17857)` is `-0.9807991153359534` in `strict` and `-0.9807984116169761` in
+  `sin(91618929858.17857)` is `-0.9807991153359534` in `strict` and `-0.980798411616976` in
   `permissive`, whose argument is the decimal itself and not its nearest double; `sin(1)`
   stays in both (its float costs more). `atanh(tanh(30))` is `30` in `permissive`, the table's
   value, and `inf` in `strict`, where `tanh` saturates to 1.0 within the range and `atanh(1.0)` is
@@ -915,7 +919,7 @@ product unconditionally, so `c/(A*B)` is held as `c * A^-1 * B^-1`, where no DIS
 the product inside the reciprocal; the move joins two reciprocal sums (`A^-1 * B^-1` becomes
 `(A*B)^-1`, with `A*B` distributed into one sum), or moves the coefficient or another factor into
 one reciprocal sum (`c * A^-1` becomes `(A/c)^-1`, with `1/c` distributed over `A`'s terms). So
-`x2/(x2 - x1)` is `1/(1 - x1/x2)` in `permissive`; `strict` keeps such a reciprocal
+`1/((x0 + 1)*(x0 - 1))` is `1/(x0^2 - 1)` in `permissive` (`1/(x0 - 1)/(x0 + 1)` in `strict`); `strict` keeps such a reciprocal
 joined where it is not certified to split, and its DISTRIBUTE reaches inside it. Each
 move is a law of the catalogue and carries its premise (`search.distribute`, `search.pow_expand`,
 `search.factor`, `search.reciprocal_join`; no `<constant>` duplicated or merged): the two sides
@@ -980,8 +984,7 @@ of which the input's size bounds. The weights make a unit about a nanosecond of 
 machine's CPU, so "fast" is a calibrated expectation there, not a theorem for every machine
 [EMPIRICAL: on the 14,564 calls of the time ECDF's tail sample (every prefix row above 3 ms in
 either mode, plus 1% of the rest) and srbf's 12 Friedman random functions, the call's CPU per unit
-lies between 0.47 and 1.46 ns on every row the meter rates above 10 ms, where the former unit,
-which counted the search's constructor members and visits alone, spread from 4 to 181 µs; on the
+lies between 0.47 and 1.46 ns on every row the meter rates above 10 ms; on the
 reference machine the slowest prefix row then takes 38 ms (pred 82320 in strict) and the slowest
 Friedman call 0.43 s; the allowance binds on 25 of srbf's census rows in `strict` and 134 in
 `permissive`, whose answers change on 14 and 78, all dearer]. A call a limit stops can stop
@@ -1037,7 +1040,7 @@ selector, so every priced numeric leaf pays exactly one selector bit and the cod
 is a genuine prefix code. An integer, and a value whose decimal codeword is the cheaper
 one, prints from the same decomposition $\pm m \cdot 10^{k}$ (`Rat::decimal_parts`): positionally for
 $10^{-4} \leq |v| < 10^{16}$, and as `<m>e<exponent>` with one digit before the point
-outside that range where that is shorter (`1e-300`, `1e16`, `2.5e-21`; `0.001`, `1000` and
+outside that range where that is shorter (`1e-300`, `1e16`, `2.5e21`; `0.001`, `1000` and
 `12345678901234567890` keep their digits). **A sign costs one bit wherever it sits**: the
 sign bit of a literal (a number, a coefficient, an exponent), the coefficient $-1$ of a
 product beside its other factors ($-x_1 x_2$ costs a bit more than $x_1 x_2$), and a negation
@@ -1118,7 +1121,7 @@ writes whichever of the two doubles around the exact value prints shorter
 (`0.9999292916561292*x`), a fully numeric part's value too (`5.103636245534446*cos(1)` is
 `2.757506431774477`, not the nearest `2.7575064317744764`). It writes a coefficient that is a
 quotient by a decimal as a decimal too (`x/(4*3.1415926535897*8.854e-12)` is
-`8987742437.988483*x`, where `strict` writes `x/1.112626454195328e-10`): the reciprocal placement
+`8987742437.988483*x`, in `strict` too): the reciprocal placement
 is no fixpoint, since a second call reads its divisor as a written literal and lands the
 coefficient again, and goes to 0.15.1 with a written-divisor clause. Every number the input writes
 keeps its spelling, literals
@@ -1131,7 +1134,7 @@ nearest double keeps it (`x + 1.000602477555869 + 6.23278492333406` is `x + 7.23
 where float64's sum is `7.23338740088993`): landed on the shorter double, it would no longer differ
 from another literal of the answer by the exact number it did, and a second call could take
 another path, so that choice goes to 0.15.1 too. The limit in 0.15: `permissive`'s numbers agree with the real value to within
-1e-9 (P3), but a number computed through several folds is not always the nearest double of the real
+1e-9, but a number computed through several folds is not always the nearest double of the real
 value; 0.15.1 carries exact values through the walk. An integer keeps its exact spelling in both,
 the integer of a reciprocal too (`x/89875517873681764`). A piece whose
 exact value is zero and which float64 reads as -0 keeps its sign bit (`(-0.0)^3` prices as

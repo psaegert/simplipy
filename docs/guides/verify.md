@@ -287,8 +287,9 @@ rests on, per mode (`verdict['basis']`):
 - **`refused`**: a counterexample, or a check that could not decide (an undecided check never
   reads as a pass). Two readings that agree only because the precision ran out are no equality:
   a point whose operands demand more than 2,000 digits is undecided
-  (`x^2 + 1 + 1e-3000 -> x^2 + 1` is refused in `permissive`, which reads the reals; at 1e-100
-  the readings reach the separation).
+  (`x^2 + 1 + 1e-3000 -> x^2 + 1` is undecided by `permissive`'s own criterion, which reads the
+  reals, and holds in `permissive` only through `strict`; at 1e-100 the readings reach the
+  separation).
 
 A mine records the basis of every rule of each file in its provenance sidecar (`basis`), and
 `verify-mine` reports how many rules each file holds on evidence alone.
@@ -324,7 +325,8 @@ The exact routes (`verdict['exact']`):
 What a mode's file may hold is `licensed`: the rule holds in the mode, and no named policy
 refuses it — evidence (the left side finite on a set of positive measure), the constant
 count, ground composites, the mine's cell, the serve ordering, special constants,
-duplication of a `_` slot, what the engine does itself, and a slow operator brought in
+duplication of a `_` slot, what the engine does itself, well-formedness (a side that does not
+parse, a bare-leaf left side, a wildcard only the right side holds), and a slow operator brought in
 without one of its family on the left (`policy_refusals`; see "Slow operators" in the mining
 guide):
 
@@ -351,14 +353,14 @@ sin(x0)` gives 0 against 1.2e-16 at x0 = np.pi, which `1/` makes +inf against 8.
 product or a quotient, the factors it changed, less those the two sides share, are a part too,
 read under the reciprocal where one divides: `x/(a*x^2 + b*x) -> 1/(a*x + b)` passes where
 float64's divisor of the answer vanishes a double away from the input's, since
-`(a*x^2 + b*x)/x -> a*x + b` holds as a step. A number the engine folds
+`(a*x^2 + b*x)/x -> a*x + b` holds as a step. In `strict` only, a number the engine folds
 from literals (a product's coefficient, a sum's constant term, a long literal written at its
 double: `_core.ac_simplify_trace`'s folds) is a step too: each fold is judged as the ground rule
 it makes, and where every fold holds in `strict`, the answer is read with each folded number as
 one number, the exact value of the operations that built it, whatever the fold log spells, so
 `27.940055475362794*(x1 + 0.2856797429345068*x2) -> 27.940055475362794*x1 +
-7.981907865777503*x2` passes although the reals refute the answer as written by the fold's
-rounding.
+7.981907865777503*x2` passes in `strict` although the reals refute the answer as written by the
+fold's rounding. A `permissive` answer is read as written: its folds are not read as steps.
 
 The monitor holds an answer to two kinds of step, each by `strict`'s per-step guarantee. **Each
 fold that rounds a number is a step of its own**, judged as the ground rule it makes. **The

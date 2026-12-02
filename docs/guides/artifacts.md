@@ -73,7 +73,8 @@ defect in the strict file.
 
 The provenance
 sidecar records how the ruleset came to be: the mine parameters, the core build stamp
-(package version plus git revision of the compiled core) and the digests of the code that
+(`core_build`: the compiled core's version, with its git revision where the build recorded one)
+and the digests of the code that
 mined it (`code_digest`: the compiled core and the package's sources), the environment (python,
 platform, libc, numpy/scipy/mpmath versions, and a `libm_fingerprint` — a digest of a
 fixed probe battery evaluated through the deployed folding path, so two sidecars are
@@ -217,9 +218,9 @@ logger, not printed output.
 
 Compatibility is enforced at load, not documented and hoped for (`simplipy.compat`):
 artifacts carry an `engine_generation` pin in `config.yaml` (generation 2 is the AC
-engine's clean 23-operator vocabulary), the package carries the allowlist of
-generations it serves, and the refusal is mutual and actionable — a generation-1
-artifact on 0.12 raises with `pin the legacy package to load it: pip install
+engine's clean vocabulary: 23 operators through 0.14, 36 from 0.15), the package carries the
+allowlist of generations it serves, and the refusal is mutual and actionable — a generation-1
+artifact raises with `pin the legacy package to load it: pip install
 "simplipy<0.12"`, and a too-new artifact points at upgrading simplipy. Configs
 without a pin are classified by vocabulary: any retired hyper-operator token means
 generation 1, so already-published legacy artifacts refuse without republishing.
