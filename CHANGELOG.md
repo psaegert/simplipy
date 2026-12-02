@@ -2160,106 +2160,80 @@ model predictions.
   (the only rule it lists); it lists none now, and mined again the reduced mine writes the
   same three files.
 - **Each mode reads a source's evidence in its own semantics.** `strict` certifies the cell where
-  float64 finds the source finite, its exact tails included; `real` and `permissive` judge over
-  the reals, and certify there. `acosh(erf(x))` is finite only where float64 rounds erf to 1
-  (x >= 5.92) and NaN everywhere over the reals, so `real` and `permissive` no longer mine
-  rules on it or on `acosh(tanh(x))` (`acosh(tanh(x)) -> acosh(erf(x))` and the 15 rules
-  `f(acosh(erf(x))) -> acosh(erf(x))` leave both files), while `strict` keeps them on both
-  (`atan(acosh(erf(x))) -> acosh(erf(x))`, `atan(acosh(tanh(x))) -> acosh(tanh(x))`).
-- **The engine collapses a constant-only subtree wherever the mint would.** The engine's own
-  fold collapsed a `<constant>`-bearing subtree only when its value class was finite, while
-  the mint certifies the collapse by the judge's criterion: the fitted constant owes a value
-  only where the source is finite. Both now read one function, `interval::constant_collapse`:
+  float64 finds the source finite, its exact tails included; `permissive` judges over the reals,
+  and certifies there. `acosh(erf(x))` is finite only where float64 rounds erf to 1
+  (x >= 5.92) and NaN everywhere over the reals, so `strict` mines rules on it and on
+  `acosh(tanh(x))` (`atan(acosh(erf(x))) -> acosh(erf(x))`,
+  `atan(acosh(tanh(x))) -> acosh(tanh(x))`); over the reals `permissive` certifies none, and its
+  file holds them through `strict`.
+- **The engine collapses a constant-only subtree wherever the mint would.** The mint certifies
+  the collapse by the judge's criterion: the fitted constant owes a value only where the source
+  is finite. The engine's fold and the mint read one function, `interval::collapse_licence`:
   a cell of the free constants on which the subtree is finite, and no infinity it provably
   reaches. So `log(c)`, `acos(c)`, `exp(log(c))` and `atan(atanh(c))` are `<constant>` in every
   mode, `x * acos(c)` is `c * x`, and the mine has none of them to write; `(-1)^c`, finite only
-  at the integers, and `0^c`, infinite for c < 0, keep their form outside `permissive`. A
-  special in the exponent is a fixed real like a literal, as it is in the base (`pi^c` was
-  already `<constant>`): `c^pi`, `c^e` and `c^2.5`, finite for c >= 0, are `<constant>`.
-  With `acj-5-4-llm` no answer changes on the srbf ground truths or on a tenth of its
-  predictions or of the training-data inputs, in any mode; with `acj-4-3` the 400-row corpus
-  walk rests 141,510 milli-bits cheaper on 11 rows, none dearer. The reduced length-4 mine's
-  strict, real and permissive files hold 392, 543 and 422 rules (767, 913 and 400 before), 181,
-  182 and 162 of them with `<constant>` (582, 559 and 148): every rule they lose that has a
-  variable is served by the engine and the rest of the file, but for the `acosh(erf(x))`
-  family `real` and `permissive` no longer mine (below). Mined at seeds 42 and 7, the strict
-  file is byte-identical.
+  at the integers, keeps its form outside `permissive`. A special in the exponent is a fixed
+  real like a literal, as it is in the base (`pi^c` is `<constant>`): `c^pi`, `c^e` and
+  `c^2.5`, finite for c >= 0, are `<constant>`.
 - **The covered prune and the liveness gate read every alphabet.** Their probe instance for a
-  wide placeholder wrapped it in `sin(x)`, which an engine without `sin` cannot read; it is
-  now `1/(x + x')`, with a variable of its own, which every engine reads (the core language)
-  and every wide sort binds. It is no bag, so a narrower placeholder cannot take it apart: a
-  bare sum `x + x'` would read `sin(_0 + 1) -> sin(_0)` as covered by `?0 + 1 -> ?0`, which
+  wide placeholder is `1/(x + x')`, with a variable of its own, which every engine reads (the
+  core language) and every wide sort binds; 0.14's covered prune wrapped it in `sin(x)`, which
+  an engine without `sin` cannot read. It is no bag, so a narrower placeholder cannot take it
+  apart: a bare sum `x + x'` would read `sin(_0 + 1) -> sin(_0)` as covered by `?0 + 1 -> ?0`, which
   rewrites `sin(x + x' + 1)` with `?0` bound to `x` alone.
 - **The mine completes the overlaps of its rules.** Where two rules overlap at an instance
   (one's left side unifies with a subterm of the other's) and the two paths end in different
   states, the rule between the two, from the dearer state to the cheaper, is offered to the
   mine as a proposal and certified by its own scan, confirmation and judge, then pruned and
-  promoted with the rest, up to three rounds. `sin(acos(_0)) -> cos(asin(_0))` and
-  `sin(acos(tanh(_0))) -> 1/cosh(_0)` overlap on `sin(acos(tanh(x)))`, and the mine now writes
-  `cos(asin(tanh(_0))) -> 1/cosh(_0)`; `acos(cos(asin(_0)))` and `cos(asin(sin(_0)))` overlap
-  where the slot is `sin(x)`. Only completions within the mine's cell are offered, their
-  source no longer than the mine's sources: beyond it a completion overlaps the rules again at
-  a longer instance, and completion breeds without end (on the reduced length-4 mine's strict
-  file, offering every overlap took 543 rules to 1,022 in one round, and the next round
-  offered 13,772). The mine's final-gate line and sidecar (`gates.overlaps`) count the
-  completions within the cell that the judge licenses and the file still lacks, list those
-  it refuses (`gates.overlaps_refused`) with its tier and verdict, and count the overlaps
-  beyond the cell (`gates.overlaps_beyond_cell`); `verify-mine` fails on the first
-  (`overlaps`), reading the cell from the sidecar. The step prints its progress
-  (`[complete]`, `[gate]`). On the reduced length-4 mine it takes 11 s in strict, 40 s in real and
-  15 s in permissive (the whole mine takes 616, 1,118 and 1,246 s, 2,983 s against 3,774 before,
-  4 threads), and the strict file lacks no completion the judge licenses. The real and permissive
-  files lack 20 and 7: ground overlaps whose completion has a composite target the mine never
-  writes (`asin(1) -> acos(0)`, 17 and 6), `ceil(1/cosh(x)) -> 1` (certified, then killed by
-  sort promotion's atom bar, where x = ±inf gives `ceil(0) = 0`), and in real `tan(asin(ceil(x)))
-  -> atanh(ceil(x))` and its `floor` twin, which the judge licenses and the mine does not
-  certify at `ceil(x) = ±1`.
-- **`simplipy find-rules --modes strict,real,permissive`** (and `find_rules(modes=...)`) mines
-  only the listed modes, all three by default, and leaves the other files as they are; a mode
-  mined beside an existing file reads it (`real` and `permissive` mine with the strict file in
-  the default slot, and `permissive` is offered the strict and real files). Each mined file
-  keeps its own sidecar and final-gate line.
+  promoted with the rest, round after round (below). `sin(acos(_0)) -> cos(asin(_0))` and
+  `sin(acos(tanh(_0))) -> 1/cosh(_0)` overlap on `sin(acos(tanh(x)))`, and the permissive mine
+  writes `cos(asin(tanh(_0))) -> 1/cosh(_0)`; `acos(cos(asin(_0)))` and `cos(asin(sin(_0)))`
+  overlap where the slot is `sin(x)`. Only completions within the mine's cell are offered,
+  their source no longer than the mine's sources: beyond it a completion overlaps the rules
+  again at a longer instance, and completion breeds without end. The mine's final-gate line and
+  sidecar (`gates.overlaps`) count the completions within the cell that the judge licenses and
+  the file still lacks, list those it refuses (`gates.overlaps_refused`) with its tier and
+  verdict, and count the overlaps beyond the cell (`gates.overlaps_beyond_cell`); `verify-mine`
+  fails on the first (`overlaps`), reading the cell from the sidecar. The step prints its
+  progress (`[complete]`, `[gate]`).
+- **`simplipy find-rules --modes strict,permissive`** (and `find_rules(modes=...)`) mines
+  only the listed modes, both by default, and leaves the other file as it is; a mode mined
+  beside an existing file reads it (`permissive` mines with the strict file in the default
+  slot, and is offered it). Each mined file keeps its own sidecar and final-gate line.
 - **`prettify(keep_grouping=True)` writes every number as the expression holds it.** Its
-  promise is a display that evaluates as the expression does, but at full precision it wrote
-  a quotient the explicit tokens divide by as the quotient's float, one rounding apart, and a
-  function that amplifies its argument shows that rounding: two srbf ground truths,
-  `sin(x1*x2/(6.626e-34/(2*3.1415926535897)))^2`, read back from
-  `sin(9.482621954692726e33*(x1*x2))^2` with values up to 32 times off. At full precision the
-  grouped display now writes each number exactly, as the tokens do,
-  `sin(3.1415926535897e37*(x1*x2)/3313)^2`, and reads back bit for bit. The default display
-  still writes the float.
+  promise is a display that evaluates as the expression does, and a quotient the explicit
+  tokens divide by, written as the quotient's float, is one rounding apart, which a function
+  that amplifies its argument shows. At full precision the grouped display writes each number
+  exactly, as the tokens do: `sin(x1*x2/(6.626e-34/(2*3.1415926535897)))^2` displays as
+  `sin(3.1415926535897e37*(x1*x2)/3313)^2`, which reads back bit for bit. The default display
+  writes the float, `sin(9.482621954692726e33*x1*x2)^2`.
 - **The Bessel kernels multiply and divide complex numbers the same way on every platform.**
   The float64 kernels of `besselj`, `bessely` and `besselk` compute as the C++ they port, whose
   complex product and quotient a C compiler leaves to its runtime (`__muldc3`, `__divdc3`),
   and runtimes differ between machines in the last bits of a quotient. The core computes both
   itself, with the algorithms of GCC's runtime: C99 Annex G's product, and Smith's quotient
   with the scaling of Baudin and Smith (2012). Against GCC's runtime on Linux, 29 million
-  operand sets per function, drawn to reach every branch, give the same values, and the
-  kernels keep their bits: `besselj` on a million points, `bessely`, `besseli`, `besselk` and
-  `erfc` on 1.3 to 1.6 million each, all bit for bit scipy's on the development host. Where a
+  operand sets per function, drawn to reach every branch, give the same values, and on the
+  development host the kernels are bit for bit scipy's: `besselj` on a million points,
+  `bessely`, `besseli`, `besselk` and `erfc` on 1.3 to 1.6 million each. Where a
   platform's scipy divides with another routine, the Bessel functions differ from that scipy
   in the last bits: LLVM's quotient (macOS) makes `besselj` differ at about 9% of points, by
   4.5e-16 relative at the median and 1e-10 at most, and Ubuntu 26.04's runtime rounds some
   quotients of the scaling branches one unit in the last place apart.
 - **A rule with more than one `<constant>` on its left side is judged.** The matcher binds
-  each `<constant>` of a left side to a value of its own, and the mine used to let such rules
-  through, unjudged, in every mode. One was false: `pow(rootn(x, C1), C2) -> pow(x, C3)` at
-  C1 = 3, C2 = 1 turns the real cube root, defined for x < 0, into `pow(x, 1/3)`, which is not.
-  The judge reads each `<constant>` as its own symbol and decides such rules
-  (`exp(x0 + C1)*C2 -> C3*exp(x0)` holds in `real` and `permissive`, the rule above in no
-  mode), and the mine and the load take them as they take any rule: the mint scans a source
+  each `<constant>` of a left side to a value of its own, and such a rule can be false:
+  `pow(rootn(x, C1), C2) -> pow(x, C3)` at C1 = 3, C2 = 1 turns the real cube root, defined for
+  x < 0, into `pow(x, 1/3)`, which is not. The judge reads each `<constant>` as its own symbol
+  and decides such rules (`exp(x0 + C1)*C2 -> C3*exp(x0)` holds in both modes, the rule above in
+  neither), and the mine and the load take them as they take any rule: the mint scans a source
   with several constants, its judge loop and gates keep what `verify.licensed` passes, and the
   load serves the rule.
 - **The judge's verdict on a rule with several fitted constants is the same on every machine.**
-  The fit of the right side's constants summed through BLAS (`@`, `np.linalg.norm`,
-  `np.linalg.solve`), whose order follows the kernel the CPU dispatches, so its last bits, and
-  with them a verdict, depended on the machine: `(x0 + C)^2 -> x0^2 + C1*x0 + C2` held on one CI
-  runner and was refused on another. The fit now sums exactly rounded and solves in plain float
-  arithmetic, and gives the same bits under every OpenBLAS kernel. Two defects let those bits
-  reach the verdict and are fixed: the fit kept its noise (-2.5e-17) where the exact 0 fits as
-  well, and the high-precision polish took that noise to about 1e-557 instead of 0, a nonzero
-  right side where both sides are exactly 0. `(x0 - C)^2 -> x0^2 - C1*x0 + C2` and
-  `(x0 + C)/C -> C1*x0 + C2`, refused on every machine before, hold in `real`.
+  The fit of the right side's constants sums exactly rounded and solves in plain float
+  arithmetic, not through BLAS (`@`, `np.linalg.norm`, `np.linalg.solve`), whose order follows
+  the kernel the CPU dispatches, so it gives the same bits under every OpenBLAS kernel.
+  `(x0 + C)^2 -> x0^2 + C1*x0 + C2`, `(x0 - C)^2 -> x0^2 - C1*x0 + C2` and
+  `(x0 + C)/C -> C1*x0 + C2` hold in both modes.
 - **A mine's rows are the core's arithmetic.** The rows a mine samples and confirms on, and the
   rows the judge's `float64` lane reads, drew their log-uniform tier as `10.0 ** u` by numpy,
   whose float64 `power` on a machine with AVX-512 is numpy's own vectorized code, not the
@@ -2271,113 +2245,97 @@ model predictions.
   fit reads only environments where the left side is moderate (zero or within [1e-6, 1e6]),
   shrinking the variables toward 0 where the generic values are not, and where float64 cannot
   fit, Newton in the high-precision values does: `exp(C1*x0 + C2) -> C3*exp(C4*x0)`, whose
-  witness at C2 = 300 is e^300 = 1.9e130, holds in `real` (it went unjudged in every mode).
+  witness at C2 = 300 is e^300 = 1.9e130, holds in both modes.
 - **A constant is owed a witness wherever the left side is finite there on a set of positive
   measure.** Whether a constant is owed is decided apart from the witness search, in each mode's
   values, by the one evidence function at the constant (`_core.table_owes_at`, the certified
   cells the evidence policy reads), in the judge and the mint alike; where it cannot decide, a
   witness is owed. Finite at a point is no positive measure: `log(C^x0) -> C*x0` owes nothing at
-  C < 0, where its left side is finite at the even integers alone (`strict` refused it for an
-  extension at C = -1.5; it still refuses it for float64's rounding, `log(2.5^x)` being 57 units
-  in the last place from `log(2.5)*x` at x = 0.0137). A search that finds none refuses the rule
-  with uncertainty (`NO-WITNESS`):
-  it no longer reads as "nothing owed" where float64's fit saturates (`tanh(x0 + log(C)) ->
-  tanh(x0 + C)`, whose left side is -1 everywhere at C = 0, was licensed in `permissive`), nor
-  as a proved impossibility from sampled points (`C1*x0 + C2 -> C3*x0 + tan(12*pi*C4)^101` has
-  an explicit witness and was `KILL`). A single constant's search goes on in the high-precision
+  C < 0, where its left side is finite at the even integers alone. A search that finds none
+  refuses the rule with uncertainty (`NO-WITNESS`), never as "nothing owed" and never as a
+  proved impossibility from sampled points (`C1*x0 + C2 -> C3*x0 + tan(12*pi*C4)^101` has an
+  explicit witness, and is `NO-WITNESS`). A single constant's search goes on in the high-precision
   values where float64's fit saturates or overflows, keeps a witness past the doubles' range
   (constants range over the finite reals: `exp(x0 + C) -> C*exp(x0)` at C = 1000 needs
   e^1000), and accepts a root only where it reproduces the left side to the working precision
   at every point read, ten times farther out included. An exact route's proof stands where the
   search reaches no answer (`pow(exp(9), C) -> C`, the constant's own value).
 - **The interval layer keeps the value at a zero divisor.** A value set holds every value its
-  cell reaches: a reciprocal (`inv`, `/`, a negative power) of a hull that reaches 0 now holds,
+  cell reaches: a reciprocal (`inv`, `/`, a negative power) of a hull that reaches 0 holds,
   beside its finite part, the value there (none in the reals, the infinity of each sign the zero
   may carry in float64), and an infinity
   times a hull that reaches 0 holds NaN. Whether that value is taken on a null set is decided in
   the input space, by the zero-set certificate of the divisor, its constants bound: a divisor
   whose zero set is null (`x0`, `x1*x2`, `x3 - exp(x10)`) holds it on a null set only, which the
   value set leaves out, and one whose zero is an interval of the input keeps it (`floor(x0)` is
-  0 on all of [0, 1)). `tanh(floor(x0)/floor(x0))`, 0/0 on all of [0, 1), is no longer certified
-  finite almost everywhere, and `0*tanh(floor(x0)/floor(x0))` stays as it is in `strict` (it became
-  0, where float64 gives NaN). `0*tanh(1/floor(x0))` is still 0 in `strict`: float64's 1/+0 is
-  +inf, and tanh of it 1.
+  0 on all of [0, 1)). `tanh(floor(x0)/floor(x0))`, 0/0 on all of [0, 1), is not certified
+  finite almost everywhere, and `0*tanh(floor(x0)/floor(x0))` stays as it is in `strict`, where
+  float64 gives NaN. `0*tanh(1/floor(x0))` is 0 in `strict`: float64's 1/+0 is +inf, and tanh
+  of it 1.
 - **A saturation ray at a pole holds the pole's value.** float64's tanh is 1.0 on the whole
   ray past 19.06, where `atanh(tanh(x0))` is +inf: the interval layer's enclosure of a domain
-  edge at a pole that the operand attains on a set of positive measure now holds the pole's
+  edge at a pole that the operand attains on a set of positive measure holds the pole's
   infinity beside its finite part, so a cell that reaches the ray is no finite cell and the
   cells below it are. `atanh(tanh(x0))` has evidence in `strict` (it is finite for |x0| below
-  about 19.06); it read as finite nowhere.
+  about 19.06).
 - **A judgment keeps its precision and its state to itself.** The judge computes in an mpmath
   context of its own on each thread while a judgment runs, and its scratch registers are per
   thread: a caller's `mpmath.mp` is never touched, and 96 concurrent `verify_rule` calls give
-  the serial verdicts (concurrent calls corrupted each other's precision and verdicts).
+  the serial verdicts.
 - **The ruleset check and the monitor keep the caller's timer.** `verify_ruleset` and the
   monitor's sweep answer the alarm signal for their own duration and re-arm a timer the caller
   has pending on the way out, less the time they took; they cancelled it.
 - **The monitor reads the native algebra's answer with the native engine.** Where a violating
   answer goes past one the rule-less engine gives itself, that answer is judged with the
-  rule-less engine's own steps; it was judged with the loaded engine's, whose poisoned step
-  then read as the native algebra's fault.
+  rule-less engine's own steps, not the loaded engine's.
 - **The rule judge reads a jump at its preimage.** `ceil(sinh(x0) + 1/2) - floor(sinh(x0) +
-  1/2) -> 1` is false in `real` only where sinh(x0) + 1/2 is an integer, at transcendental
-  points no double is and no reading near one decides, and the judge passed it. Along each
-  variable it now solves where an argument of `floor`, `ceil`, `mod` (by a literal), `harmonic`
+  1/2) -> 1` is false in the reals only where sinh(x0) + 1/2 is an integer, at transcendental
+  points no double is and no reading near one decides. Along each variable the judge solves
+  where an argument of `floor`, `ceil`, `mod` (by a literal), `harmonic`
   or `atan2` crosses a level between two grid points (and where an `abs`, `max` or `min` under
   one of them has its kink), to 500 digits, and judges the rule there with every copy of
   that argument replaced by its exact level, so the heads read their values at the level;
-  `float64` reads the 17 doubles nearest the point. The rule above is refused in `real` and
-  `strict` and kept in `permissive` (the two sides agree on both sides of each such point);
-  identities through jumps (`mod(sinh(x0), 2) -> sinh(x0) - 2*floor(sinh(x0)/2)`) still hold.
+  `float64` reads the 17 doubles nearest the point. The rule above is refused in both modes;
+  identities through jumps (`mod(sinh(x0), 2) -> sinh(x0) - 2*floor(sinh(x0)/2)`) hold.
   A point where a side, so substituted, still jumps is skipped. At most 16 points a rule, about
   0.1 s more on a rule with a jump head.
-- **The rule judge reads the rows the mine's mint reads.** Its `float64` lane read a grid
-  whose smallest magnitude is 0.0137, so `log(exp(atanh(_0))) -> atanh(_0)`, which float64 loses
-  for small arguments (`exp` rounds 1 + y), was admitted in `strict` while the mint refuted it on
-  its rows. The mine's sampler is now one function (`verify._contract.mine_rows`), the judge
-  reads the deployed sides at every row of the mine's sample and confirmation matrix (the
-  shipped mine's, seed 42, by default; a mine sets its own for its judge and gates, and
-  `verify-mine` draws them again from the sidecar's seed), and a row where float64's sides
-  disagree is judged as a grid point. Read so, the published `acj-4-3` triple holds 25 rules
-  false in `strict` (6 before: `pi - acos(_0) -> acos(-_0)` cancels near -1, 77 units in the last
-  place at -0.99971) and two more false in the reals in every mode, `sin(abs(atanh(_0))) ->
-  abs(sin(atanh(_0)))` and its twin, wrong where atanh passes pi near 1.
+- **The rule judge reads the rows the mine's mint reads.** The mine's sampler is one function
+  (`verify._contract.mine_rows`), the judge reads the deployed sides at every row of the mine's
+  sample and confirmation matrix (the shipped mines', seed 42, below), and a row where
+  float64's sides disagree is judged as a grid point: `log(exp(atanh(_0))) -> atanh(_0)`, which
+  float64 loses for small arguments (`exp` rounds 1 + y), is refused in `strict`.
 - **The rule judge reads one table of values per mode.** Every value `simplipy.verify` compares
-  is the core's, defined once. In `real` a literal is the rational it spells, `asin(1)` is
+  is the core's, defined once. In the reals a literal is the rational it spells, `asin(1)` is
   exactly pi/2, and a pole or an infinite argument takes the limit where every direction gives
-  the same one: `pow(0, -2)` and `atanh(1)` are `+inf`, while `1/0`, `pow(0, -1)`, `tan(pi/2)`,
-  `pow(1, inf)` and `pow(inf, 0)` have no value (the judge read the first two as `+inf`, left
-  points reaching `tan(pi/2)` unresolved, and read the last two as `1`). In `strict` a literal is
-  its nearest double, `-0.0` keeping its sign, and an operation is the engine's own kernel with
-  its overflow and underflow events. `sin(5e14)` is decided (the judge stopped at 1e12), so
+  the same one: `atanh(1)` is `+inf`, while a division by zero has no value (`1/0`,
+  `pow(0, -1)`, `pow(0, -2)`), and neither have `tan(pi/2)`, `pow(1, inf)` and `pow(inf, 0)`. In
+  `strict` a literal is its nearest double, `-0.0` keeping its sign, and an operation is the
+  engine's own kernel with its overflow and underflow events. `sin(5e14)` is decided, so
   `sin(x0*1e15*(1 + 1e-20)) -> sin(x0*1e15)` is refused.
 - **One criterion, in every mode.** Wherever the left side has a value, the right side must
-  have the same value, at every point: a disagreement on a set of measure zero is no longer
-  tolerated (`pow(0, asinh(_0)) -> pow(0, _0)` is refused in `real`: at `_0 = -1` the left side
-  is `+inf` and `pow(0, -1)` has no value). The right side may give a value where the left side
-  has none only on a set of measure zero, decided by certified cells of the interval layer read
-  in the table's values, no longer by 5% of a sample grid (`x0 + 0*sqrt(x0^2 - 0.01) -> x0`,
-  undefined on (-0.1, 0.1), is refused). A rule without variables has one point and no
-  tolerance (`log(-1) -> 0` and `exp(tan(asin(1))) -> inf` are refused in `real`). A `_` slot is
-  checked at `+inf`, `-inf` and NaN with nothing excused (`0*tanh(_0) -> 0*_0` is refused: at
-  `+inf` the left side is 0), and a `!` or `$` slot owes nothing at the values its certificate
-  puts on a null set. Where the cells cannot decide (the horizon or the node budget runs out),
-  the verdict is `UNDECIDED-MEASURE`, refused in `real` and counted with the other fatal
-  buckets.
+  have the same value, at every point: no disagreement on a set of measure zero is tolerated.
+  In `strict` the right side may give a value where the left side has none only on a set of
+  measure zero, decided by certified cells of the interval layer read in the table's values
+  (`x0 + 0*sqrt(x0^2 - 0.01) -> x0`, undefined on (-0.1, 0.1), is refused in `strict`). A rule
+  without variables has one point and no tolerance (`log(-1) -> 0` is refused in both modes). A
+  `_` slot is checked at `+inf`, `-inf` and NaN with nothing excused (`0*tanh(_0) -> 0*_0` is
+  refused in `strict`: at `+inf` the left side is 0), and a `!` or `$` slot owes nothing at the
+  values its certificate puts on a null set. Where the cells cannot decide (the horizon or the
+  node budget runs out), the reals' verdict is `UNDECIDED-MEASURE`.
 - **An infinity is a value, guarding slots and coincident slots.** Where the left side is
   +-inf, the right side must be the same infinity, at every point and in every mode: an
   enclosing `atan` or `1/.` turns the infinity into a finite value, so an excuse there would
-  not survive an enclosing expression. `abs(log(cos(x0))) -> log(1/cos(x0))` is refused: at
-  pi/2 the left side is +inf and the right side meets 1/0. The one allowance, an extension on a
+  not survive an enclosing expression. `abs(log(cos(x0))) -> log(1/cos(x0))` is false in the
+  reals: at pi/2 the left side is +inf and the right side meets 1/0 (the rule holds in both
+  modes). The one allowance, an extension on a
   null set, holds only where a slot guards the null
   set: a `?` slot binds a variable, `!` and `$` slots guard the values their certificates
   exclude, and a `_` slot guards nothing -- bound to `floor(x0) + 1` it is 1 on all of [0, 1),
-  so `atan(tan(asin(_0))) -> asin(_0)` is refused (with `x0` it holds). Two `?` slots can bind
-  one variable, so every way they can coincide is judged as its own rule:
-  `(x0 - x1)/(x1 - x0) -> -1` is refused in `real` and `strict` (with x0 = x1 the left side has no
-  value anywhere). A measure the cells cannot decide refuses the mode that owes it in the
-  values it was read in: the reals' refuses `real`, float64's refuses `strict`, and `permissive`
-  owes neither.
+  so `atan(tan(asin(_0))) -> asin(_0)` is false in the reals (with `x0` it holds). Two `?`
+  slots can bind one variable, so every way they can coincide is judged as its own rule:
+  `(x0 - x1)/(x1 - x0) -> -1` is refused in `strict` (with x0 = x1 the left side has no value
+  anywhere). A measure the cells cannot decide refuses the mode that owes it: an undecided
+  float64 measure refuses `strict`, and `permissive` does not owe the reals' measure.
 - **`strict` decides its measure on its own values.** A set of bindings has measure zero when it
   lies on lower-dimensional cells of the interval layer's partition of the real input space,
   and `strict` reads those cells in float64's values: a saturation plateau is a cell like any
@@ -2385,7 +2343,7 @@ model predictions.
   neighbouring doubles are no extension (`x0/x0 -> 1` at 0). `x0 + 0*sqrt(x0^2 - 1e-6) -> x0`,
   with no value on (-0.001, 0.001), narrower than any cell, is refused in `strict`, and
   `(x0 - 0.1)/(x0 - 0.1) -> 1`, whose float64 left side has no value at the one double 0.1, holds
-  there. The reals' measure, where the cells cannot decide it, no longer refuses `strict` by
+  there. The reals' measure, where the cells cannot decide it, does not refuse `strict` by
   itself: `1/(x1*(x0 - |x0|)) -> (1/(x0 - |x0|))/x1`, which has no value in the reals on all of
   x0 >= 0 on either side, holds in `strict`. A way two `?` slots coincide holds in `strict` only where
   float64 was read on it and held.
@@ -2393,13 +2351,12 @@ model predictions.
   from rational literals, `+`, `-`, `neg`, products and quotients by a constant, `abs`, `max`
   and `min` is compared cell by cell with exact rational breakpoints, and is proved or refuted
   at a rational witness; past 256 breakpoints or 4,096-bit coefficients it is left to the
-  sampled procedure. `max(0, w - abs(x0 - 0.123456789)) -> 0` is refused in every mode for every
-  width w from 1e-3 to 1e-200 (it was licensed in every mode: no sample point lies within w of
-  0.123456789). A left side the interval layer encloses by the right side's literal over its
-  whole domain is proved too (`0*exp(x0) -> 0`). The verdict reports the route (`exact`). A
+  sampled procedure. `max(0, w - abs(x0 - 0.123456789)) -> 0` is refused in both modes for every
+  width w from 1e-3 to 1e-200, though no sample point lies within w of 0.123456789. A left side
+  the interval layer encloses by the right side's literal over its whole domain is proved too (`0*exp(x0) -> 0`). The verdict reports the route (`exact`). A
   value past the doubles' range has no double and is compared at no float resolution:
-  `x0*1e400 -> 1e400*x0` is proved in `real` and `permissive` and left to the sampled procedure
-  in `strict`.
+  `x0*1e400 -> 1e400*x0` is proved in `permissive` and left to the sampled procedure in
+  `strict`.
 - **Every verdict says what it rests on.** `verify_rule(...)['basis']` gives, per mode,
   `proved` (an exact route: the two fragments above, a rule without variables or constants
   whose values are read exactly, or `L(C) -> C` without variables, whose witness is the left
@@ -2411,177 +2368,168 @@ model predictions.
   numeric expression takes its table value.
 - **Precision run out is no equality.** The judge sizes its precision by the magnitudes a
   point combines, its literals and variables' values included (a literal of 1e-3000 added to 1
-  demands 6,000 digits), and where a point demands more than the 2,000-digit ceiling, two
+  demands 6,050 digits), and where a point demands more than the 2,000-digit ceiling, two
   readings that agree at the ceiling are no reading of equality: the point is undecided in the
-  reals. At 1e-100 the readings reach the separation, and the rule is false in the reals and
-  holds in `strict` and `permissive`.
+  reals. At 1e-100 the readings reach the separation, and `x^2 + 1 + 1e-100 -> x^2 + 1` is false
+  in the reals and holds in both modes.
 - **`permissive` reads float resolution without exact equality.** Its criterion is agreement
-  of the doubles nearest to the two sides (P3), which needs no exact equality, and a point is
+  of the doubles nearest to the two sides, which needs no exact equality, and a point is
   read under a rigorous bound: the interval layer's enclosure of both sides at the point
   (`simplipy._core.table_float_resolution`), else the table's readings at the precision the
-  point's magnitudes demand. `x^2 + 1 + 1e-3000 -> x^2 + 1` and `x + 1e-3000 -> x`, false by
-  1e-3000 in the reals, hold in `permissive` by its own criterion: every double either side can
-  round to is the same. Running out of precision never reads as equality:
-  `((x + 1e-3000) - x) * 1e3000 -> 0` stays refused (the left side is 1), and
-  `((x + pi + 1e-200) - (x + pi)) * 1e200 -> 0`, which two readings at fifty and 120 digits
-  excused as float resolution, is refused (read at the 450 digits the point demands, the left
-  side is 1). `x + 1e-20 -> x` stays refused. The permissive mint reads its special points the
-  same way.
+  point's magnitudes demand. `x + 1e-3000 -> x`, false by 1e-3000 in the reals, holds in
+  `permissive` by its own criterion: every double either side can round to is the same
+  (`x^2 + 1 + 1e-3000 -> x^2 + 1` holds in `permissive` through `strict`). Running out of
+  precision never reads as equality: `((x + 1e-3000) - x) * 1e3000 -> 0` is refused (the left
+  side is 1), and so is `((x + pi + 1e-200) - (x + pi)) * 1e200 -> 0` (read at the 450 digits
+  the point demands, the left side is 1). `x + 1e-20 -> x` is refused. The permissive mint
+  reads its special points the same way.
 - **Each mode is judged on its own values.** `strict` reads float64's values, and the reals only for
   the true value where an operation overflows or underflows; `permissive` reads the reals' values
   at float resolution. The verdict name (`CERTIFIED`, `KILL`, `UNRESOLVED-COVERAGE`, ...) is the
-  reals' outcome, a diagnostic that no longer decides a mode by itself:
+  reals' outcome, a diagnostic that decides no mode by itself:
   `x^2 + 1 + 1e-3000 -> x^2 + 1` holds in `strict`, where `1e-3000` is the double 0.0 and the two
   sides are bit-identical. A mode whose reading reaches no answer refuses the rule with
   uncertainty: a constant owed a witness in the mode's values with none found, or a battery the
   mode could not read. `strict` reads every point it is given in float64, whether or not the reals
   resolved it.
 - **`strict` is judged at every magnitude.** The judge's float64 lane reads each slot from the
-  smallest normal double to the largest (its grid stopped at 1e4 and the mine's rows at 1e3),
-  past every magnitude to which the core keeps one of its own inverse collapses. Where float64's
-  sides differ with no operation leaving the range, `strict` fails; where one leaves it, the true
+  smallest normal double to the largest, past every magnitude to which the core keeps one of
+  its own inverse collapses. Where float64's sides differ by more than rounding with no
+  operation leaving the range, `strict`'s first reading fails; where one leaves it, the true
   value stands. `sinh(asinh(x0)) -> x0` (66 units in the last place off at 1e100),
   `rootn(pow(x0, 3), 3) -> x0` (101 at 1e-100), `pow(x0, log(2)) -> pow(2, log(x0))` and
-  `tan(atan(asinh(x0))) -> asinh(x0)` now hold in `permissive` only.
+  `tan(atan(asinh(x0))) -> asinh(x0)` hold in both modes by `strict`'s second reading: true in
+  the reals, float64's kinds kept.
 - **The reals read every magnitude too.** `strict`'s second reading (true in the reals,
   float64's kinds kept) and `permissive`'s own criterion read the reals at the battery, the grid
-  (to 1e4) and the rows (to 1e3), while only float64's lane read the slots' magnitude ladder; a
-  finite float64 difference there passed the second reading as rounding, though the reals were
-  never read at the point. The reals now read every rung of the ladder past the grid's 1e4, up to
-  the largest double, both signs, along each slot and on the diagonal, as they read the grid (the
-  rungs at and below 1e-8 stay float64's: there the reals' readings are measured unreliable for true
-  identities, `acos(cos(sin(x0))) -> abs(sin(x0))` read apart at 1e-200). Where an operation
+  (to 1e4), the rows (to 1e3) and every rung of the slots' magnitude ladder past the grid's 1e4,
+  up to the largest double, both signs, along each slot and on the diagonal, as they read the
+  grid (the rungs at and below 1e-8 are float64's: there the reals' readings are measured
+  unreliable for true identities, `acos(cos(sin(x0))) -> abs(sin(x0))` read apart at 1e-200).
+  Where an operation
   leaves float64's range and no rung of
   the precision ladder reads the true values, float64's lane reads them at float resolution, and
   where one side alone left the range, that side's true value against the other side's double
   (at a range event, float64 agreement accepts the true value); the f64 bar's range probes read
   the same.
-  Refused now in both modes, each false in the reals: `min(10, log(x0)) -> log(x0)` (10 against
+  Refused in both modes, each false in the reals: `min(10, log(x0)) -> log(x0)` (10 against
   11.5 at 1e5; false past e^10 = 22,026), `min(x0, exp(10)) -> x0`, `max(-10, asinh(x0)) ->
   asinh(x0)`, `mod(acosh(x0), 10) -> acosh(x0)`, `min(-8, asinh(x0)) -> min(-8, exp(x0))` (-9.9
   against -8 at -1e4, where `exp` underflows) and `besselk(1, x0) - besselk(-1, x0) ->
   besselj(exp(10), x0)` (0 against -0.0022 at 1e5, where the Bessel K functions underflow;
   `besselj(e^10, x)` underflows to 0 below about 2e4). `cos(asin(tanh(x0))) -> 1/cosh(x0)` and
-  `sin(acos(tanh(x0))) -> 1/cosh(x0)`, true in the reals, now hold in `permissive` only: past
+  `sin(acos(tanh(x0))) -> 1/cosh(x0)`, true in the reals, hold in `permissive` only: past
   cosh's overflow float64 gives 6.1e-17 against 0, and from |x0| = 1e4 no rung reads the true
   values, so `strict`'s second reading reaches no answer there.
 - **A magnitude a log reads costs no digits.** A reading of the reals is sized by the
-  magnitudes of its intermediates (a large or small one may later cancel against another), so
-  `log(exp(x))` at x = 1e4, through 10^4343, demanded 8,738 digits, past the ceiling, and was
-  never read. An intermediate whose reader is `log`, `asinh` or `acosh` meets no cancellation
-  there (they are well conditioned away from 1, and a value near 1 has no magnitude to size by),
-  so it no longer sizes the reading; every other operation keeps its operands' magnitudes, since
-  a quotient of large values can be 1 below the working precision (`log(cosh(x)/sinh(x))` at
-  x = 1000). Refused now, each false in the reals: `min(x0, exp(7)) -> log(exp(x0))` (1096.6
-  against 1e4 at 1e4) and its sixteen siblings through `log(exp(x0))` in the strict length-4 mine.
+  magnitudes of its intermediates (a large or small one may later cancel against another). An
+  intermediate whose reader is `log`, `asinh` or `acosh` meets no cancellation there (they are
+  well conditioned away from 1, and a value near 1 has no magnitude to size by), so it does not
+  size the reading (`log(exp(x))` at x = 1e4 passes through 10^4343); every other operation
+  keeps its operands' magnitudes, since a quotient of large values can be 1 below the working
+  precision (`log(cosh(x)/sinh(x))` at x = 1000). `min(x0, exp(7)) -> log(exp(x0))`, false in
+  the reals (1096.6 against 1e4 at 1e4), is refused.
 - **The point enclosure is an enclosure.** The interval layer's enclosure of a side at
-  one point, which decides permissive's reading at float resolution before any rung is read, took
-  the table's forty-digit value of an operation on operands it had to round first: `log(1 + x)` at
-  x = 1e-300 read 0, so `log(1 + x0) -> 0` agreed there. Such a value now encloses by interval
-  arithmetic on the operand's own enclosure (but a product's, a quotient's or an order's, which
-  keep the operand's relative error), while a value the table decides from exact operands without
-  rounding them stays the table's: `tan(pi/2)` is undefined, `(-inf)^(10^40)` is +inf. At the
-  multiples of pi, which `pow` reads rounded, `x^2 + 1` now encloses wider than float resolution,
-  as at e. The layer's odd and even roots carried their
-  rounded exponent `fl(1/k)` without its error, which `x^fl(1/k)` magnifies by `|ln x|` (30 units
-  in the last place at 1e-300 for k = 6); their enclosures now hold it. The cells' constant
-  subtrees (evidence, clause (b)'s measure, the engine's constant fold) read the table by the
-  same discipline; no answer of the census and no verdict of the shipped mines' rules moved.
+  one point, which decides permissive's reading at float resolution before any rung is read,
+  encloses the value of an operation on operands it had to round by interval arithmetic on the
+  operand's own enclosure (but a product's, a quotient's or an order's, which keep the operand's
+  relative error), not by the table's forty-digit value, which reads `log(1 + x)` at x = 1e-300
+  as 0: `log(1 + x0) -> 0` is refused. A value the table decides from exact operands without
+  rounding them is the table's: `tan(pi/2)` is undefined, `(-inf)^(10^40)` is +inf. At the
+  multiples of pi, which `pow` reads rounded, `x^2 + 1` encloses wider than float resolution,
+  as at e. The layer's odd and even roots hold the error of their rounded exponent `fl(1/k)`,
+  which `x^fl(1/k)` magnifies by `|ln x|` (54 units in the last place at 1e-300 for k = 6). The
+  cells' constant subtrees (evidence, clause (b)'s measure, the engine's constant fold) read the
+  table by the same discipline.
 - **One collapse licence.** The engine collapses a constant expression to a fitted constant
   exactly where it has evidence in the mode's values: it is finite on a set of positive measure
   of its constants, and nothing is owed where it is not finite (the witness is the expression's
-  own value). `pow(0, C)` now collapses to `C` in `strict` and `real` (0 for C > 0, 1 at 0);
+  own value). `pow(0, C)` collapses to `C` in `strict` (0 for C > 0, 1 at 0);
   `(-1)^C`, finite only at the integers, does not. A sum or product absorbs a ground member by
   the same licence, a product only a member certainly nonzero (`C * 0` stays 0). `permissive`
   collapses without evidence.
-- **`real` and `permissive` read ground values from the table.** An operation on literals,
-  and a ground expression, is the table's exact value where it has one: `exp(-inf)` is 0,
-  `tanh(inf)` 1, `acosh(1)` 0, `exp(0)` 1, `sin(pi)` 0, `pow(0, -2)` +inf. Where
-  the limit rule gives none, it is NaN: `1/0` and `pow(0, -1)` (+inf from one side, -inf from
-  the other), `pow(1, inf)`, `pow(inf, 0)`, `pow(nan, 0)`. `permissive`, whose values are
-  real's, reads one zero as `real` does: `1/(x1*0)` is NaN (it was `inf/x1`, float64's signed
-  zero), and a corpus row dividing by `x13 - x13` no longer prices above `real` there: on the
-  shipped corpus `permissive` is now at most as dear as `strict` and `real` on every row. `strict`
-  keeps float64's values (`1/(x1*0)` is `inf/x1`). The table's `max` and `min` of an exact and an
-  approximate value it cannot tell apart is approximate, never the exact member: `max(2,
-  cosh(acosh(2)))` stays as written in `real`. Likewise `floor` and `ceil` of an approximate
-  value in an integer's band, on the integer included, are undecided until a finer reading
-  leaves the band: `floor(1 - exp(-200))` and `ceil(exp(-200) - 1)` stay as written in `real`
-  (they folded to 1 and -1; both are 0).
-- **The interval layer reads each mode's values.** In `real` and `permissive` (and in the
-  judge's measure) every point is the table's value and no float64 saturation exists: `1/0` and
-  `tan(asin(1))` are undefined, `tanh(x)` stays below 1 past 19.06, `erf(x)` below 1 past 5.92
-  and `exp(x)` above 0 below -745.13; `strict` keeps float64's reading. So `acosh(tanh(x0))` has no
-  evidence in `real` (it is undefined everywhere), and `rootn(-1, tanh(x0)) -> -1` is refused
-  with a measured extension instead of an undecided measure (`tanh` stays inside (-1, 1), which
-  holds no nonzero integer index).
+- **`permissive` reads ground values from the table.** An operation on literals, and a ground
+  expression, is the table's exact value where it has one: `exp(-inf)` is 0, `tanh(inf)` 1,
+  `acosh(1)` 0, `exp(0)` 1, `sin(pi)` 0. Where it has none, it is NaN: a division by zero
+  (`1/0`, `pow(0, -1)`, `pow(0, -2)`), `pow(1, inf)`, `pow(inf, 0)`, `pow(nan, 0)`.
+  `permissive`, whose values are the reals', reads one zero: `1/(x1*0)` is NaN. `strict` keeps
+  float64's values (`1/(x1*0)` is `inf/x1`). The table's `max` and `min` of an exact and an
+  approximate value it cannot tell apart is approximate, never the exact member. Likewise
+  `floor` and `ceil` of an approximate value in an integer's band, on the integer included, are
+  undecided until a finer reading leaves the band: `floor(1 - exp(-200))` and
+  `ceil(exp(-200) - 1)` are 0.
+- **The interval layer reads each mode's values.** In `permissive` and the reals' measure every
+  point is the table's value and no float64 saturation exists: `1/0` and `tan(asin(1))` are
+  undefined, `tanh(x)` stays below 1 past 19.06, `erf(x)` below 1 past 5.92 and `exp(x)` above 0
+  below -745.13; `strict` keeps float64's reading. So `acosh(tanh(x0))` has no evidence in the
+  reals (it is undefined everywhere), and `rootn(-1, tanh(x0)) -> -1` is false in the reals by a
+  measured extension, not an undecided measure (`tanh` stays inside (-1, 1), which holds no
+  nonzero integer index).
 - **The interval layer holds every value it encloses.** In `strict`'s reading a point zero keeps
   the sign float64 gives it where the layer computes it (a literal, a negation, `abs`, a sum, a
   product of two points, the reciprocal of an infinity) and may carry either sign elsewhere, and
   its reciprocal, or a negative power of it, is the infinity of each sign it may carry:
-  `1/(-0.0)` and `1/(0*(-1))` are -inf, `1/atan2(-0.0, 1)` is either (it was +inf); in the reals
-  it has no value. A zero the layer encloses as a hull (an interval that holds 0, not a point)
-  carries no sign, so its reciprocal and its negative odd powers are both infinities in `strict`
-  (`1/atan2(-0.0, 0)` and `1/mod(1, -1)` are -inf in float64; they were enclosed with +inf
-  alone), and its negative even powers +inf. A negative base under exponents past 2^53, each an even integer in float64,
-  is the even power (`(-2)^1.8e308` is +inf; it was NaN). `besselj` at an infinite order holds
-  the kernel's NaN past x = 2 in `strict` (it was 0), and in the reals takes the limit (0 for +inf
-  at every finite argument, no value for -inf), as at an infinite argument (0 at +inf, and at
-  -inf under an integer order). A value past the largest double is enclosed open towards
-  infinity (`5e-324 + 1.8e308` had a NaN bound), and an overflow (`2 * 1.8e308`, `exp(710)`)
-  holds the true value and, in `strict`, float64's infinity (it was a finite part pinned at +inf).
+  `1/(-0.0)` and `1/(0*(-1))` are -inf, `1/atan2(-0.0, 1)` is either; in the reals it has no
+  value. A zero the layer encloses as a hull (an interval that holds 0, not a point) carries no
+  sign, so its reciprocal and its negative odd powers are both infinities in `strict`
+  (`1/atan2(-0.0, 0)` and `1/mod(1, -1)` are -inf in float64), and its negative even powers
+  +inf. A negative base under exponents past 2^53, each an even integer in float64, is the even
+  power (`(-2)^1.8e308` is +inf). `besselj` at an infinite order holds the kernel's NaN past
+  x = 2 in `strict`, and in the reals takes the limit (0 for +inf at every finite argument, no
+  value for -inf), as at an infinite argument (0 at +inf, and at -inf under an integer order). A
+  value past the largest double is enclosed open towards infinity (`5e-324 + 1.8e308`), and an
+  overflow (`2 * 1.8e308`, `exp(710)`) holds the true value and, in `strict`, float64's
+  infinity.
   The judge's whole-domain proofs and the mint's certificates rest on these enclosures.
 - **`permissive`'s own simplifications are one named list.** Inverse pairs cancel, powers
   compose, like terms cancel and a zero factor absorbs the product without a definedness check,
   constants collapse without evidence, a
   literal becomes its float where that is cheaper, every slot matches any subexpression, and the
-  rules that agree with real's values up to float resolution are served; every other step
+  rules that agree with the reals' values up to float resolution are served; every other step
   `permissive` takes holds by agreement, and
-  `_core.permissive_simplifications()` names the list. New: an operation cancels its own inverse
+  `_core.permissive_simplifications()` names the list. An operation cancels its own inverse
   in both orders, ignoring domain and branch, so `asin(sin(x0))`, `atan(tan(x0))`,
   `acosh(cosh(x0))`, `exp(log(x0))` and `cos(acos(x0))` are `x0`. Powers compose naively,
   ignoring the sign: `(x^a)^b` is `x^(a*b)`, so `(x0^3)^(1/3)` is `x0` and `(x0^2)^(1/4)` is
-  `x0^(1/2)`. `abs`, `max`, `floor` and `min` are untouched.
+  `rootn(x0, 2)`. `abs`, `max`, `floor` and `min` are untouched.
 - **`permissive` writes the table's ground values as floats.** A ground node's value in
   `permissive` is the table's, written as the double nearest to it: `floor(tanh(40))` is 0
   (tanh(40) is below 1, though float64 rounds it to 1.0 and floors that to 1), and the root of
   `exp(19.11787581094798)` is 14170.787488305128 (the decimal read exactly; float64 gives
-  14170.787488305119). A nonzero value below the normal doubles stays as written
-  (`exp(-800)` is no 0), as does a node the table cannot decide at its precision
-  (`mod(sin(1), 1e300)`). Measured on 1,500 rows each, permissive's ms per row rises 3% (t81
-  3.37 to 3.48, predictions 14.4 to 14.8). A ground subtree is valued whole and rounded once: no
-  literal lands as a float inside a ground node, so `14.81... - cos(c)`, `c` a product of ten
-  16-digit literals, is 14.81738943654907, the double nearest to its value 14.8173894365490680
-  (rounding the product first gave 14.817389436549217).
-- **`permissive` serves real's values up to float resolution.** A rule holds in `permissive`
-  where it agrees with real's values up to 8 units in the last place, and no longer merely
-  where float64 evaluates it alike: `tanh(cosh(-10)) -> 1` holds (the true value,
+  14170.787488305117). A nonzero value below the normal doubles stays as written
+  (`exp(-800)` is no 0), as does a node the table cannot decide at its precision. A ground
+  subtree is valued whole and rounded once: no literal lands as a float inside a ground node, so
+  `14.81... - cos(c)`, `c` a product of ten 16-digit literals, is 14.81738943654907, the double
+  nearest to its value 14.8173894365490680.
+- **`permissive` serves the reals' values up to float resolution.** A rule holds by
+  permissive's own criterion where it agrees with the reals' values up to 8 units in the last
+  place: `tanh(cosh(-10)) -> 1` holds (the true value,
   1 - 2e-9566, is the double 1.0). Permissive's matcher binds every slot to any subexpression,
   so its rules are judged at the `_` sort, over real-valued bindings, and no disagreement at an
   isolated point is excused: `tanh(sinh(atanh(x0))) -> tanh(tan(asin(x0)))` differs only at
   x0 = +-1, and so on all of (0, 1] where `x0` is bound to `ceil(x1)` (1 against no value). It
   holds in `strict`, and so in `permissive`, which includes every rule `strict` holds (tier `core`,
-  below). A rule `real` and `strict` hold only by an allowance a slot guards (an
-  isolated infinity of the left side at a `?` slot, a `$` slot's zero) carries the new tier
-  `strict`, which the `strict` and `real` files may hold. Past the table's reach (a value beyond
+  below). Past the table's reach (a value beyond
   the doubles' range, `exp(sinh(-50))`) the doubles are float64's under the range standard.
 - **The judge reads every literal the engine writes.** A decimal whose exponent lies past
   4,000 (`2.827881176741212e-244756`, which the engine keeps as written) is read exactly, up to
-  an exponent of 1,000,000; a rule holding it was refused as unsupported.
+  an exponent of 1,000,000.
 - **`permissive` holds by agreement alone.** A permissive rule may give a value where its input
   has none, over real-valued bindings: `exp(log(x0)) -> x0` and `log(x0) - log(x0) -> 0` hold in
   `permissive` (tier `permissive`), and so does every rule that holds in `strict`
-  (`asin(1e-8) -> 1e-8`). A rule that holds in `real` only because a `$` slot owes nothing at 0
-  is tier `real-only`.
+  (`asin(1e-8) -> 1e-8`).
 - **`permissive` includes `strict`.** A rule holds in `permissive` where it holds in `strict`, or where
   permissive's own criterion holds (the reals' values at float resolution, with its
   extensions). Permissive serves a strict rule with its own matcher, every slot binding any
   subexpression, and such a step promises what `strict` promises: float64's values agree wherever
-  the left side has one. `ceil(abs(cos(x0))) -> 1`, `erf(sinh(atanh(x0))) -> erf(tan(asin(x0)))`
-  and its `tanh` twin hold in `permissive` (in float64, `cos(asin(1.0))` is 6.1e-17 and
-  `asin(1.0)` falls short of pi/2); `ceil(x0) - floor(x0) -> 1` stays refused in both modes (the
+  the left side has one. The exception is a rule whose float64 truth rests on a division by an
+  exact zero, which `permissive` reads as no value: it holds in `strict` alone
+  (`exp(-inf/x0) -> 0^(1/x0)`). `ceil(abs(cos(x0))) -> 1`,
+  `erf(sinh(atanh(x0))) -> erf(tan(asin(x0)))` and its `tanh` twin hold in `permissive` (in float64, `cos(asin(1.0))` is 6.1e-17 and
+  `asin(1.0)` falls short of pi/2); `ceil(x0) - floor(x0) -> 1` is refused in both modes (the
   left side is 0 at every integer). The tiers are `core` (holds in strict, and so in both),
-  `permissive` (holds in permissive alone) and `reject`. Evidence in `permissive` is float64's
+  `permissive` (holds in permissive alone), `strict` (holds in strict alone, the exception
+  above) and `reject`. Evidence in `permissive` is float64's
   or the reals' (`simplipy._core.table_mode_evidence`), that of a reading the rule holds in:
   `(-1)^erf(C) -> C` has evidence in float64, where erf rounds to +-1 past |C| = 5.92, and is
   licensed in `permissive`; `tan(atan2(x0, 0)) -> nan` holds by permissive's own criterion
@@ -2594,29 +2542,26 @@ model predictions.
   permissive's answer costs no more, in permissive's price, than the rule's right side.
 - **The strict check of the 0.15 heads reads data as finite.** The judge probes a `?` slot over
   finite doubles only, and where an operation overflows the rewrite may give the true value:
-  `ceil(1/cosh(x0)) -> 1` is `core` (it was `real`: the check tried `x0 = inf`).
+  `ceil(1/cosh(x0)) -> 1` is `core`.
 - **`simplipy.verify.licensed(lhs, rhs, mode, engine)`** is what a mode's file may hold: the
   rule holds in the mode, and no named policy refuses it (`policy_refusals`, `POLICIES`):
   evidence, the constant count, ground composites, the mine's cell, the serve ordering, special
-  constants, duplication of a `_` slot, and what the engine does itself. `asin(1) -> acos(0)`
-  holds in every mode and is refused as a ground composite; `exp(tan(asin(1))) -> inf` holds in
+  constants, duplication of a `_` slot, what the engine does itself, a well-formed rule, and a
+  slow operator the right side brings in. `asin(1) -> acos(0)` holds in both modes and is
+  refused as a ground composite; `exp(tan(asin(1))) -> inf` holds in
   `strict` and has no evidence.
-- **The mint reads the judge's values and licences.** The mine's numeric acceptance kept
-  criteria of its own beside the judge's, so a rule could pass the mint and be refused at the
-  end, or never reach the judge though it holds. `real` and `permissive` re-judge a near miss
-  by the table, the values the judge reads, at the precision the row's intermediates demand and
-  confirmed at a finer one, in place of the mine's own 1,024- to 8,192-bit evaluator (above):
-  `cosh(x)^2 - sinh(x)^2 -> 1` cancels 565 digits at x = 650 and is read there at 1,180 (a
-  row the table cannot read there is skipped, below). A source row float64 reads off a rounded
+- **The mint reads the judge's values and licences.** `permissive` re-judges a near miss by the
+  table, the values the judge reads, at the precision the row's intermediates demand and
+  confirmed at a finer one: `cosh(x)^2 - sinh(x)^2 -> 1` cancels 565 digits at x = 650 and is
+  read there at 1,180 (a row the table cannot read there is skipped, below). A source row float64 reads off a rounded
   pole is the table's: `tan(asin(ceil(x)))` has no value at ceil(x) = 1, where float64 gives
   1.633e16, and the source's evidence is counted in those values, so `tan(atan2(x, 0))`, which
   has no value off x = 0, has none. `strict` compares the rows of a pair
-  without constants by the judge's agreement, 8 units in the last place, where the mine's
-  tolerance was wider, and its bar probes the mined variables over finite doubles, reading a
-  probe where an operation leaves the range by the table: `ceil(1/cosh(x)) -> 1` passes.
-  `permissive` owes no domain gate, since its criterion is agreement alone:
-  `exp(log(x0^3)) -> x0^3` is minted there and refused in `real` (no value for x0 < 0), whose
-  gate reads the reals. A collapse to `<constant>` reads the mode's collapse licence: `0^c` is
+  without constants by the judge's agreement, 8 units in the last place, and its bar probes the
+  mined variables over finite doubles, reading a probe where an operation leaves the range by
+  the table: `ceil(1/cosh(x)) -> 1` passes. `permissive` owes no domain gate, since its
+  criterion is agreement alone: `exp(log(x0^3)) -> x0^3` holds there and is refused in `strict`
+  (no value for x0 < 0). A collapse to `<constant>` reads the mode's collapse licence: `0^c` is
   minted in every mode, and `(-1)^c` in `permissive`.
 - **Sort promotion asks the judge.** Each mined rule is respelled at the `_` sort, then at
   `!`, and each respelling is asked of the judge in the rule's mode (`verify.licensed`: the
@@ -2625,14 +2570,13 @@ model predictions.
   are gone with their evaluators (numpy and an exact one of its own), their probe lists (the
   atoms, with +-inf for a `?` slot, and the step and power preimages), the ground tier and the
   spike refusal; two positive controls (`x + 1 -> x` refused, `1*x -> x` licensed at `_`) are
-  asked of the judge first. `ceil(1/cosh(x)) -> 1` ships at `!` in `strict` and `real` (it was
-  killed at `?`, at x = +-inf, which is no data) and at `_` in `permissive`, which binds a slot
-  to real values only. A rule without slots has no rung and passes through, its judgment the
-  mine's. `promote(judge=)` takes the mine's judge.
+  asked of the judge first. `ceil(1/cosh(x)) -> 1` ships at `?` in `strict` and at `_` in
+  `permissive`, which binds a slot to real values only. A rule without slots has no rung and
+  passes through, its judgment the mine's. `promote(judge=)` takes the mine's judge.
 - **The monitor judges with the judge, by what a whole answer promises.** `monitor_ruleset`
   judges each rewrite of the deployed engine as the judge judges the rule `input -> output`, in
-  the engine's default mode (`strict`): its own high-precision evaluator, which read the reals with
-  IEEE's signed zeros, its folds and its tolerances are gone, a tagged output is read through
+  the engine's default mode (`strict`): its own high-precision evaluator, its folds and its
+  tolerances are gone, a tagged output is read through
   the engine, and a rewrite the judge cannot decide is unscored. A whole answer is held to
   what `strict` promises for one: every rule step the engine took (each fire's rule instance,
   `_core.Engine.ac_simplify_fires`) licensed in the mode, and the rewrite licensed as a whole
@@ -2641,62 +2585,47 @@ model predictions.
   rules, 186 of a 223-row corpus are rewritten: 2 are refused, both the engine's own
   (`1/(0 - x0^4) -> -1/x0^4` turns +inf into -inf at x0 = 0, the sign of a zero;
   `(-x0)^(-1/2) -> 1/(-x0)^(1/2)` loses the value at 0), and 8 are undecided;
-  `tan(x0 + pi) -> tan(x0)`, exact, is no longer refused. With the acj-4 `strict` file, 189 are
-  rewritten and one more refused, through the step `sin(acos(_0)) -> cos(asin(_0))`, which
-  does not hold in `strict` (at 1, 0 against 6.1e-17). Its poison self-test catches all five
+  `tan(x0 + pi) -> tan(x0)`, exact, is not refused. Its poison self-test catches all five
   poisons.
-- **The mint refuses only what the judge refuses.** A pre-filter stricter than the judge leaves
-  a licensed completion unmined, and the reduced length-4 mine's `real` and `permissive` files
-  lacked 16 and 25. A row the table cannot read at any affordable precision is skipped, as the
-  judge skips it (`ceil(erf(sinh(x))) -> ceil(erf(x))`: erf(sinh(-100)) is -1 + e^-(1.7e86));
-  where the source is +-inf a candidate with no value owes nothing at a row of a rule with
-  variables (the judge's isolated infinity: `sinh(atanh(x)) -> tan(asin(x))`, +inf against
-  tan's pole at x = 1); a source value float64 gives off a rounded zero is the table's, as one
-  off a rounded pole is (`tan(acos(-1.0))` is -1.2e-16 in float64, tan(pi) is 0); the special
+- **The mint refuses only what the judge refuses.** A pre-filter stricter than the judge would
+  leave a licensed completion unmined. A row the table cannot read at any affordable precision
+  is skipped, as the judge skips it (`ceil(erf(sinh(x))) -> ceil(erf(x))`: erf(sinh(-100)) is
+  -1 + e^-(1.8e86)); where the source is +-inf a candidate with no value owes nothing at a row
+  of a rule with variables (the judge's isolated infinity); a source value float64 gives off a
+  rounded zero is the table's, as one off a rounded pole is (`tan(acos(-1.0))` is -1.2e-16 in float64, tan(pi) is 0); the special
   points check float64's divergence in `strict` only; and in `permissive`, whose agreement is
   float resolution, the special points and the exceptional points leave a change of the reals
   to the judge.
-- **A wide miss is read, not refused.** The mint read a near miss's failing rows by the table
-  only where float64 failed on at most half of them and refused the rest unread, stricter than
-  the judge: `floor(erf(cosh(x))) -> 0` fails float64 wherever erf rounds to 1 (|x| > 2.46, most
-  rows) and holds in the reals. Past the gate the mint now asks whether float64 reads the source
-  as the reals do, on 16 of its rows (once per source instance): where it does not, the table
-  reads the failing rows, a spread of 16 first, until it has read four, the mint refuses at the
-  first confirmed disagreement, and the pick passes on to the judge only where some row was read
-  (`erf(cosh(cosh(x)))` is inside erf's boundary band at every rung for most x, and an unread
-  miss is no agreement); where it does, the miss is the candidate's and is refused as before.
+- **A wide miss is read, not refused.** `floor(erf(cosh(x))) -> 0` fails float64 wherever erf
+  rounds to 1 (|x| > 2.46, most rows) and holds in the reals. The mint reads a near miss's
+  failing rows by the table where float64 fails on at most half of them; past that gate it asks
+  whether float64 reads the source as the reals do, on 16 of its rows (once per source
+  instance): where it does not, the table reads the failing rows, a spread of 16 first, until it
+  has read four, the mint refuses at the first confirmed disagreement, and the pick passes on to
+  the judge only where some row was read (`erf(cosh(cosh(x)))` is inside erf's boundary band at
+  every rung for most x, and an unread miss is no agreement); where it does, the miss is the
+  candidate's and is refused.
   The gate bounds the work, not the verdict. A gross disagreement at the first reading of a row
   needs no second rung.
 - **The saturation rule reads a battery atom.** Where every rung refuses a point, the judge asks
   whether a bounded function is claimed to reach its bound; a slot's bound value from the
-  battery is an exact atom, which the rule read as a float and raised (`erf(cosh(cosh(_0))) ->
-  _0` at 2). It reads the atom's value.
+  battery is an exact atom, and the rule reads the atom's value (`erf(cosh(cosh(_0))) -> _0` at
+  2).
 - **The table reads a harmonic number exactly.** `harmonic(n)` at an integer 0 <= n <= 64 is the
-  rational 1 + 1/2 + ... + 1/n (it was an approximation), so `atanh(harmonic(ceil(x)))` meets
+  rational 1 + 1/2 + ... + 1/n, so `atanh(harmonic(ceil(x)))` meets
   atanh's pole exactly where ceil(x) = 1, and the mint refuses `-> 0` there as the judge does.
 - **Evidence is one function.** The interval layer's certificate confirms a cell at points read
   in the mode's values (its centre and three drawn in it, by the table in the reals, by the
   float64 kernels in `strict`), and the mint reads the same function for a source as the judge's
-  evidence policy does for a rule: the enclosure read `tan` of `atan2(x, 0)`, constant pi/2,
-  as a varying argument's pole and certified cells of x > 0, so the policy licensed
-  `tan(atan2(x, 0)) -> nan` where the mint found no evidence; both refuse it now in `real` and
-  `permissive`.
-- **P4's step is defined once.** Permissive's judge excuses a disagreement where a `?` slot's
-  move off the point by 2^-20 of its magnitude (at least 2^-20) clears it in each direction,
-  read from the core (`table::ISOLATION_STEP`); it moved by 1e-6 and took one direction. Off
-  the point, an extension is no disagreement and a value the rungs cannot settle is read at
-  float resolution: `acos(ceil(acos(x))) -> 0` differs at 1 alone and holds, while
-  `ceil(erf(sinh(x))) -> ceil(sin(x))` (on (pi, 2*pi) too) and `ceil(acosh(asin(x))) -> 1` (on
-  (0.99961, 1] too) do not. The mint's pre-filter moves its rows by the same step.
+  evidence policy does for a rule: `tan(atan2(x, 0))`, `tan` of the constant pi/2, has no
+  evidence, and both refuse `tan(atan2(x, 0)) -> nan` in `permissive`.
 - **The mint reads as the judge reads.** Every check the mint applies before the judge either
   refuses only at a counterexample in the mode's values, by the mode's agreement, or counts the
   case as undecided.
-  - The `strict` mint reads the judge's magnitude ladder (one ladder, `table::F64_MAGNITUDES`):
-    `sinh(asinh(x0)) -> x0` and its compositions, 66 units in the last place apart at 1e100,
-    are no longer proposed in `strict`.
+  - The `strict` mint reads the judge's magnitude ladder (one ladder, `table::F64_MAGNITUDES`).
   - The `permissive` mint reads the same ladder in the reals, at float resolution:
     `floor(atan(atan(x0))) -> floor(erf(x0))`, -2 against -1 in the reals at x0 = -1e5 (the sides
-    part at |x0| = 74.69), is no longer proposed in `permissive`. Where the ladder refutes a pair,
+    part at |x0| = 74.69), is not proposed in `permissive`. Where the ladder refutes a pair,
     `strict`'s lane may still certify it, which `permissive` serves.
   - The special points are read in each mode's values: `strict` reads float64 at their doubles and
     the reals only for a true value where an operation overflows or underflows; `permissive`
@@ -2706,20 +2635,18 @@ model predictions.
     the witness the reals give too: where float64's fitted witness of a one-constant target
     misses the points' agreement (its kernels' error and its own tolerance), the witness is
     pinned in the reals at the arbiter precision, the double nearest to the root, and the pair
-    holds where either agrees: permissive's own reading refused `besselj(cos(1), C) -> C` at
-    C = 0.1, where float64's fitted witness is 1.4e-11 off the reals' value.
+    holds where either agrees (`besselj(cos(1), C) -> C` holds in both modes).
   - At a special constant where the source owes a witness, the mint fits the target as at a
     drawn instance. In `strict`, whose values the fit reads, a target with no witness there is
-    refused by the mint, as the judge refuses it, and no longer left to the judge loop:
-    `1/C^x -> C^x` at C = 0, where float64's left side is 0 on x < 0, and
-    `exp(x + log(C)) -> C*exp(x)` at C = 0, where float64's `0*exp(838)` is NaN. Permissive
-    reads the reals, which a fit in float64 does not: there an unfitted instance binds nothing,
-    and the judge decides it (it holds both rules in permissive). The saturation magnitudes,
+    refused by the mint, as the judge refuses it: `1/C^x -> C^x` at C = 0, where float64's left
+    side is 0 on x < 0. Permissive reads the reals, which a fit in float64 does not: there an
+    unfitted instance binds nothing, and the judge decides it (it holds the rule in
+    permissive). The saturation magnitudes,
     which the judge withholds from a target with constants, stay unfitted.
   - A constant at which the source is finite on no set of positive measure owes nothing
     and binds nothing, read with the one evidence function at the constant, as the judge reads
-    it: `log(C^x0) -> C*x0` is no longer refused at C < 0, where the source is
-    finite at the even integers alone.
+    it: `log(C^x0) -> C*x0` is not refused at C < 0, where the source is finite at the even
+    integers alone.
   - A variable-free source owes its value only where it is finite: the Dirac refuter refutes a
     literal only at a constant where the source is finite, by the mode's agreement and in its
     values, and reachability asks the candidate to reach the source's finite part alone.
@@ -2733,7 +2660,7 @@ model predictions.
   - The symbolic gate that dropped, after the proposals, what the mode did not hold is gone:
     its judgment is made at acceptance, and the sidecar's `symbolic_gate` record with it.
   - The mint reads the licence's policies on the pick's written pattern (the load's predicate,
-    evidence): in `permissive`, `abs(x0) -> acosh(cosh(x0))` is no longer proposed.
+    evidence): in `permissive`, `abs(x0) -> acosh(cosh(x0))` is not proposed.
   - A seed of a mine that starts from a set (`reset_rules=False`) goes through the acceptance,
     and a refused one is never written: `asin(1) -> acos(0)`, true and refused by the ground
     composite policy. The sidecar names it (`seeds`).
@@ -2744,19 +2671,18 @@ model predictions.
     licence, an entry it serves, preemption, liveness, a law the engine owns, a row the load
     mints anyway, the load's translation), and writes nothing.
 - **The permissive load serves what its judge licenses.** The load's pole entry, a pre-filter
-  that reads strict's values at a rule's exceptional points (`1/0` is +inf there), applies to strict
-  alone: in `permissive`, where `1/0` has no value and a rule may give one, it refused rules its
-  judge licenses, so the mine could not close their overlaps. `inv(atanh(ceil(x0))) -> 0`, its
-  `floor` twin and `sinh(acosh(1/x0)) -> tan(acos(x0))` are served and minted, and the reduced
-  length-4 permissive file's three unjoined overlaps are closed within the cell.
+  that reads strict's values at a rule's exceptional points (`1/0` is +inf there), applies to
+  strict alone, so in `permissive`, where `1/0` has no value and a rule may give one, the load
+  serves the rules its judge licenses: `inv(atanh(ceil(x0))) -> 0`, its `floor` twin and
+  `sinh(acosh(1/x0)) -> tan(acos(x0))` are served and minted.
 - **The judge's witness fit.**
   - Its seeds, each assignment of the left side's constants to the right side's, are generated
-    directly, in the order they had: n!/(n-m)! of them, never the n! permutations they were
-    read off (40,320 at eight constants, where two on the right keep 56).
+    directly: n!/(n-m)! of them, not the n! permutations (40,320 at eight constants, where two
+    on the right keep 56).
   - The search in the reals solves a root again from an environment it misses, where the
     environments it was solved at do not pin it. `max(x0, log(C)) -> max(D, x0)` is witnessed at
-    C = 0.001 (D = log(0.001), pinned only where x0 < -6.9), where it was refused with
-    uncertainty; it stays refused at C = 0, where no finite D exists.
+    C = 0.001 (D = log(0.001), pinned only where x0 < -6.9); at C = 0, where no finite D exists,
+    it is refused.
   - A root is a witness only where each of its constants moves the right side at an
     environment it was not solved at: at C = 0 the search ends at D = -13, which the other
     environments reproduce without reading it.
@@ -2764,9 +2690,9 @@ model predictions.
   own answer: `OK` where the mode holds the rewrite, `VIOLATION` where it refuses it, `UNSCORED`
   where it reaches no answer. The reals' verdict is no mode's label: `(x - x)/(x - x) -> 1`,
   whose measure is undecided in the reals, is a `VIOLATION` in strict (0/0 against 1 at every
-  double), where it was `UNSCORED`. Holding an engine's answer to strict's promise for a whole
-  answer (every rule it applies true in float64, its own algebra exact in the reals), a rewrite
-  strict refuses whose exactness in the reals the judge cannot decide stays `UNSCORED`.
+  double). Holding an engine's answer to strict's promise for a whole answer (every rule it
+  applies true in float64, its own algebra exact in the reals), a rewrite strict refuses whose
+  exactness in the reals the judge cannot decide is `UNSCORED`.
 - **The differential test runs the specification's workload.** `tests/test_differential_workload.py`
   holds every step to the judge on generated inputs, in strict and permissive: every (source,
   candidate) pair the length-4 scan considers for 500 sources, with the verdict that decided it;
@@ -2778,14 +2704,12 @@ model predictions.
     reach, the rows, the fit, the domain gate, which names an undecided measure apart, the
     special points and constants, literal resolution, the Dirac refuter, the emit guard, the
     collapse licence, evaluability) or the acceptance's answer on the target it emits.
-  - The load names a policy before strict's pole entry: a pair whose right side holds a slot its
-    left side does not bind reads as ill-formed in strict too, where the pole entry, a pre-filter
-    of truth, hid the policy from the licence.
-  - The probe table found defects outside the miner. One stays open, a test marked with it: the
-    engine's strict fold of a numeric expression is not float64's value in written order
-    (`0.1 + 0.2` folds to 0.3, `0 * (-1)` to +0). The interval layer's enclosures that missed a
-    value hold it now ("The interval layer holds every value it encloses"), and their tests guard
-    them.
+  - The load names a policy before strict's pole entry, a pre-filter of truth: a pair whose right
+    side holds a slot its left side does not bind reads as ill-formed in strict too.
+  - The probe table reaches outside the miner. One defect it finds is open, a test marked with
+    it: the engine's strict fold of a numeric expression is not float64's value in written order
+    (`0.1 + 0.2` folds to 0.3, `0 * (-1)` to +0). The interval layer's enclosures hold the values
+    it probes ("The interval layer holds every value it encloses"), and tests guard them.
 - **What the engine does itself is refused where the mine first considers it.** The per-length
   judge loop refuses a pick the mode's rule-less engine already takes to its right side (a
   ground fact the engine folds) and a pick that does not fire on its own generic instances with
@@ -2800,27 +2724,21 @@ model predictions.
   reads and offers the completions the mode licenses there; a
   completion it did not license is asked again on the next round's set, and one the mint refused
   is offered again once the set has moved (the mint's mark to beat is the set's answer). The
-  pass ends when a round offers or certifies nothing (a safety cap of 32 rounds; it was 3).
-  `1/atanh(ceil(x)) -> 0` and `sinh(acosh(1/x)) -> tan(acos(x))`, which the reduced mine's
-  `permissive` file lacked, are completed.
+  pass ends when a round offers or certifies nothing (a safety cap of 32 rounds).
+  `1/atanh(ceil(x)) -> 0` and `sinh(acosh(1/x)) -> tan(acos(x))` are completions the
+  `permissive` file holds.
 - **The mine's cell holds the universe's literals only.** A completion's source lies in the
   mine's cell only if every literal it carries is a leaf of the universe, as the mine's sources
   write it (`(-1)` is `-1`). The canon writes a fully numeric part of an overlap's instance as
   one number, so a source no longer than the mine's sources could lie outside its universe:
   `floor(x) + 1 -> floor(1 + x)` and `floor(10 - x) -> 10 - ceil(x)` overlap on
   `floor(10 - x) + 1`, whose first path ends in `floor(11 - x)`, and an overlap at
-  `3*log(rootn(x, 10))` ends in `0.3*log(x)`. Each completion on such a source overlapped the
-  rules again on further numbers, so the pass did not end: on the length-4 strict mine over the
-  literals -10..10 its rounds certified 40, 64, 205 and 820 rules, all but four on such sources,
-  and the fifth offered 3,925. Each number needs a rule of its own there, since the rule with a
-  slot in the literal's place does not hold (`exp(x)^c -> exp(c*x)` holds in `strict` for each
-  positive literal `c`, and with a slot only in `permissive`). Resumed from the same scan with
-  the cell bounded, the completion offers 11 rules, certifies 4, offers the 7 it refused once
-  more and ends after two rounds. The overlap gate and `verify-mine` read the same cell, its
-  literals from the sidecar's `dummy_variables` and `extra_internal_terms`. On the reduced
-  length-4 mine (literals -1, 0 and 1) the strict file loses `erfc(-inf*C) -> C` and the
-  permissive file `erfc(-inf*C) -> C` and `erf(-inf*C) -> C`: completions on a source with
-  `-inf`, which that universe does not enumerate; no rule is gained.
+  `3*log(rootn(x, 10))` ends in `0.3*log(x)`. Each completion on such a source would overlap
+  the rules again on further numbers, and the pass would not end; each number needs a rule of
+  its own there, since the rule with a slot in the literal's place does not hold
+  (`exp(x)^c -> exp(c*x)` holds in `strict` for each positive literal `c`, and with a `_` slot
+  in its place only in `permissive`). The overlap gate and `verify-mine` read the same cell, its
+  literals from the sidecar's `dummy_variables` and `extra_internal_terms`.
 - **A batch of proposals is certified on the core's threads.** Each proposal, and each overlap
   completion offered through the same lane, is certified on its own: against the fixed rule
   set, with a seed derived from its own source, in one call into the core. The batch runs on as
@@ -2835,54 +2753,28 @@ model predictions.
   passes in the mode: the
   judge's tier and the named policies, each read from its one place (evidence, the constant
   count, ground composites, the mine's cell, the ordering, specials, duplication, what the
-  engine does itself, well-formedness), where they read the tier alone. `asin(1) -> acos(0)`
-  holds in every mode and is not demanded as a completion (a ground composite), nor is
+  engine does itself, well-formedness, slow operators). `asin(1) -> acos(0)`
+  holds in both modes and is not demanded as a completion (a ground composite), nor is
   `exp(tan(asin(1))) -> inf` (no evidence). A refused overlap and a dropped row carry the
   policies that refuse them (`refused_by`) beside the judge's tier.
-- **The reduced length-4 mine, mined again** with the mint, promotion and gates above (seed 42,
-  4 threads): 429 `strict`, 495 `real` and 682 `permissive` rules (392, 543 and 422 before), in
-  4,104 s (2,983 before: `strict` 603 s, `real` 1,768, `permissive` 1,731, the length-4 scans of
-  `real` and `permissive` 1,506 and 1,345 s against 894 and 1,005). `verify-mine` holds every
-  gate of the `strict` file and every gate but the overlaps of the other two, which lack 2 and 4
-  completions their mode licenses: `floor(erf(cosh(x))) -> 0` (float64 rounds erf to 1 on
-  more than half the rows, and the mint takes only a near miss to the table), in `real`
-  `tan(atan2(x, 0)) -> nan` (the evidence policy reads the interval layer, which certifies
-  cells where `tan` meets its pole at the constant argument pi/2; the mint reads the rows in
-  the reals and finds no evidence), and in `permissive` three completions the mint refused
-  against the rule set of the round they were offered in and certifies against the final one.
-  Every other unjoined overlap is refused, by the judge or by a named policy (18, 20 and 323).
-  Of the rules with a variable the files lose, every `permissive` one (55) and 11 of 18 `real`
-  ones are served by the new files; the rest the judge no longer licenses in the mode
-  (`pow(0, asinh(_0)) -> pow(0, _0)` and four siblings, `atan2(0, ceil(_0)) -> atan2(0, _0)`
-  and its `floor` twin), and in `strict` three hold by the judge and fail the mint's agreement
-  to 8 units in the last place on its rows (`log(exp(atanh(_0))) -> atanh(_0)`).
-- **What the new judgment moves.** On a reduced length-4 mine of this version, verify-mine
-  keeps every rule of the `strict` (392) and `permissive` (422) files and refuses 17 of
-  the 543 `real` rules, each for one of the reasons above: `1/exp(_0) -> exp(-_0)` (at
-  `_0 = -inf` the left side is `1/0`), `atan2(0, 1/_0) -> atan2(0, _0)`, `pow(0, f(_0)) ->
-  pow(0, _0)` for five odd functions f, and ground facts through `tan(pi/2)`
-  (`tanh(tan(asin(1))) -> 1`) or `pow(-1, inf)` (`pow(-1, log(0)) -> 1`).
 - **The core asks the loader for no static TLS.** The wheel's allocator, mimalloc, is built
   with local-dynamic thread-local storage, so the extension module no longer carries
   `DF_STATIC_TLS`. A module with that flag must fit its whole thread-local block into the small
-  reserve glibc keeps for libraries loaded after startup; with this release's larger block,
-  `import simplipy` followed by `import sklearn` or `import torch` failed with "cannot allocate
-  memory in static TLS block" in their OpenMP runtime. Answers and simplify times are unchanged.
-- **An even function over an odd function of NaN no longer crashes.** `abs(sin(nan)/(-inf))`
-  and 26 more spellings of that shape (`abs`, `cos` or `cosh` over `asin`, `asinh`, `atan`,
-  `atanh`, `erf`, `sin`, `sinh`, `tan` or `tanh` of NaN, divided by `-inf`) recursed without
-  end in the canon and killed the process, in `simplify` and in the miner. NaN is no negatable
-  argument (a negation leaves it as it is), so an odd function of NaN trades no sign with its
-  product, and an even function moves its argument only to a cheaper spelling or to one it does
-  not move again. Every spelling of length 5 or less over the operators around `nan`, `inf`,
-  `-inf`, `0`, `-0.0` and `x0` builds in both modes.
+  reserve glibc keeps for libraries loaded after startup, which a later `import sklearn` or
+  `import torch` can find too small ("cannot allocate memory in static TLS block" in their
+  OpenMP runtime).
+- **An even function over an odd function of NaN terminates.** `abs(sin(nan)/(-inf))` and 26
+  more spellings of that shape (`abs`, `cos` or `cosh` over `asin`, `asinh`, `atan`, `atanh`,
+  `erf`, `sin`, `sinh`, `tan` or `tanh` of NaN, divided by `-inf`) build, in `simplify` and in
+  the miner. NaN is no negatable argument (a negation leaves it as it is), so an odd function
+  of NaN trades no sign with its product, and an even function moves its argument only to a
+  cheaper spelling or to one it does not move again. Every spelling of length 5 or less over the
+  operators around `nan`, `inf`, `-inf`, `0`, `-0.0` and `x0` builds in both modes.
 - **A mine with proposals finalizes.** Rules that join a mine through the proposal channel
   (the proposals, the strict file offered to permissive, the overlap completions) or through
   sort promotion pass the twin-shadow removal where they join, as a length's picks do: of two
   rows that are each other's orientation twin, the one whose rewrite the other's twin already
-  serves is dropped there and recorded in the sidecar (`twin_shadowed`). The final gate found
-  such a pair (`sin(x0)*inv(cos(x0)) -> tan(x0)` beside `sin(-x0)/cos(x0) -> -tan(x0)`) and
-  failed every mine with proposals.
+  serves is dropped there and recorded in the sidecar (`twin_shadowed`).
 - **A mine can bound an operator's length.** `find_rules(operator_max_length={'besseli': 4})`
   (config key `operator_max_length`) keeps each named operator out of every source and every
   candidate longer than its bound, so it is mined through that length and not beyond; the
@@ -2891,10 +2783,9 @@ model predictions.
   whose source lies in it. The sidecar records the setting among the parameters, and a
   checkpoint written under another setting is not resumed. Proposals and the strict file offered
   to permissive are not bounded by it, as they are not by `max_source_pattern_length`.
-  `certify_rules` takes the same keyword for its candidate library. Without the setting a mine
-  is unchanged, byte for byte.
+  `certify_rules` takes the same keyword for its candidate library.
 - **`strict` admits the identities float64 only rounds.** A rule with variables holds in `strict`
-  where float64's two sides agree to 8 units in the last place, as before, or where it is true
+  where float64's two sides agree to 8 units in the last place, or where it is true
   in the reals and float64's two sides agree in kind -- both finite -- at every point the judge
   reads where the reals give both sides a value, and to 8 units in the last place at every
   other point. There is no error bound in the second reading:
@@ -2909,8 +2800,7 @@ model predictions.
   `realised_kinds`). The strict mine reads its rows by one agreement at every row it reads, the
   rows where an operation overflowed aside: strict's, where a value is off by where it came
   from -- an evaluated side by rounding, within the mine's tolerances (`rtol`, `atol`), a fitted
-  constant by the fit's band (`log(exp(x0)) -> x0` and `acosh(cosh(x0)) -> abs(x0)`, with an
-  overflow row and a rounding row, and `besselj(cos(1), C) -> C'` are mined). The overlap gate
+  constant by the fit's band (`besselj(cos(1), C) -> C` is mined). The overlap gate
   reads the same agreement: a completion the judge licenses and the strict mine's agreement refuses
   is no rule of the strict file, recorded in the sidecar as left unjoined by the prefilter
   (`overlaps_prefilter`, counted by `verify-mine`); the permissive file joins it. The strict mine
@@ -2936,12 +2826,10 @@ model predictions.
   f64 lane and at the deployed bar's probes for every rule (`_core.zero_sign_bar_sorted`; a
   verdict reports `zero_sign` and `zero_sign_bar`), and the strict mint applies the bar to every
   pick, so it picks only what the judge holds. The deployed bar of a rule with a 0.15 head reads
-  two zeros as one value; it told them apart at every probe where the rule held an operation
-  that reads a zero's sign, an isolated point included. A fitted constant is a double in `strict`,
-  -0.0 included: the witness of `max(C, -0.0) -> C` at C = -1.5 is -0.0 (a snap no longer moves a
-  zero's sign), so the rule holds. Permissive reads one zero and is unchanged: it includes `strict`
-  with the two zeros one value (a verdict reports that reading as `realised_one_zero`), and
-  takes float64's evidence for a rule `strict` so read holds, as before
+  two zeros as one value. A fitted constant is a double in `strict`, -0.0 included: the witness
+  of `max(C, -0.0) -> C` at C = -1.5 is -0.0, so the rule holds. Permissive reads one zero: it
+  includes `strict` with the two zeros one value (a verdict reports that reading as
+  `realised_one_zero`), and takes float64's evidence for a rule `strict` so read holds
   (`neg(acosh(erf(x0))) -> acosh(erf(x0))`, whose left side has no value in the reals); where a
   rule's tier cannot say which evidence applies, the licence reads the judgment, as
   `verify-mine` does, and the permissive mint certifies through `strict` with the two zeros one
@@ -2959,19 +2847,19 @@ model predictions.
   fitted constant and at a sort's isolated value. The monitor admits it in a whole answer
   (`judge_pair`).
 - **A verdict's `permissive` includes `strict`.** It is permissive's reading, so it holds wherever
-  `realised` does; permissive's own criterion alone is `permissive_own`. The field used to be
-  the own criterion: `2*tanh(x0)/(1 + tanh(x0)^2) -> 2/(tanh(x0) + 1/tanh(x0))` read `realised`
-  true (float64's `1/0` is `inf`) and `permissive` false (the reals' `1/0` has no value). The
-  tiers are unchanged.
+  `realised` does, except where the rule's float64 truth rests on a division by an exact zero
+  (tier `strict`): `2*tanh(x0)/(1 + tanh(x0)^2) -> 2/(tanh(x0) + 1/tanh(x0))` reads `realised`
+  true (float64's `1/0` is `inf`) and `permissive` false (the reals' `1/0` has no value,
+  `division_refused`). Permissive's own criterion alone is `permissive_own`.
 - **The judge reads one matrix of rows.** Its f64 lane reads the shipped mines' rows (seed 42,
-  1,024 rows over two variables, confirmed) in every process; a mine, `certify_rules` and
-  `verify-mine` no longer replace them with their own (`verify._contract.set_rows` is removed),
-  so a rule's verdict in a mine is `verify_rule`'s. A mine with other rows refutes a candidate on
-  its own rows only as a prefilter.
+  1,024 rows over two variables, confirmed) in every process, a mine's, `certify_rules`' and
+  `verify-mine`'s included, so a rule's verdict in a mine is `verify_rule`'s. A mine with other
+  rows refutes a candidate on its own rows only as a prefilter.
 - **The judge reads any variable name.** `x3`, `v1` or `alpha` is a data variable, as in the
-  engine; a rule spelled with one was refused as `UNSUPPORTED-SHAPE`. A side that is no
-  expression keeps its names, so its refusal names the token the judge cannot read. A rule over
-  more than four variables is still refused undecided.
+  engine. A side that is no expression keeps its names, so its refusal names the token the
+  judge cannot read. The reals' measure of a rule over more than four variables is undecided
+  (`UNDECIDED-MEASURE`), which refuses no mode by itself:
+  `x0 + x1 + x2 + x3 + x4 -> x4 + x3 + x2 + x1 + x0` holds in both modes.
 - **An extension isolated by an underflow is a null set in the f64 bar.** The bar and the
   magnitude ladder read an extension's neighbouring doubles as the judge's lane does: a
   neighbour where an operation overflowed or underflowed, or where neither side has a value, is
@@ -2980,18 +2868,17 @@ model predictions.
 - **A step is judged alike alone and inside an expression that cancels it.** Where both sides
   cancel to residue, the judge's decay test reads the residue at the intermediates' scale, as it
   does where a side vanishes: `atan2(x0, abs(x1)) - atan(x0/abs(x1))`, rewritten by
-  `x0/abs(x1) -> x0*abs(inv(x1))`, was refused in both modes.
-- **`permissive` no longer joins a factor with a zero into a reciprocal sum.** The search's
+  `x0/abs(x1) -> x0*abs(inv(x1))`, is true in the reals, as the step is, and holds in
+  `permissive` (`strict` refuses it for a zero's sign).
+- **`permissive` joins no factor with a zero into a reciprocal sum.** The search's
   `f * A^-1 -> (A/f)^-1` needs `f` without a zero, where the left side is 0 and the right side
-  has no value: `2*tan(x0)/(1 - tan(x0)^2)` stays (it became `2/(1/tan(x0) - tan(x0))`), as do
-  `x0/(1 - x0^2)` and `x7/(x7 - x5)`.
+  has no value: `x0/(1 - x0^2)` and `x7/(x7 - x5)` stay as they are.
 - **Clause (b) holds without cells where the right side has no value wherever the left side has
   none.** Every node of the left side that can be the first undefined one occurs on the right
   side under heads that keep it undefined, so no cell can hold an extension
   (`verify._contract._no_extension`). `x0/299792458` and `cos(x0) + log(cos(x1))` against
   themselves, `x1/2.99792458e8 -> x1/299792458` and `log(cos(x2)) + cos(x1) -> cos(x1) +
-  log(cos(x2))` hold in both modes; they were undecided where the interval cells ran past their
-  horizon or budget.
+  log(cos(x2))` hold in both modes.
 - **A mine's sidecar records every rule a stage drops.** `dropped` names each rule that left the
   set after the scan (the merge, the twin-shadow removal, the covered prunes, sort promotion and
   the completion rounds) with its stage and why, each length records the picks its merge folded
@@ -3002,11 +2889,11 @@ model predictions.
 - **The judge loop's re-scans read the rules the mine holds.** The mine installs every rule set
   through one function, so the acceptance, which installs its picks beside the mode's set to
   read their liveness, puts back the set the core held: a source re-scanned after its pick was
-  refused reads the rules of the shorter lengths, where it read the mine's starting set.
+  refused reads the rules of the shorter lengths.
 - **A rule refused in every reading is judged without its coincidences.** Where the reals refute
   a rule at a point or a cell and float64's two readings and permissive's own criterion refuse
   it too, the instances where its `?` slots coincide can refute it no further and are not
-  judged: `x0*(x1 + x2) -> x1 + x2` is refused in a fifth of the time.
+  judged: `x0*(x1 + x2) -> x1 + x2` is refused without them.
 - **A length can be mined across machines.** `find-rules --stop-after-length K` ends a mine
   at the checkpoint of length K; `--shard i/n` scans every `n`-th source of length K+1 from
   `i` (the first scan, which grows with the universe) on any machine with the recorded
@@ -3014,7 +2901,7 @@ model predictions.
   doubled or foreign one, and mines on from the shards' picks as one machine does after its
   scan (`find_rules(stop_after_length=, shard=, merge=, checkpoint_file=)`). The rule files and
   sidecars equal a single-machine mine's, save the timings and the `resumed` record of the
-  runs. A resumed mine's sidecar now counts the fail-closed misses of the runs before the
+  runs. A resumed mine's sidecar counts the fail-closed misses of the runs before the
   resume (`soundness.interval_undecided`), which the checkpoint carries; a length's checkpoint
   is written after its ladder snapshot, so a resume counts the snapshot's finalization too, and
   a crash inside the snapshot mines the length and its cell again.
