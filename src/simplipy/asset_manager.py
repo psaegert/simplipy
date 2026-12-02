@@ -57,7 +57,8 @@ def get_default_cache_dir() -> Path:
     return cache_dir
 
 
-def fetch_manifest(repo_id: str | None = None, manifest_filename: str | None = None) -> dict:
+def fetch_manifest(repo_id: str | None = None, manifest_filename: str | None = None,
+                   revision: str | None = None) -> dict:
     """Download the latest asset manifest from Hugging Face Hub.
 
     The manifest is a JSON file that contains metadata for all official
@@ -70,6 +71,9 @@ def fetch_manifest(repo_id: str | None = None, manifest_filename: str | None = N
         The Hugging Face repository ID where the manifest is stored. If None, the default repository ID is used.
     manifest_filename : str, optional
         The filename of the manifest file. If None, the default filename is used.
+    revision : str, optional
+        The revision of the manifest repository to read the manifest at. If None, its current
+        state (``main``).
 
     Returns
     -------
@@ -82,6 +86,7 @@ def fetch_manifest(repo_id: str | None = None, manifest_filename: str | None = N
         repo_id=repo_id or HF_MANIFEST_REPO,
         filename=manifest_filename or HF_MANIFEST_FILENAME,
         repo_type="dataset",
+        revision=revision,
     )
     from huggingface_hub import hf_hub_download
 
@@ -107,14 +112,16 @@ def fetch_manifest(repo_id: str | None = None, manifest_filename: str | None = N
         return {}
 
 
-def _cached_manifest(repo_id: str | None = None, manifest_filename: str | None = None) -> dict:
-    """The last manifest copy in the local hub cache, without touching the network, or ``{}``
-    when there is none (any failure to read it counts as none, as in :func:`fetch_manifest`)."""
+def _cached_manifest(repo_id: str | None = None, manifest_filename: str | None = None,
+                     revision: str | None = None) -> dict:
+    """The last manifest copy in the local hub cache (at ``revision``, or the current one),
+    without touching the network, or ``{}`` when there is none (any failure to read it counts as
+    none, as in :func:`fetch_manifest`)."""
     from huggingface_hub import hf_hub_download
     try:
         manifest_path = hf_hub_download(
             repo_id=repo_id or HF_MANIFEST_REPO, filename=manifest_filename or HF_MANIFEST_FILENAME,
-            repo_type="dataset", local_files_only=True)
+            repo_type="dataset", revision=revision, local_files_only=True)
         with open(manifest_path, 'r') as f:
             manifest = json.load(f)
     except Exception:  # noqa: BLE001 -- no readable cached copy: the caller goes online
@@ -184,6 +191,26 @@ def _entrypoint(local_dir: Path, asset_info: dict) -> Path:
     return _inside(_asset_root(local_dir, asset_info), asset_info['entrypoint'], 'entrypoint')
 
 
+def _digest_mismatches(local_dir: Path, asset_info: dict) -> list[tuple[Path, str, str]]:
+    """The local files of the asset whose sha256 is not the one the manifest entry records, each
+    as ``(path, recorded, actual)``. A file not present is no mismatch (completeness is
+    :func:`_asset_files_present`'s job), and an entry without a `sha256` block (older manifests)
+    records nothing to differ from."""
+    import hashlib
+    digests = asset_info.get('sha256')
+    if not digests:
+        return []
+    base = _asset_root(local_dir, asset_info)
+    mismatches = []
+    for name, expected in digests.items():
+        path = _inside(base, name, 'sha256 file name')
+        if path.exists():
+            actual = hashlib.sha256(path.read_bytes()).hexdigest()
+            if actual != expected:
+                mismatches.append((path, expected, actual))
+    return mismatches
+
+
 def _verify_asset_digests(local_dir: Path, asset_info: dict) -> None:
     """Enforce the manifest's per-file `sha256` digests against the local copy.
 
@@ -193,25 +220,50 @@ def _verify_asset_digests(local_dir: Path, asset_info: dict) -> None:
     serve. Entries without a `sha256` block (older manifests) verify nothing, so old
     manifests keep working.
     """
-    import hashlib
-    digests = asset_info.get('sha256')
-    if not digests:
+    mismatches = _digest_mismatches(local_dir, asset_info)
+    if mismatches:
+        path, expected, actual = mismatches[0]
+        raise RuntimeError(
+            f"sha256 mismatch for cached asset file '{path}': expected {expected}, "
+            f"got {actual}. The local copy does not match the manifest "
+            f"(revision {asset_info.get('revision', '?')}); reinstall with "
+            f"install_asset(..., force=True).")
+
+
+def _refuse_another_copy(asset: str, revision: str, local_dir: Path, asset_info: dict,
+                         repo_id: str | None, manifest_filename: str | None) -> None:
+    """Raise ``RuntimeError`` where the cache holds files of ``asset`` that are not the ones the
+    manifest at ``revision`` records (``asset_info``), naming both copies.
+
+    The cache keeps one copy per asset name for every simplipy version that shares it, so the
+    other copy is typically one a newer manifest published under the same name, installed by
+    another version or by an install that read the current manifest. It is not served in place
+    of the recorded one, and it is not replaced either: replacing it would take it from whatever
+    installed it, which would replace it back."""
+    mismatches = _digest_mismatches(local_dir, asset_info)
+    if not mismatches:
         return
-    base = _asset_root(local_dir, asset_info)
-    for name, expected in digests.items():
-        path = _inside(base, name, 'sha256 file name')
-        if not path.exists():
-            continue  # completeness is _asset_files_present's job
-        actual = hashlib.sha256(path.read_bytes()).hexdigest()
-        if actual != expected:
-            raise RuntimeError(
-                f"sha256 mismatch for cached asset file '{path}': expected {expected}, "
-                f"got {actual}. The local copy does not match the manifest "
-                f"(revision {asset_info.get('revision', '?')}); reinstall with "
-                f"install_asset(..., force=True).")
+    current = _cached_manifest(repo_id=repo_id, manifest_filename=manifest_filename).get(asset)
+    if (current and current.get('sha256') and current.get('directory') == asset_info.get('directory')
+            and _asset_files_present(local_dir, current) and not _digest_mismatches(local_dir, current)):
+        installed = (f"the one the last manifest fetched records (files at revision "
+                     f"{current.get('revision')})")
+    else:
+        installed = "one no manifest copy in the local cache records"
+    files = '; '.join(f"{path.name}: sha256 {actual} installed, {expected} recorded"
+                      for path, expected, actual in mismatches)
+    raise RuntimeError(
+        f"the installed copy of '{asset}' in {_asset_root(local_dir, asset_info)} is not the one "
+        f"the asset manifest at revision {revision} records (files at revision "
+        f"{asset_info.get('revision')}): {files}. The installed copy is {installed}; it is "
+        f"neither served in place of the recorded one nor replaced. To use the installed copy, "
+        f"resolve the asset by name alone (SimpliPyEngine.load(engine='{asset}')), which reads "
+        f"the current manifest. To install the recorded one, pass another local_dir with "
+        f"install=True, or remove the installed copy (simplipy.uninstall('{asset}')) and "
+        f"resolve again with install=True.")
 
 
-def get_path(asset: str, install: bool = False, local_dir: Path | str | None = None, repo_id: str | None = None, manifest_filename: str | None = None) -> str:
+def get_path(asset: str, install: bool = False, local_dir: Path | str | None = None, repo_id: str | None = None, manifest_filename: str | None = None, *, manifest_revision: str | None = None) -> str:
     """Resolve the local filesystem path to an asset's entrypoint file.
 
     This function serves as a universal resolver for SimpliPy assets. It first
@@ -226,6 +278,14 @@ def get_path(asset: str, install: bool = False, local_dir: Path | str | None = N
     manifest's ``sha256`` digests, and a mismatch raises. Progress and failures are
     reported through :mod:`logging` (the ``simplipy.asset_manager`` logger), not
     printed.
+
+    With ``manifest_revision``, the asset is the one the manifest at that revision records
+    (how :meth:`SimpliPyEngine.load` resolves the default engine of a release that pins one,
+    :data:`simplipy.DEFAULT_ENGINE_REVISION`): the manifest is read at that revision, from its
+    cached copy when the cache holds one (a commit's manifest never changes) and from the hub
+    otherwise, with no fallback to another revision's copy; the files are installed at the
+    revision its entry records and checked against its digests. An installed copy whose files
+    differ from them raises, naming both copies, and is not replaced.
 
     Parameters
     ----------
@@ -243,6 +303,9 @@ def get_path(asset: str, install: bool = False, local_dir: Path | str | None = N
         The Hugging Face repository ID where the manifest is stored. If None, the default repository ID is used.
     manifest_filename : str, optional
         The filename of the manifest file. If None, the default filename is used.
+    manifest_revision : str, optional, keyword-only
+        A revision (a commit) of the manifest repository to resolve the asset by. If None (the
+        default), the manifest's current state.
 
     Returns
     -------
@@ -255,7 +318,9 @@ def get_path(asset: str, install: bool = False, local_dir: Path | str | None = N
         If the asset is not installed and no manifest can be fetched (no network and
         no cached copy), if the installation fails when `install=True`, or if a
         cached file does not match the manifest's ``sha256`` digest (reinstall with
-        ``install_asset(..., force=True)``).
+        ``install_asset(..., force=True)``). With ``manifest_revision``: if the manifest at
+        that revision is neither cached nor fetchable, if its entry records no digests, or if
+        an installed copy differs from its entry.
     ValueError
         If `asset` is not a local path and is not a known asset name in the
         manifest.
@@ -274,6 +339,10 @@ def get_path(asset: str, install: bool = False, local_dir: Path | str | None = N
         local_dir = get_default_cache_dir()
     elif isinstance(local_dir, str):
         local_dir = Path(local_dir)
+
+    if manifest_revision is not None:
+        return _get_path_at_revision(asset, manifest_revision, install, local_dir, repo_id,
+                                     manifest_filename)
 
     # An INSTALLED asset resolves from the local cache alone: the manifest copy it was
     # installed with names its files and digests, so no load needs the network. The hub is
@@ -307,6 +376,37 @@ def get_path(asset: str, install: bool = False, local_dir: Path | str | None = N
             raise RuntimeError(f"Failed to install asset '{asset}'.")
 
     raise FileNotFoundError(f"Asset '{asset}' is not installed. Use install=True to download it.")
+
+
+def _get_path_at_revision(asset: str, revision: str, install: bool, local_dir: Path,
+                          repo_id: str | None, manifest_filename: str | None) -> str:
+    """:func:`get_path` for the manifest at ``revision`` (its ``manifest_revision``)."""
+    # A commit's manifest never changes, so its cached copy is read first and the hub is asked
+    # only for a copy the cache lacks. Another revision's copy is never read in its place.
+    manifest = (_cached_manifest(repo_id=repo_id, manifest_filename=manifest_filename, revision=revision)
+                or fetch_manifest(repo_id=repo_id, manifest_filename=manifest_filename, revision=revision))
+    if not manifest:
+        raise RuntimeError(f"Could not fetch the asset manifest at revision {revision}: the local "
+                           "cache holds no copy of it and the hub is unreachable.")
+    asset_info = manifest.get(asset)
+    if not asset_info:
+        raise ValueError(f"Error: the asset manifest at revision {revision} lists no asset '{asset}'.")
+    if not asset_info.get('sha256'):
+        raise RuntimeError(f"the asset manifest at revision {revision} records no sha256 digests for "
+                           f"'{asset}', so its files cannot be told from another copy's; refusing")
+    entrypoint_path = _entrypoint(local_dir, asset_info)
+    _refuse_another_copy(asset, revision, local_dir, asset_info, repo_id, manifest_filename)
+    if _asset_files_present(local_dir, asset_info):
+        return str(entrypoint_path)
+    if not install:
+        raise FileNotFoundError(f"Asset '{asset}' (manifest revision {revision}) is not installed. "
+                                "Use install=True to download it.")
+    _log.info("asset '%s' (manifest revision %s) is not installed; installing", asset, revision)
+    if not _install_entry(asset, asset_info, local_dir):
+        raise RuntimeError(f"Failed to install asset '{asset}'.")
+    # Another process may have installed another copy between the check above and the lock.
+    _refuse_another_copy(asset, revision, local_dir, asset_info, repo_id, manifest_filename)
+    return str(entrypoint_path)
 
 
 def install_asset(asset: str, force: bool = False, local_dir: Path | str | None = None, repo_id: str | None = None, manifest_filename: str | None = None) -> bool:
@@ -364,6 +464,12 @@ def install_asset(asset: str, force: bool = False, local_dir: Path | str | None 
         local_dir = get_default_cache_dir()
     elif isinstance(local_dir, str):
         local_dir = Path(local_dir)
+    return _install_entry(asset, asset_info, local_dir, force=force)
+
+
+def _install_entry(asset: str, asset_info: dict, local_dir: Path, force: bool = False) -> bool:
+    """Install the files the manifest entry ``asset_info`` records (:func:`install_asset`'s
+    download, lock and digest check, for an entry already read)."""
     local_dir.mkdir(parents=True, exist_ok=True)
     local_path = _asset_root(local_dir, asset_info)
 

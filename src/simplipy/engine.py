@@ -69,14 +69,26 @@ __all__ = ['SimpliPyEngine', 'Mode', 'SimplifyStatus', 'ARTIFACT_ENV_SWITCHES', 
 #: still mean different rules across simplipy versions (without the suffix, `acj-4` mined
 #: under 0.14's judge and under 0.15's would both be `acj-4`). The manifest is
 #: revision-addressed, so the pair (name, revision) names exactly one artifact, and each
-#: simplipy release pins the pair it was tested against. `None` means "whatever the
-#: manifest currently points at", which is the right answer only for a release that ships
-#: no artifact of its own.
+#: simplipy release pins the pair it was tested against.
 #:
-#: The measure-fingerprint check remains the safety net for an artifact loaded by
-#: NAME across a measure change; this pin is what stops that happening by default.
+#: WHAT THE PIN DOES. `DEFAULT_ENGINE_REVISION` is a commit of the manifest repository
+#: (`asset_manager.HF_MANIFEST_REPO`): the one whose `manifest.json` lists the release's
+#: entry. When `load()` is called with no engine and it is set, the manifest is read at that
+#: commit (from its cached copy when the cache holds one, since a commit's manifest never
+#: changes, so an installed default loads offline once that copy is cached), the default's
+#: files are installed at the revision its entry records and checked against its sha256
+#: digests, and an installed copy whose files differ from that entry (a later mine published
+#: under the same name, installed by another simplipy version or by an install by name) raises,
+#: naming both copies, and is not replaced (`asset_manager.get_path(..., manifest_revision=)`).
+#: `None` reads the current manifest, as a load by name does, which is the right answer only
+#: for a release that ships no artifact of its own.
+#:
+#: A load by NAME (`load(engine=...)`) reads the current manifest whatever this pin says. The
+#: measure-fingerprint check remains the safety net for an artifact loaded by name across a
+#: measure change; this pin is what stops that happening by default.
 DEFAULT_ENGINE = 'acj-4-llm_0.15'
-# PENDING the release: pin the manifest revision that publishes DEFAULT_ENGINE's rule files.
+# PENDING the release: pin the commit of the manifest repository whose manifest.json lists
+# DEFAULT_ENGINE's published entry (the manifest's commit, not the earlier one adding the files).
 DEFAULT_ENGINE_REVISION: str | None = None
 
 #: The exploration budget ``simplify()`` runs under when ``effort`` is not given.
@@ -554,7 +566,10 @@ class SimpliPyEngine(_Evaluation):
             :data:`simplipy.DEFAULT_ENGINE`, the artifact this simplipy version was
             built and tested against; when it is used implicitly, the choice is
             announced (a WARNING record on the ``simplipy`` logger), because a silent
-            default is one a user cannot reproduce.
+            default is one a user cannot reproduce. When
+            :data:`simplipy.DEFAULT_ENGINE_REVISION` is set, the implicit default is the
+            entry the manifest at that revision records, and an installed copy with other
+            files raises instead of loading; a name passed here reads the current manifest.
             Replaces the old ``path`` argument, which named neither a path nor a
             version.
         install : bool, optional
@@ -583,8 +598,12 @@ class SimpliPyEngine(_Evaluation):
         SimpliPyEngine
             A new instance of the engine.
         """
+        # The manifest revision the asset is resolved by: the release's pin for the implicit
+        # default, the current manifest for a name the caller passes.
+        manifest_revision = None
         if engine is None:
             engine = DEFAULT_ENGINE
+            manifest_revision = DEFAULT_ENGINE_REVISION
             # Deferred: `__version__` lives in the package __init__, which imports THIS
             # module, so it cannot be imported at module level.
             from . import __version__
@@ -593,7 +612,7 @@ class SimpliPyEngine(_Evaluation):
             _log.warning(
                 "simplipy: loading the default engine %r%s (simplipy %s); pass engine=... to "
                 "choose another", engine,
-                f" @ {DEFAULT_ENGINE_REVISION}" if DEFAULT_ENGINE_REVISION else "", __version__)
+                f" @ {manifest_revision}" if manifest_revision else "", __version__)
         # Known generation-1 names refuse BEFORE any download (the config-level gate
         # in from_config covers everything else, including local paths).
         if not os.path.exists(engine):
@@ -601,7 +620,7 @@ class SimpliPyEngine(_Evaluation):
             check_asset_name(engine)
         return cls.from_config(
             get_path(engine, install=install, local_dir=local_dir, repo_id=repo_id,
-                     manifest_filename=manifest_filename),
+                     manifest_filename=manifest_filename, manifest_revision=manifest_revision),
             modes=modes, trusted_modules=trusted_modules)
 
     def mask(self, expression: str | list[str],

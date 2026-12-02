@@ -10,12 +10,16 @@ a set again keeps its name, and only (name, revision) picks one. The measure-fin
 check stays the safety net for an artifact loaded by name across a measure change; this pin is what
 stops that happening on the path the user did not choose.
 
-These tests never touch the network: the resolver is stubbed, because what is under
-test is the ARGUMENT handling and the announcement, not the download.
+These tests never touch the network: the resolver is stubbed where what is under test is the
+ARGUMENT handling and the announcement, and the hub is faked where it is the pin's resolution.
 """
 
+import hashlib
+import json
 import logging
+from pathlib import Path
 
+import huggingface_hub
 import pytest
 
 import simplipy
@@ -105,3 +109,150 @@ class TestTheDefaultIsPinnedAndAnnounced:
         assert not [key for key in configs['base_0.15'] if key.startswith('rules')]
         assert configs['base_0.15'] == {key: value for key, value in configs[simplipy.DEFAULT_ENGINE].items()
                                         if not key.startswith('rules')}
+
+
+#: The manifest commit a release pins, the commit its entry records for the files, and the commit
+#: of a later mine published under the same name (which the manifest's main then lists).
+PIN = 'a' * 40
+FILES_PINNED = 'b' * 40
+FILES_LATER = 'c' * 40
+
+
+class FakeHub:
+    """A hub that holds two manifests: at ``PIN``, the release's entry of the default engine; at
+    main, a later mine published under the same name. It serves each asset file at the revision
+    the request names, keeps a local cache of the manifests it has served, and records every
+    request. Offline, it answers only from that cache."""
+
+    def __init__(self, tmp_path, online=True):
+        self.online = online
+        self.calls = []
+        self.store = tmp_path / 'hub_cache'
+        self.store.mkdir()
+        self.cached = {}
+        self.directory = f'engines/{simplipy.DEFAULT_ENGINE}'
+        self.contents = {
+            FILES_PINNED: {'config.yaml': 'operators: {}  # the release\n', 'rules.json': '[]'},
+            FILES_LATER: {'config.yaml': 'operators: {}  # a later mine\n', 'rules.json': '[[]]'},
+        }
+        self.manifests = {
+            revision: {simplipy.DEFAULT_ENGINE: {
+                'type': 'engine', 'repo_id': 'x/y', 'directory': self.directory,
+                'files': ['config.yaml', 'rules.json'], 'entrypoint': 'config.yaml',
+                'revision': files,
+                'sha256': {name: hashlib.sha256(text.encode()).hexdigest()
+                           for name, text in self.contents[files].items()}}}
+            for revision, files in ((PIN, FILES_PINNED), ('main', FILES_LATER))}
+
+    def cache_manifest(self, revision):
+        path = self.store / f'manifest_{revision}.json'
+        path.write_text(json.dumps(self.manifests[revision]))
+        self.cached[revision] = str(path)
+
+    def stage(self, local_dir, files):
+        """An installed copy of the files committed at ``files``."""
+        root = Path(local_dir) / self.directory
+        root.mkdir(parents=True)
+        for name, text in self.contents[files].items():
+            (root / name).write_text(text)
+
+    def __call__(self, repo_id, filename, repo_type, revision=None, local_files_only=False,
+                 local_dir=None, **kwargs):
+        self.calls.append({'filename': filename, 'revision': revision,
+                           'local_files_only': local_files_only})
+        if filename == 'manifest.json':
+            revision = revision or 'main'
+            if local_files_only:
+                if revision not in self.cached:
+                    raise FileNotFoundError(f'no cached manifest at {revision}')
+                return self.cached[revision]
+            if not self.online:
+                raise OSError('network is unreachable')
+            self.cache_manifest(revision)
+            return self.cached[revision]
+        if local_files_only or not self.online:
+            raise OSError('network is unreachable')
+        out = Path(local_dir) / filename
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(self.contents[revision][filename.rsplit('/', 1)[1]])
+        return str(out)
+
+
+@pytest.fixture
+def loaded(monkeypatch):
+    """`from_config` stubbed to record the text of the config it is handed."""
+    seen = {}
+
+    def fake_from_config(cls, path, **kwargs):
+        seen['text'] = Path(path).read_text()
+        return 'ENGINE'
+
+    monkeypatch.setattr(SimpliPyEngine, 'from_config', classmethod(fake_from_config))
+    return seen
+
+
+class TestThePinnedRevisionIsWhatLoads:
+    """`DEFAULT_ENGINE_REVISION` set: the implicit default is the entry the manifest at that
+    commit records, whatever the manifest's main lists under the same name by then."""
+
+    def test_a_pinned_default_reads_the_pinned_manifest(self, tmp_path, monkeypatch, loaded, caplog):
+        hub = FakeHub(tmp_path)
+        monkeypatch.setattr(huggingface_hub, 'hf_hub_download', hub)
+        monkeypatch.setattr('simplipy.engine.DEFAULT_ENGINE_REVISION', PIN)
+        with caplog.at_level(logging.WARNING, logger='simplipy'):
+            assert SimpliPyEngine.load(install=True, local_dir=tmp_path / 'cache') == 'ENGINE'
+        assert loaded['text'] == hub.contents[FILES_PINNED]['config.yaml']
+        assert PIN in caplog.text, 'the announcement names the pinned revision'
+        manifests = [c['revision'] for c in hub.calls if c['filename'] == 'manifest.json']
+        assert manifests and set(manifests) == {PIN}, 'only the pinned manifest is read'
+        files = [c['revision'] for c in hub.calls if c['filename'] != 'manifest.json']
+        assert files == [FILES_PINNED, FILES_PINNED], 'the files come from the revision the entry records'
+
+    def test_an_installed_copy_of_another_mine_is_not_served(self, tmp_path, monkeypatch, loaded):
+        # A later mine under the same name, installed before by name (from the current manifest).
+        hub = FakeHub(tmp_path)
+        hub.cache_manifest('main')
+        hub.stage(tmp_path / 'cache', FILES_LATER)
+        monkeypatch.setattr(huggingface_hub, 'hf_hub_download', hub)
+        monkeypatch.setattr('simplipy.engine.DEFAULT_ENGINE_REVISION', PIN)
+        with pytest.raises(RuntimeError) as refusal:
+            SimpliPyEngine.load(install=True, local_dir=tmp_path / 'cache')
+        message = str(refusal.value)
+        for named in (PIN, FILES_PINNED, FILES_LATER, simplipy.DEFAULT_ENGINE):
+            assert named in message, f'the refusal names {named}'
+        assert loaded == {}, 'nothing is loaded'
+        installed = tmp_path / 'cache' / hub.directory / 'config.yaml'
+        assert installed.read_text() == hub.contents[FILES_LATER]['config.yaml'], 'nor replaced'
+        assert not [c for c in hub.calls if c['filename'] != 'manifest.json'], 'no file is downloaded'
+
+    def test_an_installed_matching_default_loads_offline(self, tmp_path, monkeypatch, loaded):
+        hub = FakeHub(tmp_path, online=False)
+        hub.cache_manifest(PIN)
+        hub.stage(tmp_path / 'cache', FILES_PINNED)
+        monkeypatch.setattr(huggingface_hub, 'hf_hub_download', hub)
+        monkeypatch.setattr('simplipy.engine.DEFAULT_ENGINE_REVISION', PIN)
+        assert SimpliPyEngine.load(local_dir=tmp_path / 'cache') == 'ENGINE'
+        assert loaded['text'] == hub.contents[FILES_PINNED]['config.yaml']
+        assert hub.calls and all(c['local_files_only'] for c in hub.calls), 'no request reaches the hub'
+
+    def test_a_name_passed_reads_the_current_manifest(self, tmp_path, monkeypatch, loaded):
+        # The pin is the implicit default's: a caller who names the engine gets what the current
+        # manifest lists under that name.
+        hub = FakeHub(tmp_path)
+        hub.cache_manifest('main')
+        hub.stage(tmp_path / 'cache', FILES_LATER)
+        monkeypatch.setattr(huggingface_hub, 'hf_hub_download', hub)
+        monkeypatch.setattr('simplipy.engine.DEFAULT_ENGINE_REVISION', PIN)
+        assert SimpliPyEngine.load(simplipy.DEFAULT_ENGINE, local_dir=tmp_path / 'cache') == 'ENGINE'
+        assert loaded['text'] == hub.contents[FILES_LATER]['config.yaml']
+        assert all(c['revision'] is None for c in hub.calls), 'no revision is asked for'
+
+    def test_no_pin_keeps_reading_the_current_manifest(self, tmp_path, monkeypatch, loaded):
+        hub = FakeHub(tmp_path)
+        hub.cache_manifest('main')
+        hub.stage(tmp_path / 'cache', FILES_LATER)
+        monkeypatch.setattr(huggingface_hub, 'hf_hub_download', hub)
+        monkeypatch.setattr('simplipy.engine.DEFAULT_ENGINE_REVISION', None)
+        assert SimpliPyEngine.load(local_dir=tmp_path / 'cache') == 'ENGINE'
+        assert loaded['text'] == hub.contents[FILES_LATER]['config.yaml']
+        assert all(c['revision'] is None for c in hub.calls), 'no revision is asked for'

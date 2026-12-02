@@ -115,7 +115,8 @@ organised by who you are, then the highlights, then every change in detail.
   is its purpose). Silence them with `logging.getLogger('simplipy').setLevel(logging.ERROR)`.
 - **An installed asset loads without the network.** `load` and `get_path` resolve an installed
   asset from the local copy of the manifest, verifying the files' digests, and go online only
-  for an asset that is not installed.
+  for an asset that is not installed, or, for the default engine of a release that pins its
+  revision, once for the manifest at that revision (see "Publishers of rule files").
 - **Every path a manifest names stays inside the asset cache.** The directory, the files, the
   entrypoint and the files the digests name are resolved strictly inside the cache before any
   filesystem use; an absolute path or one with a `..` segment raises `ValueError`.
@@ -596,7 +597,14 @@ organised by who you are, then the highlights, then every change in detail.
   both files. `acj-5-4-llm_0.15` (sources to length 5) follows in 0.15.1. `base_0.15` is the
   rule-free config of 0.15's 36 operators and defined functions, the start of a mine of one's
   own (`base` stays the 23-operator one of 0.12 to 0.14). `simplipy.DEFAULT_ENGINE` names the
-  artifact this version loads by default and `simplipy.DEFAULT_ENGINE_REVISION` its revision.
+  artifact this version loads by default and `simplipy.DEFAULT_ENGINE_REVISION` the commit of
+  the manifest repository that pins it: `load()` with no engine reads the manifest at that
+  commit (from the local cache once it holds that copy, so offline too), installs the default's
+  files at the revision its entry records, checks them against its digests, and refuses with
+  `RuntimeError`, naming both copies, an installed copy whose files differ (a later mine
+  published under the same name), which it neither loads nor replaces. A name passed to `load`
+  reads the current manifest, and so does the default while the revision is `None`;
+  `get_path(..., manifest_revision=)` resolves any asset by a manifest commit.
 
 **Users of the miner API**
 
@@ -4099,11 +4107,14 @@ historic siblings.
     rules apply where the notation family's do not.
 - `simplipy.DEFAULT_ENGINE` and `simplipy.DEFAULT_ENGINE_REVISION` — the artifact this
   version was built and tested against. `SimpliPyEngine.load()` with no argument resolves
-  it and says which it took. The pin lives in the package rather than the hosted manifest,
-  so what you get by default is answerable offline and does not change under you without a
-  simplipy release. The revision is what separates one name across versions: `acj-4` mined
-  under two different judges is legitimately `acj-4` both times, and only (name, revision)
-  names one artifact.
+  it and says which it took. The name lives in the package rather than the hosted manifest,
+  so which artifact you get by default is answerable offline and does not change under you
+  without a simplipy release. `DEFAULT_ENGINE_REVISION` is `None` in this release, and
+  `load()` only names a set revision in its announcement: the files are those the current
+  manifest lists under the name. The revision is what separates one name across versions:
+  `acj-4` mined under two different judges is legitimately `acj-4` both times, and only
+  (name, revision) names one artifact; from 0.15 a set revision is the manifest commit the
+  default is read at.
 - `SimpliPyEngine.load(engine=...)` replaces `load(path=...)`, which named neither a path
   nor a version. **The old keyword is removed.**
 - **`simplipy.utils.substitude_constants` is removed** (the historic misspelling, warning

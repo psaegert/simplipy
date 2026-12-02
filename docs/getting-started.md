@@ -84,7 +84,12 @@ your own from `base_0.15`: `base` cannot read the thirteen operators 0.15 added.
 
 Every published artifact is identity-pinned (a manifest revision plus
 per-file sha256 digests, enforced at install and at cache resolution) — see
-[Artifacts and assets](guides/artifacts.md).
+[Artifacts and assets](guides/artifacts.md). The default engine is pinned by the simplipy
+release: `SimpliPyEngine.load()` with no engine reads the manifest at the commit
+`simplipy.DEFAULT_ENGINE_REVISION` names, so a later mine published under the same name never
+replaces it, and an installed copy whose files differ from that entry raises instead of
+loading. A name passed to `load` reads the current manifest, and so does the default while
+the revision is `None`.
 
 ## Where next
 

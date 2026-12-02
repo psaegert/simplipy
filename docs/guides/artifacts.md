@@ -162,6 +162,18 @@ cache resolution**: a corrupted or swapped cached file makes resolution raise
 rather than silently serve, and a partially-installed asset is correctly
 treated as not installed.
 
+A name alone resolves by the manifest's current state, and a mine published again under the
+same name changes what it resolves to. The default engine does not: `SimpliPyEngine.load()` with
+no engine resolves `simplipy.DEFAULT_ENGINE` by the manifest at the commit
+`simplipy.DEFAULT_ENGINE_REVISION` names, the one the release was tested against. The manifest is
+read at that commit (from its local copy once the cache holds one), the files are installed at
+the revision its entry records and checked against its digests, and an installed copy whose
+files differ from that entry, such as a later mine installed by name or by another simplipy
+version sharing the cache, raises `RuntimeError` naming both copies; it is neither loaded nor
+replaced. Load it by name to use it, or install the pinned copy into another `local_dir`.
+`get_path(name, manifest_revision=commit)` resolves any asset this way. While
+`DEFAULT_ENGINE_REVISION` is `None`, the default resolves by name like any other asset.
+
 ## Managing assets
 
 ```python
@@ -181,8 +193,9 @@ sp.uninstall("acj-4-llm_0.15") # remove (alias of asset_manager.uninstall_asset)
 An installed asset resolves without the network: `get_path` (and so `load`) reads the
 local copy of the manifest, checks that the asset's files are present and their digests
 match, and goes online only for an asset that is not installed or when no local manifest
-exists. Only a cold cache with no network fails, loudly. Progress and failures are records
-on the `simplipy` logger, not printed output.
+exists (for the pinned default: no local copy of the manifest at its commit). Only a cold
+cache with no network fails, loudly. Progress and failures are records on the `simplipy`
+logger, not printed output.
 
 ## Compatibility
 
