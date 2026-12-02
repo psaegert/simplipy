@@ -87,8 +87,7 @@ serialization-stability check `stable()` in `ac_simplify_ex`]:
   subsets and re-reads to itself in any printed order. *Known residuals* [EMPIRICAL]:
   the partition makes each group re-read to itself, not every form around it. Two boundary
   fuzzes with literals at the 128-bit, float64-range and cap boundaries gave canonical-form
-  idempotence failures (at effort 0) in every mode: 3 strict, 1 permissive over 60,000 calls
-  per mode, and 10, 5 over another 52,000. The classes: sums whose sign orientation stays open
+  idempotence failures (at effort 0) in every mode. The classes: sums whose sign orientation stays open
   because they hold literals that stay opaque leaves (beyond the cap, or in the float64 domain outside the
   admissible set: `1e400`, subnormals, `1.7976931348623157e308`, and the decimal
   `2.2250738585072014e-308`, whose exact denominator is $10^{324}$) or stand beside a
@@ -100,17 +99,14 @@ serialization-stability check `stable()` in `ac_simplify_ex`]:
   over the members they share (`{2e300, 1e300} - {1e300, 1e300} = {1e300, 1e300}`); the product
   decides its placements with the sign on the coefficient slot and writes a negative
   partition's sign on its smallest member (`-1e300*1e300*x1`), which a re-read factors out
-  again; on 20,000
-  sums of products of boundary literals, no answer changes on a second call in any mode at
-  effort 0. A class independent of literal size is
+  again. A class independent of literal size is
   closed: a product with more than six sign-trade sites kept the placement it entered with, two
   sums that are each
   other's negation stayed apart, and a join whose coefficient became 1 kept its key's signs, so
-  a state and the parse of its own print could differ (0.14.7: 28 of srbf's 125,127 model
-  predictions change on a second call in strict with the search off). Each is now decided by the
+  a state and the parse of its own print could differ. Each is now decided by the
   orbit (§3), and no strict answer changes on a second call on the 129,490 simplify inputs
-  of flash-ansr's training-data generator, srbf's ground truths or its predictions, with the
-  search off or at the default effort. The sign placement keeps the entry
+  of flash-ansr's training-data generator, srbf's ground truths or its predictions at the
+  default effort wherever the call's allowance does not bind. The sign placement keeps the entry
   spelling where an orientation would collide with another factor's base or a negation overflows
   (§3). At a refusal every grouping of a product partitions the same multiset of coefficients,
   because the parse builds the product once from all of its members:
@@ -141,8 +137,7 @@ round-trip (serialize → parse → canon) onto the *same state*, debug-asserted
 divergence class (the odd-function literal-sign pair: `mul()`-built vs collector-built
 spellings of one value) was removed by the shared sign-trade owner; zero
 specimens remain. The instrument prints each state as the callers do (with the bare
-context), and in a debug build it holds on every state of srbf's ground truths and
-predictions and of the 129,490 simplify inputs of flash-ansr's training-data generator, in every
+context), and in a debug build it holds on every state the full test suites reach, in every
 mode. The *pricing instrument* prices each mode through that mode's own parse route
 [BY CONSTRUCTION — `complexity()` reads the parse and certified canonicalization the mode's
 simplify chain starts from], so it prices the state the chain descends from. No proof
@@ -296,8 +291,7 @@ multiset at 1 (it absorbs scalar magnitudes exactly), so a unanimous content $\n
 cannot exist; and the *sign* family is closed without the pass, because $\pm 1$
 coefficients distribute totally into the bag (the scaling flips the infinity's sign) and
 per-term signs are carried by the serialization sections, so every negation spelling of
-the same function lands in the same flat bag. Probed with a 2,000-case orientation fuzz
-(every sum against its negated-flip spelling): zero divergence. Two conventions coexist knowingly: a finite
+the same function lands in the same flat bag. Two conventions coexist knowingly: a finite
 mixed-orientation sum files in whichever of its two orientations prices LOWER under
 $\mu$ — the $-1$ wrapper (a negation, one bit) appears exactly when the wrapped spelling is the cheaper one.
 By design, mirrored subtractions score equal, and a strictly larger expression
@@ -580,22 +574,22 @@ hand-written false rule such as `sin(x0) -> x0` loads, and `simplipy.verify.lice
 | G7 | $\mu(\mathrm{nf}(\rho)) > \mu(\mathrm{nf}(\ell))$ (uphill patterns) | no loaded rule climbs; sides of one price load, and the `oriented` gate decides each application under the full ordering (§5) |
 | G8 | one FACTOR move of the search turns $\mathrm{nf}(\ell)$ into $\mathrm{nf}(\rho)$, under the search's licence at every binding the wildcard sorts admit | the search owns the distributive law (below); a rule stating it would take the first factoring that lowers its own node. A law the constructors own, such as the collection of powers of e ($e^a e^b = e^{a+b}$), needs no gate of its own: a rule stating it, in either direction, has $\mathrm{nf}(\ell) = \mathrm{nf}(\rho)$ and G2 refuses it |
 
-Both directions of a rewrite whose sides cost the same may load (on the 0.14.0 mine `acj-5-4-llm`,
-`acos(0) - _0` and `asin(1) - _0`): $<_o$ is strict and total, so on any instance at most one of
+Both directions of a rewrite whose sides cost the same may load: $<_o$ is strict and total, so on any instance at most one of
 them descends it, and the `oriented` gate fires only that one; neither undoes the other, and no
 separate check for the inverse of an earlier rule is needed. Each admitted rule $\ell \to \rho$ whose negated LHS absorbs the sign
 also loads its orientation twin $-\ell \to -\rho$, through the same gates. Before translation,
 the licence registry refuses a rule that changes a defined extended-real value at a pole.
-Every drop is counted by reason (`ac_rules_drop_census`). On the 0.14.0 mine `acj-5-4-llm`
-[EMPIRICAL — re-verified on every load, since translation runs the gates each time]: <!-- re-measure after the re-mine: the translation counts below -->
+Every drop is counted by reason (`ac_rules_drop_census`). On the published `acj-4-llm_0.15`
+[EMPIRICAL — re-verified on every load, since translation runs the gates each time]:
 
 | mode's file | rows reaching translation | G2 | G4 | G7 | G8 | twins | served |
 |---|---|---|---|---|---|---|---|
-| `strict` | 138,334 | 83 | 0 | 0 | 0 | 337 | 138,588 |
-| `permissive` | 139,299 | 122 | 0 | 0 | 5 | 457 | 139,629 |
+| `strict` | 3,963 | 0 | 0 | 0 | 0 | 86 | 4,049 |
+| `permissive` | 4,616 | 0 | 0 | 0 | 0 | 117 | 4,733 |
 
-No row is dropped by G1, G3, G5 or G6 (G5 measured on the current build: 0 in both files),
-and the registry refuses none.
+No row is dropped by any gate (the drop census is empty in both modes), and the registry refuses
+none. A twin is a row's orientation twin: 84 strict rows load one or two (82 one, 2 two), and
+117 permissive rows one each.
 
 **Float64 agreement.** Two float64 values *agree* when both are undefined (NaN), both are
 the same infinity, or both are finite and at most 8 units in the last place apart (the two
@@ -785,9 +779,10 @@ bound: $\exp(-0.1 x_0) \to 1/\exp(x_0)^{0.1}$ ($+\infty$ against $5.5 \cdot 10^{
 $x_0 = -800$, where only the answer overflows) is refused. No engine law that is not arithmetic
 moves float64's range: each keeps a subset of its input's intermediates (the inverse pairs, the
 parity and sign laws) or was probed at float64's range edges without a witness
-(`exp(a)*exp(b) = exp(a + b)`, `t^y*t^y = t^(2*y)`, `r^(-t) = (1/r)^t`). In 0.15 the judge tiers
-8 arithmetic rules on an answer's own range event, `inv(rootn(_0, k)) -> rootn(inv(_0), k)` for
-k = 3, 5, 7, 9 (both sides price alike, so neither direction is mined), and the monitor refuses an
+(`exp(a)*exp(b) = exp(a + b)`, `t^y*t^y = t^(2*y)`, `r^(-t) = (1/r)^t`). In 0.15 the judge reads
+an answer's own range event on arithmetic rules: it holds `inv(rootn(_0, k)) -> rootn(inv(_0), k)`
+for k = 3, 5, 7, 9 in `permissive` alone and the reverse direction in both modes (both sides price
+alike, so neither direction is mined), and the monitor refuses an
 arithmetic step's exceptional points (`verify` guide); reading them in both is coming soon.
 
 **The judge loop** [THEOREM]. Let $J$ be the contract judge and $L_m$ the tiers $m$
@@ -1033,11 +1028,12 @@ symbol-vs-literal *ratio* — the sensitivity axis that matters — is independe
 laws a frequency count cannot see: a **named constant costs less than the cheapest
 expression denoting it** ($\mathrm{acos}(-1) = 11$ bits, $\exp(1) = 8$, so $4$ has
 room), and a **leaf must also name which variable it is** -- the class `Leaf` carries
-$1.65$ bits of the corpus census, a specific variable among seventeen carries $5.74$, and
+$1.66$ bits of the corpus census, a specific variable among seventeen carries $5.75$, and
 it is the second number the code has to charge for Kraft's inequality to hold and for
 collection ($x + x \to 2x$) to stay a descent. A numeric literal is priced **on its
 exact value**, spelling-free, by a
-**two-codeword codebook behind a one-bit selector**:
+**codebook behind a one-bit selector**: two codewords for every number, and a third, the
+reciprocal codeword (below), for some non-integers:
 
 $$ \mu(v) = 1 + \min\Big( \underbrace{\max\big(1,\; L(|p|) + [q \neq 1]\,L(q) + [v < 0]\big)}_{\text{rational}},\;
    \underbrace{\max\big(1,\; L(m)\big) + L(|k|) + [v < 0]}_{\text{decimal-scientific}} \Big) $$
@@ -1066,7 +1062,7 @@ price, and the sign key decides it ($-x_1 \tanh(3)$ and $x_1 \tanh(-3)$ cost the
 second is filed). The coefficient $+1$ is no sign and costs $0$, and a rational exponent of
 magnitude $1$ is a reciprocal, priced as division ($x^{-1}$ is the `Pow` head and $x$); every
 other coefficient or rational-exponent slot pays its literal cost; a numeric literal that is no number to the engine (beyond the
-cap, or not admissible in the float64 domain) lives as a token string and pays the same two-codeword
+cap, or not admissible in the float64 domain) lives as a token string and pays the same codeword
 rule parsed from its canonical print (`mu_numeric_str`, monotone in significand and
 scale within each codeword, with the astronomic knee at scale $2^{32}$ keeping the
 codomain inside `u64`); and the
@@ -1204,10 +1200,9 @@ token forms write the codeword. An exact codeword
 tie goes to the fraction — the structurally distinguished caller-dialect member,
 mirroring tier 2 of the sign-placement convention (§3); states carry no spelling, so
 the tie-break must be spelling-free, and either member realizes the same $\mu$. The
-clause is defensive: no exact tie exists in the reachable `i128` lattice [EMPIRICAL —
-exhaustive scan over all 3,563 denominators $2^a 5^b < 2^{127}$ at dense-plus-spread
-numerator samples; the closest observed gap is 3–4 milli-bits; numbers beyond 128 bits
-were not scanned].
+clause is defensive: no exact tie is known in the reachable `i128` lattice [EMPIRICAL — a
+scan over the denominators $2^a 5^b < 2^{127}$ at sampled numerators found none; numbers beyond
+128 bits were not scanned].
 
 - $\mu$ takes values in $\mathbb{N}$ [THEOREM — trivially].
 - `cmp_ex` is a strict total order on $T_{\mathrm{can}}$ [BY CONSTRUCTION — rank +
@@ -1319,12 +1314,7 @@ return_status=True)` names the caps that bound (the step cap, `max_passes`, and 
 `effort` budget, or the default call's allowance where its work reached a limit), and each binding
 of the step cap is also counted process-wide (`step_cap_binds`).
 
-**Equal-$\mu$ ties, measured** [EMPIRICAL, on the 128-bit engine — instrumented build over 50,800 simplify
-calls: the 400-expression mined corpus in the `strict` and `permissive` modes, plus 50,000 fuzz
-expressions biased toward coefficient/exponent cost shifts and i128-boundary literals].
-Tie **fires**: none occurred (0). Tie **rebuilds**: 169 calls (0.3%), every one on a
-fuzz input carrying overflow-magnitude literals, at most 4 per call, none from the
-mined corpus. Because literals pay their bits in $\mu$'s first component, equal-$\mu$
+**Equal-$\mu$ ties.** Because literals pay their bits in $\mu$'s first component, equal-$\mu$
 level sets are finite (L5) and every tie is decided by the sign key and `cmp_ex`; pure re-sorts — the
 observed benign tie class — preserve $\mu$ and descend the canonical order.
 
@@ -1334,20 +1324,22 @@ exhaustion merely returns an intermediate state). Cap- or budget-truncated outpu
 correct, just possibly non-minimal.
 
 **$\mu$-descent is not a token bound** [EMPIRICAL — the 400-expression canonical corpus
-(`simplipy.verify.default_corpus()`), artifact `acj-5-4-llm`, the default effort]. $\mu$
+(`simplipy.verify.default_corpus()`), artifact `acj-4-llm_0.15`, the default effort]. $\mu$
 prices description length, not serialization length, so the chain's $\mu$-non-increase (L3)
 implies nothing about the number of tokens emitted. Measured over the corpus, each mode in its
-own measure <!-- re-measure after the re-mine: this table -->:
+own measure:
 
 | mode | $\mu(\mathrm{simplify}(e)) \leq \mu(e)$ | strictly cheaper | longer, explicit dialect | of these, at an exact $\mu$ tie | longer, tagged dialect |
 |---|---|---|---|---|---|
-| `strict` | 400/400 | 138 | 73 | 54 | 34 |
-| `permissive` | 400/400 | 197 | 62 | 36 | 32 |
+| `strict` | 400/400 | 180 | 71 | 41 | 56 |
+| `permissive` | 400/400 | 177 | 71 | 40 | 58 |
 
 The longer outputs not at a tie are strictly $\mu$-cheaper yet longer: a cheaper literal or
 factoring can cost more tokens to spell. The tagged dialect writes the bag delimiters
 explicitly. No answer changes on a second call in any mode. The engine's carried guarantee is
-the $\mu$-non-increase, soundness and idempotence; no output-token bound is claimed in either
+the $\mu$-non-increase in the mode's own reading of the input (three known answers aside,
+[listed in the simplification guide](guides/simplify.md#known-exceptions)), soundness, and
+idempotence where a call reaches its fixpoint; no output-token bound is claimed in either
 serialization. (The user-facing statement of this is in
 [the simplification guide](guides/simplify.md).)
 
@@ -1359,9 +1351,7 @@ holds ($\mathrm{canon}(\mathrm{parse}(\mathrm{serialize}(t))) = t$, the `stable(
 assertion), `to_prefix` has a left inverse and is therefore injective — two states
 sharing a serialization would be mapped back to the same state by the left inverse.
 The identity is exercised per state in debug builds (the full suites run green under
-debug, so every state reached by the tests and the mini-mines satisfies it, and so does every
-state of srbf's ground truths and model predictions and of the 129,490 simplify inputs of
-flash-ansr's training-data generator, in every mode). It fails on the documented I3 residuals at literals that stay leaves. These
+debug, so every state reached by the tests and the mini-mines satisfies it). It fails on the documented I3 residuals at literals that stay leaves. These
 residuals scope the cache guarantee too.
 
 **Lemma L6 (conditional idempotence)** [THEOREM, conditional]. If a run reaches a pass
@@ -1412,18 +1402,10 @@ commutative-permutation and adjacency-collection property tests, plus the corpus
 permutation gate (0 violations / 400 canonical corpus expressions). The known residual class
 is the I3 residuals above. Re-bracketings of a product reach one representative: the parse
 builds a product once from all of its members and `mul()` decides its opposite classes from
-their exponent totals, a function of the multiset of members (§3). On 1,653 generated
-products over opposite sums, odd functions and odd roots, each in up to eleven spellings (four
-bracketings and the tagged bag for all; two division spellings, the inverse of a product, a
-chain of divisions and the tagged bag with `<div>` where the product has a divisor; a negation
-for 72), no product in `strict` and one in `permissive` reaches two answers (0.14.7:
-616 in `strict`, 687 in `permissive`), and in `strict` none changes on a second
-call at the same effort <!-- re-measure after the re-mine: the 1,653-product counts -->; on the
-route fuzz of 150 products none depends on the nesting in any mode, with the search off or at
-the default (0.14.7 with the search off: 87, 87 and 82). Where the certificate refuses to split an inverse over a product (a
+their exponent totals, a function of the multiset of members (§3). Where the certificate
+refuses to split an inverse over a product (a
 factor that vanishes on a region, such as `abs(x2) - x2`), `1/(a*b)` and `1/a*1/b` are different
-functions and keep different answers. (The scale gates held 0 idempotence and 0 permutation
-failures when last run, on the 128-bit engine.)
+functions and keep different answers.
 
 **Permissive mode.** `permissive` is the mode for canonicalizing a training corpus: it
 accepts rewrites that hold only up to sign or domain, lets every wildcard sort bind any
@@ -1451,7 +1433,7 @@ strictly lower state, so L2–T6 hold verbatim in permissive mode.
 |---|---|---|
 | terms: binary prefix trees | canonical bags (I1–I4) | redefinition required (done here, §2) |
 | cancellation procedure outside the TRS | $\mathrm{nf}$ (§3), much larger | same architectural role; L1 replaces the informal argument |
-| rule conditions: $\mathrm{Vars}(\rho) \subseteq \mathrm{Vars}(\ell)$, $|\rho| < |\ell|$, non-duplication | G6; G7; (non-duplication measured on the strict file of `acj-5-4-llm`: 138,640 of 138,651 rows, not required) | **the static proof device does not transfer** — $c$ is non-additive and fires renormalize (§5), so orientation is enforced per instance instead |
+| rule conditions: $\mathrm{Vars}(\rho) \subseteq \mathrm{Vars}(\ell)$, $|\rho| < |\ell|$, non-duplication | G6; G7; (non-duplication measured on the strict file of `acj-4-llm_0.15`: 3,962 of 3,963 rows, not required) | **the static proof device does not transfer** — $c$ is non-additive and fires renormalize (§5), so orientation is enforced per instance instead |
 | termination: length is a reduction order | T-wf/T6: the pair $(\mu, \mathrm{cmp\_ex})$ is a well-founded strict total order (no separate literal-size tier — literal content lives in $\mu$, §5) | **new proof, done here, unconditional** |
 | iteration cap $K = 5$ | `max_passes` | demoted to defense-in-depth: T6 guarantees the fixpoint in finitely many passes |
 | syntactic matching | AC sub-multiset matching with remainder | Peterson–Stickel extension rules; matching soundness is the matcher's contract |
@@ -1459,9 +1441,8 @@ strictly lower state, so L2–T6 hold verbatim in permissive mode.
 One research direction remains open, now about *completeness* rather than termination.
 The whole expression's price takes a step that rises at its node where the whole falls, and the
 search's composite step heals a refusal whose uphill intermediate pays for itself once settled
-(measured incidence of refusals before the composite step: 0 on the mined corpus, 1 in 50,000
-adversarial fuzz calls — that one now commits at the default effort and the two spellings of its
-function converge). What remains refusable: reassemblies whose payoff needs two such
+(the two-spelling convergence test's specimen now commits at the default effort, and the two
+spellings of its function converge). What remains refusable: reassemblies whose payoff needs two such
 intermediates in sequence, and true oscillators. An ordering under which every
 $\mathrm{nf}$ fold is non-increasing — e.g. a polynomial interpretation handling power
 distribution — would make even those acceptances unconditional and the exploration

@@ -213,19 +213,14 @@ Every difference is the serializer's (an answer can show more than one cause):
 
 - **F**, a fraction the state holds as one number, printed `p/q`: written it costs its division,
   canonical its value (`3/4`, 10.322 bits against 5.322; `x0^(3/2)`, 18.585 against 13.585);
-  1,655 and 1,820 infix prints, 1,653 and 1,817 prefix answers;
 - **N2**, a negation distributed over a sum: the printers write `-(x0 + x1)` as `-x0 - x1` (17
-  bits written, 16 canonical); 1,617 and 1,668 infix prints, 761 and 770 prefix answers;
+  bits written, 16 canonical);
 - a coefficient p/q printed `p*x/q`, its numbers written apart (`4*x0/3`, 16.322 against 14.322);
-  60 to 69 answers per mode and form;
 - **G**, in the prefix tokens a product of reciprocals written as the reciprocal of a product
-  (`inv * x0 x1`, 18 against 21); 1,108 and 1,114 prefix answers, and 1 and 38 infix prints;
+  (`inv * x0 x1`, 18 against 21);
 - **N1**, in the prefix tokens a sign on a product inside a product (`/ neg * x0 x1 x2`, 28 against
-  25; the infix print `-x0*x1/x2` agrees); 563 and 542 prefix answers;
-- **D**, an answer printed factored that `complexity` reads distributed; 2 to 91 answers per mode
-  and form.
-
-(Counts are `strict`, then `permissive`.)
+  25; the infix print `-x0*x1/x2` agrees);
+- **D**, an answer printed factored that `complexity` reads distributed.
 
 ## The search budget
 

@@ -382,11 +382,11 @@ before their verdicts are trusted.
 keeps strict's float64 promise everywhere but at its exceptional points, a range point (E1) or a
 rounding pole (E2), where strict promises nothing about float64's value
 ([the formal semantics](../formal.md)). The 0.15 monitor does not tell an arithmetic step or its
-exceptional points apart, and refuses the events there as it refuses any other: pred 51160's
-answer, which leaves float64's range past |x3| ~ 1.3e77 where its input stays finite, and pred
-40500's, whose pole a rounding zero moves, are refused. That is stricter than the formal
+exceptional points apart, and refuses the events there as it refuses any other: the answer to
+one of srbf's predictions, which leaves float64's range past |x3| ~ 1.3e77 where its input stays
+finite, and another's, whose pole a rounding zero moves, are refused. That is stricter than the formal
 semantics, never wider. The reading is coming soon. A pole moved across a domain edge is no rounding
-pole, and stays refused under the formal semantics too: pred 110340's input divides by `sqrt(D)`
+pole, and stays refused under the formal semantics too: a prediction whose input divides by `sqrt(D)`
 where float64 rounds `D` to 0 and the reals give it -2.3e-16, so the reals give the divisor no
 value; the input is -inf there, the answer's expanded `D` is 2.66e-15 and the answer finite, and
 the input's limit, -inf, decides.

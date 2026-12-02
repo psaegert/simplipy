@@ -1120,8 +1120,10 @@ model predictions.
   and `acsc` 8), and any other undeclared head is refused. `x0 + 0` costs 11 bits written (6
   canonical), `exp(1)` 8 (4), `x0 - x0/1 + 2` 23.585 (2.585); `x0*x1/(4*np.pi*x2*x3**2)` costs
   45.907 written and 47.907
-  canonical. On the census's canonical answers the two prices agree on 89.81% (`strict`) and
-  88.98% (`permissive`) of the infix prints and 87.66% and 87.09% of the prefix answers; every
+  canonical. On the canonical answers of srbf's 6,531 ground truths and a tenth of flash-ansr's
+  training inputs and of srbf's predictions (31,993 per mode) the two prices agree on 89.77%
+  (`strict`) and 88.97% (`permissive`) of the infix prints and 87.59% and 87.12% of the prefix
+  answers; every
   difference is the serializer's (a fraction held as one number and printed `p/q`, a distributed
   negation, a coefficient printed `p*x/q`, and in prefix a grouped reciprocal or a sign on a
   product inside a product).
