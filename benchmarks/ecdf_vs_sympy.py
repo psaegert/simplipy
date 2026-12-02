@@ -1680,8 +1680,8 @@ def _render_examples(examples, k=6, per_corpus=3):
         seen.add(lhs)
         wits = [wit]
         per[tag] = per.get(tag, 0) + 1
-        k = iter(range(1, len(lhs) + 1))
-        named_in = [f'C{next(k)}' if t == '<constant>' else t for t in lhs]
+        number = iter(range(1, len(lhs) + 1))
+        named_in = [f'C{next(number)}' if t == '<constant>' else t for t in lhs]
         named_out = list(info.get('named') or rhs)
         try:
             infix_in, infix_out = engine.to_infix(named_in), engine.to_infix(named_out)
