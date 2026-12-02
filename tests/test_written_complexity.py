@@ -97,7 +97,7 @@ class TestTheIdentificationsInfixForces:
         assert w('0.12345678901234568*x0') == 67625  # its double's shortest spelling
         assert w('6.674000000000001e-11') > w('6.674e-11')
         assert w('2.5') == w('2.50')  # the literal code is the value's: no digit is free or dear
-        # a fraction costs its division, a decimal its value (owner, 2026-11-27; see TestTheDecisions)
+        # a fraction costs its division, a decimal its value (see TestTheDecisions)
         assert w('5/2') == w('2.5') + 5000
 
     def test_named_constants_and_symbols(self, engine: SimpliPyEngine) -> None:
@@ -134,8 +134,8 @@ class TestTheVocabulary:
                                         ['Max', 'x0', 'x1'], ['+', 'x0', 'Abs', 'x1']])
     def test_a_prefix_alias_token_is_refused_as_complexity_refuses_it(
             self, engine: SimpliPyEngine, tokens: list) -> None:
-        """W-5 (pre-audit review): written_complexity priced prefix alias tokens that every other
-        prefix entry refuses; a prefix token list names the operators themselves."""
+        """written_complexity refuses prefix alias tokens, as every other prefix entry does; a
+        prefix token list names the operators themselves."""
         with pytest.raises(ValueError):
             engine.complexity(tokens)
         with pytest.raises(ValueError, match='is an alias of'):
@@ -151,9 +151,9 @@ class TestTheVocabulary:
 
 
 class TestTheDecisions:
-    """The overseer's decisions (2026-11-27): where infix notation leaves a choice, the reading is
-    the one complexity()'s code book prices. Each row: the expression, its written price, and the
-    price it had before the decision (milli-bits)."""
+    """Where infix notation leaves a choice, the reading is the one complexity()'s code book
+    prices. Each row: the expression, its written price, and the price it had under the other
+    reading (milli-bits)."""
 
     @pytest.mark.parametrize('expression, price, before', [
         # M1: `-1/y` is the SIGN of the reciprocal, -(1/y), not (-1)/y: a numerator -1 is a sign
@@ -182,10 +182,10 @@ class TestTheDecisions:
         assert w(['-', 'x0', 'float("-inf")']) == 18000  # x0 - (-inf): a sign on the symbol
         assert w('-1*x0') == 12000  # a factor -1 is a literal: M1 reads only a numerator
 
-    # The owner's ruling (2026-11-27): "As written, fractions should cost their division, and
-    # numbers their value." A quotient of numbers `p/q` is `p` and the literal `1/q`, as any number
-    # divided by a number; `1/q` and `-1/q` stay the literal 1/q and -1/q (the reciprocal's 1 is
-    # the notation's), and a decimal costs its value. (expression, written price in milli-bits)
+    # As written, a fraction costs its division and a number its value. A quotient of numbers `p/q`
+    # is `p` and the literal `1/q`, as any number divided by a number; `1/q` and `-1/q` stay the
+    # literal 1/q and -1/q (the reciprocal's 1 is the notation's), and a decimal costs its value.
+    # (expression, written price in milli-bits)
     @pytest.mark.parametrize('expression, price', [
         ('3/4', 10322), ('-3/4', 11322), ('3/-4', 11322), ('5/2', 10170), ('6/4', 11129),
         ('3.0/4', 10322), ('x0**(3/2)', 18585), ('x0**(-3/2)', 19585), ('x0/x1**(3/2)', 30585),
@@ -203,21 +203,21 @@ class TestTheDecisions:
         assert w('3/4') == w('0.75') + 5000  # the division, against the value
         assert w('x0**(3/2)') == w('x0**1.5') + 5000
 
-    # One writing, one price, in every spelling (pre-audit review W-1..W-4): (prefix tokens, the
-    # price, the spelling it equals)
+    # One writing, one price, in every spelling: (prefix tokens, the price, the spelling it
+    # equals)
     @pytest.mark.parametrize('tokens, price, other', [
-        # W-1: a one-token fraction costs its division (it cost its value, 5.322), also in the
-        # exponent merge
+        # a one-token fraction costs its division (not its value, 5.322), also in the exponent
+        # merge
         (['3/4'], 10322, ['/', '3', '4']), (['(-3/4)'], 11322, ['/', '-3', '4']),
         (['/', 'x0', 'pow', 'x1', '3/2'], 30585, 'x0/x1**(3/2)'),
         (['1/4'], 4322, '1/4'), (['-1/4'], 5322, '-1/4'),
-        # W-2: neg(c) is one number as a divisor, a merged exponent and a 1/q part
+        # neg(c) is one number as a divisor, a merged exponent and a 1/q part
         (['/', 'x0', 'neg', '3'], 14000, ['/', 'x0', '-3']),
         (['/', 'x0', 'pow', 'x1', 'neg', '2'], 20585, ['/', 'x0', 'pow', 'x1', '-2']),
         (['/', '1', 'neg', '3'], 5000, ['/', '1', '-3']),
-        # W-3: -1/-3 writes two minus signs (it was priced as 1/3)
+        # -1/-3 writes two minus signs (not priced as 1/3)
         (['/', '-1', '-3'], 6000, '-1/-3'),
-        # W-4: x/y**0 writes no sign
+        # x/y**0 writes no sign
         (['/', 'x0', 'pow', 'x1', '0'], 20000, ['*', 'x0', 'pow', 'x1', '0']),
     ])
     def test_one_writing_one_price(self, engine: SimpliPyEngine, tokens: list, price: int,
@@ -237,7 +237,7 @@ class TestTheProperty:
         'x0*exp(-x1/x2)', '(x0 + x1)**2', 'x0**(1/3)', '1/x0**(1/2)', 'x1/0.225147640565301',
         'x0**2 + x1**2 + 2*x0*x1', 'x0*(x1 + 1)**2', 'x0*x1/4/np.pi/x2/x3**2', 'x0/2/x1',
         'x0*abs(1/x1)', 'rootn(x0, 2)', 'x0 + x2 - x1', 'log(abs(x0))', 'atan(1/x0)', '1/tan(x0)',
-        # the decisions M1, S1, K, L
+        # the readings M1, S1, K, L (TestTheDecisions)
         '-1/x0', '-1/x0/x1', '-1/3', '-x0/x1', '-inf', 'x0/x1**x2', 'x0/exp(x1)**x2', 'max(x0, x1, x2)',
         'min(x0, x1, x2, x3)',
     ])
@@ -247,7 +247,7 @@ class TestTheProperty:
         assert engine.written_complexity(canonical) == engine.complexity(canonical, mode=mode)
 
     # A canonical fraction is printed `p/q` and held as the one number p/q: written, it costs its
-    # division; canonical, its value (owner, 2026-11-27). (expression, written price of its
+    # division; canonical, its value. (expression, written price of its
     # canonical print, complexity) in milli-bits.
     @pytest.mark.parametrize('expression, written, canonical', [
         ('3/4', 10322, 5322), ('-3/4', 11322, 6322), ('x0**(3/2)', 18585, 13585),

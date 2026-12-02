@@ -16,7 +16,7 @@ the unified measure and gets DELETED when the measure ships):
    fold's (whose ``sin(np.pi) = 1.2246e-16`` wart this licence retires). Ground
    compounds with +-inf/nan literals never folded to begin with (the evaluator is
    finite-only), so absorption behavior is untouched.
-2. CONST-ABSORPTION LICENCE (as AMENDED by contract 10.11): a
+2. CONST-ABSORPTION LICENCE (as AMENDED): a
    special absorbs into an EXISTING ``<constant>`` through the bijective bag sites
    exactly like every other finite ground -- ``C*pi -> C``, ``C+e -> C`` (the same
    ``C + g -> C'`` reparametrization the const-shift absorption ships for ``cosh(1)``). A
@@ -70,7 +70,7 @@ class TestGroundFoldLicence:
     """Special-bearing ground compounds stay symbolic; special-free folding is untouched."""
 
     def test_rational_times_special_stays(self, eng):
-        # The ratified table rows "integer x special" and "rational x special": the
+        # The table rows "integer x special" and "rational x special": the
         # coefficient PRESERVES the symbol.
         check(eng, ['*', '2', 'np.pi'], ['<mul>', '2', 'np.pi', '</mul>'])
         # The 1/2 coefficient takes its argmin spelling (the `<div>` side); what this
@@ -97,10 +97,10 @@ class TestGroundFoldLicence:
         check(eng, ['pow', '2', 'np.e'], ['pow', '2', 'np.e'])
 
     def test_special_op_special_stays(self, eng):
-        # special o special stays symbolic: pi*e, pi+e, e^pi (the ratified headline;
+        # special o special stays symbolic: pi*e, pi+e, e^pi (the headline;
         # exp(pi*x) > pow(23.14..., x) is the same refusal one wildcard away). e^pi
         # canonically respells through the EXACT identity pow(e, t) == exp(t) -- the
-        # owner-preferred exp spelling -- and then stays: no materialization.
+        # preferred exp spelling -- and then stays: no materialization.
         check(eng, ['*', 'np.pi', 'np.e'], ['<mul>', 'np.pi', 'np.e', '</mul>'])
         check(eng, ['+', 'np.pi', 'np.e'], ['<add>', 'np.pi', 'np.e', '</add>'])
         check(eng, ['pow', 'np.e', 'np.pi'], ['exp', 'np.pi'])
@@ -125,9 +125,8 @@ class TestGroundFoldLicence:
     def test_special_free_folding_unchanged(self, eng):
         check(eng, ['+', '2', '3'], ['5'])
         check(eng, ['cos', '0'], ['1'])
-        # STAGE 2 (the flip this pin predicted): under the mu-governed fold a
-        # transcendental ROUNDING never descends, so sin(-1) stays symbolic exactly as
-        # the owner ruled ("sin(-1) should stay as is. It makes sense under the MDL").
+        # Under the mu-governed fold a transcendental ROUNDING never descends, so
+        # sin(-1) stays symbolic: its rounding is no shorter description.
         check(eng, ['sin', 'neg', '1'], ['sin', '-1'])
 
     def test_inf_nan_rows(self, eng):
@@ -206,7 +205,7 @@ class TestExactCollapsesMint:
         assert (('sin', 'np.pi'), ('0',)) not in permissive, sorted(permissive)
 
     def test_mined_engine_serves_the_collapse(self, mined):
-        # The owner's ask, end to end: cos(pi) simplifies to -1 (via the mined rule).
+        # End to end: cos(pi) simplifies to -1 (via the mined rule).
         assert mined.simplify(['cos', 'np.pi']) == ['-1']
         assert mined.simplify(['log', 'np.e']) == ['1']
         # `sin(np.pi)`: float64 computes 1.2246467991473532e-16, a finite value as 0 is, so

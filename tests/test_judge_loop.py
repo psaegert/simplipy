@@ -586,7 +586,7 @@ def test_the_rounds_cap_is_per_source(acj, monkeypatch) -> None:
 
 
 def test_the_final_gate_checks_what_ships_and_drops_nothing(tmp_path, monkeypatch) -> None:
-    """Every policy refuses a pick where the mine first considers it (4.8 "When"), so the final
+    """Every policy refuses a pick where the mine first considers it, so the final
     gate only checks: once per mode, last, on the set that ships, which it leaves as it is."""
     events = []
     real_gate, real_prune = RuleMiner._final_gate, SimpliPyEngine.prune_covered_rules
@@ -794,7 +794,8 @@ def test_a_finished_file_is_reused_only_by_its_own_mine(tmp_path) -> None:
 
 
 def test_what_the_engine_does_itself_is_refused_where_the_mine_first_considers_it() -> None:
-    """4.8: the per-length loop refuses a pick that does not fire on its own instance (the mode's
+    """What the engine does itself: the per-length loop refuses a pick that does not fire on its
+    own instance (the mode's
     own simplification takes it first) and a ground pick the rule-less engine already takes to
     its right side; the final gate checks both and drops nothing."""
     from conftest import acj_config_path
@@ -815,7 +816,7 @@ def test_what_the_engine_does_itself_is_refused_where_the_mine_first_considers_i
 
 def test_every_policy_refuses_where_the_mine_first_considers_a_pick() -> None:
     """The per-length loop asks `verify.licensed`, not the judge's tier alone: a pick a named
-    policy refuses is refused there, never dropped by the final gate (4.8 "When"). The tier of
+    policy refuses is refused there, never dropped by the final gate. The tier of
     each is `core` here, so only the policy can refuse it."""
     import os
     from simplipy.verify import policy_refusals

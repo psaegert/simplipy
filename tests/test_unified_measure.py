@@ -1,9 +1,9 @@
 """The unified simplicity measure, pinned as behavior.
 
-Written red-first, before the measure landed: these tests pin the ratified measure --
+Written red-first, before the measure landed: these tests pin the measure --
 its worked examples, the mu-governed fold, and the termination probe.
 
-The measure, as ratified (costs in 1/8 units, exact u64):
+The measure, as specified (costs in 1/8 units, exact u64):
 
   structural node (bag / Pow / Fun head)   8   (SUPERSEDED, see below)
   variable leaf, special (pi, e), inf/nan  8   (SUPERSEDED, see below)
@@ -15,7 +15,7 @@ The measure, as ratified (costs in 1/8 units, exact u64):
   <constant>                               c_free = 1133  (DERIVED; 67 bits under mu', below)
 
 The literal formula is the unique reading consistent with ALL worked examples in the
-ratified doc: cost(2) = 2 (mu(2x) = 18), cost(5/2) = 4 (mu(2.5*pi) = 20),
+measure's design doc: cost(2) = 2 (mu(2x) = 18), cost(5/2) = 4 (mu(2.5*pi) = 20),
 52-bit dyadic ~ 105, alphabet ints <= 8 cost <= 4 (the collection constraint), and
 mu(0) = mu(1) = 2. The implicit denominator 1 is free; sign is free (|p|).
 
@@ -175,7 +175,7 @@ class TestMuValues:
         assert c(eng, ['0']) == mu_lit(0) == 2 * MILLI
         assert c(eng, ['1']) == mu_lit(1) == 2 * MILLI
         # THE SIGN ON +-1 BECOMES VISIBLE at the one-bit floor, and that is the
-        # ratified doctrine finally applying everywhere: "without it mu(2) == mu(-2), and
+        # measure's doctrine finally applying everywhere: "without it mu(2) == mu(-2), and
         # the measure could not tell a number from its negation, which a description
         # length may not do." The two-bit clamp was swallowing exactly that bit at +-1.
         # Operationally inert -- a magnitude-1 COEFFICIENT is a bare sign and free, so
@@ -205,7 +205,7 @@ class TestMuValues:
         assert sym < mat
 
     def test_t2_exp_pi_x_over_pow(self, eng):
-        # The owner's original preference is the measure's theorem: 32 < ~121.
+        # The preferred spelling, exp(pi*x0), is the measure's theorem: 32 < ~121.
         assert c(eng, ['exp', '*', 'np.pi', 'x0']) == (
             MU_FUN_ELEMENTARY + MU_MUL + MU_PI + MU_LEAF)
         assert c(eng, ['exp', '*', 'np.pi', 'x0']) < c(
@@ -381,7 +381,7 @@ class TestMuGovernedFold:
         assert 'np.e' in out
 
     def test_policy_keeps_beating_mu_where_ratified(self, eng):
-        # Contract 10.11 RETIRED the one bag-site policy that beat the
+        # The amended const-absorption licence RETIRED the one bag-site policy that beat the
         # measure: C*pi -> C now follows mu's gradient like every ground absorption.
         assert eng.simplify(['*', '<constant>', 'np.pi']) == ['<constant>']
         # pi^C follows it too, as 2^C does: every positive base gives the same family of values.

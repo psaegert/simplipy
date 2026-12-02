@@ -60,9 +60,9 @@ class TestF64FoldReadsTheNearestDouble:
     @pytest.mark.parametrize('fn', ['log', 'sin', 'atan'])
     def test_every_fold_reads_float64s_double_of_the_part(self, bare, fn, p, q) -> None:
         # `fn(p/q)` spelled with a quotient of two literals is one fully numeric part, valued
-        # whole: float64's double of it in the written order (ruling 24's text, R3), the
-        # function of float(p)/float(q), as the deployed evaluator computes it. (Until the fix
-        # round the fold read the correctly rounded p/q, which the deployed evaluator does not.)
+        # whole: float64's double of it in the written order, the function of float(p)/float(q),
+        # as the deployed evaluator computes it, not of the correctly rounded p/q, which the
+        # deployed evaluator does not compute.
         tokens = [fn, '/', str(p), str(q)]
         (folded,) = bare.simplify(tokens, mode=Mode.strict)
         assert float(folded) == getattr(math, fn)(float(p) / float(q))
@@ -128,10 +128,10 @@ class TestFractionLeaves:
         assert '0.11772142117486133' not in got, got
 
 
-# R3 (a), ruling 24's text: every number strict builds outside the ground evaluator (a group spread, like terms
+# Strict's numbers: every number strict builds outside the ground evaluator (a group spread, like terms
 # collected, a coefficient or constant term combined, a quotient or a reciprocal placed, a power distributed) is
 # float64's value of the operation that builds it on its operands' doubles, or the operation's exact value where that
-# is no dearer; never the exact value's nearest double where float64's value is another (FX-54's reading, retired).
+# is no dearer; never the exact value's nearest double where float64's value is another.
 
 
 class _Lit:
@@ -335,7 +335,7 @@ def _r3_violations(engine, path, template, parts, rng):
 
 
 class TestStrictBuildsEveryNumberAtFloat64sValue:
-    """R3 (a) (ruling 24's text) on every path strict builds a number outside the ground evaluator, both ways: input
+    """Strict's numbers on every path strict builds a number outside the ground evaluator, both ways: input
     parts to the answer's numbers and the answer's own numeric parts to the input's."""
 
     @pytest.mark.parametrize('path, template, parts', _R3_PATHS, ids=[p[0] for p in _R3_PATHS])
@@ -345,7 +345,7 @@ class TestStrictBuildsEveryNumberAtFloat64sValue:
         assert not problems, '\n'.join(problems[:10])
 
     @pytest.mark.parametrize('expression, answer, never', [
-        # the witness of the signs stream (pred 45570's third coefficient): float64's product, not the exact
+        # a witness: float64's product, not the exact
         # product's nearest double 4.068063675227544, on the spread path as on the others
         ('0.9998480063522432*(x1 + 4.068682089059823)', None, '4.068063675227544'),
         ('x1*0.9998480063522432*4.068682089059823', ['*', '4.0680636752275445', 'x1'], '4.068063675227544'),
@@ -353,7 +353,7 @@ class TestStrictBuildsEveryNumberAtFloat64sValue:
         # the exact value where it is cheaper: float64's 0.1*0.2 is 0.020000000000000004, 3*0.1 0.30000000000000004
         ('0.1*0.2 + x1', ['+', 'x1', '0.02'], '0.020000000000000004'),
         ('3*(x1 + 0.1)', None, '0.30000000000000004'),
-        # at equal price, the real value (ruling 24): float64's 2.6270042399318903 prices the same
+        # at equal price, the real value: float64's 2.6270042399318903 prices the same
         ('0.6161904304948905*x1 + 2.010813809437*x1', ['*', '2.6270042399318905', 'x1'], '2.6270042399318903'),
     ])
     def test_the_witness_rows(self, bare, expression, answer, never) -> None:

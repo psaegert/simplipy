@@ -1,9 +1,10 @@
-"""Strict (`f64`) holds a rule with variables where float64's two sides agree (F6), or where the reals
-hold the rule at every point where they give both sides a value and float64's two sides agree in
-kind -- both finite -- there, and as F6 asks at every other point. The second admits the
+"""Strict (`f64`) holds a rule with variables where float64's two sides agree (both undefined,
+the same infinity, or within 8 units in the last place, the two zeros one value), or where the
+reals hold the rule at every point where they give both sides a value and float64's two sides
+agree in kind -- both finite -- there, and agree so at every other point. The second admits the
 identities float64 only rounds, however far a jump or a pole magnifies the rounding; it admits
 nothing false in the reals, and no difference where the reals have no value to round. Where the
-reals give one side no value, float64 decides by F6 alone. The judge decides it in one place
+reals give one side no value, float64's agreement alone decides. The judge decides it in one place
 (`_contract.strict_reading`, `kind_holds`), which every reader of the verdict reads."""
 import pytest
 
@@ -20,8 +21,8 @@ ADMITTED = [
     ('sinh asinh x0', 'x0'),
 ]
 
-#: True in the reals wherever they give both sides a value, and float64 agrees by F6 at every point
-#: where they give one side none.
+#: True in the reals wherever they give both sides a value, and float64's two sides agree at every
+#: point where they give one side none.
 ADMITTED_POINTWISE = [
     # at t = -inf (`t = log(floor(x))` on [0, 1)) the left side has no real value (1/0) and the
     # right side is +inf; float64 gives +inf on both sides
@@ -40,7 +41,8 @@ REFUSED = [
     # false in the reals
     ('sin + x0 1', 'sin x0'),
     ('- pow + x0 1 2 pow x0 2', '* 2 x0'),
-    # 1 against -1 on x0 > 0, where the reals give neither side a value (1/0): F6 there
+    # 1 against -1 on x0 > 0, where the reals give neither side a value (1/0): float64's agreement
+    # decides there
     ('tanh / 1 - abs x0 x0', 'tanh neg / 1 - x0 abs x0'),
 ]
 
@@ -54,7 +56,7 @@ FALSE_PAST_THE_LADDER = [
 ]
 
 
-#: False in the reals only past the grid's widest point, |x| = 1e4 (FX-74): the slots' magnitude
+#: False in the reals only past the grid's widest point, |x| = 1e4: the slots' magnitude
 #: ladder, which the reals read as they read the grid, refutes them, in both modes.
 FALSE_PAST_THE_GRID = [
     ('min 10 log ?0', 'log ?0'),            # past e^10 = 22,026: 10 against 11.5 at 1e5
@@ -65,7 +67,8 @@ FALSE_PAST_THE_GRID = [
 
 #: False in the reals at a point where an operation leaves float64's range and no rung of the
 #: precision ladder reads the true values: read at float resolution, or, where one side alone left
-#: the range, by F6's letter, that side's true value against the other side's double.
+#: the range, by the range standard's letter, that side's true value against the other side's
+#: double.
 FALSE_AT_AN_UNREAD_RANGE_EVENT = [
     # -9.9 against -8 at x0 = -1e4, where exp underflows: the true values, at float resolution
     ('min -8 asinh ?0', 'min (-8) exp ?0'),

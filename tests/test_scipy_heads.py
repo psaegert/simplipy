@@ -210,7 +210,8 @@ def test_the_judge_decides_rules_over_them() -> None:
     # x = +-0 alone for a variable, on a region for a slot that matches any subexpression
     r = j('besseli 3 neg _0'.split(), 'neg besseli 3 _0'.split())
     assert r['verdict'] == 'CERTIFIED' and r['tier'] == 'permissive', r
-    # true over the reals, not within F6 in float64, and its two sides finite at every point:
+    # true over the reals, not within 8 units in the last place in float64, and its two sides
+    # finite at every point:
     # strict holds it by its second reading
     r = j('erfc neg _0'.split(), '- 2 erfc _0'.split())
     assert r['verdict'] == 'CERTIFIED' and r['tier'] == 'core', r

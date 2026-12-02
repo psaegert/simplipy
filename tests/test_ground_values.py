@@ -116,11 +116,11 @@ def test_a_number_is_written_as_the_cheapest_value_its_mode_admits(engine, expr,
 
 def test_f64_rounds_a_product_of_literals_once(engine) -> None:
     # A coefficient strict builds from three numbers is the correctly rounded value of the one
-    # operation on their doubles (R3 (a)). The three reciprocals are factors `1/c`, which strict
+    # operation on their doubles. The three reciprocals are factors `1/c`, which strict
     # spells as divisors: the operation divides by the three divisors' doubles, exactly and rounded
     # once, 9.10197825916707e16, written as its shortest spelling. The product of the reciprocals'
     # nearest doubles rounded once, 9.101978259167069e16, reads each reciprocal at the exact
-    # value's nearest double, FX-54's reading.
+    # value's nearest double.
     from fractions import Fraction
     divisors = [float(Fraction(m)) for m in ('89875517873681764', '8.854e-12', '1.380649e-23')]
     once = float(1 / (Fraction(divisors[0]) * Fraction(divisors[1]) * Fraction(divisors[2])))

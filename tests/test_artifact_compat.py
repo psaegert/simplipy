@@ -68,7 +68,7 @@ class TestConfigGate:
             SimpliPyEngine.from_config(ACJ_CONFIG)
 
     def test_a_rule_file_mined_before_0_15_refuses_for_its_version_before_a_real_set(self, tmp_path):
-        """D1 (pre-audit review): a 0.14 config naming the retired real mode's set (acj-5-4-llm,
+        """A 0.14 config naming the retired real mode's set (acj-5-4-llm,
         the old DEFAULT_ENGINE, does) was refused with the real mode's message, which asks for a
         mode a `load` call cannot pick; its files' version is checked first now, and that refusal
         names the version and what to load instead."""
@@ -203,7 +203,7 @@ class TestDeliberateBoundaries:
 
 
 class TestD12CleanCut:
-    """The clean-cut rulings: `pow1`/`pow_1` join
+    """The clean cut: `pow1`/`pow_1` join
     RETIRED_OPERATOR_TOKENS (a config declaring them was accepted while the parser
     unconditionally rewrote their tokens away -- one engine, two answers for one
     expression); the `inverse` spec key is no longer REQUIRED (nothing reads it --

@@ -123,8 +123,8 @@ class TestMaskOnce:
     def test_a_second_pass_invents_a_degree_of_freedom(self, engine: SimpliPyEngine) -> None:
         # The `neg` is STRUCTURE. Collect re-builds the product, where the negation becomes an
         # explicit `-1` coefficient -- structure wearing a literal's clothes. A second pass
-        # abstracts it into a free constant the original never had. (srbf ground truth 957;
-        # 59 of srbf's 6,531 ground truths invent one so.)
+        # abstracts it into a free constant the original never had. (59 of srbf's 6,531 ground
+        # truths invent one so.)
         expr = ["neg", "<mul>", "x1", "cos", "<add>", "rootn", "x1", "2", "<sub>", "7.68787",
                 "</add>", "</mul>"]
         once = masking.mask(expr, engine, masking.mask_fittable)
@@ -216,14 +216,13 @@ class TestSpecialConstantsAreSites:
 
     def test_keep_specials_is_one_policy_line(self, engine: SimpliPyEngine) -> None:
         # MECHANISM test, NOT a recommended policy. The policy sees the value string, so
-        # keeping specials needs no toolkit change -- but keeping
-        # a symbolic constant beside a MASKED coefficient is pointless, because
-        # `<constant> * np.pi` just fits an arbitrary float and an arbitrary float times
-        # pi is an arbitrary float. Contract 10.11 promoted that ruling into
-        # the CANON: the engine itself absorbs a special beside a fitted mask (Mul-scale
-        # bijection), so a policy-kept special adjacent to a `<constant>` no longer
-        # survives canonicalization -- keeping a special is meaningful only where no
-        # mask lands beside it, pinned below on `sin(pi*x0)`.
+        # keeping specials needs no toolkit change -- but keeping a symbolic constant beside
+        # a MASKED coefficient is pointless, because `<constant> * np.pi` just fits an
+        # arbitrary float and an arbitrary float times pi is an arbitrary float. The CANON
+        # goes further: the engine itself absorbs a special beside a fitted mask (Mul-scale
+        # bijection), so a policy-kept special adjacent to a `<constant>` no longer survives
+        # canonicalization -- keeping a special is meaningful only where no mask lands
+        # beside it, pinned below on `sin(pi*x0)`.
         # See `test_symbolic_constant_folds_into_the_free_constant`.
         def mask_all_keep_specials(value: str, role: masking.Role):
             return None if value in ("np.pi", "np.e") else "<constant>"
@@ -243,7 +242,7 @@ class TestSpecialConstantsAreSites:
 
 
 class TestEngineMaskFrontDoor:
-    """``engine.mask(expr, policy='all')`` -- the owner-approved front door over
+    """``engine.mask(expr, policy='all')`` -- the front door over
     this module: pure delegation, str->str / list->list symmetry,
     the three shipped policies by name or any callable policy."""
 

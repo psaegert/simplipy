@@ -140,12 +140,12 @@ operators:
 
 rules: "./rules.json"
 
-# The artifact-generation pin (simplipy.compat, owner ruling 2026-08-03):
+# The artifact-generation pin (simplipy.compat):
 # generation 2 = the AC engine's clean 23-operator vocabulary, simplipy >= 0.12.
 engine_generation: 2
 rules_corpus: "./rules_corpus.json"
 
-# DEFINED FUNCTIONS (ruling 40): supported, never mined. Each is a definition over the operators
+# DEFINED FUNCTIONS: supported, never mined. Each is a definition over the operators
 # above, its arguments written _0, _1, ...: the readers and the conversions keep the head as
 # written; simplify, complexity, prettify, mask and every evaluation read the definition.
 defined_functions:

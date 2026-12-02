@@ -1,9 +1,9 @@
 """Named constants: ``<constant_NAME>``, NAME alphanumeric, is one unknown finite real per name;
 distinct names are independent, and ``<constant>`` stays an anonymous constant per occurrence.
 
-* A name's uses are counted on the answer, after simplification (ruling 37 as reworded on
-  2026-11-27), in both modes: while they survive in more than one part, the name is read as a
-  variable and nothing is absorbed into it or folded with it.
+* A name's uses are counted on the answer, after simplification, in both modes: while they
+  survive in more than one part, the name is read as a variable and nothing is absorbed into it or
+  folded with it.
 * A name whose remaining uses all lie in one absorbable part is used once: exactly a
   ``<constant>``, absorbed with the numbers beside it and keeping its name (the answer holds for
   some value of the name, not necessarily the input's); where fitted constants become one, the
@@ -78,11 +78,10 @@ class TestNameUsedMoreThanOnce:
 
 
 class TestUsesAreCountedOnTheAnswer:
-    """Ruling 37 as reworded (owner, 2026-11-27; canon-11 of the pre-audit review): a name's uses
-    are counted on the answer, after simplification, not on the input. Uses that cancel or divide
-    out leave a name used once, which is absorbed with the numbers beside it and keeps its name,
-    but not its value; uses that survive in two parts keep the tie, and nothing is absorbed into
-    the name. Measured on 3a6ed3a, both modes."""
+    """A name's uses are counted on the answer, after simplification, not on the input. Uses that
+    cancel or divide out leave a name used once, which is absorbed with the numbers beside it and
+    keeps its name, but not its value; uses that survive in two parts keep the tie, and nothing is
+    absorbed into the name. Measured on 3a6ed3a, both modes."""
 
     @pytest.mark.parametrize('mode', MODES)
     @pytest.mark.parametrize('expression, answer', [

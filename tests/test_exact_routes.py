@@ -119,7 +119,7 @@ def test_a_left_side_one_literal_over_its_whole_domain_is_proved() -> None:
 ])
 def test_every_verdict_says_what_it_rests_on(lhs: str, rhs: str, f64: str,
                                              permissive: str) -> None:
-    """The basis of a verdict per mode (the specification's 3.4): proved by an exact route,
+    """The basis of a verdict per mode: proved by an exact route,
     held on the judge's points alone (evidence), or refused."""
     assert judged(lhs, rhs)['basis'] == {'strict': f64, 'permissive': permissive}
 

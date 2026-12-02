@@ -327,7 +327,7 @@ class TestEndToEndMineGate:
         # LHS family that actually reaches the checker.
         wc = ("?0", "_0", "!0", "$0")
         for lhs, rhs in engine.simplification_rules:
-            # STAGE 2 carve-out: GROUND sources (no wildcard) are pointwise states --
+            # Carve-out: GROUND sources (no wildcard) are pointwise states --
             # `asin cosh 1 -> nan` is an exact hiprec-certified nan collapse of a
             # state the mu-governed fold no longer materializes (cosh(1) stays
             # symbolic), not the vacuous equal_nan wildcard family this gate exists
@@ -448,7 +448,7 @@ class TestExtensionMeasureGate:
         arity = {name: spec["arity"] for name, spec in _ROOTN_OPERATORS.items()}
         wc = ("?0", "_0", "!0", "$0")
         for lhs, rhs in rules:
-            # STAGE 2 carve-out: a GROUND source (no wildcard) has no domain to
+            # Carve-out: a GROUND source (no wildcard) has no domain to
             # extend -- `rootn 0 cosh (-1) -> nan` is a pointwise-exact collapse of a
             # state the mu-governed fold no longer materializes. The positive-measure
             # domain-extension hazard this gate guards against needs a wildcard.
@@ -873,7 +873,7 @@ class TestSymbolicGateFatalBuckets:
         assert verify_rule(["+", "x0", "0"], ["x0"])["verdict"] == "CERTIFIED"
 
     def test_mine_refuses_what_the_judge_cannot_evaluate(self, tmp_path, monkeypatch) -> None:
-        """The plan's acceptance: mining a config with an operator the judge cannot
+        """Acceptance: mining a config with an operator the judge cannot
         evaluate refuses the rule instead of shipping it, and the sidecar carries the
         full bucket census alongside killed/kept. The withdrawn operator is `exp`: the
         unpatched fixture mine mints one exp-bearing rule (inv exp ?0 -> exp neg ?0) and no
@@ -1028,7 +1028,7 @@ class TestSpecialPointCertification:
         """exp(log(x^3)) = x^3 only on x > 0. The raw fitted exponent
         (2.9999999999999996) is NaN on x < 0 and blinds the interval domain gate; the
         SNAPPED witness 3.0 is total on R -- a positive-measure domain extension
-        (a 37-rule family in (4,3) mining runs before this phase). The domain-PRESERVING
+        (a 37-rule family in (4,3) mining runs without this check). The domain-PRESERVING
         non-integer witness exp(log(x)/3) = x^(1/3) must keep certifying -- and, the
         source being const-free, its slot resolves to the literal f64 of 1/3 (the
         Const-count invariant)."""
@@ -1049,7 +1049,8 @@ class TestSpecialPointCertification:
         pow(sin x, inf) = 1 at x = pi/2 (f64 sin(pi/2) is EXACTLY 1.0), of one kind with 0,
         where the reals' left side is 0 (sin of pi/2's double is below 1);
         pow(cos c, inf) = 1 at the special source constant c = 0, where the reals give the left
-        side no value (pow(1, inf)), so f64 owes F6 there and refuses 1 against 0;
+        side no value (pow(1, inf)), so f64 owes float64's agreement there and refuses 1
+        against 0;
         atanh(tanh(tan x)) diverges from tan x by ~3e-7 at x = +-1.5 in deployed f64
         (a live (4,3) family), which f64 refuses and permissive, whose values are the reals'
         (atanh(tanh(y)) is y), certifies: the battery checks float64's divergence in f64
@@ -1057,7 +1058,7 @@ class TestSpecialPointCertification:
         must keep certifying (the battery box never reaches its saturation zone)."""
         x_flat, n = dev_x1
         # f64 holds the first by strict's second reading at its battery points and refuses the
-        # second; permissive excuses a disagreement at an isolated point (P3), and the reals give
+        # second; permissive excuses a disagreement at an isolated point, and the reals give
         # pow(1, inf) no value
         assert dev._core.find_rule(
             ['pow', 'sin', 'x0', 'float("inf")'], 4, 1, [['0']], ['x0'], x_flat, n,
@@ -1309,7 +1310,7 @@ class TestProposalTargetAllowance:
     (The acj-4-3-llm batch's distribute family died at the VOCABULARY gate -- x2 with
     ``dummy_variables: 2`` -- not at any target-length bound; see the census replay,
     the proposal census replay. Unlocking it there is a dummy-universe question,
-    outside this ruling.)"""
+    outside this allowance.)"""
 
     @staticmethod
     def _mine(directory, proposals, operators=_OPERATORS, dummy_variables=1,
@@ -1631,7 +1632,7 @@ class TestMeasureFingerprintAtLoad:
 class TestMissed003SingleFlightPreservesRules:
     """`find_rules` cleared the ruleset BEFORE acquiring the single-flight
     lock, so a call REJECTED by single-flight had already destroyed the caller's rules
-    (measured in the audit: 6,671 -> RuntimeError -> 0, with `simplify` silently
+    (measured: 6,671 -> RuntimeError -> 0, with `simplify` silently
     answering from native arithmetic afterwards). The reset now happens under the
     lock: a rejected call must leave the engine exactly as it found it."""
 
@@ -1684,7 +1685,7 @@ class TestProposalHintLengthAllowance:
     the same chain, and the same predicate G7 and the serve-time `oriented` check apply
     downstream -- is the sole target-shape gate. It is STRICT, so ties still die.
 
-    The owner's cost argument is untouched: a proposal skips the candidate search
+    The cost argument is untouched: a proposal skips the candidate search
     entirely (the hint IS the target), so dropping its pre-filter costs no mining time.
 
     THE MINED-CANDIDATE SEARCH KEEPS NO TOKEN BOUND.
@@ -1697,7 +1698,7 @@ class TestProposalHintLengthAllowance:
     targets were length-capped.
 
     So the pair below that the hint arm accepts is now reached by the MINED search too,
-    and that is the ruling working rather than a leak.
+    and that is the allowance working rather than a leak.
     """
 
     # Trig + binary pow beside the module set: the half-angle family is where the
@@ -2520,11 +2521,12 @@ class TestPermissiveDominanceReplacesTheSetInvariant:
         assert unpriced['error'].startswith('ValueError'), unpriced
 
     def test_a_strict_literal_outside_the_bracket_is_exempt(self) -> None:
-        """FX-78 L1b (owner, 2026-11-27): a literal strict writes as float64's step-rounded double,
-        neither of the two doubles around the exact value, is no capability permissive lacks. The
-        constant of 1/2*8.854e-12*2.99792458e8*8*3.1415926535897/3 is exactly
-        0.0111185673179680612935...; strict writes 0.01111856731796806 (outside the bracket,
-        cheaper), permissive 0.011118567317968061."""
+        """The dominance check exempts strict's literals outside the bracket: a literal strict
+        writes as float64's step-rounded double, neither of the two doubles around the exact
+        value, is no capability permissive lacks. The constant of
+        1/2*8.854e-12*2.99792458e8*8*3.1415926535897/3 is exactly 0.0111185673179680612935...;
+        strict writes 0.01111856731796806 (outside the bracket, cheaper), permissive
+        0.011118567317968061."""
         from simplipy import Mode
         from conftest import acj_config_path
         from simplipy.mining import (assert_permissive_dominates, cross_mode_complexity,
@@ -2543,8 +2545,8 @@ class TestPermissiveDominanceReplacesTheSetInvariant:
 
     def test_a_strict_literal_inside_the_bracket_is_no_exemption(self) -> None:
         """The exemption can fail: a permissive that writes the dearer of the two doubles around
-        the exact value (FX-78 L1a, fixed) is still reported. The stand-in writes that double in its
-        answer and in its fold log alike, as a permissive that landed there would."""
+        the exact value is still reported. The stand-in writes that double in its answer and in its
+        fold log alike, as a permissive that landed there would."""
         from simplipy import Mode
         from conftest import acj_config_path
         from simplipy.mining import assert_permissive_dominates

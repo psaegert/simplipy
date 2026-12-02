@@ -163,8 +163,8 @@ class TestRemovedIn015:
 def test_the_compatibility_policy_is_the_hard_cut() -> None:
     """The published policy matches what the releases do: a removal is a hard cut,
     announced in the release that makes it, a rename may keep its old name for one minor release
-    with a DeprecationWarning (the f64 -> strict rename does; the docs review's D7 made the page
-    say so), and the page carries no open question."""
+    with a DeprecationWarning (the f64 -> strict rename does, and the page says so), and the page
+    carries no open question."""
     import os
     import re
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

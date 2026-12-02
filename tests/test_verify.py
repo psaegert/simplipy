@@ -367,10 +367,11 @@ class TestShippingArtifact:
         # index at a zero radicand is 1/0, which has no value under the limit rule, where the
         # rewrite gives pow(0, -0.2) = +inf -- an extension at one point (`abs rootn _0 (-5)
         # -> pow abs _0 -0.2` at 0, the `acos`/`acosh` siblings at 1). Fully enumerated.
-        # 3817/3 -> 3817/0/3 under the owner's guard ruling: that one point is a null set no
-        # `_` slot guards (bound to a subexpression that is 0 on an interval the extension
-        # has positive measure), so the three are KILLs -- held in f64, since float64 reads
-        # both sides as +inf there, and so still this file's to hold.
+        # 3817/3 -> 3817/0/3 under the guard rule (a null set excuses only where one slot guards
+        # it): that one point is a null set no `_` slot guards (bound to a subexpression that is
+        # 0 on an interval the extension has positive measure), so the three are KILLs -- held
+        # in f64, since float64 reads both sides as +inf there, and so still this file's to
+        # hold.
         # 3817/0/3 -> 3820/0/0: a negative power of zero has no value either (a division by
         # zero, however it is written), so at that point neither side has one, and the three
         # are CERTIFIED.
@@ -574,7 +575,7 @@ class TestTheRealisationAxis:
         # the whole table, so a future edit has to move a documented cell on purpose: strict
         # holds where its reading holds (True), permissive where its reading holds -- the one that
         # includes the float64 permissive reads (`_settle`: one zero, and a division by an exact
-        # zero as no value, ruling 48) -- and `None` (no answer reached) refuses as `False` does:
+        # zero as no value) -- and `None` (no answer reached) refuses as `False` does:
         # absent evidence supports no claim. A rule only strict holds is `strict`. The reals'
         # verdict is no input.
         readings = (True, False, None)
@@ -635,7 +636,7 @@ class TestTheRealisationBound:
     properties that derivation rests on."""
 
     def test_the_old_1e_9_floor_would_admit_a_100_percent_error(self) -> None:
-        """The defect the audit found. `e**sinh(-5)` is 5.942307292381135e-33 and the
+        """The retired bound's defect. `e**sinh(-5)` is 5.942307292381135e-33 and the
         rule says 0.0 -- two ordinary, different doubles. The retired bound was
         `1e-9 * max(1.0, |a|, |b|)`, an ABSOLUTE 1e-9 for anything below 1, so it read
         that as an f64 equality. Harmless while every KILL was deleted; an admission path
@@ -647,11 +648,11 @@ class TestTheRealisationBound:
         assert got['tier'] == 'reject'
 
     def test_rounding_is_realised_but_divergence_is_not(self) -> None:
-        """The bound (F6, strict's first reading) has to separate two things bit-exactness
-        cannot. `1/exp(x)` and `exp(-x)` differ by ONE ulp -- libm doing its job, and still
-        what f64 computes. `acos(cos(cos x))` and `|cos x|` differ by 2377 ULP at x=300, where
-        cos's argument reduction genuinely falls apart; true in the reals, its two sides
-        finite at every point, it holds in strict by the second reading."""
+        """The bound (8 units in the last place, strict's first reading) has to separate two
+        things bit-exactness cannot. `1/exp(x)` and `exp(-x)` differ by ONE ulp -- libm doing
+        its job, and still what f64 computes. `acos(cos(cos x))` and `|cos x|` differ by 2377
+        ULP at x=300, where cos's argument reduction genuinely falls apart; true in the reals,
+        its two sides finite at every point, it holds in strict by the second reading."""
         from simplipy.verify._contract import judge_rule
         rounding = judge_rule(['/', '1', 'exp', '?0'], ['exp', 'neg', '?0'])
         assert rounding['realised_f6'] is True and rounding['tier'] == 'core'
@@ -663,11 +664,11 @@ class TestTheRealisationBound:
         """WHY 8 AND NOT 4 OR 16. Over the rules bit-exactness moves, the gap distribution
         is 310 at 1 ULP, a thin tail through 7, then NOTHING until 57: every bound in
         [8, 56] gives the identical partition; 4 splits the rounding cluster in half. The
-        bound is THE TABLE's f64 agreement (F6), defined once in the core
+        bound is THE TABLE's f64 agreement, defined once in the core
         (`_core.TABLE_REALISED_ULP`), and the judge's mirror is the same number.
 
-        The 1-ULP rounding of `1/exp(x)` is within F6, and the 2377-ULP divergence is not. (The
-        6-ULP straddler of the old probe set, `abs(sin(acos x)) -> cos(asin x)`, is past F6 for
+        The 1-ULP rounding of `1/exp(x)` is within the bound, and the 2377-ULP divergence is not.
+        (The 6-ULP straddler of the old probe set, `abs(sin(acos x)) -> cos(asin x)`, is past it for
         another reason: at x = 1 the table reads cos(pi/2) as exactly 0, no longer snapping, so
         the f64 lane compares 0 against float64's cos(fl(pi/2)) = 6.1e-17. And
         `pi - acos(x) -> acos(-x)`, whose worst gap on the judge's grid was 7 ULP, is past it
@@ -703,8 +704,8 @@ class TestTheF64MagnitudeLadder:
         ('tan atan asinh ?0', 'asinh ?0'),
     ])
     def test_a_rounding_at_a_large_magnitude_is_past_f6_and_of_one_kind(self, lhs, rhs) -> None:
-        """F6 refuses the rounding the ladder finds; the two sides stay finite, so strict
-        holds the rule by its second reading."""
+        """The bound of 8 units in the last place refuses the rounding the ladder finds; the two
+        sides stay finite, so strict holds the rule by its second reading."""
         from simplipy.verify._contract import judge_rule
         got = judge_rule(lhs.split(), rhs.split())
         assert got['verdict'] in ('CERTIFIED', 'ENGINE-MISALIGN') and \
@@ -781,9 +782,10 @@ class TestTheF64RangeStandard:
     def test_a_difference_at_an_ordinary_point_still_refuses(self) -> None:
         """Accepting the true value at a range event removes none of the bar elsewhere.
         `log(exp(x)) -> x` gives the true value past exp's overflow and underflow, and is
-        still refused by F6: exp rounds a small argument into the neighbourhood of 1, so at
-        the grid point 0.0137421 the deployed sides differ by 34 ULP, with nothing out of
-        range. Its two sides are finite there, so strict holds it by its second reading."""
+        still refused by the bound of 8 units in the last place: exp rounds a small argument
+        into the neighbourhood of 1, so at the grid point 0.0137421 the deployed sides differ
+        by 34 ULP, with nothing out of range. Its two sides are finite there, so strict holds
+        it by its second reading."""
         from simplipy.verify import _contract as C
         got = judge_rule(['log', 'exp', '?0'], ['?0'])
         assert got['out_of_range'] > 0
@@ -911,12 +913,12 @@ class TestCleanlinessIsPerMode:
                                  engine_config=acj_config_path())
         # THE ARTIFACT WAS MINED UNDER THE JUDGE BEFORE THE TABLE, and 0.15 mines it again.
         # Read in THE TABLE's values and by the one criterion, its files hold rules that do
-        # not hold in their mode, each for a reason the specification names, and exactly
+        # not hold in their mode, each for a named reason, and exactly
         # these counts: f64 6 (`sin acos _0 -> cos asin _0` and kin: at 1, float64 gives 0
         # on one side and cos(fl(pi/2)) = 6.1e-17 on the other, which the judge read past
         # while it snapped cos(pi/2)); permissive 24 (the first family at its points in the
-        # reals). Under the rulings on isolated infinities and guards: permissive 23 (-1 now
-        # holding by clause (c), `neg log log ?0 -> log inv log ?0`).
+        # reals). Under the readings of isolated infinities and guards: permissive 23 (-1 now
+        # holding by the excuse of an isolated infinity, `neg log log ?0 -> log inv log ?0`).
         # Permissive serving the reals' values up to float resolution, except at
         # isolated points, no longer float64's values: permissive 34 (+12 that hold in f64
         # only -- 7 `neg log acos _0 -> log inv acos _0` and kin, an infinity of the left side
@@ -934,7 +936,7 @@ class TestCleanlinessIsPerMode:
         # the offenders by mode, shown on a failure (captured output is printed in full)
         for m, r in report['modes'].items():
             print(m, sorted((o['idx'], o['lhs'], o['rhs'], o['verdict']) for o in r['offenders']))
-        # f64 follows the platform's math library (F3), and one rule sits on its rounding: row
+        # f64 follows the platform's math library, and one rule sits on its rounding: row
         # 126, `asin(sinh(atanh(_0))) -> asin(tan(asin(_0)))`, both sides x/sqrt(1-x^2) under
         # asin, offends on the CI runners and not on the development host, where the two sides
         # leave asin's domain at the same double. Every other verdict is the same everywhere.
@@ -960,12 +962,11 @@ class TestCleanlinessIsPerMode:
         # the double, 80 the sign of a zero, `* 0 asin (-1) -> 0` and kin, whose left side is
         # -0.0, and 20 a rounding of 1 to 6 units in the last place, `tan atan np.e -> np.e` and
         # kin; one of them, `exp(2)/np.e -> np.e`, the load refuses as well: policy alone 17).
-        # Strict holds a rule true in the reals whose float64 sides are of one kind at every
-        # point: f64 103 (-25 past F6 alone: `sin acos _0 -> cos asin _0` and kin, `sinh asinh
-        # _0 -> _0`, `pi - acos(_0) -> acos(-_0)` and kin, `exp(log(asin(_0))) ->
+        # Strict holds a rule true in the reals whose float64 sides are of one kind at every point:
+        # f64 103 (-25 past 8 units in the last place alone: `sin acos _0 -> cos asin _0` and kin,
+        # `sinh asinh _0 -> _0`, `pi - acos(_0) -> acos(-_0)` and kin, `exp(log(asin(_0))) ->
         # asin(exp(log(_0)))` and kin, `pow(_0, log(2)) -> pow(2, log(_0))` and kin,
-        # `sinh(atanh(atan(_0))) -> tan(asin(atan(_0)))` and kin, `tan atan acosh !0 -> acosh
-        # !0`).
+        # `sinh(atanh(atan(_0))) -> tan(asin(atan(_0)))` and kin, `tan atan acosh !0 -> acosh !0`).
         # A fully numeric rule is read on each mode's own value, and one only f64 holds is
         # `reject`: f64 115 (-16 that f64 now holds, the reals' value with float64's kind kept,
         # `tan atan np.e -> np.e` and kin; +28 that only f64 holds: `pow (-1) +-inf -> 1`, which
@@ -997,17 +998,16 @@ class TestCleanlinessIsPerMode:
         # A zero factor absorbs the product in permissive on every instance, so the load refuses
         # one more row of the permissive file as the engine's own, `/ 0 $0 -> 0`: permissive's
         # policy alone 41.
-        # An answer's own range event excuses nothing in strict (J-5, owner 2026-11-27): f64 122
-        # (+3, `* k log _0 -> log pow _0 k` for k = 5, 7, 9, -inf against -3722.2 and kin at
-        # 5e-324, where x^k underflows to 0 in the answer alone); permissive unchanged, J-5
-        # being strict's alone.
+        # An answer's own range event excuses nothing in strict: f64 122 (+3, `* k log _0 -> log
+        # pow _0 k` for k = 5, 7, 9, -inf against -3722.2 and kin at 5e-324, where x^k underflows
+        # to 0 in the answer alone); permissive unchanged, the rule being strict's alone.
         # A composite argument read at the double beside its singular point: f64 126 (+4,
         # `sinh(atanh(u)) -> tan(asin(u))` for u = asin(_0), asinh(_0), sinh(_0) and
         # `atanh(sinh(atanh(_0))) -> atanh(tan(asin(_0)))`: at the double where atanh's argument
         # rounds to +-1 (_0 = sin(1), sinh(1), asinh(1), 1/sqrt(2)), float64 gives the left side
         # +-inf against a finite right side, a change of kind).
-        # The float64 permissive includes reads a division by an exact zero as no value (ruling
-        # 48): permissive 61 (+15 whose float64 agreement rests on one: 9 new offenders, `/ log _0
+        # The float64 permissive includes reads a division by an exact zero as no value:
+        # permissive 61 (+15 whose float64 agreement rests on one: 9 new offenders, `/ log _0
         # (-2k) -> log rootn _0 (-2k)` x5 at 0, `asin cos atan _0 -> abs atan inv _0` at 0,
         # `pow float("inf") neg _0 -> pow 0 _0`, `exp * float("-inf") ?0 -> pow 0 ?0` and
         # `exp / float("-inf") !0 -> pow 0 inv !0` below 0; and 6 the load refuses already, now
@@ -1238,7 +1238,7 @@ class TestTheWitnessOutResolvesTheLadder:
     def test_the_polish_depth_follows_the_operands(self) -> None:
         """`cosh(710) ~ 1.1e308` puts rung 2 at dps 668 and rung 3 at dps 1336. A witness
         frozen at 300 leaves the SAME ~1e-300 residue at both rungs: it does not decay,
-        so the decay test reads it as an analytic gap. Since FX-74 a value `log` reads sizes
+        so the decay test reads it as an analytic gap. A value `log` reads sizes
         no reading (`table::MAGNITUDE_READERS`), in the ladder and in the polish alike:
         `log(cosh(C))`'s rungs stay at `GAP_RUNGS` (rung 3 at 250), and its witness, polished
         to 300, still out-resolves them."""
@@ -1454,23 +1454,23 @@ class TestABoundedFunctionNeverAttainsItsLimit:
         assert judge_rule(['tanh', '30'], ['1'])['clause'] == 'a-real-change'
         # the slot-dropping identity is spelled `?`: its `_` spelling
         # correctly dies `a-nonfinite-binding`, which is sort doctrine, not the ladder's.
-        # true in the reals, float64's two sides finite at every point (past F6 where tanh
-        # saturates, and where exp overflows, the reals' value by the range standard): strict
-        # holds `log(exp(x) * exp(-x)) -> 0` by its second reading
+        # true in the reals, float64's two sides finite at every point (past 8 units in the last
+        # place where tanh saturates, and where exp overflows, the reals' value by the range
+        # standard): strict holds `log(exp(x) * exp(-x)) -> 0` by its second reading
         got = judge_rule(['log', '*', 'exp', '?0', 'exp', 'neg', '?0'], ['0'])
         assert got.get('verdict') != 'KILL', got
         assert got.get('tier') == 'core' and got['realised_f6'] is False, got
         # `cos(asin(tanh(x))) -> 1/cosh(x)` is true in the reals too, but from |x| = 710.5 cosh
         # overflows and float64 gives 6.1e-17 (cos of the double nearest pi/2) against 0. Where
         # no rung reads the true values (about 2e-4343 at 1e4: tanh's distance to 1 asks for
-        # 8,700 digits), F6's per-side letter reads the left side's double against the right
-        # side's true value, and they differ (FX-74, `range_reading`, the overseer's ruling: the
-        # letter stays on). Ruling 23's (b) would excuse the difference where the reals give both
-        # sides one value, which no rung reads there: float64's reading with the two zeros one
-        # value reaches no answer (4.10). Strict refuses it besides (J-5, an answer's own range
-        # event excuses nothing): from 710.5 to 745.1 the answer is 0, cosh overflowing, against
-        # its true subnormal value (3.3e-309 at 711). The rule keeps permissive's tier by
-        # permissive's own criterion
+        # 8,700 digits), the range standard's per-side letter reads the left side's double
+        # against the right side's true value, and they differ (`range_reading`). Strict's
+        # second reading (true in the reals, float64's kinds kept) would excuse the difference
+        # where the reals give both sides one value, which no rung reads there: float64's
+        # reading with the two zeros one value reaches no answer (an undecided check refuses).
+        # Strict refuses it besides (an answer's own range event excuses nothing): from 710.5 to
+        # 745.1 the answer is 0, cosh overflowing, against its true subnormal value (3.3e-309 at
+        # 711). The rule keeps permissive's tier by permissive's own criterion
         got = judge_rule(['cos', 'asin', 'tanh', '_0'], ['inv', 'cosh', '_0'])
         assert got.get('verdict') != 'KILL' and got['reals_valued_holds'] is True, got
         assert (got['realised_f6'], got['realised_one_zero'], got['realised'],
@@ -1815,7 +1815,7 @@ class TestTheGateAgreesWithTheRouterAndTheClock:
     sweep."""
 
     def test_a_rule_with_two_left_constants_is_judged(self) -> None:
-        """Each `<constant>` is its own symbol (the specification's 3.2), so a rule with two
+        """Each `<constant>` is its own symbol, so a rule with two
         on its left side is decided like any other: `x/(C1*C2) -> d*x` holds with
         d = 1/(C1*C2), and `pow(rootn(x, C1), C2) -> pow(x, C3)` fails at C1 = 3, C2 = 1
         on x < 0. (The mine and the load take such rules where `licensed` does.)"""
@@ -1939,7 +1939,8 @@ def test_the_multi_constant_fit_is_the_same_on_every_blas_kernel() -> None:
 
 
 # ------------------------------------------------------------------------------------------
-# The monitor reads F8: each rule step in the mode, the engine's own algebra exact in the reals.
+# The monitor reads strict's promise for a whole answer: each rule step in the mode, the engine's
+# own algebra exact in the reals.
 # ------------------------------------------------------------------------------------------
 def test_the_monitor_holds_each_rule_step_to_the_mode() -> None:
     import yaml
@@ -2022,7 +2023,7 @@ def test_the_monitor_reads_a_fold_as_a_step() -> None:
     assert read.spelled(read.rhs, 'reals') == ['*', exactly(coefficient), 'pow', '?0', '2']
     assert len(read.used) == 2 and all(True in held(_monitor._fold_rules(f)) for f in read.used)
     assert judge_rule(lhs, read.spelled(read.rhs, 'reals'))['verdict'] in ('CERTIFIED', 'ENGINE-MISALIGN')
-    # FX-83: the reading is the same whatever the fold log spells. The same answer, its coefficient
+    # The reading is the same whatever the fold log spells. The same answer, its coefficient
     # logged as the fold of the two numbers it multiplies (`*`), reads as the same one number
     folds = [folds[0], ('*', [['0.6483799169849713'], ['1.158346595088468e-5']], ['7.51048669163285e-6'])]
     [spelled_apart] = _monitor._unfolded(lhs, rhs, folds)
@@ -2055,12 +2056,12 @@ def test_the_monitor_reads_a_fold_as_a_step() -> None:
 
 
 def test_the_monitor_keeps_a_number_no_literal_holds_as_written() -> None:
-    # FX-83, pred 76410's shape: strict raises 0.8516954007329246 to the 5th, 5th, 3rd and 4th
-    # powers, inverts it and multiplies by 8.363219267555319e-07, each a fold. The exact value of
-    # the answer's coefficient, 8.363219267555319e-07/0.8516954007329246^300, has about 4,800
-    # digits: no literal the judge reads holds it, and Python spells no integer that long
-    # (`sys.get_int_max_str_digits`). The reading keeps it as written, never spelling it, and the
-    # fold rules read the operands at their doubles without spelling a number that long either
+    # Strict raises 0.8516954007329246 to the 5th, 5th, 3rd and 4th powers, inverts it and
+    # multiplies by 8.363219267555319e-07, each a fold. The exact value of the answer's coefficient,
+    # 8.363219267555319e-07/0.8516954007329246^300, has about 4,800 digits: no literal the judge
+    # reads holds it, and Python spells no integer that long (`sys.get_int_max_str_digits`). The
+    # reading keeps it as written, never spelling it, and the fold rules read the operands at their
+    # doubles without spelling a number that long either
     from fractions import Fraction
 
     from simplipy.verify import _monitor
@@ -2081,10 +2082,11 @@ def test_the_monitor_keeps_a_number_no_literal_holds_as_written() -> None:
 
 
 def test_the_monitor_reads_a_quotient_fold_as_float64_divides() -> None:
-    # R3 (a): strict writes the coefficient of x1*a/b as float64's quotient a/b and the constant of a
-    # spread c*(x1 + t) as float64's product c*t. The monitor holds those folds, a reciprocal
-    # operand `/ 1 b` read as the division by b's double, and refuses FX-54's values, the exact
-    # quotient's and the exact product's nearest doubles.
+    # Strict writes a fully numeric part as numpy's double or its exact value, the cheaper: the
+    # coefficient of x1*a/b as float64's quotient a/b and the constant of a spread c*(x1 + t) as
+    # float64's product c*t. The monitor holds those folds, a reciprocal operand `/ 1 b` read as
+    # the division by b's double, and refuses the exact quotient's and the exact product's nearest
+    # doubles (the exact value rounded once, which strict does not write).
     from simplipy.verify import _contract, _monitor
 
     def held(rules):
@@ -2110,12 +2112,12 @@ def test_the_monitor_reads_a_quotient_fold_as_float64_divides() -> None:
 
 
 def test_the_monitor_reads_a_number_by_the_folds_before_it() -> None:
-    # t81 40560's shape: strict raises 4.465558571422166 to -3 (float64's pow, logged as the call on
-    # the base's magnitude), inverts that number and inverts it back, and writes it negative. The
-    # second inversion writes the number again and is logged (its operation rounds); the monitor
-    # reads each fold's operands by the folds before it, so the number reads back through the first
-    # power, never in a cycle, and the reading takes the sign from the answer's number: the monitor
-    # holds the answer. Exact integer arithmetic (`1 + 1 + 1`) is still no fold
+    # Strict raises 4.465558571422166 to -3 (float64's pow, logged as the call on the base's
+    # magnitude), inverts that number and inverts it back, and writes it negative. The second
+    # inversion writes the number again and is logged (its operation rounds); the monitor reads each
+    # fold's operands by the folds before it, so the number reads back through the first power,
+    # never in a cycle, and the reading takes the sign from the answer's number: the monitor holds
+    # the answer. Exact integer arithmetic (`1 + 1 + 1`) is still no fold
     engine = legacy_from_config(acj_config_path())
     x = ('+ / x2 / x2 + pow 3.437396846912752 -2 tan / x16 / - x4 + x6 atan x7 pow / 4.465558571422166 + x10 x15 -3 '
          '- abs x17 x11').split()
@@ -2129,10 +2131,10 @@ def test_the_monitor_reads_a_number_by_the_folds_before_it() -> None:
 
 
 def test_the_monitor_reads_a_number_written_again_with_what_was_added() -> None:
-    # pred 20240's shape: strict writes 0.5120379106968524*150612322.46298198^2 as
-    # 11615104667943704, then adds -0.5229420101197773, below that number's last place, and writes
-    # 11615104667943704 again. The second fold is logged (its operation rounds), and the answer's
-    # number reads as the last fold that wrote it, its operand by the fold before: the exact
+    # Strict writes 0.5120379106968524*150612322.46298198^2 as 11615104667943704, then adds
+    # -0.5229420101197773, below that number's last place, and writes 11615104667943704 again. The
+    # second fold is logged (its operation rounds), and the answer's number reads as the last fold
+    # that wrote it, its operand by the fold before: the exact
     # 0.5120379106968524*150612322.46298198^2 - 0.5229420101197773, the addend included
     from fractions import Fraction
 
@@ -2153,9 +2155,9 @@ def test_the_monitor_reads_a_number_written_again_with_what_was_added() -> None:
 
 
 def test_the_monitor_reads_pred_20240s_addend(census_engine) -> None:
-    # pred 20240 itself: the census engine's log holds the sum that writes 11615104667943704 again,
-    # and the answer, read with its addend, is no longer refuted in the reals (they reach no answer
-    # on its measure)
+    # The whole input that shape comes from: the legacy engine's log holds the sum that writes
+    # 11615104667943704 again, and the answer, read with its addend, is no longer refuted in the
+    # reals (they reach no answer on its measure)
     from simplipy.verify import _monitor
     x, answer = _census_answer(
         census_engine,
@@ -2183,7 +2185,7 @@ def test_the_monitor_reads_pred_20240s_addend(census_engine) -> None:
 
 @pytest.fixture(scope='module')
 def census_engine():
-    """The census engine (acj-5-4-llm, legacy), whose strict answers FX-83's rows are."""
+    """The legacy engine (acj-5-4-llm), whose strict answers the tests below read."""
     from simplipy.asset_manager import get_path
     return legacy_from_config(get_path('acj-5-4-llm', install=True))
 
@@ -2196,10 +2198,10 @@ def _census_answer(engine, x, expected):
 
 
 def test_the_monitor_reads_a_number_an_input_literal_and_a_fold_both_wrote(census_engine) -> None:
-    # FX-83, gt 5359: the fold 0.555392023459759*3.2419082809 writes 1.80053, which is also the
-    # input's literal. The answer's inner 1.80053 is the fold's and its outer one the input's; each
-    # occurrence is read either way, and the answer holds where one reading does. Read as the
-    # input's alone, the reals refute it (its inner number is no input literal there).
+    # The fold 0.555392023459759*3.2419082809 writes 1.80053, which is also the input's literal. The
+    # answer's inner 1.80053 is the fold's and its outer one the input's; each occurrence is read
+    # either way, and the answer holds where one reading does. Read as the input's alone, the reals
+    # refute it (its inner number is no input literal there).
     x, answer = _census_answer(
         census_engine,
         '/ + + / * 0.555392023459759 + * 1.80053 x1 3.2419082809 log x1 * 1.0 sin x1 1.80053 x1',
@@ -2208,11 +2210,11 @@ def test_the_monitor_reads_a_number_an_input_literal_and_a_fold_both_wrote(censu
 
 
 def test_the_monitor_reads_a_fraction_with_the_divisor_the_answer_merged(census_engine) -> None:
-    # FX-83, pred 14330: the fold `pow 8.130606883358005e-16 -1` writes the fraction
-    # 2459840979513677/2, and the answer merges its divisor 2 into a quotient around the product its
-    # numerator multiplies. The numerator is read with that divisor, the exact reciprocal times 2:
-    # so read, the reals no longer refute the answer (they reach no answer on its measure, so the
-    # monitor leaves it unscored rather than refused)
+    # The fold `pow 8.130606883358005e-16 -1` writes the fraction 2459840979513677/2, and the answer
+    # merges its divisor 2 into a quotient around the product its numerator multiplies. The
+    # numerator is read with that divisor, the exact reciprocal times 2: so read, the reals no
+    # longer refute the answer (they reach no answer on its measure, so the monitor leaves it
+    # unscored rather than refused)
     from fractions import Fraction
 
     from simplipy.verify import _contract, _monitor
@@ -2235,9 +2237,9 @@ def test_the_monitor_reads_a_fraction_with_the_divisor_the_answer_merged(census_
 
 
 def test_the_monitor_finds_an_answers_parts_whatever_its_folds_spell(census_engine) -> None:
-    # FX-83, pred 86250: the coefficient 0.03040136944083501, logged by base as one long literal and
-    # by the R3 engine as the fold of two literals, is one number either way, so the changed part
-    # that holds as a step is found alike: the answer is OK
+    # The coefficient 0.03040136944083501, logged by one engine as one long literal and by another
+    # as the fold of two literals, is one number either way, so the changed part that holds as a
+    # step is found alike: the answer is OK
     x, answer = _census_answer(
         census_engine,
         '- + * -1.1392491720785511 x_1 / * 0.00536693177087456 - * 15.314313688945921 x_0 5.6645716283963499 '
@@ -2251,9 +2253,9 @@ def test_the_monitor_finds_an_answers_parts_whatever_its_folds_spell(census_engi
 
 
 def test_the_monitor_holds_a_steps_rule_where_its_instance_is_undecided(census_engine) -> None:
-    # FX-83, pred 104330: the step `inv exp A -> exp neg A` is refused as an instance (an undecided
-    # measure of float64's extension inside A) and holds as `inv exp _0 -> exp neg _0`, so the
-    # answer is no longer refused at the step: so read, the reals reach no answer on its measure
+    # The step `inv exp A -> exp neg A` is refused as an instance (an undecided measure of float64's
+    # extension inside A) and holds as `inv exp _0 -> exp neg _0`, so the answer is no longer
+    # refused at the step: so read, the reals reach no answer on its measure
     x, answer = _census_answer(
         census_engine,
         '/ * 0.002232634402094967 * * 0.04396188036343081 v1 * neg v1 pow v2 2 - / v2 exp neg * '
@@ -2265,14 +2267,13 @@ def test_the_monitor_holds_a_steps_rule_where_its_instance_is_undecided(census_e
 
 
 def test_the_monitor_holds_pred_107910_under_ruling_24(census_engine) -> None:
-    # FX-83, pred 107910, held under ruling 24 ("the guarantee is per step"). Where the input's
-    # float64 divisor is exactly 0, on the run v1 = -8.564643120481014 ... -8.564643120481010, the
-    # input is +inf and the answer -inf: ruling 32 does not promise an infinity's sign at an
-    # isolated pole. At the neighbouring double -8.564643120481016 the input is finite (2.78e13) and
-    # the answer -inf: the folded constant 2.045988038522488 (1 + 1/0.956033877225357) moves the
-    # answer's pole by a double, a held step's rounding that the operation around the changed part
-    # turns into a change of kind. That is the answer's context, not a step's own points, so the
-    # changed part that holds as a step decides: OK
+    # Held under strict's per-step guarantee. Where the input's float64 divisor is exactly 0, on the
+    # run v1 = -8.564643120481014 ... -8.564643120481010, the input is +inf and the answer -inf:
+    # strict does not promise an infinity's sign at an isolated pole. At the neighbouring double
+    # -8.564643120481016 the input is finite (2.78e13) and the answer -inf: the folded constant
+    # 2.045988038522488 (1 + 1/0.956033877225357) moves the answer's pole by a double, a held step's
+    # rounding that the operation around the changed part turns into a change of kind. That is the
+    # answer's context, not a step's own points, so the changed part that holds as a step decides: OK
     x, answer = _census_answer(
         census_engine,
         '/ + v1 / sin pow v1 2 / - rootn rootn pow v1 2 3 2 / + v1 / v1 0.956033877225357 v1 * '
@@ -2283,13 +2284,13 @@ def test_the_monitor_holds_pred_107910_under_ruling_24(census_engine) -> None:
 
 
 def test_the_monitor_gives_pred_79450_one_verdict_whatever_the_log_spells(census_engine) -> None:
-    # FX-83, pred 79450: base wrote 0.8522999005978709^3 as the exact value's nearest double,
-    # 0.619123535045346 (a `literal` fold of the 48-digit value), the R3 engine as float64's pow,
-    # 0.6191235350453459 (a `ground` fold). One double next to the answer's pole, v1 =
-    # 1.270899893520316, tells the two answers apart: base's is +4.66e14 against the input's
-    # -2.96e14 (a sign, which float64's rounding near a pole may give), the R3 answer +inf (a change
-    # of kind). Both read as the same exact number, and the R3 answer's +inf is no event the reading
-    # shares: one verdict, OK.
+    # An engine that rounds the exact value once writes 0.8522999005978709^3 as its nearest double,
+    # 0.619123535045346 (a `literal` fold of the 48-digit value), one that writes numpy's double as
+    # float64's pow, 0.6191235350453459 (a `ground` fold). One double next to the answer's pole, v1
+    # = 1.270899893520316, tells the two answers apart: the first is +4.66e14 against the input's
+    # -2.96e14 (a sign, which float64's rounding near a pole may give), the second +inf (a change of
+    # kind). Both read as the same exact number, and the second answer's +inf is no event the
+    # reading shares: one verdict, OK.
     from simplipy.verify import _contract, _monitor
     x = ('- * * 0.9999993313283403 exp v1 / + v1 / * -0.040201062539725815 rootn + v1 / v1 + v1 atan v1 4 + v1 '
          'pow * -0.8522999005978709 v1 3 v1 cos * 77.48648765872737 * 181.84933613736328 v1')
@@ -2318,11 +2319,12 @@ def test_the_monitor_gives_pred_79450_one_verdict_whatever_the_log_spells(census
 
 
 def test_the_monitor_refuses_a_rule_step_ruling_44_binds() -> None:
-    # The monitor can still fail: a step that is not arithmetic (ruling 49) and whose answer alone
-    # leaves float64's range is refused, as ruling 44 binds it. The poisoned rule
-    # `exp(-0.1*x0) -> rootn(exp(x0), -10)`, which the engine writes `1/exp(x0)^0.1`, is +inf at
-    # x0 = -800 where the input is 5.5e34 (J-5): the judge refuses the instance in strict on that
-    # ground, the rule it instantiates (`_0` for x0) is refused too, and the answer is a VIOLATION
+    # The monitor can still fail: a step that is not arithmetic (not a rearrangement by the laws of
+    # arithmetic and of exponents) and whose answer alone leaves float64's range is refused, since
+    # an answer's own range event excuses nothing in strict. The poisoned rule `exp(-0.1*x0) ->
+    # rootn(exp(x0), -10)`, which the engine writes `1/exp(x0)^0.1`, is +inf at x0 = -800 where the
+    # input is 5.5e34: the judge refuses the instance in strict on that ground, the rule it
+    # instantiates (`_0` for x0) is refused too, and the answer is a VIOLATION
     import yaml
 
     from simplipy.verify import _contract, _monitor
@@ -2343,12 +2345,13 @@ def test_the_monitor_refuses_a_rule_step_ruling_44_binds() -> None:
 
 
 def test_the_monitor_refuses_a_pole_moved_across_a_domain_edge(census_engine) -> None:
-    # pred 110340, a pole moved across a domain edge (FX-84 class, refused by ruling 34). The input
-    # divides by `rootn(D, 2)`; at v1 = 5.40471312213105 the reals give D = -2.3e-16, so the
+    # A pole moved across a domain edge by the engine's algebra, refused by the input's limit. The
+    # input divides by `rootn(D, 2)`; at v1 = 5.40471312213105 the reals give D = -2.3e-16, so the
     # divisor has no real value, float64 rounds D to 0 and the input is -inf. The answer expands D,
-    # which float64 evaluates there to 2.66e-15, and is finite. This is no rounding pole of ruling 49
-    # (E2 asks for a divisor the reals give a nonzero value), and ruling 34 decides: the input's
-    # limit is -inf, one-signed, and the answer loses it. Both readings of the answer lose it
+    # which float64 evaluates there to 2.66e-15, and is finite. This is no rounding pole of an
+    # arithmetic step (a divisor float64 rounds to 0 where the reals give it a nonzero value), and
+    # where the reals give the input no value its real limit decides: the input's limit is -inf,
+    # one-signed, and the answer loses it. Both readings of the answer lose it
     x, answer = _census_answer(
         census_engine,
         '/ -0.2170766603098499 rootn - * -1.744205141580129 v1 * 1.6190714543502345 + 4.2023486319922805 * '
@@ -2359,13 +2362,15 @@ def test_the_monitor_refuses_a_pole_moved_across_a_domain_edge(census_engine) ->
     assert verdict == 'VIOLATION' and 'an infinity the left side has at a pole of the reals' in detail, detail
 
 
-@pytest.mark.xfail(strict=True, reason="ruling 49: an arithmetic step's range point; the monitor reads it in 0.15.1")
+@pytest.mark.xfail(strict=True, reason="an arithmetic step's range point, where strict promises nothing; "
+                                       "the monitor reads it in 0.15.1")
 def test_the_monitor_admits_an_arithmetic_steps_range_point(census_engine) -> None:
-    # Ruling 49 (E1): pred 51160's answer distributes (1.997942621985803e-05*(x3 + 1325.97...))^4 to
-    # 1.593426542119883e-19*(x3 + 1325.97...)^4, which leaves float64's range past |x3| ~ 1.3e77
-    # where the input stays finite to ~6.5e81: a range point of an arithmetic step, where strict
-    # promises nothing of float64's value. The 0.15 monitor does not read ruling 49 and refuses it
-    # (stricter than the ruling); this flips when the judge reads the arithmetic step (coming soon)
+    # An arithmetic step may move where float64 leaves its range: this answer distributes
+    # (1.997942621985803e-05*(x3 + 1325.97...))^4 to 1.593426542119883e-19*(x3 + 1325.97...)^4,
+    # which leaves float64's range past |x3| ~ 1.3e77 where the input stays finite to ~6.5e81: a
+    # range point of an arithmetic step, where strict promises nothing of float64's value. The 0.15
+    # monitor does not tell an arithmetic step apart and refuses it (stricter than the semantics);
+    # this flips when the judge reads the arithmetic step (coming soon)
     x, answer = _census_answer(
         census_engine,
         '* pow * 1.997942621985803e-05 - v3 -1325.9736634037247 4 * + -124.60935842111694 abs + '
@@ -2378,12 +2383,12 @@ def test_the_monitor_admits_an_arithmetic_steps_range_point(census_engine) -> No
 
 
 def test_a_step_is_held_as_the_rule_it_instantiates() -> None:
-    # FX-83 (pred 104330): the instance `inv exp A -> exp neg A`, A spelled with a divisor
-    # `2607837117150583000`, is refused as an instance (float64's extension measure is undecided at
-    # the coincidence v1 = v2, inside A, which both sides share), and holds as the rule it
-    # instantiates, `inv exp _0 -> exp neg _0`: a slot ranges over every value, so a rule the judge
-    # holds holds at every instance. Only subterms with a variable that both sides share become
-    # slots; a number stays as written. Where the rule is not held, the instance's verdict stands.
+    # The instance `inv exp A -> exp neg A`, A spelled with a divisor `2607837117150583000`, is
+    # refused as an instance (float64's extension measure is undecided at the coincidence v1 = v2,
+    # inside A, which both sides share), and holds as the rule it instantiates, `inv exp _0 -> exp
+    # neg _0`: a slot ranges over every value, so a rule the judge holds holds at every instance.
+    # Only subterms with a variable that both sides share become slots; a number stays as written.
+    # Where the rule is not held, the instance's verdict stands.
     from simplipy.verify import _contract, _monitor
     a = '* 2.039584698817369 abs / - ?1 / * ?2 inv pow ?1 10 2607837117150583000 ?2'.split()
     step = (['inv', 'exp'] + a, ['exp', 'neg'] + a)
@@ -2401,8 +2406,9 @@ def test_a_step_is_held_as_the_rule_it_instantiates() -> None:
 
 
 def test_the_monitor_passes_exact_algebra_float64_rounds_apart() -> None:
-    # F8: no promise of 8 units in the last place for a whole answer, only the engine's algebra
-    # exact in the reals; a zero's sign is float64's own event and is held (F7)
+    # Strict promises no 8 units in the last place for a whole answer, only the engine's algebra
+    # exact in the reals; a zero's sign is float64's own event and is held where an operation
+    # reads it
     import yaml
     ops = yaml.safe_load(open(os.path.join(REPO, 'tests', 'fixtures', 'vocab32',
                                            'config.yaml')))['operators']

@@ -1,4 +1,4 @@
-"""The aliases the catalogs write (the 2026-11-26 vocabulary request): ``Abs`` is ``abs`` and
+"""The aliases the catalogs write: ``Abs`` is ``abs`` and
 ``div(a, b)`` is ``a/b`` in every config the repository ships or tests with, and the spellings
 that were already read (``ln``, ``arcsin``, ``arccos``, ``pow(a, b)``, ``power(a, b)``) keep
 reading as their targets. An alias is a reading only: it is resolved by the reader, so the

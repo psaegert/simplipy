@@ -49,7 +49,8 @@ def test_atanh_of_a_bessel_head_at_zero_is_not_zero(lhs) -> None:
 
 
 def test_the_fully_numeric_form_takes_its_table_value() -> None:
-    """P5: `atanh(besseli(0, 0))` is +inf, and no rule changes it, even the false one installed
+    """A fully numeric expression takes its table value: `atanh(besseli(0, 0))` is +inf, and
+    no rule changes it, even the false one installed
     by hand (the load does not judge): the fold reads the table's value first."""
     ops = yaml.safe_load(open(VOCAB32))['operators']
     for name, arity in NEW.items():
@@ -91,7 +92,8 @@ def unread_at(monkeypatch, value) -> None:
 
 def test_an_owed_point_left_unread_refuses_permissives_own_reading(monkeypatch) -> None:
     """`sin(_0)*1 -> sin(_0)` holds at every point; left unread at the atom 1/2 alone, permissive's
-    own reading reaches no answer (4.10, `permissive_own`) and names the point. It still holds
+    own reading reaches no answer (`permissive_own`; an undecided check refuses) and names the
+    point. It still holds
     in permissive through f64."""
     lhs, rhs = '* 1 sin _0'.split(), 'sin _0'.split()
     assert verify_rule(lhs, rhs)['permissive'] is True
@@ -120,11 +122,11 @@ def test_a_constants_magnitude_sample_left_unread_keeps_the_quota() -> None:
 
 def test_an_owed_point_left_unread_refuses_f64(monkeypatch) -> None:
     """In f64 an owed point is unread where an operation left the range, float64's sides differ
-    and nothing reads the true values: f64 reaches no answer there. Since FX-74 a range event no
-    rung reads is read at float resolution (`range_reading`, F6: "at a range event, when one is
-    the true value"), so the point is left unread only where that reading reaches nothing too;
-    where it reads the true values `1*sin(0.5)` and `sin(0.5)` agreeing, the range standard (F5)
-    admits the point and f64 holds."""
+    and nothing reads the true values: f64 reaches no answer there. A range event no rung reads
+    is read at float resolution (`range_reading`: at a range event, a side's true value agrees),
+    so the point is left unread only where that reading reaches nothing too; where it reads the
+    true values `1*sin(0.5)` and `sin(0.5)` agreeing, the range standard admits the point and f64
+    holds."""
     lhs, rhs = '* 1 sin _0'.split(), 'sin _0'.split()
     d_eval, point_verdict = _contract.d_eval, _contract._point_verdict
     range_reading = _contract.range_reading
@@ -152,7 +154,8 @@ def test_an_owed_point_left_unread_refuses_f64(monkeypatch) -> None:
 
 
 def test_the_f64_bar_keeps_a_reading_without_an_answer(monkeypatch) -> None:
-    """The bar is ANDed into each of strict's readings (F6's and the agreement in kind): it
+    """The bar is ANDed into each of strict's readings (agreement within 8 units in the last
+    place, and the agreement in kind): it
     refuses where it fails, and a reading that reached no answer stays without one (it read as a
     pass)."""
     monkeypatch.setattr(_core, 'f64_bar_sorted', lambda *a, **k: (True, 10, None, [], []))

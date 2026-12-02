@@ -7,9 +7,9 @@ load-bearing behaviour (a skeleton masks EVERY numeric literal, `pow` exponents
 and `rootn` indices included). `normalize_variable_token` keeps its name: it is a
 single-TOKEN helper returning `(token, is_variable)`, not a form producer.
 
-Follow-up ruling, same day: both take all three external forms (infix `str`,
-explicit binary prefix, tagged) and RETURN THE CALLER'S DIALECT -- masking names
-an abstraction level, not an output dialect, so it must not silently re-spell.
+Both take all three external forms (infix `str`, explicit binary prefix, tagged) and
+RETURN THE CALLER'S DIALECT -- masking names an abstraction level, not an output
+dialect, so it must not silently re-spell.
 
 And the correction that decides the mechanism:
 skeleton-ness is NOT a free axis over dialect. Positional masking of the caller's
@@ -54,8 +54,8 @@ INFIX = '2*atan(x0)/3'
 PREFIX = ['/', '*', '2', 'atan', 'x0', '3']
 TAGGED = ['<mul>', '2', 'atan', 'x0', '<div>', '3', '</mul>']
 
-# The shapes the audit measured: the sign/reciprocal families where the two token
-# dialects disagree about how many literals the expression even HAS.
+# The sign/reciprocal families where the two token dialects disagree about how many
+# literals the expression even HAS.
 DIVERGENT_SHAPES = ['-x0*x1', '-1/x0']
 
 BATTERY = DIVERGENT_SHAPES + [
@@ -130,7 +130,7 @@ class TestAllThreeInputForms:
 
 
 class TestDialectInvariance:
-    """THE ruling: the same expression yields the same skeleton no matter which
+    """THE rule: the same expression yields the same skeleton no matter which
     dialect it arrived in. Compared in one common dialect, because the three
     renderings of one state legitimately SPELL signs and reciprocals differently
     (`neg * x0 x1` and `<mul> -1 x0 x1 </mul>` are one state)."""
@@ -152,7 +152,7 @@ class TestDialectInvariance:
                 == engine.to_prefix(to_expression(prefix, engine))
                 == engine.to_prefix(to_expression(tagged, engine)))
 
-    #: The audit's ACTUAL divergent spellings, given literally.
+    #: The ACTUAL divergent spellings, given literally.
     #:
     #: They used to be produced by re-spelling a source string through
     #: `engine.to_tagged`, and since the pure-conversion split that no longer emits them
@@ -167,7 +167,7 @@ class TestDialectInvariance:
     @pytest.mark.parametrize("left,right", DIVERGENT_PAIRS)
     def test_the_constant_count_is_the_same_from_every_dialect(
             self, engine: SimpliPyEngine, left: list, right: list) -> None:
-        """The audit's failing shapes, stated as the quantity that actually
+        """The divergent shapes, stated as the quantity that actually
         breaks downstream: how many fitted parameters the skeleton claims."""
         counts = {tuple(engine.to_prefix(to_skeleton(form, engine))).count('<constant>')
                   for form in (left, right)}
@@ -235,7 +235,7 @@ class TestSkeletonMasksEveryNumeric:
 
 class TestComposition:
     """`to_skeleton` is NOT a third masking path: it is variable/placeholder
-    canonicalisation (`to_expression`) followed by the ratified front door
+    canonicalisation (`to_expression`) followed by the front door
     `engine.mask(..., policy='all')`."""
 
     @pytest.mark.parametrize("expr", BATTERY)

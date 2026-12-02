@@ -1,6 +1,6 @@
 """THE DIFFERENTIAL TEST: every step against the one semantics.
 
-The specification (one table of values per mode, one criterion `holds(L, R, mode)`, both owned
+The semantics (one table of values per mode, one criterion `holds(L, R, mode)`, both owned
 by the judge) makes every other step of the miner and the engine one of three kinds: a
 pre-filter that can only reject what the judge rejects, a named policy applied the same way
 everywhere, or a reader of the table. This module checks each kind against the judge, on fixed
@@ -12,19 +12,19 @@ inputs:
    one gives the same answer;
 4. the table: each mode's values at fixed probes, and every consumer that folds or encloses a
    value agrees with them;
-5. the judge's verdict on the specification's examples (sections 2 and 3 of the specification);
+5. the judge's verdict on the semantics' examples (the sorts and the criterion);
 6. the judge decides every pair: none is left unjudged.
 
-A test marked `expected_failure` fails today on a known defect, named by its id (`DEFECTS`) and
-the phase that fixes it. The marks are strict: when a fix lands, its tests pass, the mark makes
-them fail, and the fix removes the mark.
+A test marked `expected_failure` fails today on a known defect, named by its id (`DEFECTS`). The
+marks are strict: when a fix lands, its tests pass, the mark makes them fail, and the fix removes
+the mark.
 
 "Admits" is the judge's word for "this mode's file may hold the rule by its truth": `f64`
-admits what holds in f64 and `permissive` what holds in permissive (the specification's P3
-among it, and every rule f64 holds: permissive includes f64). The reference permissive is
-defined against, real's values, is the column `reals`:
-the judge's verdict in them. Policies (evidence, ground composites) are not part of it:
-`simplipy.verify.licensed` adds them (the specification's 3.4).
+admits what holds in f64 and `permissive` what holds in permissive (agreement with the reals'
+values at float resolution among it, and every rule f64 holds: permissive includes f64). The
+reference permissive is defined against, real's values, is the column `reals`: the judge's
+verdict in them. Policies (evidence, ground composites) are not part of it:
+`simplipy.verify.licensed` adds them.
 """
 import functools
 import math
@@ -45,7 +45,7 @@ RULE_MODE = {'strict': 'default', 'permissive': 'permissive'}
 #: The reference column: the judge's verdict in real's values, which permissive is defined against.
 REALS = 'reals'
 
-#: The known defects, each fixed by one phase of the plan.
+#: The known defects, by id.
 DEFECTS = {
     'X1': "promotion's sort bars check +-inf for `?` data and ignore the mode",
     'X2': "a point the table decides is left undecided, or read off float64's value",
@@ -56,12 +56,12 @@ DEFECTS = {
     'N1': 'positive measure read as more than 5% of a sample grid',
     'N2': 'the f64 check of the 0.15 operators probes data variables at +-inf',
     'N3': '`_` excused at +-inf',
-    'N6': 'the table reads 1/0 and its kin as +inf, against the limit rule (V4)',
-    'N7': 'the table reads 1^inf, inf^0 and NaN^0 as 1, against the limit rule (V5) and V6',
-    'N8': "the judge's f64 reading of a written -0.0 is +0 (a literal is its nearest double, F2)",
+    'N6': 'the table reads 1/0 and its kin as +inf, against the limit rule',
+    'N7': 'the table reads 1^inf, inf^0 and NaN^0 as 1, against the limit rule and undefined propagating',
+    'N8': "the judge's f64 reading of a written -0.0 is +0 (a literal is its nearest double)",
     'N9': 'the interval enclosure of a two-sided pole omits the undefined value',
-    'N10': "the mint's f64 rows agree to a relative 1e-11, looser than f64's 8 units (F6)",
-    'R1': "permissive's criterion is clause (a) alone (the owner's ruling 1), not real's",
+    'N10': "the mint's f64 rows agree to a relative 1e-11, looser than f64's 8 units",
+    'R1': "permissive's criterion is clause (a) alone, not real's",
 }
 
 
@@ -130,10 +130,10 @@ def mint_accepts(lhs: str, rhs: str, mode: str) -> bool:
 
 
 # ------------------------------------------------------------------------------------------
-# Assertion 5: the judge gives every example the specification's verdict.
+# Assertion 5: the judge gives every example the semantics' verdict.
 # ------------------------------------------------------------------------------------------
 SPEC_EXAMPLES = [
-    # section 3.1: rules with variables
+    # rules with variables
     case('/ x0 x0', '1', REALS, True), case('/ x0 x0', '1', 'strict', True),
     case('/ x0 x0', '1', 'permissive', True),
     case('exp log x0', 'x0', REALS, False), case('exp log x0', 'x0', 'strict', False),
@@ -148,7 +148,7 @@ SPEC_EXAMPLES = [
     case('rootn pow x0 2 2', 'abs x0', 'strict', True),
     case('rootn pow x0 2 2', 'abs x0', 'permissive', True),
     case('rootn pow x0 2 2', 'x0', REALS, False), case('rootn pow x0 2 2', 'x0', 'strict', False),
-    # an instance of permissive's own step, powers compose (4.9): held there by its name
+    # an instance of permissive's own step, powers compose: held there by its name
     case('rootn pow x0 2 2', 'x0', 'permissive', True),
     case('tan asin ceil x0', 'atanh ceil x0', REALS, False),
     case('tan asin ceil x0', 'atanh ceil x0', 'strict', False),
@@ -175,11 +175,11 @@ SPEC_EXAMPLES = [
     case('+ x0 * 0 rootn - pow x0 2 0.01 2', 'x0', REALS, False),
     case('+ x0 * 0 rootn - pow x0 2 0.01 2', 'x0', 'strict', False),
     case('+ x0 * 0 rootn - pow x0 2 0.01 2', 'x0', 'permissive', True),
-    # the owner's rulings: an infinity is a value (no clause (c)), the guard, coincident slots,
-    # undecided. At x = pi/2 the left side is +inf and the right side meets 1/0: an enclosing
-    # atan shows the difference, so it is no excuse in the reals. f64 reads float64's values,
-    # where the reals give one side no value: pi/2 is no double, and at its double float64 gives
-    # both sides 37.33, so f64 holds the rule, and permissive, which includes f64
+    # an infinity is a value (no clause excuses it), the guard, coincident slots, undecided. At
+    # x = pi/2 the left side is +inf and the right side meets 1/0: an enclosing atan shows the
+    # difference, so it is no excuse in the reals. f64 reads float64's values, where the reals
+    # give one side no value: pi/2 is no double, and at its double float64 gives both sides
+    # 37.33, so f64 holds the rule, and permissive, which includes f64
     case('abs log cos x0', 'log inv cos x0', REALS, False),
     case('abs log cos x0', 'log inv cos x0', 'strict', True),
     case('atan abs log cos x0', 'atan log inv cos x0', REALS, False),
@@ -193,7 +193,7 @@ SPEC_EXAMPLES = [
     case('/ - x0 x1 - x1 x0', '-1', 'strict', False),
     case('/ - x0 x1 - x1 x0', '-1', 'permissive', True),
     case('/ !0 !0', '1', REALS, False),
-    # section 2: the sorts
+    # the sorts
     case('- ?0 ?0', '0', REALS, True), case('- ?0 ?0', '0', 'strict', True),
     case('- !0 !0', '0', REALS, True), case('- !0 !0', '0', 'strict', True),
     case('/ $0 $0', '1', REALS, True), case('/ $0 $0', '1', 'strict', True),
@@ -202,7 +202,7 @@ SPEC_EXAMPLES = [
     # `_` at +inf: 0*tanh(inf) = 0 has a value, 0*inf has none
     case('* 0 tanh _0', '* 0 _0', REALS, False),
     case('* 0 tanh _0', '* 0 _0', 'strict', False),
-    # section 3.2: constants
+    # rules with constants
     case('acos <constant>', '<constant>', REALS, True),
     case('acos <constant>', '<constant>', 'strict', True),
     case('exp + x0 <constant>', '* <constant> exp x0', REALS, True),
@@ -216,7 +216,7 @@ SPEC_EXAMPLES = [
     case('pow 0 <constant>', '<constant>', 'strict', True),
     case('pow -1 <constant>', '<constant>', REALS, True),
     case('pow -1 <constant>', '1', REALS, False), case('pow -1 <constant>', '1', 'strict', False),
-    # section 3.3: ground rules, one point, read by each mode's own value of it: f64 by float64's
+    # ground rules, one point, read by each mode's own value of it: f64 by float64's
     # double or, where float64's kind agrees, the reals' value; permissive by the table at float
     # resolution, a fully numeric expression without a value being NaN (permissive does not
     # include f64 here: a fully numeric part keeps each mode's value)
@@ -230,7 +230,7 @@ SPEC_EXAMPLES = [
     case('exp tan asin 1', 'float("inf")', 'strict', True),
     case('exp tan asin 1', 'float("inf")', 'permissive', False),
     case('asin 1', 'acos 0', REALS, True), case('asin 1', 'acos 0', 'strict', True),
-    # the limit rule (V4, V5, V6)
+    # the limit rule, at infinite arguments too, and undefined propagating
     case('/ 1 0', 'float("inf")', REALS, False),
     case('/ 1 0', 'float("inf")', 'strict', True),
     case('/ 1 0', 'float("inf")', 'permissive', False),
@@ -238,10 +238,10 @@ SPEC_EXAMPLES = [
     case('pow 0 -2', 'float("inf")', REALS, False),
     case('pow 1 float("inf")', '1', REALS, False),
     case('pow 1 float("inf")', '1', 'strict', True),
-    # P3 as ruled: permissive serves real's values up to float resolution -- a deep saturation
-    # (1 - 2e-9566 is the double 1.0). Judged at the `_` its matcher binds (the owner's ruling,
-    # 2026-10-31), its own criterion excuses no isolated point: a disagreement at x = +-1 alone
-    # is one on (0, 1] at `?0 = ceil(x0)`, and an infinity of the left side is a value it owes,
+    # permissive serves real's values up to float resolution -- a deep saturation
+    # (1 - 2e-9566 is the double 1.0). Judged at the `_` its matcher binds, its own criterion
+    # excuses no isolated point: a disagreement at x = +-1 alone is one on (0, 1] at
+    # `?0 = ceil(x0)`, and an infinity of the left side is a value it owes,
     # as every mode does. Permissive includes f64: a rule float64 holds holds there too, though
     # its own criterion refuses it (float64's asin(1.0) falls short of pi/2, and cos(asin(1.0))
     # is 6.1e-17)
@@ -262,19 +262,20 @@ def test_the_judge_gives_the_specifications_verdict(lhs, rhs, mode, expected) ->
     assert admits(lhs, rhs, mode) is expected, judged(lhs, rhs)
 
 
-#: Section 4: rules that hold and are refused by a named policy (`licensed` = holds and every
-#: policy), each with the policy the specification names.
+#: Rules that hold and are refused by a named policy (`licensed` = holds and every
+#: policy), each with the policy that refuses it.
 POLICY_EXAMPLES = [
     ('asin 1', 'acos 0', 'strict', 'ground_composite'),
     ('asin 1', 'acos 0', 'permissive', 'ground_composite'),
     ('exp tan asin 1', 'float("inf")', 'strict', 'evidence'),
     ('pow -1 <constant>', '<constant>', 'strict', 'evidence'),
-    # (`rootn(x0^2, 2)` overflows in the answer alone past 1.3e154, J-5: strict holds it no more)
+    # (`rootn(x0^2, 2)` overflows in the answer alone past 1.3e154, and an answer's own range
+    # event excuses nothing: strict holds it no more)
     ('abs x0', 'max x0 neg x0', 'strict', 'ordering'),
     ('exp * 2 _0', '* exp _0 exp _0', 'permissive', 'duplication'),
     ('+ * x0 x1 * x0 x2', '* x0 + x1 x2', 'permissive', 'engine_owned'),
     ('log -3', 'float("nan")', 'permissive', 'engine_owned'),
-    # permissive cancels an inverse pair itself (4.9), so the rule is the engine's
+    # permissive cancels an inverse pair itself, so the rule is the engine's
     ('exp log x0', 'x0', 'permissive', 'engine_owned'),
     # and composes powers itself: the judge holds the rule by that step's name, and the mint,
     # which reads the rows alone, rejects what no file may hold
@@ -456,7 +457,7 @@ def test_rootn_over_an_expression_index_is_read(rule) -> None:
     ('floor erf sinh x0', 'floor erf x0', 'permissive'),
     # a value float64 gives off a rounded zero is read by the table: tan(acos(-1)) is 0
     ('tan acos floor x0', 'inv atanh floor x0', 'permissive'),
-    # permissive excuses a disagreement at an isolated point (P3): the battery's points, the
+    # permissive excuses a disagreement at an isolated point: the battery's points, the
     # exceptional points and a sampled row on one
     ('abs ceil sin x0', 'ceil sin x0', 'permissive'), ('ceil abs sin x0', '1', 'permissive'),
     ('inv atanh ceil x0', '0', 'permissive'),
@@ -542,7 +543,7 @@ def test_a_mint_acceptance_is_a_judge_admission(mode) -> None:
 
 
 @pytest.mark.parametrize('lhs, rhs, mode', [
-    # a constant that owes nothing binds nothing (3.2): at C < 0, `log(C^x)` is finite at the even
+    # a constant that owes nothing binds nothing: at C < 0, `log(C^x)` is finite at the even
     # integers alone, so the domain gate never reads it there
     ('log pow <constant> x0', '* <constant> x0', 'permissive'),
     # permissive reads the reals at the battery's points, at float resolution: at x = 1,
@@ -553,12 +554,12 @@ def test_a_mint_acceptance_is_a_judge_admission(mode) -> None:
     # f64 reads float64 at the battery's doubles, by strict's two readings: pow(1.0, inf) is 1
     # at x = pi/2's double, of one kind with 0, and in the reals sin of that double is below 1
     ('pow sin x0 float("inf")', '0', 'strict'), ('pow sin x0 float("inf")', '0', 'permissive'),
-    # a variable-free source owes its value only where it is finite (3.2): pow(asin(C/2), inf) is
+    # a variable-free source owes its value only where it is finite: pow(asin(C/2), inf) is
     # 0 for |C| < 1.683 and +inf on the band up to 2, where `0` owes nothing
     ('pow asin / <constant> 2 float("inf")', '0', 'permissive'),
     ('pow cos <constant> float("inf")', '0', 'permissive'),
     # at C = 0 float64's pow(1, inf) is 1 against 0, where the reals give the left side no value:
-    # F6 there, and both refuse
+    # float64's agreement decides there, and both refuse
     ('pow cos <constant> float("inf")', '0', 'strict'),
     # the magnitude ladder
     ('sinh asinh x0', 'x0', 'strict'), ('tan atan asinh x0', 'asinh x0', 'strict'),
@@ -577,8 +578,8 @@ def test_the_mint_reads_as_the_judge_reads(lhs, rhs, mode) -> None:
 def test_the_f64_mints_tolerances_may_refuse_stricts_second_reading(lhs, rhs) -> None:
     """The f64 mint reads float64's values within the mine's tolerances (a relative 1e-11, an
     absolute 1e-12), and they stay: a rule strict holds by its second reading alone (true in the
-    reals, float64's two sides of one kind, not within F6) may be refused by them, a loss of the
-    scan's recall and not of its soundness."""
+    reals, float64's two sides of one kind, not within 8 units in the last place) may be refused
+    by them, a loss of the scan's recall and not of its soundness."""
     d = judged(lhs, rhs)
     assert admits(lhs, rhs, 'strict') and d['realised_f6'] is False, d
     assert d['realised_kinds'] is True, d
@@ -586,17 +587,17 @@ def test_the_f64_mints_tolerances_may_refuse_stricts_second_reading(lhs, rhs) ->
 
 
 @pytest.mark.parametrize('src, tgt, rows', [
-    # `tan(atan(x))` is up to 565 units from x on the mine's rows, 8e-14 relative: past F6, inside
-    # the tolerance, and strict holds it by its second reading
+    # `tan(atan(x))` is up to 565 units from x on the mine's rows, 8e-14 relative: past 8 units,
+    # inside the tolerance, and strict holds it by its second reading
     ('tan atan x0', 'x0', True), ('* tan atan x0 x1', '* x0 x1', True),
     ('log exp tanh x0', 'tanh x0', True),
     # a step float64 takes past 19.06 (1 against 0) and a change of kind (+inf against x)
     ('floor tanh abs x0', '0', False), ('atanh tanh x0', 'x0', False),
 ])
 def test_the_mints_f64_rows_read_kinds_within_the_tolerances(src, tgt, rows) -> None:
-    """The f64 scan reads its rows as strict's prefilter: the same kind and within F6 or the
-    mine's tolerances (a relative 1e-11, an absolute 1e-12), before any check of the acceptance
-    (`find_rule_lib_traced`)."""
+    """The f64 scan reads its rows as strict's prefilter: the same kind and within 8 units in
+    the last place or the mine's tolerances (a relative 1e-11, an absolute 1e-12), before any
+    check of the acceptance (`find_rule_lib_traced`)."""
     X = mine_rows()
     core = bare()._core
     lib = core.build_candidate_library([tgt.split()], ['x0', 'x1'], X.flatten().tolist(),
@@ -612,8 +613,8 @@ def test_an_overflow_row_and_a_rounding_row_are_read_by_one_agreement(lhs, rhs) 
     """The f64 mint has one row agreement (`battery::strict_row_agrees`): the range standard,
     which takes the true value where an operation overflowed, reads every other row by it too.
     On the judge's rows these pairs have both an overflow row (|x0| > 710) and a rounding row
-    past F6 within the tolerances, and each set of rows alone was always accepted: the pair is
-    accepted, as the judge holds it."""
+    past 8 units within the tolerances, and each set of rows alone was always accepted: the pair
+    is accepted, as the judge holds it."""
     X = mine_rows()
     assert (np.abs(X[:, 0]) > 710).any()
     assert mint_accepts(lhs, rhs, 'strict') and admits(lhs, rhs, 'strict'), judged(lhs, rhs)
@@ -634,7 +635,7 @@ def test_a_fitted_constant_agrees_within_the_fits_band(lhs, rhs) -> None:
                                  'tan atan2 x0 0', 'acosh tanh x0', 'atanh floor x0'])
 @pytest.mark.parametrize('mode', MODES)
 def test_the_mints_evidence_is_the_policys(src, mode) -> None:
-    """The mint scans a source exactly where the evidence policy (4.1, `table_mode_evidence`,
+    """The mint scans a source exactly where the evidence policy (`table_mode_evidence`,
     the function the judge's licence reads; permissive's is float64's or the reals') gives it
     evidence: a source pairs with itself where it has evidence and nowhere else, so a change to
     the interval layer moves the mint and the licence together."""
@@ -670,7 +671,7 @@ def test_the_overlap_gate_demands_only_what_the_mint_mints(monkeypatch, lhs, rhs
     (('abs atan sinh x0', 'acos inv cosh x0'), True),
     # licensed, and the agreement passes it: still demanded, and the gate fails without it
     # (`2*log|x0| -> log(x0^2)` was the example: x0^2 overflows or underflows in the answer alone,
-    # J-5, and strict holds it no more)
+    # an answer's own range event excuses nothing, and strict holds it no more)
     (('tanh asinh x0', 'sin atan x0'), False),
 ])
 def test_the_overlap_gate_leaves_to_the_prefilter_only_what_it_refuses(monkeypatch, completion,
@@ -723,9 +724,9 @@ def test_the_fold_and_the_mint_read_one_collapse_licence(expr, mode) -> None:
 ])
 def test_the_fold_reads_the_collapse_licence(expr, mode, folds) -> None:
     """The engine collapses a constant expression to `<constant>` exactly where the collapse
-    holds (3.2: the witness is the expression's own value) and has evidence (4.1) in the mode's
-    values -- `pow(0, C)` collapses, `(-1)^C` (finite only at the integers) does not -- and in
-    permissive without evidence (4.9)."""
+    holds (the witness is the expression's own value) and has evidence in the mode's values --
+    `pow(0, C)` collapses, `(-1)^C` (finite only at the integers) does not -- and in permissive
+    without evidence (one of permissive's own simplifications)."""
     from simplipy import _core
     folded = list(bare().simplify(expr.split(), mode=mode)) == ['<constant>']
     holds = admits(expr, '<constant>', mode)
@@ -849,9 +850,9 @@ def test_the_judge_decides_a_rule_with_constants(lhs, rhs, verdict) -> None:
 
 @pytest.mark.parametrize('mode', MODES)
 def test_the_fold_writes_nan_only_where_the_family_is_nan_at_every_constant(mode) -> None:
-    """3.2 owes a constant family its value wherever it is finite, so the fold writes nan only
-    for a family with no value at any constant: `asin(cosh(C))` is pi/2 at C = 0 and
-    `acosh(cos(C))` is 0 at C = 0, so neither is nan (the judge kills both as rules), while
+    """A rule with constants owes a constant family its value wherever it is finite, so the fold
+    writes nan only for a family with no value at any constant: `asin(cosh(C))` is pi/2 at C = 0
+    and `acosh(cos(C))` is 0 at C = 0, so neither is nan (the judge kills both as rules), while
     `acosh(acos(cosh(C)))` (acosh(0) has no value either) is."""
     for expr in ('asin cosh <constant>', 'acosh cos <constant>'):
         assert 'float("nan")' not in bare().simplify(expr.split(), mode=mode), expr
@@ -862,7 +863,7 @@ def test_the_fold_writes_nan_only_where_the_family_is_nan_at_every_constant(mode
 
 
 # ------------------------------------------------------------------------------------------
-# Permissive's own simplifications (4.9): the named list, defined once in the core, and
+# Permissive's own simplifications: the named list, defined once in the core, and
 # nothing else.
 # ------------------------------------------------------------------------------------------
 def test_the_core_names_permissives_list() -> None:
@@ -1276,8 +1277,8 @@ def test_the_distributed_reading_reads_the_binding_licence() -> None:
     ('pow pow x0 3 / 1 3', 'x0'), ('pow pow x0 2 0.25', 'rootn x0 2'),
     ('rootn pow x0 2 4', 'rootn x0 2'), ('pow pow x0 2 1.5', 'pow x0 3')])
 def test_permissive_composes_powers_ignoring_the_sign(expr, want) -> None:
-    """`(x^a)^b` is `x^(a*b)` (the owner's ruling): `(x0^2)^(1/4)` is `x0^(1/2)`, though the
-    input is `abs(x0)^(1/2)`, defined where x0 < 0."""
+    """`(x^a)^b` is `x^(a*b)` in permissive: `(x0^2)^(1/4)` is `x0^(1/2)`, though the input
+    is `abs(x0)^(1/2)`, defined where x0 < 0."""
     assert ' '.join(bare().simplify(expr.split(), mode='permissive')) == want
 
 
@@ -1286,10 +1287,10 @@ def test_permissive_composes_powers_ignoring_the_sign(expr, want) -> None:
     ('* x0 exp -800', '* x0 exp -800'), ('tanh 20', '1'), ('asin 1e-8', '1e-8'),
     ('mod sin 1 2', 'sin 1')])
 def test_permissive_writes_the_tables_ground_values_as_floats(expr, want) -> None:
-    """P3 as ruled: permissive's ground values are the table's, read at as many digits as they
-    need and written as floats -- `floor(tanh(40))` and `floor(tanh(100))` are 0 (below 1, though
-    float64 rounds both to 1.0), `ceil(exp(-800))` is 1, `tanh(20)` is the float 1.0 nearest to
-    its value. A nonzero value below the normal doubles has no faithful float and stays
+    """Permissive's ground values are the table's, read at as many digits as they need and
+    written as floats -- `floor(tanh(40))` and `floor(tanh(100))` are 0 (below 1, though float64
+    rounds both to 1.0), `ceil(exp(-800))` is 1, `tanh(20)` is the float 1.0 nearest to its
+    value. A nonzero value below the normal doubles has no faithful float and stays
     (`exp(-800)` is no 0)."""
     assert ' '.join(bare().simplify(expr.split(), mode='permissive')) == want
 
@@ -1414,13 +1415,13 @@ def test_precision_run_out_is_no_equality(slot) -> None:
     sides are bit-identical, so the rule holds in f64, whatever the reals resolved; permissive's
     float resolution needs no equality, and the enclosures of both sides decide at each atom but
     e and the multiples of pi that they round to the same doubles. At e, an approximation, and at
-    the multiples of pi, which the table rounds before `pow` reads them (FX-75: the point
-    enclosure takes no table approximation of `pow` on a rounded operand), `x^2 + 1` encloses
-    wider than float resolution: permissive's own reading leaves those owed points unread and
-    reaches no answer (`permissive_own`), and permissive holds the rule through f64, as it holds
-    every rule strict holds. At 1e-100 the rungs reach the separation:
-    false in the reals, while float64 adds the double 1e-100 to 1 exactly and permissive reads the
-    reals' values at float resolution (P3), so it holds in both."""
+    the multiples of pi, which the table rounds before `pow` reads them (the point enclosure
+    takes no table approximation of `pow` on a rounded operand), `x^2 + 1` encloses wider than
+    float resolution: permissive's own reading leaves those owed points unread and reaches no
+    answer (`permissive_own`), and permissive holds the rule through f64, as it holds every rule
+    strict holds. At 1e-100 the rungs reach the separation: false in the reals, while float64
+    adds the double 1e-100 to 1 exactly and permissive reads the reals' values at float
+    resolution, so it holds in both."""
     v = verify_rule(f'+ + pow {slot} 2 1 1e-3000'.split(), f'+ pow {slot} 2 1'.split())
     assert v['verdict'] == 'UNRESOLVED-COVERAGE', v
     assert (v['realised'], v['permissive_own'], v['permissive'], v['tier']) == \
@@ -1435,15 +1436,14 @@ def test_precision_run_out_is_no_equality(slot) -> None:
 
 
 # ------------------------------------------------------------------------------------------
-# P4 in one place, the wide miss, one evidence.
+# The sort permissive's matcher binds, the wide miss, one evidence.
 # ------------------------------------------------------------------------------------------
 def test_permissive_is_judged_at_the_sort_its_matcher_binds() -> None:
-    """P4 as ruled on 2026-10-31 (option A): permissive's matcher binds every slot to any
-    subexpression, so a permissive rule is judged at `_`, over real-valued bindings, and a
-    measure-zero allowance needs a match-time guard, which permissive has none of. A
-    disagreement at an isolated point of `x0` is one on an interval where `x0` is bound to
-    `asin(ceil(x1))` or `ceil(x1)`: no isolated point is excused, and no move off one is
-    defined any more."""
+    """Permissive's matcher binds every slot to any subexpression, so a permissive rule is
+    judged at `_`, over real-valued bindings, and a measure-zero allowance needs a match-time
+    guard, which permissive has none of. A disagreement at an isolated point of `x0` is one on an
+    interval where `x0` is bound to `asin(ceil(x1))` or `ceil(x1)`: no isolated point is excused,
+    and no move off one is defined any more."""
     from simplipy import _core
     assert not hasattr(_core, 'TABLE_ISOLATION_STEP')
     # differs at pi/2 + k*pi alone: at `x0 = asin(ceil(x1))`, 0 against 1 on all of (0, 1], so

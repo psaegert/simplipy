@@ -1,11 +1,11 @@
-"""Ruling 48: the float64 that permissive includes follows ruling 11.
+"""The float64 that permissive includes reads a division by an exact zero as no value.
 
 Permissive includes float64 as it reads numbers: with one zero, and with a division by an exact
 zero (a divisor, `inv`, the base of `pow` or `rootn` at a negative exponent) as no value, as in its
 own values. A rule strict holds only because float64 gives such a division a signed infinity is of
 the tier `strict`: strict serves it, permissive does not inherit it. The nine rules of the length-4
-strict file the ruling names, and the composition that gave a wrong permissive answer, are pinned
-here."""
+strict file this makes tier `strict`, and the composition that gave a wrong permissive answer, are
+pinned here."""
 import os
 
 import pytest
@@ -72,7 +72,7 @@ def test_the_bar_names_the_point() -> None:
 @pytest.mark.parametrize('lhs, rhs, tier', [
     # only the left side divides by an exact zero: permissive's own criterion holds it as an extension
     ('inv * 0 ?0', '/ float("inf") ?0', 'core'),
-    # permissive's own extensions resting on ruling 11 stay (refp 711, 712)
+    # permissive's own extensions resting on a division by zero having no value stay
     ('pow 0 inv ?0', '0', 'permissive'),
     ('pow 0 log ?0', 'floor inv ?0', 'permissive'),
 ])
@@ -103,10 +103,10 @@ def test_the_composition_no_longer_reaches_a_wrong_value(vocab) -> None:
 
 
 def test_the_dominance_check_exempts_a_strict_step(vocab) -> None:
-    """Ruling 48 widens ruling 38's dominance exemption: a row whose strict answer rests on a step
-    of the tier `strict` is not compared. Strict writes `-log(x1)/2` as `log(1/x1^(1/2))` (+inf on
-    both sides at x1 = 0 in float64, where 0^(-1/2) has no value in permissive); permissive, which
-    does not inherit the rule, keeps the input."""
+    """The dominance check (permissive's answer no dearer than strict's) exempts a row whose strict
+    answer rests on a step of the tier `strict`: such a row is not compared. Strict writes
+    `-log(x1)/2` as `log(1/x1^(1/2))` (+inf on both sides at x1 = 0 in float64, where 0^(-1/2) has
+    no value in permissive); permissive, which does not inherit the rule, keeps the input."""
     from simplipy.mining import _strict_answer_rests_on_a_strict_step, assert_permissive_dominates
     rule = [s.split() for s in ('/ neg log ?0 2', 'log rootn ?0 (-2)')]
     engine = SimpliPyEngine(operators=vocab, rules=[rule], rules_permissive=[])

@@ -521,7 +521,7 @@ class TestContracts:
         # form is a fixpoint -- the healing claim survives with an MDL-honest endpoint
         # (pre-mu this pinned the fully materialized coefficient at complexity 7).
         # MEASURE pin, not a dialect one: mu is spelling-independent, so this number
-        # stands under any print ruling. 212 -> 213786 was the milli-bit unit change
+        # stands under any print dialect. 212 -> 213786 was the milli-bit unit change
         # plus the real-valued L (213.786 bits); 213786 -> 111969 is the
         # mu': the 6.449...e-18 coefficient takes its decimal-scientific codeword
         # (selector + L(64495375319922606) + L(35) + sign = 62.014 bits against the
@@ -586,8 +586,8 @@ class TestContracts:
         # constructors -- exactly the lattice's clauses, independently confirming both.
         # They translate as subsumed (dropped at load, behavior unchanged) until the next
         # re-mine, whose fresh artifact pins 0 again.
-        # G2 REPUBLISH: the full-lane re-mine ships and the pin returns
-        # to pristine -- the 6,594-rule artifact is mint-time clean, 6602/0/0 + 8 twins.
+        # A full-lane re-mine is mint-time clean: its 6,594-rule artifact pins
+        # 6602/0/0 + 8 twins.
         # (The dedup key is the internal form; for the 0.14.0 triple
         # the shipped f64 file is 5,319 rows and reports kept = 5327 -- the
         # 1,049 rows whose pattern an earlier row already owns never reach translate.
@@ -958,8 +958,8 @@ class TestTranscendentalAtomEnclosures:
     ``sin pi -> 0``). That false certificate licensed the pow-over-mul distribution
     ``inv(sin(pi) * u) -> inv(sin(pi)) * inv(u)`` at construction -- BEFORE the exact
     rule could fold the zero -- splitting a true zero factor: the one-zero absorption
-    value (+inf identically) became +-inf by the sign of u (fuzz row 172346, judge-
-    convicted). Atoms are now outward-rounded enclosures inside the interval layer, so
+    value (+inf identically) became +-inf by the sign of u (judge-convicted). Atoms are now
+    outward-rounded enclosures inside the interval layer, so
     exact-zero identity grounds contain 0 and every such licence fails closed. In `f64` the
     zero then carries the sign of its product (float64's `0*u` is `-0` wherever u < 0), so
     its inverse is `inf/u`."""
@@ -968,9 +968,8 @@ class TestTranscendentalAtomEnclosures:
         # These rest on `sin(np.pi) = 0`, exactly true, which float64 computes as
         # 1.2246467991473532e-16. Each mode reads the fully numeric part whole: permissive from
         # the table, where the pole is reached and 1/0 has no value (NaN); strict reads the
-        # reciprocal of the product as the reciprocal of its fully numeric part (the fix round's
-        # canon-1b), float64's 8.2e15 there, where 1/0 is no value of the part: the answer keeps
-        # float64's finite value (until the fix round it was `inf/x1`).
+        # reciprocal of the product as the reciprocal of its fully numeric part, float64's 8.2e15
+        # there, where 1/0 is no value of the part: the answer keeps float64's finite value.
         from conftest import require_mode_sets
         require_mode_sets()
         from simplipy import Mode
@@ -1100,15 +1099,13 @@ class TestF68ConstructionRouteConfluence:
     """Two sign-placement regressions visible only above the 200k fuzz horizon
     (most fuzz ladders run 200k rows).
 
-    * KEPT-ZERO MIRROR FREEZE (fuzz rows 392777/647852, sound): `mul`'s kept-zero
+    * KEPT-ZERO MIRROR FREEZE (sound): `mul`'s kept-zero
       arm assembled `Mul[0, ..]` raw, freezing whichever mirror of a trade-site
       factor arrived -- the direct build and the parse of its own rendering shipped
       two states. The arm now routes through `sign_place` with the zero as a
       sign-eating carrier (`0*X == 0*(-X)` in every case: finite -> 0, inf -> nan,
       nan -> nan), so both arrivals file the orbit argmin.
-    * REJOIN FUNNEL vs CONSTRUCTION ROUTE (fuzz rows 303116/472156/603382, then
-      59022/194208/308376/593418/713415/790992 under the first-cut fix; lossy):
-      the reciprocal join was priced against the WORKING state, but parse rebuilds a
+    * REJOIN FUNNEL vs CONSTRUCTION ROUTE (lossy): the reciprocal join was priced against the WORKING state, but parse rebuilds a
       joined base's inner bag POSITIVELY (trade sites re-oriented by the orbit or the
       Const-side Free flip) while the division route keeps sites HIDDEN inside `^-1`
       wrappers -- two routes, two working states, and the join's strict win could
@@ -1180,11 +1177,10 @@ class TestF68ConstructionRouteConfluence:
 
 
 class TestF72ArrivalInvariantSignDecisions:
-    """Two arrival-order leaks in the sign machinery, exposed by a
-    fresh census of the extreme lane.
+    """Two arrival-order leaks in the sign machinery, exposed by fuzzing
+    the extreme lane.
 
-    * INTERNING-ORDER TIE-BREAK (fuzz rows 829655/866090 -- the census's only NEW kind,
-      a regression in itself): sign_place's residual equal-mu tie
+    * INTERNING-ORDER TIE-BREAK (a regression): sign_place's residual equal-mu tie
       broke on a comparator that read Leaf/Fun tokens by raw interning id, so on a
       fully mu-tied orbit (`-1 * (a-b) * (c-d)`; a -1 coefficient rides mu-free) the
       winning mirror pairing followed whichever literal the input happened to intern
@@ -1204,7 +1200,7 @@ class TestF72ArrivalInvariantSignDecisions:
     P = '1/170141183460469231731687303715884105727'
 
     def test_mirror_decision_is_arrival_invariant(self, engine: SimpliPyEngine) -> None:
-        # the 9-token minimal pair, shrunk from row 829655
+        # the 9-token minimal pair, shrunk from a fuzz row
         a = engine.simplify(f'* -1 * {self.B} {self.C}'.split())
         b = engine.simplify(f'* -1 * {self.C} {self.B}'.split())
         assert a == b, (a, b)
@@ -1332,7 +1328,7 @@ class TestConstSumSignAbsorption:
     structure), at every parking: the lone wrapper, the bag coefficient, and collected
     terms. Before the fold, the infix display silently ate the sign under pow bases
     (`pow neg <add> C*x4 .. </add> 1/3` printed `(...)^(1/3)`), because `-<constant>`
-    is not a spellable token -- fuzz rows 148693/166766."""
+    is not a spellable token."""
 
     def test_fuzz_row_166766_shape_folds_and_roundtrips(self, engine: SimpliPyEngine) -> None:
         x = ['pow', 'neg', '+', '*', '<constant>', 'x4', '*', '<constant>',

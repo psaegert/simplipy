@@ -41,7 +41,7 @@ class TestTheContractTheNameStates:
     def test_tolerates_unknown_vocabulary(self, engine: SimpliPyEngine) -> None:
         """`zeta` is neither an operator nor a defined function of the engine; it survives as
         a leaf. (`sqrt`, the example until 0.15, is a defined function of the shipped configs
-        since ruling 40, and reads as one.)"""
+        since 0.15, and reads as one.)"""
         assert 'zeta' not in engine.operator_arity and 'zeta' not in engine.defined_functions
         assert engine.read_infix('zeta(x0)') == ['zeta', 'x0']
 

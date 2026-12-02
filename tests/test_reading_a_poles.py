@@ -66,7 +66,7 @@ def test_fractions_over_a_class_combine_up_to_sign(eng, mode):
 @pytest.mark.parametrize('src', ['-1/(rootn(x1 - x2, 3)*(x1 - x2))', '1/(rootn(x1 - x2, 3)*(x1 - x2))'])
 def test_a_one_signed_pole_keeps_its_infinity(eng, mode, src):
     # At x1 = x2 the product's pole has order -4/3: one-signed, so its infinity is the limit. A member that traded
-    # its sign alone would flip that infinity (the gen4 row 391 shape).
+    # its sign alone would flip that infinity.
     ans = list(eng.simplify(list(eng.to_prefix(src)), mode=mode))
     f_src = eng.as_callable(list(eng.to_prefix(src)), ['x1', 'x2'])
     f_ans = eng.as_callable(ans, ['x1', 'x2'])

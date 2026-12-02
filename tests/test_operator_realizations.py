@@ -193,9 +193,9 @@ def test_torch_branches() -> None:
 
 
 def test_the_torch_branches_of_mod_and_pow_agree_with_the_kernel_at_the_edge_cells() -> None:
-    """K17 (pre-audit review): integer tensors raised in mod (the kernel takes integer operands
-    as float64), and torch's pow gave pow(-inf, 0.5) = inf and pow(-0, 0.5) = +0 where the kernel
-    gives NaN and -0 (numpy's sqrt). Gradients stay finite where the value is.
+    """mod takes integer tensors (the kernel takes integer operands as float64), and pow gives
+    the kernel's pow(-inf, 0.5) = NaN and pow(-0, 0.5) = -0 (numpy's sqrt), where torch's own pow
+    gives inf and +0. Gradients stay finite where the value is.
 
     The cells (NaN, the infinities, the zeros and their signs) are the kernel's bit for bit. A
     finite nonzero value is torch's arithmetic (the module's contract), so it is held to a unit in
@@ -219,8 +219,8 @@ def test_the_torch_branches_of_mod_and_pow_agree_with_the_kernel_at_the_edge_cel
 
 
 def test_abs_of_an_array_like_is_an_array() -> None:
-    """K16 (pre-audit review): `abs` raised on a list or a tuple, against the module's
-    "array-likes give arrays"."""
+    """`abs` takes a list or a tuple and gives an array, as the module's "array-likes give
+    arrays" says."""
     out = ops.abs([-1.0, 2.0, -0.0])
     assert isinstance(out, np.ndarray) and bits_equal(out, np.array([1.0, 2.0, 0.0])).all()
     assert ops.abs((-3, 4)).tolist() == [3.0, 4.0]

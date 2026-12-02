@@ -66,11 +66,10 @@ def test_permissive_folds_the_monster_to_its_float(engine):
 
 
 def test_strict_writes_float64s_double_of_the_fully_numeric_part(engine):
-    # The whole expression is one fully numeric part, valued whole (ruling 24's text,
-    # R3): float64's double of it in the written order, 0.4686710527952964, or its exact value
+    # The whole expression is one fully numeric part, valued whole: strict writes float64's
+    # double of it in the written order, 0.4686710527952964, or its exact value
     # 2e29/426738538271436458205631863649, the cheaper. The double nearest the exact value,
-    # 0.46867105279529636 (written until the fix round), is neither, and the ground evaluator
-    # refuses it.
+    # 0.46867105279529636, is neither, and the ground evaluator refuses it.
     out = prefix(engine, MONSTER, Mode.strict)
     numpy_double = repr(float(4 / (np.float64("2.7167019109484434") * np.float64("3.1415926535897"))))
     assert out == [numpy_double] == ["0.4686710527952964"], out
@@ -189,9 +188,9 @@ def test_fold_follows_the_mu_gate_and_lands_on_a_float_around_the_value(engine, 
         assert out == strict, (out, strict, engine.complexity(as_float), engine.complexity(strict))
 
 
-# A constant-only draw from the v25.0-T7 training stream: the argument of the cosine
-# is a product of ten 16-digit constants whose exact value left i128, so before phase 2c the strict
-# tier kept the whole subtree, and the first fold cut left a 20-digit exact decimal behind (the
+# A constant-only draw from a training stream: the argument of the cosine is a product of
+# ten 16-digit constants whose exact value leaves i128, where the strict tier once kept the whole
+# subtree, and the first fold cut left a 20-digit exact decimal behind (the
 # emitter folded two literals at print time that the constructor had kept apart). The permissive
 # endpoint must be ONE float literal and its own fixpoint.
 STREAM_DRAW = ['-', '14.811588267158381', 'cos', '-', '5.442771642222319', '-', '0.04900091656348083', '-', '9.162716173529507', '*', '/', '*', '*', '*', '*', '-6.845112239925015', '-5.594387656783201', '/', '1.580838523296102', '-4.8070930465509525', '-9.834539098616455', '77.18352008764161', '4.611109313508952', '/', '*', '-1.1927945911146152', '-0.7126036273393542', '/', '-4.282923090520727', '-22.20645482072392']
@@ -203,11 +202,11 @@ def test_stream_constant_draw_folds_to_one_literal_and_is_idempotent(engine):
     assert list(engine.simplify(once, mode=Mode.permissive)) == once
     strict = list(engine.simplify(STREAM_DRAW, mode=Mode.strict))
     # The draw is one fully numeric part, valued whole. The two modes' floats differ: permissive
-    # values it by the table and rounds once (P3), the double nearest the true value
-    # 14.817389436549068...; strict writes float64's double of the part in the written order
-    # (ruling 24's text, R3), where the cosine of a 9,121-radian argument carries the
-    # rounding of float64's step-rounded product: 14.817389436545449. (Until the fix round strict
-    # wrote 14.817389436549087, the cosine of the exact product's double: neither float64's double
-    # of the part nor its real value, a value the ground evaluator refuses.)
+    # values it by the table and rounds once, the double nearest the true value
+    # 14.817389436549068...; strict writes float64's double of the part in the written order,
+    # where the cosine of a 9,121-radian argument carries the rounding of float64's step-rounded
+    # product: 14.817389436545449. (The cosine of the exact product's double, 14.817389436549087,
+    # is neither float64's double of the part nor its real value, a value the ground evaluator
+    # refuses.)
     assert len(strict) == 1 and float(strict[0]) == 14.817389436545449, strict
     assert once == ['14.81738943654907'], once

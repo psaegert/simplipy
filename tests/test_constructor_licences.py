@@ -2,9 +2,9 @@
 
 The AC constructors rewrite spellings under algebraic identities that are theorems on the
 reals but NOT under the contract's extension semantics (one zero, 1/0 = +inf, NaN
-domains) once a degenerate configuration has POSITIVE measure. A constructor-licence
-audit (a sweep + adversarial hunt, adjudicated by the
-independent contract evaluator) confirmed three such gaps and this wall pins them shut:
+domains) once a degenerate configuration has POSITIVE measure. A sweep and an adversarial
+hunt over the constructor licences, adjudicated by the independent contract evaluator,
+confirmed three such gaps and this wall pins them shut:
 
 1. pow over Mul, odd negative exponents: (a*b)^-1 = a^-1 * b^-1 flips the infinity sign
    wherever the product VANISHES with a negative co-factor -- fat for abs-style factors
@@ -283,12 +283,12 @@ class TestJudgePoleBand:
 
 
 class TestCertificateCompletenessTowers:
-    """Division-tower campaign: the odd-negative-power
+    """Division towers: the odd-negative-power
     distribution's per-factor licence is exactly as sharp as the true disagreement
     sets. A reciprocal factor's zero set is {A = +-inf} (`infinite_set_null`, NaN
     harmless), and the finiteness/zero-set recursions know the binary 0.12
     vocabulary (`pow`/`rootn` arms; the retired unary hyper-op tables no longer
-    carry them). Each test is a specimen shape from the 884-row 64k falsifier set."""
+    carry them). Each test is a specimen shape from a falsifier set."""
 
     def test_polynomial_sum_tower_cancels(self, eng):
         # x8/(x8/(x8^2 - x8)) -> x8^2 - x8 a.e. (row-56772 shape). Blocked before by
@@ -329,7 +329,7 @@ class TestCertificateCompletenessTowers:
 
     def test_bare_fat_zero_factor_still_refused(self, eng):
         # POISON: 1/(x9*(x8-|x8|)) -- the BARE sum factor has a fat zero set (the
-        # audit's infinity-sign-flip class): no sign may move through it. In f64 the
+        # infinity-sign-flip class): no sign may move through it. In f64 the
         # inverse distributes over the members, each keeping the orientation it is written
         # in, so the sum stays `x8 - |x8|` and its `+0` gives `+inf/x9`, float64's value.
         out = check(eng, 'inv * x9 - x8 abs x8'.split())
@@ -378,7 +378,7 @@ class TestInfiniteTermAbsorption:
 
 
 class TestRootnIsCertainlyNonNegative:
-    """B1(c): `certainly_nonneg` had no `rootn` arm, so an even root was never recognised
+    """`certainly_nonneg` had no `rootn` arm, so an even root was never recognised
     as non-negative and eight licences quietly weakened.
 
     The gap was invisible on the shipped engine because the RULESET masked it for whatever
@@ -432,13 +432,13 @@ class TestRootnIsCertainlyNonNegative:
 class TestPowerOfExpIsExp:
     """A POWER OF `exp` IS AN `exp`: `(e^a)^b = e^(a*b)`, wherever the product FOLDS.
 
-    B1(d) was a WILDCARD-exponent rule going blind because the constructor got there
+    A WILDCARD-exponent rule went blind because the constructor got there
     first: `pow np.e _0 -> exp _0` is a mined RULE, but the constructor rewrites
     `pow(e, 1/n)` into `rootn(e, n)` BEFORE it can match, so `sqrt(e)` shipped as
     `rootn np.e 2` at mu 18,000 where `exp 0.5` is 10,585.
 
-    The first fix was an arm for the LEAF `e` alone. The rule-reachability
-    census written to check it (the research harness) then found the same
+    The first fix was an arm for the LEAF `e` alone. A rule-reachability
+    check then found the same
     mechanism still live on the very next base: `pow exp (-1) _0 -> exp neg _0` is also
     shipped, also blinded by the same rewrite, and `pow(exp(-1), 1/2)` was shipping as
     `rootn(exp(-1), 2)` at mu 20,000 against 11,585. One base is a patch; the family is
@@ -510,10 +510,10 @@ class TestPowerOfExpIsExp:
 
     def test_it_is_a_descent(self, eng) -> None:
         # `e` leaf: 19,000 -> 11,585 under mu' (was 18,000 -> 10,585 under the fraction-only code; the
-        # rational exponent 1/2 pays the selector bit on both sides of the audit's
-        # 7,415-lost comparison, so the descent and its margin are unchanged)
+        # rational exponent 1/2 pays the selector bit on both sides of the 7,415-unit
+        # comparison, so the descent and its margin are unchanged)
         assert eng.complexity(eng.simplify(['rootn', 'np.e', '2'])) < 12000
-        # `exp(-1)` base: 21,000 -> 12,585, the sibling the census found
+        # `exp(-1)` base: 21,000 -> 12,585, the sibling the reachability check found
         assert eng.complexity(eng.simplify(['pow', 'exp', '(-1)', '0.5'])) < 13000
         # and the composition never lands on the dearer spelling of e: 10,000 -> 8,000
         # -> 4,000, `np.e`'s own entry in the symbol table
@@ -642,8 +642,8 @@ class TestEvenFunctionsAreSignBlind:
 class TestInversePairsCollapse:
     """Inverse pairs: `f(g(t)) -> t` where the pair is an inverse pair and its licence holds.
 
-    The census asked for ONE rule (`exp log abs _0 -> abs _0`). The artifact was carrying
-    **101** identity-shaped inverse-pair rules -- the same picture family A showed, with the
+    A rule-reachability check asked for ONE rule (`exp log abs _0 -> abs _0`). The artifact was
+    carrying **101** identity-shaped inverse-pair rules -- the same picture as before, with the
     mine enumerating a fact per pair AND per literal (`asinh sinh 1`, `asinh sinh 2`, ...,
     `log exp 10`, `acosh cosh np.pi`).
 
@@ -915,8 +915,8 @@ class TestHalfPeriodShift:
 
     def test_a_coefficient_other_than_plus_minus_one_does_NOT_strip(self, bare) -> None:
         # Scope guard. In a canonical bag like terms merge, so a coefficient-2 pi member is
-        # 2pi-PERIODICITY -- genuine argument reduction modulo the period, which the owner
-        # deferred. Keyed on +-1 the arm cannot reach it.
+        # 2pi-PERIODICITY -- genuine argument reduction modulo the period, which the engine
+        # does not do. Keyed on +-1 the arm cannot reach it.
         for tokens in (['sin', '+', 'x0', '*', '2', 'np.pi'],
                        ['tan', '+', 'x0', '*', '3', 'np.pi'],
                        ['cos', '-', 'x0', '*', '2', 'np.pi']):
@@ -1013,8 +1013,8 @@ class TestPermissiveTakesTheBestOfBoth:
         from simplipy import Mode
         source = ['rootn', 'exp', '19.11787581094798', '2']
         # strict writes float64's double of the whole part, the root of float64's exp
-        # (14170.787488305117; until the fix round 14170.787488305119, the double of the
-        # constructors' exp(9.55893790547399), which the ground evaluator refuses for the part)
+        # (14170.787488305117, not 14170.787488305119, the double of the constructors'
+        # exp(9.55893790547399), which the ground evaluator refuses for the part)
         assert bare.simplify(list(source), mode=Mode.strict) == ['14170.787488305117']
         # permissive writes the table's value as a float: the root of e^19.11787581094798, the
         # decimal read exactly, is 14170.7874883051273...

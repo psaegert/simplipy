@@ -1,4 +1,4 @@
-"""The compiled evaluator reads every literal as its nearest float64 (number plan phase 2b).
+"""The compiled evaluator reads every literal as its nearest float64.
 
 The compiled expression is Python source, and Python reads an integer literal as an exact
 ``int``: numpy's ufuncs reject one above int64 (``sin(100000000000000000000)`` raised
@@ -137,7 +137,7 @@ class TestKernelLiterals:
     """Literals beyond 128 bits that the interval kernel now reads exactly: the canonical
     forms that move because of it, each checked against the exact value."""
 
-    # Since phase 2c a fraction token within the cap is an exact number, so the last three
+    # A fraction token within the cap is an exact number, so the last three
     # print reduced; what they pin is that none of them folds to nan. Where the two modes' values
     # differ, `out` gives each mode's: float64 reads -1/10^400 as -0.0, so strict's log of it is
     # float64's -inf (the reals give it no value, so float64's value is the only one strict

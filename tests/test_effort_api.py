@@ -16,10 +16,10 @@ from simplipy import UNBOUNDED, Mode, SimpliPyEngine, SimplifyStatus
 # The pow-expand hill: the chain keeps the square, the search expands it and recollects.
 HILL = '(x1 + 1)**2 - x1**2'
 BUDGET = 64
-# THE CALL'S WORK (FX-88). A certificate-bound row: in strict, the time ECDF's prior row 62852 spends
-# nearly all of its work in zero-set certificates (domain-witness searches that run their cells out),
-# which the allowance counts; its search does little else. A search-bound row: in permissive, prior
-# row 46900 spends its work in the search's candidates.
+# THE CALL'S WORK. A certificate-bound row: in strict, this prior-sampled input of the time ECDF
+# spends nearly all of its work in zero-set certificates (domain-witness searches that run their
+# cells out), which the allowance counts; its search does little else. A search-bound row: in
+# permissive, this one spends its work in the search's candidates.
 CERT_ROW = ('rootn + * x14 * * x5 + atanh tanh x5 + x14 - asin x14 + x14 + x14 acos x17 x14 tanh pow '
             'x5 3 -3').split()
 SEARCH_ROW = ('- * - + x16 * x13 + x1 / + - x2 + - x10 + x12 x17 x5 + x6 + x11 + - -2 x16 x7 x8 x3 x7 / '
@@ -150,11 +150,11 @@ class TestTheCallSaysWhenACapStoppedIt:
         assert e.simplify(expr, effort=0, return_status=True)[1].interrupted is False
 
 
-# FX-85: in strict, the root's landing releases a sum the constructors hold, and the search reads
+# In strict, the root's landing releases a sum the constructors hold, and the search reads
 # its answer back with that sum held again, so a landed answer and its read-back differ. The
 # uncapped search used to end only where the two were equal: from such an answer it searched again
-# from the same landed state until `max_passes` (48) stopped it, and reported that cap. srbf ground
-# truths 2229 and 5334 did under this rules-less engine; each pair is (input, the answer the capped
+# from the same landed state until `max_passes` (48) stopped it, and reported that cap. Two of
+# srbf's ground truths did under this rules-less engine; each pair is (input, the answer the capped
 # call returned at 79c50f2). The uncapped search now ends at the first landed state it has already
 # searched from.
 RELEASED = {
@@ -167,7 +167,7 @@ RELEASED = {
 
 class TestTheUncappedSearchEndsWhereItRepeats:
     """The uncapped search ends at the first landed state it has already searched from, and starts
-    another round only from a new landed state (FX-85)."""
+    another round only from a new landed state."""
 
     @pytest.mark.parametrize('name', sorted(RELEASED))
     def test_a_released_answer_ends_without_the_passes_cap(self, engine, name) -> None:
@@ -199,8 +199,8 @@ def _friedman():
 
 
 class TestTheDefaultCallHasAnAllowance:
-    """The default call (``effort=None``) meters all of its work in one deterministic count (FX-88,
-    THE CALL'S WORK: constructor members, walk visits, rules tried, price walks, interval cells,
+    """The default call (``effort=None``) meters all of its work in one deterministic count (THE
+    CALL'S WORK: constructor members, walk visits, rules tried, price walks, interval cells,
     zero-set questions, ground readings): its search spends at most ``A(n)`` of it and the whole call
     at most ``1.5 A(n)``, for an input of ``n`` nodes; where a limit binds, the call says so. The count
     is never timed, and no cache another call left moves it."""

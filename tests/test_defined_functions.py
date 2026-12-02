@@ -1,12 +1,12 @@
-"""DEFINED FUNCTIONS (ruling 40, 2026-11-26): "We should always support at least that what is
-written in the config. This can also be more, e.g. operators which we support but haven't mined
-any rules yet."
+"""DEFINED FUNCTIONS: a config is a floor for what the engine supports, not a ceiling. The engine
+supports every operator the config writes, and may support more, such as operators no mined rule
+mentions.
 
-A config's ``defined_functions:`` section gives ``sqrt(u) = rootn(u, 2)`` and the trigonometric
-family completed (the owner, 2026-11-27): ``cot(u) = 1/tan(u)``, ``sec(u) = 1/cos(u)``,
+A config's ``defined_functions:`` section gives ``sqrt(u) = rootn(u, 2)``, the reciprocal
+trigonometric family: ``cot(u) = 1/tan(u)``, ``sec(u) = 1/cos(u)``,
 ``csc(u) = 1/sin(u)``, ``acot(u) = atan(1/u)``, ``asec(u) = acos(1/u)`` and
 ``acsc(u) = asin(1/u)``, SymPy's conventions (``acot(-1) = -pi/4``, ``asec(-1) = pi``), and the
-two-argument logarithm (the owner, 2026-11-30): ``logn(n, x) = log(x)/log(n)``, the base first,
+two-argument logarithm: ``logn(n, x) = log(x)/log(n)``, the base first,
 as numpy's ``np.emath.logn(n, x)``. The readers keep the head as written; every canonical entry
 and every evaluation reads the definition, so the answer, the price and the value are the
 definition's; the miner never sees them. Any other undeclared head is still refused, and so is a
@@ -288,7 +288,7 @@ _LOGN_GRID = [0.0, -0.0, -1.0, -2.0, 1e-310, 0.5, 1.0, 1.0000000000000002, 0.999
 
 class TestLogn:
     """``logn(n, x)``: the logarithm of ``x`` to the base ``n``, the BASE FIRST, as numpy's
-    ``np.emath.logn(n, x)`` (the owner, 2026-11-30). A defined function of arity 2 whose definition
+    ``np.emath.logn(n, x)``. A defined function of arity 2 whose definition
     is ``log(x)/log(n)``: read, evaluated, priced and simplified as that, never mined. A two-argument
     ``log`` stays refused: SymPy's ``log(x, b)`` puts the value first, and a base-first ``log``
     would misread it silently."""
@@ -435,7 +435,7 @@ class TestLogn:
 
     def test_a_variable_named_logn_is_the_function_now(self, engine: SimpliPyEngine) -> None:
         """The one reading logn changes: a symbol spelled `logn`, which was a variable, is the head
-        of a call, as `sec` became one with the trigonometric family. No census input holds it."""
+        of a call, as `sec` became one with the trigonometric family."""
         with pytest.raises(ValueError):
             engine.simplify('logn*x0')
         assert engine.is_valid(['*', 'logn', 'x0']) is False

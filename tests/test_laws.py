@@ -243,8 +243,8 @@ GROUND_ROWS = [
     ('num.besselj_literals', f'besselj {INF} 2', '0', '0'),
     ('num.lattice_numbers', 'max 2 3', '3', '3'),
     ('num.lattice_numbers', 'max x0 max 2 3', 'max 3 x0', 'max 3 x0'),
-    # permissive: the shorter of the two doubles around the exact quotient (L2's divisor placement is
-    # reopened; coming soon)
+    # permissive: the shorter of the two doubles around the exact quotient (whether such a literal
+    # stands as a divisor `x/c` or as a factor `c*x` is coming soon)
     ('num.literal_to_float', '* x0 / 200000000000000000000000000000 426738538271436458205631863649',
      '* 0.4686710527952963 x0', '* 0.4686710527952964 x0'),
     ('num.signed_zero', '+ x0 -0.0', 'x0', 'x0'),
@@ -933,7 +933,7 @@ def test_the_f64_answer_keeps_float64s_values_at_its_zeros(
 
 
 @pytest.mark.parametrize('expr, f64', [
-    # srbf's ground truths #164 and #584: log(1/x1) collapses where nothing reads its zero's sign
+    # two of srbf's ground truths: log(1/x1) collapses where nothing reads its zero's sign
     ('* * -3.47355 x1 + * * x1 - x1 3.47355 log / 1 x1 * 3.47355 x1',
      '* -3.47355 + * 3.47355 pow x1 2 * log x1 - * 3.47355 pow x1 2 pow x1 3'),
     ('* + neg x1 / x1 x2 + + - * x1 x2 x1 log / 1 x1 / 1 * x1 x2',

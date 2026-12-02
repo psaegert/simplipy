@@ -1,14 +1,13 @@
-"""The judge's sampling round (bug-fix round before the final 0.15 re-mine, review J-1 to J-4, N-5,
-K15r): every point float64 alone reads is read in the reals too, at float resolution, and the reading
-at float resolution is an enclosure's or the true value's double, never an artifact of a bound read
-for a value.
+"""The judge's sampling: every point float64 alone reads is read in the reals too, at float
+resolution, and the reading at float resolution is an enclosure's or the true value's double, never
+an artifact of a bound read for a value.
 
 - strict's second reading asks the reals' agreement where float64's two sides differ
   (`_contract.kind_holds`);
 - the judge reads every row of its own where float64 differs (`mint_rows`), the approaches to a
   head's singular point (`_approach_probes`), the edges of a head's rounding plateaus
   (`_plateau_probes`) and the magnitude ladder's rungs at and below 1e-8 in the reals, at float
-  resolution alone (FX-75);
+  resolution alone (the point enclosure is not read as rigorous at such magnitudes);
 - the reading at float resolution: the interval layer's trig bounds per endpoint, a value read
   inside the band of its bound at both ends of the band (`table::Ctx::saturate_edge`), and the
   Bessel point readings on the function's own scale.
@@ -82,8 +81,8 @@ def test_a_real_difference_through_a_jump_is_read() -> None:
     ('pow sin !0 float("inf")', '0'),       # 1 against 0 where sin rounds to 1.0
 ])
 def test_rounding_magnified_by_a_jump_stays_strict(lhs, rhs) -> None:
-    """Ruling 24: true in the reals, float64's kinds kept: strict's second reading holds them, now
-    asking the reals' agreement at every point where float64 differs."""
+    """True in the reals, float64's kinds kept: strict's second reading holds them, asking the
+    reals' agreement at every point where float64 differs."""
     r = verify_rule(lhs.split(), rhs.split())
     assert r['tier'] == 'core', r
 
@@ -95,8 +94,7 @@ def test_rounding_magnified_by_a_jump_stays_strict(lhs, rhs) -> None:
 def test_a_fitted_constant_agrees_within_its_witness(lhs, rhs) -> None:
     """At x0 = -C, sin(x0 + C) is 0 and cos(D + x0) the residue of the fitted D = C - pi/2 in its
     last digits: no disagreement of the reals, which know D to the polish's precision and no finer
-    (`witness_band`). Length-4 strict, core; the second reading's agreement had moved them to
-    permissive."""
+    (`witness_band`). Strict holds them (tier core)."""
     r = verify_rule(lhs.split(), rhs.split())
     assert r['tier'] == 'core' and r['realised_kinds'] is True, r
 
@@ -104,10 +102,11 @@ def test_a_fitted_constant_agrees_within_its_witness(lhs, rhs) -> None:
 def test_a_difference_that_turns_on_an_input_zeros_sign_is_strict_alone() -> None:
     """At the mint row x0 = -0, `tanh(-log(x0))` is 1 and `tanh(log(1/x0))` NaN (1/-0 is -inf); at +0
     both are 1. Float64's readings with the two zeros one value agree there and strict reads the
-    sign (ruling 29; a `!` slot can bind a -0 on a region), so strict refuses it. Permissive held it
-    through f64 until ruling 48 (the shipped acj-4-3's permissive row 449): float64's agreement at
-    +0 rests on 1/(+0) = +inf, which the float64 permissive includes reads as no value, where the
-    left side is 1. Its own criterion refuses it there too: held in neither mode."""
+    sign where it changes a value on a region (a `!` slot can bind a -0 on a region), so strict
+    refuses it. Permissive does not hold it through strict either: float64's agreement at +0 rests
+    on 1/(+0) = +inf, a division by an exact zero, which the float64 permissive includes reads as
+    no value, where the left side is 1. Its own criterion refuses it there too: held in neither
+    mode."""
     r = verify_rule('tanh neg log !0'.split(), 'tanh log inv !0'.split())
     assert r['realised_one_zero'] is True and r['realised'] is False, r
     assert r['division_refused'] is True and r['tier'] == 'reject', r
@@ -116,7 +115,7 @@ def test_a_difference_that_turns_on_an_input_zeros_sign_is_strict_alone() -> Non
 def test_a_probe_the_reals_leave_unread_counts_neither_way() -> None:
     """`log(exp(x0)*exp(-x0)) -> 0` at exp's rounding plateau edges (x0 = -5.55e-17): float64 gives
     -1.1e-16, and no affordable reading places the left side's exact 0 (the decay test is off at a
-    slot this small, FX-75). A sampled point the reals leave unread counts neither way: core."""
+    slot this small). A sampled point the reals leave unread counts neither way: core."""
     r = verify_rule('log * exp ?0 exp neg ?0'.split(), ['0'])
     assert r['tier'] == 'core' and r['realised_kinds'] is True, r
 
@@ -147,14 +146,14 @@ def test_the_rows_past_the_judged_ones_are_read() -> None:
     assert r['tier'] == 'reject' and r['reals_valued_holds'] is False, r
 
 
-#: A TRUE RULE THE ROUND REFUSES IN PERMISSIVE, accepted for the final re-mine and recorded so it is
-#: not lost silently: `atanh(acosh(cosh(_0))) -> abs(atanh(_0))` (reduced reference and length-4
-#: strict, core before the round). Strict refuses it rightly: float64 gives the left side +inf at the
-#: doubles beside +-1 (acosh(cosh(1 - 2^-53)) rounds to 1.0, atanh(1.0) is +inf) against 18.71, a
-#: change of kind at a `_` slot (ruling 23 (b)). Permissive held it only through strict (`core`); its
-#: own criterion owes a reading at the slot's atoms +-1, where both sides are +inf in the reals, but no
-#: affordable reading places acosh(cosh(1)) at exactly 1, so the owed points stay unread (4.10) and
-#: permissive refuses with uncertainty.
+#: A TRUE RULE THE JUDGE REFUSES IN PERMISSIVE, recorded so it is not lost silently:
+#: `atanh(acosh(cosh(_0))) -> abs(atanh(_0))`. Strict refuses it rightly: float64 gives the left side
+#: +inf at the doubles beside +-1 (acosh(cosh(1 - 2^-53)) rounds to 1.0, atanh(1.0) is +inf) against
+#: 18.71, a change of kind at a `_` slot, which strict's second reading (true in the reals, float64's
+#: kinds kept) refuses. Permissive could hold it only through strict (`core`); its own criterion owes
+#: a reading at the slot's atoms +-1, where both sides are +inf in the reals, but no affordable
+#: reading places acosh(cosh(1)) at exactly 1, so the owed points stay unread and permissive refuses
+#: with uncertainty.
 ACCEPTED_LOSS = ('atanh acosh cosh _0', 'abs atanh _0')
 
 
@@ -166,11 +165,11 @@ def test_the_accepted_permissive_loss_is_pinned() -> None:
 
 
 def test_the_accepted_losss_twin_is_read_at_the_double_beside_1() -> None:
-    """`atanh(acosh(cosh(x0))) -> atanh(abs(x0))`, which the reduced length-4 mine picked once the
-    accepted loss was refused: abs(x0) is a composite argument of atanh, read at the double beside 1
-    by the approach probes' crossing (x0 = 1 - 2^-53, where float64 gives +inf against 18.71 on
-    glibc 2.39), and refused in strict as the twin is (on a math library whose acosh(cosh(1)) is
-    below 1, at x0 = +-1 instead)."""
+    """`atanh(acosh(cosh(x0))) -> atanh(abs(x0))`, which a mine of sources to length 4 picked once
+    the accepted loss was refused: abs(x0) is a composite argument of atanh, read at the double
+    beside 1 by the approach probes' crossing (x0 = 1 - 2^-53, where float64 gives +inf against
+    18.71 on glibc 2.39), and refused in strict as the twin is (on a math library whose
+    acosh(cosh(1)) is below 1, at x0 = +-1 instead)."""
     r = verify_rule('atanh acosh cosh _0'.split(), 'atanh abs _0'.split())
     assert r['realised'] is False, r
 
@@ -179,7 +178,7 @@ def test_a_probe_where_an_argument_is_exactly_the_singular_point_is_read_exactly
     """The crossing of acos's argument atanh(tanh(x0)) at the double beside 1 lands on x0 = 1, where
     the argument is exactly 1 in the reals: bound as the exact rational 1 (as the battery binds
     its atoms), the ladder reads acos(1) = 0 on both sides; at working precision it straddled the
-    domain's edge and read the true rule as false (length-4 strict, core)."""
+    domain's edge and read the true rule as false (strict, core)."""
     r = verify_rule('acos atanh tanh _0'.split(), 'acos tan atan _0'.split())
     assert r['tier'] == 'core' and r['reals_valued_holds'] is True, r
 

@@ -98,8 +98,7 @@ class TestDivisorSideSpelling:
         # numerator member -- dissolves into the bag: q joins <div>, and the unit
         # numerator's `1` is KEPT as the numerator member the ratified table pins
         # (an older emitter demanded a plain factor here and rendered the
-        # coefficient as a NESTED structural fraction, the census's 8,918-event
-        # family at 1M).
+        # coefficient as a NESTED structural fraction).
         check(eng, ['/', '1/3', 'x0'],
               ['<mul>', '1', '<div>', '3', 'x0', '</mul>'])
         # The sign rides the numerator (<div> members stay positive).

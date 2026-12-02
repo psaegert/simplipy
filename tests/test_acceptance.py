@@ -71,7 +71,7 @@ def acj() -> SimpliPyEngine:
     # below the mark in permissive's reading (the inverse pair cancels), not ordered below as
     # written: the load's ordering refuses it
     ('abs x0', 'acosh cosh x0', 'permissive', 'ordering', 'ordering'),
-    # a ground left side without a value has no evidence (4.1); the engine reads a fully numeric
+    # a ground left side without a value has no evidence; the engine reads a fully numeric
     # source's value first, so the mint meets it as an atom (NaN) and owes it no rule
     ('cos acos acos -1', 'float("nan")', 'permissive', 'evidence', 'atomic_mark'),
 ])

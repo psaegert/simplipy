@@ -1,4 +1,4 @@
-"""Exact numbers beyond 128 bits (number plan phase 2c).
+"""Exact numbers beyond 128 bits.
 
 A literal is an exact rational whose numerator and denominator have at most 1,100 bits each;
 before, a number left the exact form at 128 bits and stayed an opaque symbol. Every mode holds
@@ -128,11 +128,11 @@ class TestCap:
 
 
 IDEMPOTENCE_ROWS = [
-    # the phase-1 review's three rows (0.14.7 too): the first pass kept pieces the second merged
+    # three rows (0.14.7 too): the first pass kept pieces the second merged
     '/ 10 / / 250000000 1571 / * 3.141592653589793 3.141592653589793 x3',
     '/ 12.5 / / 808000000 1571 / * 3.141592653589793 3.141592653589793 x2',
     '/ / 12625000 11 / 299792458 / * 3.141592653589793 3.141592653589793 x1',
-    # a design-review row, and a bag whose prefix folds where the whole bag does not
+    # a row of nested quotients, and a bag whose prefix folds where the whole bag does not
     f'* x1 * / {A} {B} / {A} {B}',
     '* x1 * * 1e300 1e10 1e-100',
     '* * 1e200 1e100 * 1e100 x1',

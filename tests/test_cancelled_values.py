@@ -2,8 +2,8 @@
 residue does was residue at the coarse rung, as one that vanished there is, and the intermediates
 set the scale. So a step is judged alike alone and inside an expression that cancels it:
 `x0/|x1| -> x0*|1/x1|` holds, and so does `atan2(x0, |x1|) - atan(x0/|x1|)` rewritten by it, in
-the reals and in permissive (strict refuses the context besides, by J-5). A fixed gap is still
-read: the value does not fall away there."""
+the reals and in permissive (strict refuses the context besides: an answer's own range event
+excuses nothing). A fixed gap is still read: the value does not fall away there."""
 import pytest
 
 from simplipy.verify import verify_rule
@@ -11,7 +11,7 @@ from simplipy.verify import verify_rule
 
 @pytest.mark.parametrize('lhs, rhs, strict', [
     ('/ x0 abs x1', '* x0 abs inv x1', True),
-    # strict refuses the context besides (J-5, an answer's own range event excuses nothing): at
+    # strict refuses the context besides (an answer's own range event excuses nothing): at
     # x0 = 0, x1 = 5e-324, a probe of the f64 bar atan2 brings, 1/x1 overflows in the answer alone
     # and 0*inf is NaN against the true 0, while x0/|x1| is 0
     ('- atan2 x0 abs x1 atan / x0 abs x1', '- atan2 x0 abs x1 atan * x0 abs inv x1', False),

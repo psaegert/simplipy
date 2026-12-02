@@ -299,9 +299,9 @@ def test_the_basis_gate(tmp_path, mine, mode) -> None:
 
 @pytest.mark.parametrize('mode', ['strict', 'permissive'])
 def test_the_basis_gate_judges_the_record_again(tmp_path, mine, mode) -> None:
-    """M4 (pre-audit review): the gate used to check the record's shape only, so a record with
-    every label flipped to `proved` passed. Each entry is judged again now: a flipped label fails,
-    naming the rule, the recorded basis and the judged one."""
+    """The gate judges each entry of the record again, not only the record's shape (a record
+    with every label flipped to `proved` has the right shape): a flipped label fails, naming the
+    rule, the recorded basis and the judged one."""
     rules = json.load(open(mine / FILES[mode]))
     labels = json.load(open(mine / (FILES[mode] + '.provenance.json')))['basis']['rules']
     assert 'evidence' in labels, 'vacuous: no rule held on evidence alone'
@@ -317,8 +317,8 @@ def test_the_basis_gate_judges_the_record_again(tmp_path, mine, mode) -> None:
 
 @pytest.mark.parametrize('mode', ['strict', 'permissive'])
 def test_the_file_gate(tmp_path, mine, mode) -> None:
-    """M3 (pre-audit review): verify-mine passed a rule file that is not the one its sidecar
-    describes. The file's sha256, rule count and count per left-side length are the recorded
+    """verify-mine refuses a rule file that is not the one its sidecar describes. The file's
+    sha256, rule count and count per left-side length are the recorded
     ones: the clean copy passes; every slot demoted to `?` (`_0` or `$0` to `?0`), the rules
     reversed, a rule dropped or repeated, and a file written in another layout fail."""
     rules = json.load(open(mine / FILES[mode]))
@@ -488,10 +488,10 @@ def test_a_ground_nan_fact_of_a_non_integer_root_index_is_no_rule(tmp_path, mine
 
 
 def test_the_operators_gate(tmp_path, mine) -> None:
-    """M5 (pre-audit review): verify-mine trusted the operator table it was given. The sidecar
-    records the table's names and digest (family and slow included): the clean check passes, a
-    table with an operator more, or one spec changed, fails; a sidecar recording names only (a
-    mine before the digest) is checked by its names."""
+    """verify-mine does not trust the operator table it is given. The sidecar records the table's
+    names and digest (family and slow included): the clean check passes, a table with an operator
+    more, or one spec changed, fails; a sidecar recording names only (a mine before the digest) is
+    checked by its names."""
     rules = json.load(open(mine / FILES['strict']))
     path = _plant(tmp_path, mine, 'strict', rules)
     side = json.load(open(mine / (FILES['strict'] + '.provenance.json')))

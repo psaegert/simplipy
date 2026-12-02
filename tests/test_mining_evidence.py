@@ -157,7 +157,7 @@ def test_the_engine_collapses_what_the_mint_would(bare):
 
 
 def test_a_root_with_a_varying_index_has_no_evidence_decided_at_once(bare):
-    """FX-85: `rootn(c1, c2)` is finite only where its index is a nonzero integer, a null set, so
+    """`rootn(c1, c2)` is finite only where its index is a nonzero integer, a null set, so
     it has no evidence outside permissive and stays as it is in strict (permissive's recall
     collapses it, as it does `(-1)^c`). Evidence reads a root whose index is a nonconstant entire
     composition as NaN, so the verdict is decided, not undecided, and no subdivision runs its node

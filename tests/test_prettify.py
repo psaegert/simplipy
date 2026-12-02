@@ -1,7 +1,7 @@
 """`prettify`: the display of a canonical state.
 
 Pinned here:
-* the expected-output table at D = 3, row by row, plus the token forms;
+* the expected-output table at the default digit budget of 3, row by row, plus the token forms;
 * display only: prettify changes how a number is written, never the structure -- a number
   whose short spelling would change it is written as `s + r`; a function of numbers that are
   all shown as floats is one float, computed as the evaluator computes it, rounded to the
@@ -57,7 +57,7 @@ def given(eng, text, **kw):
     return eng.prettify(text, **kw)
 
 
-# The plan's table (NUMBER_SPELLING_PLAN.md section 1, D = 3), row by row.
+# The expected outputs at the default digit budget of 3, row by row.
 TABLE = [
     (f'1/(2*{PI})', '1/(2*pi)'),
     (f'3/(2*{PI})', '3/(2*pi)'),
@@ -75,11 +75,12 @@ TABLE = [
     ('1/16', '1/16'),
     ('x1/1024', '9.765625e-4*x1'),
     ('x1^(5/21)', 'x1^(5/21)'),
-    # The plan writes this row's base `x2 + 0.5` by hand; rule 2 keeps a fraction that fits,
-    # as for `x1/2`, so the base is `x2 + 1/2`. The row is about the exponent (rule 7).
+    # A fraction that fits the budget is written exactly, as for `x1/2`, so the base `x2 + 0.5`
+    # is `x2 + 1/2`. The row is about the exponent.
     ('(x2 + 0.5)^(500000000000000/4427)', '(x2 + 1/2)^1.1294330246216399e11'),
     ('x1^2*x2^2/(6*3.1415926535897*8.854e-12*(2.99792458e8)^3)', '2.22380780671571e-16*x1^2*x2^2'),  # Larmor
-    # float64's quotient of the two integers' doubles (R3 (a)), not the exact quotient's nearest double
+    # float64's quotient of the two integers' doubles (strict writes numpy's double of a fully numeric
+    # part where it is the cheaper), not the exact quotient's nearest double
     ('x1*20847313721190114925292351/1875000000000000000000000000', '0.01111856731796806*x1'),
     ('sin(sin(9463/890))', '-0.8045036621463277'),
     ('x1*6.626e-34', '6.626e-34*x1'),
@@ -96,7 +97,7 @@ def test_the_plans_table(eng, text, expected):
 
 
 def test_a_divisor_float64_holds_as_written_stays_beside_another_divisor(eng):
-    # rule 5, on the form as given (the sign moves out: the zero set of `rootn(x1, 2) + sin(x2)`
+    # on the form as given (the sign moves out: the zero set of `rootn(x1, 2) + sin(x2)`
     # is null on its domain)
     text = '(3.44153*x2 + 0.774852359434699*rootn(x1, 2))/(-0.225147640565301*(rootn(x1, 2) + sin(x2)))'
     assert given(eng, text) == \

@@ -1,8 +1,7 @@
-"""`is_valid` accepts and verifies ALL THREE forms: "is_valid should support and verify all forms, prefix, infix and
-tagged".
+"""`is_valid` accepts and verifies ALL THREE forms: prefix, infix and tagged.
 
-This closes a v24 seam. The v24.0 target format is the TAGGED canonical form, so
-flash-ansr's decoded beams arrive tagged -- and an `is_valid` that only reads the
+A model trained on the TAGGED canonical form (flash-ansr's training target) decodes beams
+that arrive tagged -- and an `is_valid` that only reads the
 explicit binary dialect answered False for every one of them: not "I cannot read
 this", but a wrong VERDICT, silently, on the exact form the training target now
 uses. An infix `str` was worse: `list('x0+x0')` walks the CHARACTERS, so a
@@ -38,7 +37,7 @@ EXPLICIT_UNCHANGED = [
     ([], False),                          # the one valid case is_valid rejects
     (['+', 'x0', 'x0', 'x1'], False),     # trailing token
     (['zeta', 'x0'], False),              # undeclared vocabulary (`sqrt` is a defined
-                                          # function of the shipped configs since ruling 40)
+                                          # function of the shipped configs)
 ]
 
 
@@ -58,7 +57,7 @@ class TestExplicitPrefixIsUntouched:
 
 
 class TestTaggedForm:
-    """The v24 seam: tagged beams must be VERIFIED, not refused."""
+    """Tagged beams must be VERIFIED, not refused."""
 
     @pytest.mark.parametrize('tokens', [
         ['<mul>', '2', 'atan', 'x0', '</mul>'],
@@ -157,7 +156,7 @@ class TestFormDetectionMatchesTheTrio:
 
     def test_all_three_forms_of_one_value_agree(
             self, engine: SimpliPyEngine) -> None:
-        """The point of the ruling: one value, three spellings, one verdict."""
+        """One value, three spellings, one verdict."""
         for expr in ('2*atan(x0)/3', 'x0+x0', 'x1 - sin(x0)'):
             assert engine.is_valid(expr) is True
             assert engine.is_valid(engine.to_prefix(expr)) is True

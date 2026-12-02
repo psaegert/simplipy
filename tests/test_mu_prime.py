@@ -1,10 +1,10 @@
 """Falsifier suite: mu' -- the two-codeword numeric codebook as the NATIVE measure.
 
 Written red-first (against the mu build, where the pricing, fingerprint,
-c_free and boundary-seam tests FAIL): these tests pin the ratified mu' spec as
+c_free and boundary-seam tests FAIL): these tests pin the mu' spec as
 behavior.
 
-The spec (ratified):
+The spec:
 the numeric codebook gains a SECOND codeword, chosen by a one-bit selector:
 
     mu'(value) = 1 selector bit + min( L(p) + L(q),  L(m) + L(k) ) + sign bit
@@ -18,10 +18,10 @@ leaf pays exactly one selector bit and the codebook is a genuine prefix code.
 Operators, structure, state semantics, the <constant> sup-construction RECIPE:
 untouched. c_free' re-derives under the new codebook (~67 bits, was 1133).
 
-THE SELECTOR-BIT DELTA, stated prominently: the study rescorer
+THE SELECTOR-BIT DELTA, stated prominently: the rescorer
 computed adjusted prices as min(old, dec) WITHOUT a
 selector; the NATIVE mu' adds the 1-bit (1000 mB) selector to every numeric leaf
-uniformly. Benchmark rescores under the study definition and native mu' therefore
+uniformly. Benchmark rescores under the rescorer's definition and native mu' therefore
 differ by a constant 1000 mB per priced numeric leaf -- EXPECTED, not a bug. A second,
 smaller divergence class is documented at TestIntegerScientificCodeword.
 
@@ -152,7 +152,7 @@ class TestSpellingInvariance:
 
 class TestDecimalCodewordOracle:
     """Falsifier 2: the specimen table. Native mu' == the rescorer's adjusted price
-    + the selector, EXACTLY, on specimens spanning every class the study rescored.
+    + the selector, EXACTLY, on specimens spanning every class the rescorer priced.
 
     (Integers here carry no trailing zeros: for those the two mu' readings coincide
     with the rescorer -- the 10-divisible integer class is pinned separately and
@@ -252,13 +252,13 @@ class TestIntegerScientificCodeword:
     so the spec ("shortest exact decimal spelling", L(k) with |k|) gives a 10-divisible
     integer the (m, k > 0) codeword -- 1000 is (1, 3) at 2 + 2 bits, not L(1000) = 9.967.
 
-    DIVERGENCE FROM THE STUDY RESCORER, documented here because the report must carry
-    it: dec_price() derives k from the DENOMINATOR only, so the study's rescored deltas
+    DIVERGENCE FROM THE RESCORER, documented here because the report must carry
+    it: dec_price() derives k from the DENOMINATOR only, so the rescorer's deltas
     left 10-divisible integer literals at the rational price. Native mu' discounts
-    them. This is required by the ratified spec text AND forced by the c_free'
+    them. This is required by the spec text AND forced by the c_free'
     derivation: without the positive-k codeword, integer-valued f64 spellings like
     1.7976931348623157e308 price ~1025 bits and the sup could not land at 67. Rescore
-    comparisons against the study tables differ on this class beyond the selector.
+    comparisons against the rescorer's tables differ on this class beyond the selector.
 
     The SURFACE does not change: an integer token's digit string IS the rendering of
     both its codewords, so `1000` still prints as `1000` (never `1e3`).
@@ -266,7 +266,7 @@ class TestIntegerScientificCodeword:
 
     def test_ten_divisible_integers_take_the_scientific_codeword(self, eng):
         # 1000 = (m=1, k=3): selector + max(1, L(1)) + L(3) = 1 + 1 + 2 bits. The
-        # ratified note says 5; the FLOOR moved under it and the
+        # spec's note says 5; the FLOOR moved under it and the
         # finding it recorded -- the SYMMETRY mu(1000) == mu(0.001) -- holds at 4.
         assert c(eng, ['1000']) == 4 * MILLI
         assert c(eng, ['1e3']) == 4 * MILLI          # same value, same price
@@ -386,7 +386,7 @@ class TestSerializerArgmin:
     actually emitted; the serializer never changes values.
 
     Dialect scope, stated: the argmin lives in the EXPLICIT and infix emitters
-    (`emit_num` / `num_token`). The TAGGED dialect keeps its ratified model-facing
+    (`emit_num` / `num_token`). The TAGGED dialect keeps its model-facing
     exception -- a fraction whose components fit the bounded integer vocabulary
     (SIMPLIPY_TAGGED_FRACTION_MAX) spells structurally regardless of the argmin,
     because the consumer's vocabulary carries no decimal tokens. That exception
@@ -449,13 +449,13 @@ class TestSerializerArgmin:
 
 
 class TestSooseStructuralSpecimens:
-    """Falsifier 8: the SOOSE row-235/row-59 shapes (cos*tan). No behavior assertion
+    """Falsifier 8: two cos*tan shapes. No behavior assertion
     beyond: the engine loads acj-4-3, simplifies, and mu'-never-worse holds -- the
     cos*tan -> sin rule itself is the acj-5-4 mine's, not this artifact's."""
 
     SPECIMENS = [
-        ['*', 'x1', '*', 'cos', 'x2', 'tan', 'x2'],           # row 235 shape
-        ['*', 'cos', 'x0', 'tan', 'x0'],                      # row 59 shape (bare)
+        ['*', 'x1', '*', 'cos', 'x2', 'tan', 'x2'],           # cos*tan beside a factor
+        ['*', 'cos', 'x0', 'tan', 'x0'],                      # cos*tan bare
         ['*', 'x2', 'sin', '+', 'pow', 'x1', '2', '*', 'x1', 'x2'],  # poly-factor class
     ]
 
@@ -468,7 +468,7 @@ class TestSooseStructuralSpecimens:
 
 class TestNativeDescentNeverWorse:
     """Falsifier 6: under NATIVE mu' descent, never-worse is restored by construction
-    -- the study's 3.79% made-bigger class (mu-descending outputs rescored under mu')
+    -- the made-bigger class (3.79% of mu-descending outputs, rescored under mu')
     must be EMPTY when the engine descends mu' itself. 400/400 on the reference
     corpus, plus idempotence."""
 

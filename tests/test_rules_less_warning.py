@@ -122,7 +122,7 @@ class TestTheWarningStaysQuietWhenItShould:
     def test_explicit_bare_construction_stays_silent(self, operators: dict) -> None:
         """`rules=[]` is the sanctioned bare-engine idiom (the test suite, the
         miner, and pickling all rely on it). The caller asked for it in as many
-        words, so warning would be crying wolf -- the ruling targets the engine
+        words, so warning would be crying wolf -- the warning targets the engine
         that ends up rules-less by SURPRISE."""
         with warnings.catch_warnings():
             warnings.simplefilter('error', UserWarning)

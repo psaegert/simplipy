@@ -1,4 +1,4 @@
-"""Permissive decides float resolution (P3) without exact equality: a point is read under a
+"""Permissive decides float resolution without exact equality: a point is read under a
 rigorous bound (the interval layer's enclosure at the point) or at the precision the point's
 magnitudes demand, and running out of precision never reads as equality."""
 import math
@@ -89,13 +89,13 @@ def test_an_atom_the_enclosure_cannot_read_leaves_permissives_own_criterion_no_a
     """At the multiples of pi, which the table rounds before `pow` reads them, `x^2 + 1` encloses
     wider than float resolution, and the summand demands 6,050 digits: permissive's own reading
     leaves those owed points unread and reaches no answer (`permissive_own`). The rule holds in
-    permissive through f64, whose two sides are bit-identical. Since FX-75 the point enclosure
+    permissive through f64, whose two sides are bit-identical. The point enclosure
     takes the table's value of an operation on a rounded operand only for an operation that keeps
     a relative error at every operand (a product, a quotient, an order); `pow` does not
     (`x^1e300`), so `(pi/2)^2` encloses by interval arithmetic on pi/2's float enclosure. At the
     atom e, which enters the enclosure as an approximation too, each side is read at its own
-    demand: the right side's double is read, and the left side's enclosure lies within F6's
-    resolution of it, an agreement (`interval::against_enclosure`)."""
+    demand: the right side's double is read, and the left side's enclosure lies within 8 units
+    in the last place of it, an agreement (`interval::against_enclosure`)."""
     d = verify_rule(lhs.split(), rhs.split())
     assert d['realised'] is True and d['tier'] == 'core' and d['permissive_own'] is None, d
     assert d['permissive'] is True, d

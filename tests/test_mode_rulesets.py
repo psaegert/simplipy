@@ -222,7 +222,7 @@ class TestAbsentFilesAreANoOp:
 
 
 class TestEachModeServesExactlyItsOwnFile:
-    """The ruling's content, stated as behaviour."""
+    """The rule, stated as behaviour."""
 
     def test_probes_need_a_rule_to_fire(self, tmp_path):
         """THE CONTROL for this whole suite: with an EMPTY default set none of the four

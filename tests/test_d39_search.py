@@ -26,11 +26,9 @@ not wired to it).
 budget 0 the default. Tests observe from OUTSIDE through that entry point;
 no switch exists inside the production chain.
 
-Red-first (working rule 1): every test in the falsifier classes below is RED
-against HEAD (the entry point does not exist); the red run is recorded in the
-landing commit message. The premise pins in ``TestRow156Hill`` are green at
-HEAD and must STAY green after landing -- they assert the default chain does
-not move.
+Red first: every test in the falsifier classes below was RED before the entry
+point existed. The premise pins in ``TestRow156Hill`` must STAY green -- they
+assert the default chain does not move.
 """
 
 import pytest

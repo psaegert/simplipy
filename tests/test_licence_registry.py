@@ -59,7 +59,7 @@ def _scratch(tmp_path, rules):
 
 class TestLoadConsumer:
     def test_shipped_artifact_registry_clean(self, eng):
-        # The audit pin: no shipped rule changes a defined value at a constructed
+        # The registry pin: no shipped rule changes a defined value at a constructed
         # exceptional point, and the pass costs nothing the translation pins notice.
         # RE-PINNED for the 0.14.0 triple: (5558, 0, 0, 8) -> (5327, 0, 0, 8).
         #

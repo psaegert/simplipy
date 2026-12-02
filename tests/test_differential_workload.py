@@ -1,6 +1,6 @@
-"""THE DIFFERENTIAL TEST'S WORKLOAD: the specification's inputs (its section 7), generated, in
-f64 and in permissive. `test_differential` holds every step to the judge on fixed examples; this
-module runs the inputs the specification names and holds every step to the judge on them.
+"""THE DIFFERENTIAL TEST'S WORKLOAD: its inputs, generated, in f64 and in permissive.
+`test_differential` holds every step to the judge on fixed examples; this module runs a generated
+workload and holds every step to the judge on it.
 
 The inputs, fixed by `SEED`:
 
@@ -16,8 +16,8 @@ The inputs, fixed by `SEED`:
    and the seeds);
 4. the probe table: each operator at its poles, at +-0, +-inf and NaN, at the overflow and
    underflow thresholds and at the subnormals;
-5. the examples of sections 1 to 4 (here those of section 1; `test_differential` holds the
-   others).
+5. the stated examples of the semantics (here those of each mode's values; `test_differential`
+   holds those of the sorts, the criterion and the policies).
 
 The six assertions, each where its test says. Where the workload is narrowed, the test says how,
 and why.
@@ -48,7 +48,7 @@ FIT = dict(challenges=8, retries=8, rtol=1e-11, atol=1e-12, min_informative=N_RO
 
 #: The scan's verdicts (`worker::certify_candidate`, `Acceptor::license`, `Acceptor::confirm`),
 #: by kind: a pre-filter of truth ('N', it may reject only what the judge rejects), a refusal
-#: counted as undecided ('U', fail closed, 4.10), a named policy (the policy's name, 4.x), or a
+#: counted as undecided ('U', uncertainty fails closed), a named policy (the policy's name), or a
 #: bar of the mine's own search ('bar': below the engine's answer, the judge loop's exclusions).
 VERDICTS = {
     'reach': 'N', 'finite_rows': 'N', 'rows': 'N', 'fit': 'N', 'domain_gate': 'N',
@@ -83,7 +83,7 @@ PROBE_ONLY = {'erfc': 1, 'bessely': 2, 'besseli': 2, 'besselk': 2}
 @functools.lru_cache(maxsize=1)
 def probe_engine() -> SimpliPyEngine:
     """vocab32's operators and `PROBE_ONLY`: the probe table's vocabulary (the scan's workload
-    stays on vocab32's, as the specification fixes it)."""
+    stays on vocab32's)."""
     ops = yaml.safe_load(open(os.path.join(REPO, 'tests', 'fixtures', 'vocab32',
                                            'config.yaml')))['operators']
     for name, arity in PROBE_ONLY.items():
@@ -207,7 +207,7 @@ def _n_constants(tokens) -> int:
 def kind(src, cand, tgt, verdict) -> str:
     """The kind of a scan step's verdict (`VERDICTS`). A candidate carrying more constants than
     its source, refused before its constants were resolved to a literal (no target formed), is
-    the constant count's (4.2), whatever check the scan ran on it: the only rule it could mint is
+    the constant-count policy's, whatever check the scan ran on it: the only rule it could mint is
     a resolved literal, which it never formed."""
     if cand and not tgt and _n_constants(cand) > _n_constants(src):
         return 'constant_count'
@@ -249,7 +249,8 @@ def test_every_verdict_of_the_scan_is_named(mode) -> None:
 
 #: The f64 mint's checks that read float64's values on its rows within the mine's tolerances
 #: (a relative 1e-11, an absolute 1e-12): a rule strict holds by its second reading alone (true
-#: in the reals, float64's two sides of one kind, not within F6) may be refused by them, a loss of
+#: in the reals, float64's two sides of one kind, not within 8 units in the last place) may be
+#: refused by them, a loss of
 #: the scan's recall, reported with its count.
 TOLERANCES = ('rows', 'fit', 'finite_rows', 'resolved_rows', 'unconfirmed', 'special_constants')
 
@@ -294,7 +295,7 @@ def _by_tolerance(v: str, record: dict, mode: str) -> bool:
 
 # ------------------------------------------------------------------------------------------
 # Assertion 1: every pre-filter rejection is a judge rejection, except refusals counted as
-# undecided (4.10) and f64's tolerances on strict's second reading, which are reported with
+# undecided (fail closed) and f64's tolerances on strict's second reading, which are reported with
 # their counts.
 # ------------------------------------------------------------------------------------------
 @pytest.mark.parametrize('mode', ['strict', 'permissive'])
@@ -387,7 +388,7 @@ def test_the_scans_policies_are_the_licences(mode) -> None:
     """A policy refusal of the scan (its constant count, emit guard and collapse licence, the
     acceptance's load predicate, evidence and registry) is one the licence makes of the same
     pair, or the pair holds in no reading of the mode (the judge refuses it, whatever names the
-    scan's refusal), and a source the scan reads has evidence by the policy's function (4.1)
+    scan's refusal), and a source the scan reads has evidence by the policy's function
     where it has variables (a source of constants alone reads the collapse licence). The
     licence that reads no tier names the policies a pair meets whatever it judges; where it does
     not name the scan's, the licence on the judge's verdict decides: permissive's evidence is
@@ -641,8 +642,8 @@ def probe_table() -> tuple:
 #: show it (`_defect_of`). A test of an open one (`OPEN`) is marked and fails today; the fix
 #: removes it from `OPEN`, and the test keeps the defect from coming back.
 DEFECTS = {
-    'D1': "the engine's f64 fold of a numeric expression is not float64's value in written order "
-          "(F8): `0.1 + 0.2` folds to 0.3, `0 * (-1)` to +0, `0.5/1.8e308` to 0, "
+    'D1': "the engine's f64 fold of a numeric expression is not float64's value in written order: "
+          "`0.1 + 0.2` folds to 0.3, `0 * (-1)` to +0, `0.5/1.8e308` to 0, "
           "`besselj(inf, 3)` to 0",
     'I1': "the interval layer's f64 reading of a point zero's reciprocal must take the zero's "
           "sign: `1/(-0.0)` is -inf in float64",
@@ -688,12 +689,12 @@ def _defect_of(consumer: str, tokens, got) -> str | None:
 @functools.lru_cache(maxsize=1)
 def disagreements() -> tuple:
     """Every consumer's disagreement with the table at a probe: `(consumer, tokens, got,
-    the table's)`. Float64's consumers read bit for bit (F8): the judge (`d_eval`), the mint's
+    the table's)`. Float64's consumers read bit for bit: the judge (`d_eval`), the mint's
     evaluator (`evaluate_batch`), the engine's fold where it folds the probe to a literal; the
-    interval layer's f64 enclosure contains the table's double, or at a range event (F5) the
-    true value. The reals' consumers: permissive's fold writes the table's value as the double
-    nearest to it where it folds the probe to a literal (P3, P5, one zero); the real enclosure
-    contains it."""
+    interval layer's f64 enclosure contains the table's double, or at a range event the true
+    value (the range standard). The reals' consumers: permissive's fold writes the table's value
+    as the double nearest to it where it folds the probe to a literal (float resolution, one
+    zero); the real enclosure contains it."""
     from simplipy import _core
     arity = dict(_contract.ARITY)
     readers = {
@@ -712,7 +713,7 @@ def disagreements() -> tuple:
                     v == 0 and math.copysign(1, v) != math.copysign(1, f64))):
                 out.append((name, tokens, v, f64))
         box = _core.table_value_set(list(tokens), arity, True)
-        # at a range event the true value is accepted (F5), where the table reads it, else an
+        # at a range event the true value is accepted, where the table reads it, else an
         # unbounded finite part in the overflow's direction
         true_inside = not in_range and (
             _contains(box, real) if real is not None else
@@ -724,7 +725,7 @@ def disagreements() -> tuple:
             continue
         folded = _literal(probe_engine().simplify(list(tokens), mode='permissive'))
         # permissive lands a fully numeric part on the shorter of the two doubles around the
-        # table's value (FX-78 L1a, P3's float resolution), as it lands a literal
+        # table's value (float resolution), as it lands a literal
         if folded is not None and _class(folded) != _class(real) and not _around(folded, real):
             out.append(('permissive fold', tokens, folded, _class(real)))
         box = _core.table_value_set(list(tokens), arity, False)
@@ -810,11 +811,11 @@ def test_a_negative_power_of_a_hulls_zero_reads_its_parity(expr, infinities) -> 
 
 
 # ------------------------------------------------------------------------------------------
-# Assertion 5: the examples of section 1, each with the value the specification gives it
-# (`test_differential` holds those of sections 2 to 4).
+# Assertion 5: the stated examples of each mode's values, each with the value the semantics gives
+# it (`test_differential` holds those of the sorts, the criterion and the policies).
 # ------------------------------------------------------------------------------------------
 SECTION_1 = [
-    # 1.1, real (V1-V8), which permissive's values are (P1)
+    # the reals' values, which are permissive's
     ('neg 0', 'real', '0.0'), ('+ 0.1 0.2', 'real', '0.3'),
     ('pow -8 / 1 3', 'real', 'nan'), ('rootn -8 3', 'real', '-2.0'), ('log -1', 'real', 'nan'),
     ('asin 2', 'real', 'nan'), ('acosh 0', 'real', 'nan'), ('log 0', 'real', '-inf'),
@@ -832,10 +833,10 @@ SECTION_1 = [
     ('exp tan asin 1', 'real', 'nan'), ('atanh floor 1.5', 'real', '+inf'),
     ('pow 0 -2', 'real', 'nan'), ('pow 0 -0.5', 'real', 'nan'), ('mod 1 0', 'real', 'nan'),
     ('rootn 2 float("inf")', 'real', 'nan'),
-    # 1.3: a fully numeric expression takes its table value (P3, P5)
+    # permissive: a fully numeric expression takes its table value
     ('floor tanh 40', 'real', '0.0'), ('mod 0 atanh 1', 'real', 'nan'),
     ('- log -1 log -1', 'real', 'nan'),
-    # 1.2, f64 (F2-F4, F7)
+    # strict: float64's literals, operations, poles and signed zeros
     ('0.1', 'strict', 0.1), ('np.pi', 'strict', 3.141592653589793),
     ('+ 0.1 0.2', 'strict', 0.30000000000000004), ('sin np.pi', 'strict', 1.2246467991473532e-16),
     ('max -0.0 0', 'strict', 0.0), ('max 0 -0.0', 'strict', 0.0),
@@ -850,7 +851,7 @@ SECTION_1 = [
 @pytest.mark.parametrize('expr, mode, expected', SECTION_1)
 def test_the_table_gives_section_1_its_values(expr, mode, expected) -> None:
     """The table's value in the mode; in the reals, permissive's fold too where it folds to a
-    literal, as the double nearest to the value (P3, P5). (The f64 fold is `D1`'s.)"""
+    literal, as the double nearest to the value. (The f64 fold is `D1`'s.)"""
     from simplipy import _core
     expr_ = _core.TableExpr(expr.split(), [], dict(_contract.ARITY))
     if mode == 'real':
@@ -870,16 +871,16 @@ def test_the_table_gives_section_1_its_values(expr, mode, expected) -> None:
                                          (0.0, -0.0, True), (math.nan, math.nan, True),
                                          (math.inf, math.inf, True), (math.inf, -math.inf, False)])
 def test_f64_agreement_is_eight_units(a, b, agree) -> None:
-    """F6: two doubles agree within 8 units in the last place, the two zeros as one value, both
+    """Two doubles agree within 8 units in the last place, the two zeros as one value, both
     undefined, or the same infinity."""
     from simplipy import _core
     assert (_core.table_f64_agree(a, b) == 'eq') is agree, _core.table_f64_agree(a, b)
 
 
 @pytest.mark.parametrize('lhs, rhs, mode, expected', [
-    # F5: at x = 800 the evaluator's exp(x)/exp(x) is inf/inf, and 1 is the true value
+    # the range standard: at x = 800 the evaluator's exp(x)/exp(x) is inf/inf, and 1 is the true value
     ('/ exp x0 exp x0', '1', 'strict', True),
-    # P5: `mod(0, _0)` has no value only at 0 and +-inf, where permissive may give one
+    # an extension: `mod(0, _0)` has no value only at 0 and +-inf, where permissive may give one
     ('mod 0 _0', '0', 'permissive', True),
 ])
 def test_section_1s_rules(lhs, rhs, mode, expected) -> None:
@@ -888,14 +889,14 @@ def test_section_1s_rules(lhs, rhs, mode, expected) -> None:
 
 
 def test_f64_keeps_the_zero_term_a_negative_zero_needs() -> None:
-    """F7: at x = -0.5, `ceil(x)` is -0, so `1/ceil(x)` is -inf and `1/(ceil(x) + 0)` is +inf:
-    f64 keeps `ceil(x) + 0`."""
+    """A zero's sign is a value where an operation reads it: at x = -0.5, `ceil(x)` is -0, so
+    `1/ceil(x)` is -inf and `1/(ceil(x) + 0)` is +inf: f64 keeps `ceil(x) + 0`."""
     assert engine().simplify('+ ceil x0 0'.split(), mode='strict') == '+ ceil x0 0'.split()
 
 
 @known('D1')
 def test_f64_folds_a_numeric_expression_in_written_order() -> None:
-    """F8: `0.1 + 0.2` becomes 0.30000000000000004, never 0.3."""
+    """`0.1 + 0.2` becomes 0.30000000000000004, never 0.3."""
     assert engine().simplify('+ 0.1 0.2'.split(), mode='strict') == ['0.30000000000000004']
 
 
@@ -904,7 +905,7 @@ def test_f64_folds_a_numeric_expression_in_written_order() -> None:
 # ------------------------------------------------------------------------------------------
 def test_the_judge_answers_every_pair_of_the_workload() -> None:
     """Every pair the workload put to the judge has, in each mode, an answer and its basis:
-    proved, evidence or refused (3.4). Runs last, over every pair the tests above judged."""
+    proved, evidence or refused. Runs last, over every pair the tests above judged."""
     assert _JUDGED
     unanswered = [(pair, rec) for pair, rec in _JUDGED.items()
                   if rec['verdict'] is None or any(

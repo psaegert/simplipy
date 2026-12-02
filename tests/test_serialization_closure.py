@@ -242,7 +242,7 @@ class TestInfixClosure:
 
 
 class TestExponentSignBindsToTheExponent:
-    """Audit 9.10: `x ^ -2` is x^(-2), never -(x^2). The reader reclassified a minus
+    """`x ^ -2` is x^(-2), never -(x^2). The reader reclassified a minus
     after a power operator as unary but bound it OUTSIDE the power, so the public
     entry point returned the wrong VALUE: simplify('2^-3') gave -8 where the value
     is 0.125, and 'sin(x0)^-1' lost its reciprocal entirely. The binding is
@@ -338,7 +338,7 @@ class TestOperatorSpecValidation:
 
     def test_commutative_on_a_non_core_operator_is_refused(self) -> None:
         # The one honest answer for a flag the engine cannot honor: refusal at load.
-        # (Measured before ruling: is_commutative has no consumer for non-core
+        # (Measured: is_commutative has no consumer for non-core
         # tokens, and 0 of 50 repo configs declare a non-core binary at all.)
         ops = {"+": OPS_FULL["+"], "hypot2": {**OPS_FULL["hypot2"], "commutative": True}}
         with pytest.raises(Exception, match="cannot honor"):
@@ -377,7 +377,7 @@ class TestSignedNumericLeafSplit:
     sign inside the opaque leaf token, while the same value built structurally kept a
     positive leaf under a subtracted section: two canonical states, one function,
     conflated exactly at the infix boundary (the renderer fuses a section sign into
-    the literal; parse read it back as a signed leaf -- extreme-lane fuzz row 61)."""
+    the literal; parse read it back as a signed leaf)."""
 
     def test_signed_and_structural_routes_agree(self) -> None:
         engine = make_engine(list(OPS_FULL))
@@ -403,9 +403,8 @@ class TestProvenanceRecordsTheMeasure:
 
     The sidecar records version, build and parameters, and EVERY one of those can be
     identical across a measure change -- worse, uncommitted work stamps the same `-dirty`
-    build string. The audit flagged it as a blocker to fix BEFORE a re-mine; three
-    artifacts were re-mined without it. The fingerprint is BEHAVIOURAL: it records what
-    the measure charges on probes chosen to separate the changes it has undergone.
+    build string. So the fingerprint is BEHAVIOURAL: it records what the measure charges
+    on probes chosen to separate the changes it has undergone.
     """
 
     def test_fingerprint_separates_the_measure_axes(self) -> None:

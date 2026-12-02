@@ -1,6 +1,6 @@
-"""The external audit of 2026-10-31 (findings F01-F45), replayed: one test per witness that had no
-test of its own, named for its finding. Each asserts the outcome the finding's disposition gives
-(fixed, or ruled out of contract by an owner ruling), against an independent oracle where one
+"""Findings F01-F45 (the labels the tests are named for), replayed: one test per witness that had
+no test of its own, named for its finding. Each asserts the outcome the finding's disposition gives
+(fixed, or outside what the semantics promises), against an independent oracle where one
 applies: numpy for float64's values, mpmath for the reals'.
 
 The findings already pinned elsewhere are listed in `ELSEWHERE`, so the map from finding to test is
@@ -29,10 +29,10 @@ MODES = ('strict', 'permissive')
 ELSEWHERE = {
     'F01': 'test_exact_routes.py: test_a_narrow_tent_is_refuted_in_every_mode',
     'F02': 'test_differential.py: test_precision_run_out_is_no_equality',
-    'F04': 'test_verify.py: TestTheF64MagnitudeLadder (ruling 23(b) admits it)',
+    'F04': 'test_verify.py: TestTheF64MagnitudeLadder (true in the reals, float64\'s kinds kept: strict admits it)',
     'F06': 'test_laws.py: pow.zero / pow.base_one rows (numpy\'s value in strict)',
     'F07': 'test_differential.py: test_the_fold_writes_nan_only_where_the_family_is_nan_at_every_constant',
-    'F08': 'test_ground_values.py: test_a_number_is_written_as_the_cheapest_value_its_mode_admits (ruling 22)',
+    'F08': 'test_ground_values.py: test_a_number_is_written_as_the_cheapest_value_its_mode_admits',
     'F09': 'test_ground_values.py: test_groundness_belongs_to_the_tree_not_its_spelling',
     'F10': 'test_verify.py: TestTheJudgeKeepsItsStateToItself',
     'F11': 'test_differential.py: fun.sinh_asinh rows of `sinh * min -1 cos 1 asinh x0`',
@@ -45,10 +45,10 @@ ELSEWHERE = {
     'F22': 'test_conversion_quirk_fixes.py: test_the_depth_of_an_expression_sets_no_limit',
     'F26': 'test_helpers.py: test_a_tensor_on_either_side_takes_torch (skips without torch)',
     'F27': 'test_ground_values.py: test_a_literal_binds_no_variable_slot',
-    'F28': 'test_differential.py: test_the_judge_decides_a_rule_with_constants (owner, 2026-11-13: '
-           'a constant is finite and a member whose constant part has no real value is not read)',
+    'F28': 'test_differential.py: test_the_judge_decides_a_rule_with_constants (a constant is '
+           'finite, and a member whose constant part has no real value is not read)',
     'F29': 'test_exceptional_values.py',
-    'F32': 'test_differential_workload.py (section 7 as narrowed, E2-10)',
+    'F32': 'test_differential_workload.py (the generated workload, as narrowed there)',
     'F34': 'test_helpers.py: test_generated_names_avoid_the_supplied_ones',
     'F35': 'test_helpers.py: test_a_placeholder_is_a_whole_identifier',
     'F36': 'test_verify.py: TestTheCallersTimerIsKept',
@@ -90,9 +90,9 @@ def test_F03_the_mined_slot_rule_is_refused_in_both_modes(engine) -> None:
     ('floor tanh 100', lambda m: m.floor(m.tanh(100))),
 ])
 def test_F05_a_near_integer_is_floored_by_each_modes_own_value(engine, expr, reals) -> None:
-    """Permissive takes the reals' value (P3, ruling 18): 2, 0, 0, 2 and 0, read by mpmath at
-    1,000 digits. Strict writes the cheapest value ruling 24 admits: numpy's double of the part,
-    or the reals' value where numpy's kind agrees; every candidate here is finite, so the cheaper
+    """Permissive takes the reals' value (a fully numeric part takes its table value): 2, 0, 0, 2
+    and 0, read by mpmath at 1,000 digits. Strict writes the cheapest value it admits for a fully
+    numeric part: numpy's double of the part, or the reals' value where numpy's kind agrees; every candidate here is finite, so the cheaper
     integer is kept (the real value at a tie: `floor(tanh(100))` is 0, not numpy's 1)."""
     with mpmath.workdps(1000):
         want = int(reals(mpmath))
@@ -148,7 +148,7 @@ def test_F14_a_manifest_entrypoint_or_digest_key_never_leaves_the_cache(tmp_path
 
 @pytest.mark.parametrize('lhs, rhs', [
     ('ceil / atan ?0 ?0', '1'),          # atan(x)/x has its one zero-source extension at 0
-    ('erf * 0.1 ?0', 'erf / ?0 10'),     # one unit in the last place at x = 3: F6, not bit equality
+    ('erf * 0.1 ?0', 'erf / ?0 10'),     # one unit in the last place at x = 3: within 8, not bit equality
     ('floor + floor ?0 0.5', 'floor ?0'),
 ])
 def test_F18_the_new_heads_are_read_by_f6_not_by_bit_equality(lhs, rhs) -> None:
@@ -236,9 +236,10 @@ def test_F42_a_certificate_carries_its_mode_and_is_licensed_there(engine, mode) 
 # ------------------------------------------------------------------ the F08 witnesses, fixed
 
 def test_F08_a_shift_below_pis_resolution_keeps_float64s_finite_log(engine) -> None:
-    # (R1, reproduced at 3a6ed3a: NaN.) numpy gives -36.6387 and the reals' value with np.pi as the
+    # (Reproduced at 3a6ed3a: NaN.) numpy gives -36.6387 and the reals' value with np.pi as the
     # double is -36.6388; with np.pi as pi it has no value, a kind numpy's does not share, so
-    # ruling 24 admits neither NaN nor the reals' reading. formal.md: a step inside a fully numeric
+    # strict, which writes a fully numeric part as numpy's double or, where numpy's kind agrees,
+    # as its real value, admits neither NaN nor the reals' reading. formal.md: a step inside a fully numeric
     # part is admitted for the whole part (sin(x + pi) -> -sin(x) was taken first).
     expr = 'log sin + 1e-20 np.pi'
     with np.errstate(all='ignore'):
@@ -252,7 +253,7 @@ def test_F08_a_shift_below_pis_resolution_keeps_float64s_finite_log(engine) -> N
 
 
 def test_F08_ceil_of_a_reciprocal_reads_the_reciprocals_own_value(engine) -> None:
-    # (R2, reproduced at 3a6ed3a: 1.) numpy gives ceil(1.0000000000000002) = 2 and the reals
+    # (Reproduced at 3a6ed3a: 1.) numpy gives ceil(1.0000000000000002) = 2 and the reals
     # ceil(10^16/(10^16 - 1)) = 2: strict rounded the exact reciprocal to the double 1.0 before ceil
     # read it, a value its own ground evaluator refuses for the whole part.
     expr = 'ceil inv 0.9999999999999999'
@@ -265,12 +266,12 @@ def test_F08_ceil_of_a_reciprocal_reads_the_reciprocals_own_value(engine) -> Non
 
 
 def test_F08_strict_folds_a_product_of_literals_to_a_value_its_evaluator_admits(engine) -> None:
-    # (R3, reproduced at 3a6ed3a.) Strict folded a fully numeric product of two literals to the
+    # (Reproduced at 3a6ed3a.) Strict folded a fully numeric product of two literals to the
     # double nearest their exact product (0.9999292916561292), which the judge holds in permissive
     # only and the ground evaluator refused in strict (neither numpy's double 0.9999292916561291
     # nor the exact value); the same product as a coefficient of x0 folded to numpy's double, as an
-    # addend to the exact one. Pins the one reading of strict's arithmetic (ruling 24's text, the
-    # owner's R3 decision): numpy's double everywhere.
+    # addend to the exact one. Pins the one reading of strict's arithmetic: numpy's double
+    # everywhere.
     a, b = '0.7234567890123457', '1.3821548250604163'
     expr = f'* {a} {b}'.split()
     numpy_double = repr(float(np.float64(a) * np.float64(b)))
@@ -281,7 +282,7 @@ def test_F08_strict_folds_a_product_of_literals_to_a_value_its_evaluator_admits(
     assert simplified(engine, f'+ x0 * {a} {b}', 'strict') == f'+ x0 {" ".join(out)}'
 
 
-# F37 (R5), partly reproduced at 3a6ed3a and fixed in the 0.15 fix round: an engine whose config
+# F37, partly reproduced at 3a6ed3a and fixed in 0.15: an engine whose config
 # declares `*` (or `+`, `*`, `sin`) answers x0*x0 with the core's `pow(x0, 2)`; is_valid and
 # expression_variables read it (59dee9e), but as_callable raised NameError ('simplipy' was not in
 # the engine's namespace) and the realization spelling did not read back. The core operators the
@@ -295,11 +296,11 @@ def test_F37_the_callable_of_the_cores_own_answer_evaluates() -> None:
     assert e.to_prefix(e.to_realization(y)) == y
 
 
-# F23 (R6), reproduced at 3a6ed3a and fixed in the 0.15 fix round: the wheel compiles mimalloc in
+# F23, reproduced at 3a6ed3a and fixed in 0.15: the wheel compiles mimalloc in
 # (Cargo feature mimalloc-allocator), but the bundled notices (LICENSES_bundled.txt, the wheel's
 # only third-party notice file) did not carry its MIT notice. rust/bundled_notices.py now writes
-# the notices of every crate the core links, from the Cargo tree (release checklist item I), and
-# the CI checks the file is current.
+# the notices of every crate the core links, from the Cargo tree, and the CI checks the file is
+# current.
 def test_F23_the_wheel_ships_the_notice_of_the_allocator_it_compiles_in() -> None:
     notices = REPO / 'LICENSES_bundled.txt'
     if not notices.exists():
@@ -310,8 +311,8 @@ def test_F23_the_wheel_ships_the_notice_of_the_allocator_it_compiles_in() -> Non
         assert f'\nName: {crate} ' in text, crate
 
 
-# Constructor rule renaming (R8), found while replaying F34's class at 3a6ed3a and fixed in the 0.15
-# fix round: the strict set's dedup renamed a rule's x-variables to ?0, ?1, ... from 0, over the
+# Constructor rule renaming, found while replaying F34's class at 3a6ed3a and fixed in 0.15: the
+# strict set's dedup renamed a rule's x-variables to ?0, ?1, ... from 0, over the
 # rule's own slots, so `inv(x1*?0) -> 1` loaded as `inv(?0*?0) -> 1` (another rule; the permissive
 # set is not renamed). The fresh names start past the rule's slots now.
 def test_a_rules_variable_name_never_collides_with_its_slots() -> None:

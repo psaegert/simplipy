@@ -19,8 +19,7 @@ short-circuit now honors ``accept_resolved`` (mining passes
 strict-semantic-complexity-below-mark; fail closed on literal-vs-literal ties).
 Confirmation and public ``find_rule`` callers pass no criterion and keep the
 short-circuit as a query tool. Under the unified measure the family dies by
-arithmetic (transcendental folds refuse, marks stay symbolic and cheap), and this
-licence-style guard gets deleted with the rest of stage 1.
+arithmetic (transcendental folds refuse, marks stay symbolic and cheap).
 """
 import json
 
@@ -96,7 +95,7 @@ class TestF64RespellMintGuard:
                             f'f64-respell RHS minted: {lhs} -> {rhs}'
 
     def test_exact_collapse_is_the_walks_fold(self, mined):
-        # Positive control: the ruled exact collapse holds. The f64 walk folds a ground
+        # Positive control: the exact collapse holds. The f64 walk folds a ground
         # node to the float the evaluator computes for it, here exactly -1, so the mine has
         # nothing to mint for it.
         rules = {(tuple(lhs), tuple(rhs)) for lhs, rhs in mined.simplification_rules}
@@ -105,9 +104,9 @@ class TestF64RespellMintGuard:
 
     def test_serve_never_rounds(self, mined):
         # The footgun, end to end: with the leak, this artifact (promotion OFF)
-        # carried a serving rewrite that ROUNDED an exact value. Stage 1 pinned the
-        # engine's exact fold (`1.36787944117144233`) standing unrounded; stage 2's
-        # mu-governed fold goes further -- exp(-1) never materializes at all, so the
+        # carried a serving rewrite that ROUNDED an exact value. The engine's exact
+        # fold would leave `1.36787944117144233` unrounded; the mu-governed fold goes
+        # further -- exp(-1) never materializes at all, so the
         # state stays symbolic and NO reading of it carries the f64 respell.
         out = mined.simplify(['+', '1', 'exp', '(-1)'])
         assert 'exp' in out, out

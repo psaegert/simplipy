@@ -236,7 +236,7 @@ def test_install_different_asset_types(tmp_path: Path):
 class TestR6ArtifactIdentity:
     """Artifact identity: the manifest carries `revision` + per-file `sha256`,
     and both are ENFORCED -- the shared cache once changed mid-pytest-run
-    and an artifact republished under the same name mid-audit; that is the one defect
+    and an artifact can be republished under the same name; that is the one defect
     class that changes behaviour with no commit. Corrupting a byte of a cached file
     must make resolution RAISE, never silently serve; entries without digests
     (older manifests) stay permissive."""

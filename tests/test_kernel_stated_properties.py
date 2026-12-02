@@ -8,7 +8,7 @@ deployed realizations, so that a kernel change cannot silently break a documente
 * Each named cell is checked through both entries, the scalar fast path and the array map.
 * The plateaus, cuts and bands are checked on dense grids.
 * The accuracy claims are checked against mpmath at 50 or more digits.
-* The NaN propagation that strict's sibling confinement relies on (FX-76) is pinned as a
+* The NaN propagation that strict's sibling confinement relies on is pinned as a
   complete table: it propagates through every operand of every kernel except at `pow(NaN, +-0)`,
   `pow(1, NaN)` and `besselk(NaN, +-0)`.
 * The odd and even heads that the engine's sign laws read are checked bit for bit, signed zero
@@ -391,7 +391,7 @@ def test_the_interval_layers_readings_of_the_bessel_kernels() -> None:
         assert not np.isnan(o.besselj(np.round(nu), -x)).any()
 
 
-# --------------------------------------------------------------------- NaN propagation (FX-76)
+# ------------------------------------------------- NaN propagation (strict's sibling confinement)
 
 UNARY = ['neg', 'inv', 'abs', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'asinh', 'acosh',
          'atanh', 'exp', 'log', 'floor', 'ceil', 'harmonic', 'erf', 'erfc']
@@ -418,7 +418,7 @@ def test_a_nan_propagates_through_every_unary_head(name) -> None:
 
 @pytest.mark.parametrize('name', BINARY)
 def test_a_nan_propagates_through_both_operands_except_the_named_cells(name) -> None:
-    """Strict's sibling confinement (FX-76) carries a confiner's NaN up through both operands of
+    """Strict's sibling confinement carries a confiner's NaN up through both operands of
     + - * / max min mod atan2 besselj bessely besseli, rootn's radicand, a power's base under a
     nonzero exponent and besselk's argument, never through pow's exponent (pow(1, NaN) = 1) or
     besselk's order (besselk(NaN, +-0) = +inf). These three cells are the only exceptions."""

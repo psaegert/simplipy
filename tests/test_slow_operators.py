@@ -1,4 +1,4 @@
-"""THE SLOW-OPERATOR POLICY (the specification's 4.12): an operator's spec may declare its
+"""THE SLOW-OPERATOR POLICY: an operator's spec may declare its
 `family` and that it is `slow`; a rule brings a slow operator into its right side only where its
 left side holds an operator of the same family. The licence names the policy (`slow_operator`), as
 the mint's scan and licence apply it."""

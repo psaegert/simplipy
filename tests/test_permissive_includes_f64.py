@@ -29,13 +29,13 @@ def acj():
     # has no value at x = 1
     ('erf sinh atanh _0', 'erf tan asin _0'),
     ('tanh sinh atanh _0', 'tanh tan asin _0'),
-    # (a rule whose float64 truth rests on 1/0 = inf is strict's alone: ruling 48,
+    # (a rule whose float64 truth rests on 1/0 = inf is strict's alone:
     # tests/test_permissive_float64_division.py)
 ])
 def test_a_rule_f64_holds_holds_in_permissive(acj, lhs, rhs) -> None:
     """Permissive's reading includes f64's by construction: `permissive` holds wherever
     `realised` does, whatever permissive's own criterion reads (`permissive_own`), unless the
-    float64 truth rests on a division by an exact zero (ruling 48)."""
+    float64 truth rests on a division by an exact zero (tier `strict`)."""
     d = verify_rule(lhs.split(), rhs.split())
     assert d['realised'] is True and d['permissive'] is True and d['permissive_own'] is False, d
     assert d['tier'] == 'core'

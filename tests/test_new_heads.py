@@ -66,9 +66,10 @@ def test_the_judge_reads_the_new_heads_on_both_axes():
                      ('mod _0 1', '- _0 floor _0'), ('atan2 neg _0 1', 'neg atan2 _0 1')):
         r = j(lhs.split(), rhs.split())
         assert r['verdict'] in ('CERTIFIED', 'TOLERATED') and r['tier'] == 'core', (lhs, rhs, r)
-    # true over the reals, broken by float64 at x = -1e-17 by a step of one kind (1 against 0): F6
-    # refuses them (the doubles next to a jump's preimage show the deployed lane the break:
-    # ENGINE-MISALIGN), and strict holds them by its second reading, the kinds agreeing
+    # true over the reals, broken by float64 at x = -1e-17 by a step of one kind (1 against 0): the
+    # bound of 8 units in the last place refuses them (the doubles next to a jump's preimage show
+    # the deployed lane the break: ENGINE-MISALIGN), and strict holds them by its second reading,
+    # the kinds agreeing
     for lhs, rhs in (('floor + _0 1', '+ floor _0 1'), ('mod + _0 1 1', 'mod _0 1'),
                      ('floor mod ?0 1', '0')):
         r = j(lhs.split(), rhs.split())
@@ -208,7 +209,7 @@ def test_pi_and_e_are_numbers_of_a_lattice_bag(bare, mode):
     assert s('min x0 max np.pi 4') == s('min x0 4')
     # a rational that close to pi is decided by the enclosure
     assert s('max np.pi 3.1415926535897932') == 'np.pi'
-    # (permissive values a ground node exactly and rounds it once, P3: the minimum is pi)
+    # (permissive values a ground node exactly and rounds it once: the minimum is pi)
     assert s('min np.pi 3.1415926535897933') == 'np.pi'
     # the dual bag is absorbed through the same order: min(e, x0) <= e < pi
     assert s('max np.pi min np.e x0') == 'np.pi'
@@ -526,7 +527,7 @@ def test_besselj_identities_hold_bit_for_bit_in_float64():
     # the bar can fail: no parity at a non-integer order
     assert not f64_bar('besselj 0.5 neg x0'.split(), 'besselj 0.5 x0'.split(), ['x0'], ext)[0]
     # an odd order's difference is +0 against -0 at x0 = x1, one value where no head of the rule
-    # reads a zero's sign (F6)
+    # reads a zero's sign
     assert f64_bar('besselj 1 - x0 x1'.split(), 'neg besselj 1 - x1 x0'.split(), ['x0', 'x1'],
                    ext)[0]
     # and two values where one does: 1/J1(x0 - x1) is +inf against -inf there
@@ -773,7 +774,8 @@ def test_lattice_members_are_ordered_by_float64_bits(bare):
     # as 3.0: float64's maximum is cosh(acosh(3)), and the reals' value of the bag, 3, is cheaper
     assert f64('max cosh acosh 3 3.0000000000000001') == '3'
     assert f64('max x0 max cosh acosh 3 3.0000000000000001') == 'max 3 x0'
-    # permissive cancels the inverse pair (4.9) and rounds the decimal to its float, 3
+    # permissive cancels the inverse pair (one of its own simplifications) and rounds the decimal
+    # to its float, 3
     assert ' '.join(bare.simplify('max cosh acosh 3 3.0000000000000001'.split(),
                                   mode='permissive')) == '3'
     assert f64('min cosh acosh 3 3.0000000000000001') == '3'

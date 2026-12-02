@@ -1,4 +1,4 @@
-"""Eligibility (the specification's 3.2): a constant tuple owes a witness only where the left side
+"""Eligibility (rules with constants): a constant tuple owes a witness only where the left side
 is finite on a set of bindings of positive measure there. The judge and the mint read it with the
 one evidence function at the tuple (`_core.table_owes_at`), and over-approximate only where it
 cannot decide: finite at a point is no positive measure."""

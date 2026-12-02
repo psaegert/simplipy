@@ -1,13 +1,11 @@
 # mypy: ignore-errors
 """The contract's composition standing obligation, discharged per vocabulary.
 
-SIMPLIFICATION_CONTRACT_v2.md section 5 (composition, [PROVEN / MACHINE-CHECKED]):
-inner-context rule application preserves the null-extension order over THIS operator
-table because the only nan-absorbing operator slots -- pow(., 0) and pow(1, .) -- are
-constant in the absorbing slot. That check was machine-verified for the LEGACY
-35-operator vocabulary and ratified as a STANDING OBLIGATION: "any vocabulary change
-must re-check it, because one non-constant nan-absorbing operator breaks composition
-silently."
+The composition property: inner-context rule application preserves the null-extension
+order over THIS operator table because the only nan-absorbing operator slots -- pow(., 0)
+and pow(1, .) -- are constant in the absorbing slot. That check was machine-verified for the
+LEGACY 35-operator vocabulary and kept as a STANDING OBLIGATION: any vocabulary change must
+re-check it, because one non-constant nan-absorbing operator breaks composition silently.
 
 The 0.12.0 vocabulary change (23 config operators + the AC built-in ``rootn``; the
 hyper-operator family deleted) had no discharge on record. This module IS the discharge, pinned: it sweeps every
@@ -41,11 +39,11 @@ UNARY = [
 ]
 BINARY = ['+', '-', '*', '/', 'pow', 'rootn']
 
-# The two ratified nan-absorbing cells (v2 section 2: IEEE-definitional, kept) of the deployed
-# float64 algebra: (operator, index of the nan slot, value in the other slot, absorbed output).
-# The contract's real values absorb nothing: undefined propagates through every operation
-# (the table's V6), so `pow(nan, 0)` and `pow(1, nan)` are undefined there and the obligation is
-# vacuous in that algebra.
+# The two ratified nan-absorbing cells (IEEE-definitional, kept) of the deployed float64
+# algebra: (operator, index of the nan slot, value in the other slot, absorbed output).
+# The contract's real values absorb nothing: undefined propagates through every operation,
+# so `pow(nan, 0)` and `pow(1, nan)` are undefined there and the obligation is vacuous in
+# that algebra.
 RATIFIED_CELLS = {('pow', 0, 0.0, 1.0), ('pow', 1, 1.0, 1.0)}
 ABSORBING = {'contract': set(), 'deployed': RATIFIED_CELLS}
 

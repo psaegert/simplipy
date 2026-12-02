@@ -1,12 +1,13 @@
 """Strict reads a zero's sign where it changes a value on a region.
 
-F6 compares two zeros as one value, so a rule that only changes a zero's sign looked sound,
-although an enclosing `1/x` or `atan2` reads the sign: `0*asin(x0) -> 0*acos(x0)` is -0 against
-+0 for every x0 < 0, and `1/` of it -inf against +inf. A rule holds in strict only if, besides
-its agreement in float64 (a) or in kind (b), (i) float64 never gives its two sides zeros of
-opposite sign, and (ii) (b) never admits a difference at which one side's value turns on a zero's
-sign while the other's does not, on a set of positive measure. A difference at isolated points is
-admitted, as the engine's constructors treat a zero. Permissive reads one zero and is unchanged.
+Float64's agreement within 8 units in the last place compares two zeros as one value, so by it a
+rule that only changes a zero's sign looks sound, although an enclosing `1/x` or `atan2` reads the
+sign: `0*asin(x0) -> 0*acos(x0)` is -0 against +0 for every x0 < 0, and `1/` of it -inf against
++inf. A rule holds in strict only if, besides its agreement in float64 (a) or in kind (b), (i)
+float64 never gives its two sides zeros of opposite sign, and (ii) (b) never admits a difference at
+which one side's value turns on a zero's sign while the other's does not, on a set of positive
+measure. A difference at isolated points is admitted, as the engine's constructors treat a zero.
+Permissive reads one zero and is unchanged.
 """
 import math
 
@@ -121,7 +122,7 @@ def test_strict_admits_a_zero_sign_changed_at_an_isolated_point(lhs, rhs) -> Non
 
 
 def test_a_step_at_the_root_reads_no_zero_sign_but_a_turn() -> None:
-    """No operation reads the root's zero's sign (F7): a step there, the whole of an answer, keeps
+    """No operation reads the root's zero's sign: a step there, the whole of an answer, keeps
     float64's reading with the two zeros one value, and refuses only a value that turns on a zero's
     sign an operation inside it reads. A rule can be applied under a reader, so a rule is refused
     by either."""

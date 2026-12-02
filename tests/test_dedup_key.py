@@ -60,13 +60,13 @@ def test_permuted_bags_and_chains_collapse(vocab_engine):
 def test_the_key_is_not_the_conversion_api(vocab_engine):
     """THE WRINKLE -- and why it no longer bites.
 
-    The audit found `to_prefix`/`to_tagged` running the rewrite pass under the LOADED
+    `to_prefix`/`to_tagged` once ran the rewrite pass under the LOADED
     RULESET, so `to_prefix(['*','(-1)','asin','_0'])` returned that rule's own target on
     an acj-4-3 engine and the bare spelling on a rules-less one. A dedup key computed
     through the conversion API would then have keyed a rule on its own RHS while
     deduplicating the very artifact that caused the collapse.
 
-    `feat/pure-conversions` removed the premise: conversions are NOTATION ONLY and fire
+    The premise is gone: conversions are NOTATION ONLY and fire
     no rules. So the circularity cannot arise at all -- it is MOOT, not merely avoided.
 
     The bare-context key is therefore still correct, and for a stronger reason than the
@@ -76,7 +76,7 @@ def test_the_key_is_not_the_conversion_api(vocab_engine):
     reaching for them -- fails here.
     """
     require_or_skip(acj_rules_path(), 'acj-4-3 asset not staged')
-    # The specimen is a rule of the asset whose two sides are two states (the audit's own
+    # The specimen is a rule of the asset whose two sides are two states (the original
     # specimen, `-asin(t) -> asin(-t)`, moves a sign the canonical form now places itself).
     loaded = legacy_from_config(acj_config_path())
 

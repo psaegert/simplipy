@@ -87,7 +87,7 @@ def test_wide_orbit_with_literal_coefficients_is_idempotent(eng, mode):
 
 
 # (x1 - 3) * (3 - x1) / (x2^2 * x3^2): the first answer kept the pair and re-read cheaper, and a
-# second call returned the collected form (the shape of srbf ground truth 4174, in every mode).
+# second call returned the collected form (the shape of an srbf ground truth, in every mode).
 TWINS = ['*', '*', '-', 'x1', '3', '-', '3', 'x1', '*', 'inv', 'pow', 'x2', '2', 'inv', 'pow', 'x3', '2']
 
 
@@ -121,7 +121,7 @@ def test_a_sum_over_its_negation_reads_the_same_either_way(eng, mode):
     assert list(eng.simplify(a, mode=mode, effort=0)) == a
 
 
-# A UNIT coefficient decides a key's orientation too (srbf prediction 117892, variable renamed).
+# A UNIT coefficient decides a key's orientation too (the shape of an srbf model prediction).
 # A term `k * x1^-1.5 * (-a - b)` keeps the negated sum while |k| != 1 (it ties with `-k` and the
 # positive sum, and the tie goes to the positive coefficient). Joined at coefficient 1, the key was
 # returned as it was, although with a free sign `-(a + b)` is cheaper: the sum printed
@@ -447,7 +447,7 @@ def test_a_shared_odd_function_is_read_up_to_sign(eng, mode, spellings, expected
 
 # ONE ORIENTATION FOR A CLASS, WHEREVER IT STANDS: a site alone takes the orientation it takes as a
 # product's one factor (two signs either way here, the outer one wins), and an inverse over it reads
-# the same class whichever orientation it stands in (srbf ground truth 6397).
+# the same class whichever orientation it stands in (the shape of an srbf ground truth).
 @pytest.mark.parametrize('mode', MODES)
 @pytest.mark.parametrize('spellings, expected', [
     (['pow - * x3 - x3 x1 x2 3', '* 1 pow - * x3 - x3 x1 x2 3', 'neg pow + x2 * x3 - x1 x3 3'],

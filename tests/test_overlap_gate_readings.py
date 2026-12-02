@@ -1,12 +1,14 @@
-"""The overlap gate demands a completion exactly where the completion step would add it (FX-87).
+"""The overlap gate demands a completion exactly where the completion step would add it.
 
 An overlap that does not join within the mine's cell is listed by the name of what keeps its
-completion out of the file, each a ruling's: the judge or a named policy (``verify.licensed``),
-the mint's undecided source (4.10), in strict the mint's row agreement (ruling 23), or a check of
-the mine's acceptance (``RuleMiner._refusals``: liveness, 4.8). Only a completion missing for no
-named reason fails. The examples are the two kinds of overlap the 0.15 length-4 permissive mine
-left unjoined: 179 Bessel collapses the mint cannot decide and one atan2 completion that never
-fires; the gate demanded all 180 before it read the mint and the acceptance.
+completion out of the file, each a named reason: the judge or a named policy (``verify.licensed``),
+the mint's undecided source (a check that cannot decide refuses), in strict the mint's row agreement
+(an identity float64 only rounds holds where float64's rows agree in kind), or a check of the mine's
+acceptance (``RuleMiner._refusals``: liveness, a shipped rule must fire on its own generic
+instance). Only a completion missing for no named reason fails. The examples are the two kinds of
+overlap the 0.15 length-4 permissive mine left unjoined: 179 Bessel collapses the mint cannot decide
+and one atan2 completion that never fires; the gate demanded all 180 before it read the mint and the
+acceptance.
 """
 import functools
 import os
@@ -89,14 +91,14 @@ ATAN2 = {'rule': [['sin', 'atan2', '_0', '-1'], ['sin', 'atan', '_0']],
 
 @pytest.mark.parametrize('mode', ['strict', 'permissive'])
 def test_a_completion_the_mint_cannot_decide_is_left_undecided(monkeypatch, mode) -> None:
-    """4.10: a variable-free source holding a head the interval layer cannot enclose is not
-    scanned, in either mode, and the refusal counts as undecided. `besselj(<constant>, acos(0))
-    -> <constant>` holds, and the judge licenses it, but the layer encloses `besselj` with a free
-    order in neither reading, so the mint refuses it; `bessely`'s arm encloses it in float64's
-    reading, and the mint mints `bessely(<constant>, acos(0)) -> <constant>` (a rule of both 0.15
-    files). The gate reads the mint's own predicate (`_core.mint_undecided`,
-    `worker::variable_free_reading`) and lists the overlap as undecided, not missing; read without
-    it, it demands the completion, so nothing else excuses it."""
+    """A check that cannot decide refuses: a variable-free source holding a head the interval layer
+    cannot enclose is not scanned, in either mode, and the refusal counts as undecided.
+    `besselj(<constant>, acos(0)) -> <constant>` holds, and the judge licenses it, but the layer
+    encloses `besselj` with a free order in neither reading, so the mint refuses it; `bessely`'s arm
+    encloses it in float64's reading, and the mint mints `bessely(<constant>, acos(0)) ->
+    <constant>` (a rule of both 0.15 files). The gate reads the mint's own predicate
+    (`_core.mint_undecided`, `worker::variable_free_reading`) and lists the overlap as undecided,
+    not missing; read without it, it demands the completion, so nothing else excuses it."""
     lhs, rhs = 'besselj <constant> acos 0', '<constant>'
     assert holds(lhs, rhs, mode) and not mint_accepts(lhs, rhs, mode)
     core = shipped()._core
@@ -113,7 +115,7 @@ def test_a_completion_the_mint_cannot_decide_is_left_undecided(monkeypatch, mode
 
 
 def test_a_completion_the_acceptance_refuses_is_refused_by_its_name(monkeypatch) -> None:
-    """4.8: a shipped rule fires on its own generic instance. `cos(atan2(-1, x0)) ->
+    """A shipped rule fires on its own generic instance (liveness). `cos(atan2(-1, x0)) ->
     sin(atan(x0))` holds, and the mint certifies it, but permissive's load reads its left side as
     `cos(atan2(1, ?0))` (atan2 odd in its first argument, a step of float64 alone), a state
     permissive's walk never reaches: installed beside the two rules it completes, it never fires,
@@ -152,7 +154,7 @@ def test_a_completion_the_acceptance_refuses_is_refused_by_its_name(monkeypatch)
 ])
 def test_the_gate_still_fails_on_a_completion_missing_for_no_named_reason(monkeypatch, mode,
                                                                           overlap, rules) -> None:
-    """The gate excuses a completion only by a reading a ruling names. One the judge licenses,
+    """The gate excuses a completion only by a named reading. One the judge licenses,
     the mint decides and certifies (in strict on its own rows), and the acceptance takes, is
     demanded: the file lacks it, and the gate fails on it."""
     lhs, rhs = (' '.join(side) for side in overlap['completion'])

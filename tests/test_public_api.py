@@ -1,4 +1,4 @@
-"""The declared public surface: the ratified __all__ column.
+"""The declared public surface: the __all__ column.
 
 These tests pin it. Red on a tree without it by construction: the
 root had no ``__all__``, so ``from simplipy import *`` injected eight
@@ -117,7 +117,7 @@ class TestPowerUserCaveatsInline:
 
 
 class TestRunningDeprecations:
-    """The policy's §2 promises, executable."""
+    """The compatibility policy's deprecation promises, executable."""
 
     def test_correct_spelling_does_not_warn(self) -> None:
         import warnings

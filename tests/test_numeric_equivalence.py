@@ -1,20 +1,20 @@
 """The in-suite corpus gate: numeric equivalence of input vs simplified output.
 
-Port of the scale harness (the scale gate, the 64k/1M campaign instrument) to the
+Port of the scale harness (the scale gate, the 64k/1M sweep instrument) to the
 tracked 400-row corpus, so the pytest suite itself can catch a numerically unsound
 engine change; before this wall the suite had no corpus walk at all -- both the
 structural and the numeric corpus gates lived in scripts that only ran when someone
-launched a campaign. The
+launched a sweep. The
 independent per-rule authority remains simplipy.verify (verify_ruleset); this wall is
 the end-to-end realization check: the deployed engine, the deployed serialization, the
 deployed numeric realizations.
 
-Two-tier, like the campaign gates: a 64-point f64 screen over every <constant>-free row,
+Two-tier, like the scale gates: a 64-point f64 screen over every <constant>-free row,
 then every flagged row is adjudicated at contract precision by simplipy.verify's
 judge_pair. A flag the judge cannot certify sound FAILS the suite -- fail-closed, no
 orphaned flags.
 
-Two instrument corrections (the campaign harness moved in lockstep,
+Two instrument corrections (the scale harness moved in lockstep,
 see the scale gate):
   * agreement is sign/kind-aware: both-NaN or isclose (numpy isclose certifies
     same-sign infinity pairs and rejects +inf vs -inf and NaN vs inf). The previous
@@ -39,7 +39,7 @@ The screen's sensitivity is PINNED as tests rather than silently assumed
     and convict under the judge's measure clause -- before the correction this class
     passed the screen and only the constructor-licence wall covered it;
   * a bounded wrapper (tanh) around the same class stays flagged (finite +/-1
-    disagreement), the form in which the 1M campaign originally saw it.
+    disagreement), the form in which the 1M sweep originally saw it.
 
 Complexity is asserted as corpus-TOTAL non-inflation plus a dated ratchet pin.
 e.complexity measures under the BARE (certificate-less, fail-closed) canonicalization,
@@ -82,7 +82,7 @@ from conftest import legacy_from_config  # noqa: E402
 
 CONFIG = acj_config_path()
 
-# Commutative-operand swap for the permutation check (the campaign harnesses' swapper).
+# Commutative-operand swap for the permutation check (the scale harnesses' swapper).
 # The arity tables span the live 0.12 vocabulary AND the retired hyper-ops so the swap
 # stays total on legacy-era spellings.
 ARITY1 = {"abs", "acos", "acosh", "asin", "asinh", "atan", "atanh", "cos", "cosh",
@@ -148,8 +148,8 @@ def walk(eng, X):
     corpus = default_corpus()
     r = {'n': len(corpus), 'errors': [], 'idem_rows': [], 'perm_rows': [],
          'complexity_in': 0, 'complexity_out': 0, 'screened': 0, 'flagged': []}
-    # the step cap's count is process-wide, and another suite binds it on purpose (F31's
-    # replay in test_audit_reproductions_015.py): the walk reads what it adds itself
+    # the step cap's count is process-wide, and another suite binds it on purpose (the binding
+    # step cap's test in test_audit_reproductions_015.py): the walk reads what it adds itself
     cap_binds_before = eng._core.step_cap_binds()
     for i, sk in enumerate(corpus):
         sk = list(sk)
@@ -211,7 +211,7 @@ class TestCorpusGate:
         # in the gate. Re-pin BOTH constants together, with the evidence recorded.
         # 96443 -> 96683: the sign-fold into
         # Const-bearing sums moved 48 corpus rows (family-equal re-spellings) and the
-        # divisor-side sign amendment re-spelled 2 more; every moved row audited
+        # divisor-side sign amendment re-spelled 2 more; every moved row checked
         # against the pre-fold walk (see gate_acj REFS comment). 96,687,890 ->
         # 295,677,890: `mu_free` derived from the worst case
         # (the sup-construction), which is exactly the 198 `<constant>` tokens in
@@ -219,11 +219,11 @@ class TestCorpusGate:
         # translation/twins all unmoved.
         # 295,646,776 -> 295,599,928: the parity arm. FIRST canon
         # change in this arc to move a corpus, and it moves DOWN (-46,848). Every moved row
-        # in the 64k/1M corpora audited; see the gate_acj REFS comment.
+        # in the 64k/1M corpora checked; see the gate_acj REFS comment.
         # 295,599,928 -> 295,148,608: the mu-argmin orientation
         # ('mirrors equal; bigger scores bigger'); -451,320 milli-bits over 400 rows.
         # 295,148,608 -> 294,961,873 (FULL sign-owner
-        # family + tie convention A): the product-level sign-placement owner (Add /
+        # family and its tie convention): the product-level sign-placement owner (Add /
         # Pow-odd / rootn-odd / odd-Fun trade sites, materialize-and-price, ties to
         # the positive coefficient), canonical negative joins in term_join, the
         # odd-negative pow pre-fold (pole-faithful confluence), and even-carrier
@@ -240,7 +240,7 @@ class TestCorpusGate:
         # sign owner (`Mul[0, ..]` assembled through sign_place with the zero as a
         # sign-eating carrier -- 0*X == 0*(-X) in every case -- instead of freezing
         # the arrival mirror, which had made the direct build and the parse of its
-        # own rendering two states: fuzz rows 392777/647852).
+        # own rendering two states).
         # ONE row moved, row 209 (0 * rootn(tan(u) - x3, 3)): the orbit files the
         # mirror with the sign traded through the odd rootn/tan chain, -8,000
         # milli-bits; value-equal by the kept-zero licence, re-screened in-walk.
@@ -473,11 +473,12 @@ class TestScreenSensitivity:
         assert v == 'VIOLATION'
 
     def test_bounded_wrapper_keeps_signed_inf_screenable(self, eng, X):
-        # the 1M campaign's 2-ppm class in the form the OLD screen first saw it: tanh
-        # maps the +inf/-inf disagreement on the fat zero set to a finite +/-1
+        # a 2-ppm class of a one-million-expression sweep, in the form the OLD screen first saw
+        # it: tanh maps the +inf/-inf disagreement on the fat zero set to a finite +/-1
         # disagreement -- still flagged under the sharpened clause. The judge refuses it in f64:
         # strict's second reading reads kind only where the reals give both sides a value, and
-        # on x > 0 they give neither one (1/0), so float64's 1 against -1 there owes F6
+        # on x > 0 they give neither one (1/0), so float64's 1 against -1 there owes float64's
+        # agreement
         src = 'tanh / 1 - abs x0 x0'.split()
         dst = 'tanh neg / 1 - x0 abs x0'.split()
         assert flags(screen_disagreements(eng, src, dst, X))
@@ -505,8 +506,8 @@ class TestB4IntervalParityAtRuntime:
     the direction `rust/lib.rs:764` calls fatal. `finite_ae` then certified expressions that
     are nan on positive measure, and the cancellation consumers fired on them.
 
-    The audit filed this as a mining-gate defect. It is not: it is a wrong `simplify()`
-    answer in SOUND mode, reachable through the public API. The literal below is 40 digits
+    This is no mining-gate defect: it is a wrong `simplify()` answer in SOUND mode,
+    reachable through the public API. The literal below is 40 digits
     so it exceeds i128 and stays an opaque leaf -- 39 digits folds to an integer exponent
     and never reaches the branch."""
 
@@ -540,7 +541,7 @@ class TestB1NanFabrication:
     * the interval magnitude-step arms (`pow(t, +-inf)`) merged the attained value 1
       only for an EXACT +-1 point base, so a BRACKETED base (outward rounding: `cos(np.pi)`
       encloses `[-1, -0.9999999999999991]`) asserted a definite infinity where the
-      contract value is 1 -- the 46-row fabricated-Inf family (D8(iii)), an
+      contract value is 1 -- the 46-row fabricated-Inf family, an
       under-approximation in the direction the module calls fatal;
     * the ground-class fold trusted a `Class::Nan` verdict on composites containing a
       `pow` with a certified-negative base whose exponent enclosure cannot rule out an
@@ -548,7 +549,7 @@ class TestB1NanFabrication:
       the exponent's true value can be exactly the integer/infinity where pow is
       defined (`(-1)^(3/sin(np.pi))`: judge value 1; 54 sweep rows).
 
-    Refusal counts as the fix (D8(i)): the engine may leave the ground symbolic; it
+    Refusal counts as the fix: the engine may leave the ground symbolic; it
     must never assert a value class the contract contradicts."""
 
     def test_nan_no_longer_escapes_into_a_sum(self, eng):
@@ -562,8 +563,8 @@ class TestB1NanFabrication:
         assert list(out) != ['float("nan")']
 
     def test_bracketed_base_no_longer_fabricates_a_definite_infinity(self, eng):
-        # D8(iii) falsifier: cos(np.pi) is exactly -1; pow(-1, -inf) = 1 (magnitude
-        # step at |t| = 1, ratified). The bracketed enclosure dips below 1 and the
+        # Falsifier: cos(np.pi) is exactly -1; pow(-1, -inf) = 1 (magnitude
+        # step at |t| = 1). The bracketed enclosure dips below 1 and the
         # step arm asserted +inf -- and it ANNIHILATED x0 through the sum.
         out = eng.simplify(['pow', 'cos', 'np.pi', 'float("-inf")'])
         assert list(out) != ['float("inf")']

@@ -929,11 +929,10 @@ class TestB5B19OddSignFusion:
     `mul()`'s direct assembly did not -- two fixpoints for one value, distinguished
     only by construction history -- and the collector could not split the sign back
     out, so `sin(-2) + sin(2)` needed a render/re-parse cycle to cancel. Both routes
-    now price one sign-trade orbit (the ruled direction: the literal owns the sign), and
+    now price one sign-trade orbit (the literal owns the sign), and
     the split half lifts the literal sign into the coefficient so the pair cancels
     at collection. Artifact effect, measured: 400-corpus row-identical; 30 shipped
-    rules subsume at translation (0 dropped), twins 10 -> 8 -- the dated interim
-    pins live in gate_acj.py and ac_translation_stats until the G2 republish."""
+    rules subsume at translation (0 dropped), twins 10 -> 8."""
 
     def test_routes_agree_on_the_ratified_spelling(self, eng) -> None:
         via_mul = list(eng.simplify(eng.to_tagged(['*', '-5', 'sin', '2'])))

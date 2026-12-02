@@ -1,6 +1,6 @@
 # test_normalization.py
 """The two canonical expression FORMS, on the explicit binary prefix that every
-current caller passes. The dialect-invariance ruling and the all-forms intake are
+current caller passes. The dialect-invariance rule and the all-forms intake are
 pinned in test_normalization_forms.py; this file keeps the per-token behaviour the
 helpers have always been about."""
 

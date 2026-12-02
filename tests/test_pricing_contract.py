@@ -6,9 +6,8 @@ asserts every row in both prices, and pins each stated invariant through the pub
 modes where the statement is about every mode, so a doc that drifts from the code fails here.
 
 The last class records the counterexamples to the descent bound
-``complexity(simplify(e, mode=m), mode=m) <= complexity(e, mode=m)`` found by the pre-audit review
-(in both modes); the fix round closed every one, and each is pinned: the bound holds and the answer
-is a fixpoint.
+``complexity(simplify(e, mode=m), mode=m) <= complexity(e, mode=m)`` found in both modes; each is
+closed and pinned: the bound holds and the answer is a fixpoint.
 """
 
 import os
@@ -215,39 +214,39 @@ class TestTheComplexityDocstring:
         assert engine.complexity('1e-400', mode=mode) == 10647
 
 
-# The counterexamples to `complexity(simplify(e, mode=m), mode=m) <= complexity(e, mode=m)` the pre-audit
-# review found against 3a6ed3a, all closed by the fix round (input price -> answer price at 3a6ed3a,
-# milli-bits): the ground-evaluation stream's complexity reads every fully numeric part as the walk
-# does, whole, so the walk starts at the reading (P-1, S-1, S-2, S-5); the signs stream's (P-2, S-3, S-4).
+# The counterexamples to `complexity(simplify(e, mode=m), mode=m) <= complexity(e, mode=m)` found
+# against 3a6ed3a, all closed (input price -> answer price at 3a6ed3a, milli-bits): complexity reads
+# every fully numeric part as the walk does, whole, so the walk starts at the reading (the first four
+# groups); the last three are closed by the placement of signs and reciprocals.
 _CLOSED_DESCENT_COUNTEREXAMPLES = [
-    # P-1: the reading took the absorbing element (0*u = 0, 1^u = 1, u^0 = 1) over a ground
+    # The reading took the absorbing element (0*u = 0, 1^u = 1, u^0 = 1) over a ground
     # subtree it read as written, while the walk folded that subtree to an undefined value first
     ('permissive', '0*cot(np.pi)'),                                          # 2000 -> 8000
     ('permissive', 'pow(1, sqrt(log(6.674e-11)))'),                          # 2000 -> 8000
     ('permissive', 'pow(pow(-2, np.pi), 0)'),                                # 2000 -> 8000
-    # S-1: the reading took the true value past an overflow the reals cannot read (0*u = 0, a
+    # The reading took the true value past an overflow the reals cannot read (0*u = 0, a
     # finite addend beside an infinity), while the walk folded the overflowing ground part to
     # float64's infinity first; both read float64's value now
     ('strict', '0*pow(3, 123456789012345678901234567890)'),                  # 2000 -> 8000
     ('strict', 'exp(123456789012345678901234567890)*0'),                     # 2000 -> 8000
     ('strict', 'pow(10, 123456789012345678901234567890) + x0/-0.0'),         # 17000 -> 28000
-    # S-2: the reading dropped `abs` over a power of a ground base it took as nonnegative (rootn,
+    # The reading dropped `abs` over a power of a ground base it took as nonnegative (rootn,
     # asin of a positive), while the walk folded that base to NaN first and kept the abs
     ('strict', 'abs(pow(pow(-2, 0.5), x1))'),                                # 21170 -> 23000
     ('strict', 'abs(pow(asin(1.5), x2))'),                                   # 21585 -> 23000
-    # S-5: the reading landed the reciprocal of an integer coefficient on a double, the walk kept
+    # The reading landed the reciprocal of an integer coefficient on a double, the walk kept
     # the exact integer
     ('strict', '1/(pow(log(-1e400), x1)/123456789012345678901234567890)'),   # 75242 -> 118318
-    # P-2 (the signs stream): the walk joined the reciprocals of a product holding floor/ceil into
+    # The walk joined the reciprocals of a product holding floor/ceil into
     # one reciprocal, and the joined product read distributed (x0*(x0 - 1) as x0^2 - x0): a join
     # ships only where the state it reads back as is no dearer
     ('permissive', '1/(x0*(x0 - 1)*floor(x2))'),                             # 44000 -> 44585
     ('permissive', '1.5/(x0*(x0 - 1)*floor(x2))'),                           # 48585 -> 49170
     ('permissive', '1.5/(x0*(x0 - 1)*ceil(x2))'),                            # 48585 -> 49170
-    # S-3 (the signs stream): the print of the state re-read one sign dearer (inside max, beside a
+    # The print of the state re-read one sign dearer (inside max, beside a
     # sibling): a negated sum whose zero the place reads is printed as the negation it is
     ('strict', 'max(x1, -(max(x1, x2)*tanh(3) + x2))'),                      # 58000 -> 59000
-    # S-4 (the signs stream): a named constant used twice read as a variable and grouped the shared
+    # A named constant used twice read as a variable and grouped the shared
     # number, and the walk, once C^0 = 1 left one use, read it as a fitted constant and spread the
     # number: a term holding a fitted constant it does not multiply shares its number as any term does
     ('strict', '(pow(<constant_g>, x2) + x0)*6.674e-11 + pow(<constant_g>, 0)'),      # 110612 -> 128224

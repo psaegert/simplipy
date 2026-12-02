@@ -74,7 +74,7 @@ def _mine(tmp_path, ops, extra, max_src=4, max_tgt=3, proposals=None):
 
 class TestMintCountInvariant:
     def test_leaf_rename_family_never_mints(self, tmp_path) -> None:
-        """`* sin (-1) _0 -> * <constant> _0`-class never mints -- under mu (stage 2)
+        """`* sin (-1) _0 -> * <constant> _0`-class never mints -- under mu
         for the STRONGEST reason yet: `<constant>` is the priciest atom (128), so a
         Const-introducing target ASCENDS from any cheap symbolic mark. And since the
         generalized Const-shift absorption arm the value-set
@@ -200,10 +200,10 @@ class TestProposalChannel:
         EVERY channel: the hint itself dies at the count
         gate, and the library scan's resolved literal `pow(23.14..., x0)` is a ~117-
         unit materialization of the 32-unit `exp(pi*x0)` -- an ascent the strict mu
-        gate rejects. Pre-mu, the proposal channel still resolved it (the stage-1
+        gate rejects. Pre-mu, the proposal channel still resolved it (the earlier
         resolution licence was scoped to the batch miner; the hint channel was the
-        one spelling that could resurrect a materialization). The owner's original
-        preference is now channel-independent arithmetic."""
+        one spelling that could resurrect a materialization). The refusal is now
+        channel-independent arithmetic."""
         proposals = [{'source': ['exp', '*', 'np.pi', 'x0'],
                       'target': ['pow', '<constant>', 'x0']}]
         engine, out = _mine(tmp_path, {'exp': EXP, 'pow': POW, '*': MUL},

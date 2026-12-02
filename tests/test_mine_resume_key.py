@@ -2,11 +2,10 @@
 that change a finished file: a rerun reuses a finished file (`_finished_cell`) and resumes a
 checkpoint only under the key, which holds the sidecar's `params`, the mode, the code, the operator
 table, the data, the numeric environment, the universe, the starting and other sets and the
-proposal batch's sha256. Pre-audit review of 0.15 (au-mine, M1 and M2): `promote_sorts`,
-`symbolic_gate` and the proposal batch change the file, or its sidecar's pin of the batch, and
-were not in the key, so a rerun that changed only them took the other mine's work as its own; the
-three tests below were strict xfails until the 0.15 fix round put them in (`promote_sorts` and
-`symbolic_gate` through the sidecar's params)."""
+proposal batch's sha256. `promote_sorts`, `symbolic_gate` and the proposal batch change the
+file, or its sidecar's pin of the batch, so the key holds them (`promote_sorts` and
+`symbolic_gate` through the sidecar's params): without them, a rerun that changed only them would
+take the other mine's work as its own. The three tests below pin it."""
 import hashlib
 import json
 import shutil
@@ -93,7 +92,7 @@ def test_a_finished_file_is_reused_only_by_a_mine_of_its_proposal_batch(cells, t
 
 def test_a_resumed_mine_pins_the_proposal_batch_it_certifies(tmp_path) -> None:
     """A checkpoint written under one batch is another mine's under another batch: it is refused,
-    not resumed (it used to resume, certify the new batch and pin the old one, M2), and the mine
+    not resumed (resumed, it would certify the new batch and pin the old one), and the mine
     started anew pins the batch it certifies."""
     _batch(tmp_path / 'first.json', _PROPOSALS[0])
     second = _batch(tmp_path / 'second.json', _PROPOSALS[1])

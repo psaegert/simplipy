@@ -1,13 +1,12 @@
 """The public surface refuses malformed input loudly, and keeps its promises under odd input.
 
-Pre-audit review of the public API (angle "api", 2026-11-27, at 3a6ed3a). Each test pins a
-behaviour that was measured to hold, so a regression fails here, by name:
+Each test pins a behaviour that was measured to hold, so a regression fails here, by name:
 
 * malformed expressions raise ``ValueError`` naming the defect, in every entry that reads one
   (``simplify``, ``complexity``, ``written_complexity``, the three conversions, ``prettify``,
   ``mask``), and ``is_valid`` answers ``False`` for them instead of raising;
 * the 4,096-token cap refuses before any recursion can overflow a stack;
-* token sequences: ``list``, ``tuple`` and 1-D ``ndarray`` of dtype ``U``, ``S`` (F21) and ``O``
+* token sequences: ``list``, ``tuple`` and 1-D ``ndarray`` of dtype ``U``, ``S`` and ``O``
   read alike and answer in the container and dtype kind they came in; a non-token element or
   array is refused with an error naming it;
 * defined functions and aliases at every entry;
@@ -17,9 +16,8 @@ behaviour that was measured to hold, so a regression fails here, by name:
   engine answer as serial ones do;
 * answers do not depend on the interpreter's hash seed.
 
-The review's findings API-1 to API-5, API-7 and API-8 were strict xfails in
-``test_api_findings.py`` until the 0.15 fix round fixed them; their tests are here now, each under
-a comment naming its finding.
+Some of these behaviours were fixed in 0.15; the comment above each such test says what went
+wrong before.
 """
 import copy
 import os
@@ -88,7 +86,7 @@ def test_is_valid_answers_false_on_malformed_infix_never_raises(engine, text) ->
     assert engine.is_valid(text) is False
 
 
-# API-1 (fixed in the 0.15 fix round): a character the infix reader has no token for used to be
+# Fixed in 0.15: a character the infix reader has no token for used to be
 # dropped silently, so text outside the grammar read as another expression (`|x0|` as `x0`, `x0!`
 # as `x0`, `?0 + x1` as `0 + x1`, a fullwidth `x0` as the empty expression). It is refused now,
 # naming the character and its position, by every reader, `read_infix` and `infix_to_prefix`
@@ -142,7 +140,7 @@ def test_is_valid_answers_false_on_malformed_tokens(engine, tokens) -> None:
     assert engine.is_valid(list(tokens)) is False
 
 
-# API-2 (fixed in the 0.15 fix round): `is_valid` asked only the core's arity oracle, so it
+# Fixed in 0.15: `is_valid` asked only the core's arity oracle, so it
 # answered True for token sequences every reader refuses: a reserved numeric spelling, an empty
 # or spaced token, and a sequence past the 4,096-token cap. It runs the readers' token grammar
 # (`check_form`) too now.
@@ -165,7 +163,7 @@ def test_the_token_cap_refuses_before_any_recursion(engine) -> None:
     assert engine.simplify(['sin'] * 4095 + ['x0']) == ['sin'] * 4095 + ['x0']
 
 
-# API-4 (fixed in the 0.15 fix round): below the 4,096-token cap, `mask` (and through it
+# Fixed in 0.15: below the 4,096-token cap, `mask` (and through it
 # `normalization.to_skeleton`) recursed in Python and raised RecursionError from depth 1,000 on.
 # The role walk is iterative now; `as_callable` keeps Python's parser limit of 200 nested
 # parentheses, which its docstring states.
@@ -243,7 +241,7 @@ def test_non_token_elements_are_refused_naming_their_type(engine, element) -> No
 
 
 def test_a_narrow_numpy_float_reads_as_the_double_it_holds(engine) -> None:
-    """API-14 (fixed in the 0.15 fix round): a float32 or float16 token was written with its own
+    """Fixed in 0.15: a float32 or float16 token was written with its own
     ``str``, the shortest spelling for the NARROW type, so ``np.float32(0.1)`` read as exactly 1/10
     instead of the 0.10000000149011612 it holds (a silent change of 1.5e-8 relative)."""
     assert engine.simplify(['*', np.float32(0.1), 'x0']) == ['*', '0.10000000149011612', 'x0']
@@ -290,7 +288,7 @@ def test_an_alias_reads_as_its_operator_in_infix(engine, alias, operator) -> Non
     assert engine.convert_expression([alias, 'x0']) == [operator, 'x0']
 
 
-# API-5 (fixed in the 0.15 fix round): an alias naming another declared operator loaded silently,
+# Fixed in 0.15: an alias naming another declared operator loaded silently,
 # and then the infix reader and the prefix readers disagreed (with `sin: {alias: [cos]}`,
 # `simplify('cos(x0)')` was `sin(x0)` and `simplify(['cos', 'x0'])` was `cos(x0)`); odd operator
 # names and aliases loaded too. A name is a function name now: an identifier starting with a
@@ -336,7 +334,7 @@ def test_the_shipped_names_and_ordinary_new_ones_load() -> None:
     _with_operator(sin={'alias': ['Sin', 'sine']}, xy={'alias': []}, f_2={'alias': ['g']})
 
 
-# API-7 (fixed in the 0.15 fix round): `as_code` interpolated every leaf token and every
+# Fixed in 0.15: `as_code` interpolated every leaf token and every
 # `variables=` entry into Python source, and the token grammar admits any whitespace-free string
 # as a variable, so a token that is Python source ran when the compiled function was called. A
 # leaf is a number, a special constant or a Python identifier now, a variable an identifier.
@@ -357,7 +355,7 @@ def test_as_code_refuses_a_leaf_that_is_not_an_identifier(engine, tmp_path) -> N
     assert f(np.array([1.0]), 2.0)[0] == -3.0 + np.pi + 0.5
 
 
-# API-3 (fixed in the 0.15 fix round): `mask` returned some malformed tagged sequences unchanged
+# Fixed in 0.15: `mask` returned some malformed tagged sequences unchanged
 # instead of raising, while every other reader refused them. It runs the readers' check now.
 @pytest.mark.parametrize('tokens', [['<add>', '</add>'], ['<add>', '<sub>', 'x0', '</add>'],
                                     ['<mul>', 'x0', '<sub>', 'x1', '</mul>']])
@@ -368,7 +366,7 @@ def test_mask_refuses_a_malformed_tagged_sequence(engine, tokens) -> None:
         engine.mask(tokens)
 
 
-# API-8 (fixed in the 0.15 fix round): a pre-0.15 engine pickle unpickled in 0.15 without the gate
+# Fixed in 0.15: a pre-0.15 engine pickle unpickled in 0.15 without the gate
 # `from_config` applies to the same rule files, and served its 0.14-mined rules in the strict
 # canon (measured with a real simplipy 0.14.7 pickle of the acj-4 engine: 5,338 + 5,499 rules,
 # no warning). `__setstate__` refuses such a state now: the 0.14.7 state's shape (no
@@ -389,7 +387,7 @@ def test_a_pre_015_engine_pickle_is_refused(engine) -> None:
                 clone.__setstate__(dict(old))
 
 
-# API-13 (the cheap ones, fixed in the 0.15 fix round): unclear errors and lenient arguments.
+# Fixed in 0.15: unclear errors and lenient arguments.
 @pytest.mark.parametrize('max_passes, error', [(True, TypeError), (1.5, TypeError), ('3', TypeError),
                                                (0, ValueError)])
 def test_max_passes_is_an_int_like_effort(engine, max_passes, error) -> None:
