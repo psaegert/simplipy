@@ -528,6 +528,14 @@ def _boot_mean_ci(a, n_resamples=10000, seed=0):
     return np.percentile(means, [2.5, 97.5])
 
 
+def _q(a, q, scale=1.0):
+    """The q-th percentile of ``a`` (``'max'``: its maximum) times ``scale``; NaN where ``a`` is
+    empty (an arm that finished no row of a corpus, or no row it shares with SymPy)."""
+    if not len(a):
+        return float('nan')
+    return float((a.max() if q == 'max' else np.percentile(a, q)) * scale)
+
+
 def compute_stats(arrays):
     """Everything the figures and the text state: per-arm stats, bootstrap CIs, the sweep."""
     out = {}
@@ -554,10 +562,10 @@ def compute_stats(arrays):
                 'n_wins': int((r_imp < 1).sum()),
                 'n_bigger': int((r_imp > 1).sum()),
                 'ratio_max': float(r_imp.max()),
-                't_p50_us': float(np.median(t_fin) * 1e6),
-                't_p50_ms': float(np.median(t_fin) * 1e3),
-                't_p95_us': float(np.percentile(t_fin, 95) * 1e6),
-                't_max_ms': float(t_fin.max() * 1e3),
+                't_p50_us': _q(t_fin, 50, 1e6),
+                't_p50_ms': _q(t_fin, 50, 1e3),
+                't_p95_us': _q(t_fin, 95, 1e6),
+                't_max_ms': _q(t_fin, 'max', 1e3),
             }
             if arm != 'sympy':
                 tf = arrays[f'{c}/{arm}/t_first']
@@ -566,11 +574,8 @@ def compute_stats(arrays):
                 d['t_first_max_ms'] = float(tf.max() * 1e3)
                 sp = sy_t[sy_fin] / t[sy_fin]
                 d['paired_speedup'] = {
-                    'median': float(np.median(sp)),
-                    'q25': float(np.percentile(sp, 25)),
-                    'q75': float(np.percentile(sp, 75)),
-                    'max': float(sp.max()),
-                    'n_pairs': int(sy_fin.sum())}
+                    'median': _q(sp, 50), 'q25': _q(sp, 25), 'q75': _q(sp, 75),
+                    'max': _q(sp, 'max'), 'n_pairs': int(sy_fin.sum())}
             out[c][arm] = d
     cis = {}
     for arm in ARMS + list(SWEEP_CALLS):
