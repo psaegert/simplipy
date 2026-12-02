@@ -403,11 +403,11 @@ class _Loading:
 
         What is freed depends on the recipe. A CONFIG-NAMED set (built by
         ``from_config``/``load``) drops both the compiled core structures and the
-        wrapper's parsed rule list -- the mode's full footprint, about 100 MB per set
-        on the acj-5-4-llm artifact (how much of it the allocator returns to the OS
-        immediately depends on heap layout). A set handed IN MEMORY to ``__init__``
-        drops the compiled structures only: the wrapper's list is the sole recipe,
-        so it stays.
+        wrapper's parsed rule list -- the mode's full footprint, about 15 MB for the
+        permissive set of the acj-4-llm_0.15 artifact (how much of it the allocator
+        returns to the OS immediately depends on heap layout). A set handed IN MEMORY
+        to ``__init__`` drops the compiled structures only: the wrapper's list is the
+        sole recipe, so it stays.
 
         The DEFAULT (strict) set is REFUSED, loudly: it is the core's construction
         substrate -- the canon every mode's rewrite descends runs on it, the dedup

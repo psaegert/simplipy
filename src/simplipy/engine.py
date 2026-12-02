@@ -193,10 +193,11 @@ class SimpliPyEngine(_Evaluation):
         the tuple is therefore allowed but redundant.
 
         A built set is compiled at construction too, so the first call in a mode
-        pays nothing extra. Measured on the acj-5-4-llm artifact (fresh process each,
-        peak RSS directly after ``load``): about 0.7 GB with both sets and 0.45 GB for
-        ``modes=('strict',)``, about 100 MB per set; a deferred set then costs its build on
-        first use (about 3-4 s on this artifact, announced by the log line).
+        pays nothing extra. Measured on the acj-4-llm_0.15 artifact (an AMD Ryzen 9 9950X,
+        the median of 9 fresh processes, peak RSS directly after ``load``): about 101 MB
+        with both sets and 86 MB for ``modes=('strict',)``, about 15 MB for the permissive
+        set; ``load`` takes about 1.7 s either way, and a deferred set then costs its
+        build on first use (about 0.06 s on this artifact, announced by the log line).
     defined_functions : dict[str, dict] or None, optional
         The DEFINED FUNCTIONS (a config's ``defined_functions:`` section): name ->
         ``{'arity': n, 'definition': infix}``, the definition written over this engine's
@@ -370,7 +371,7 @@ class SimpliPyEngine(_Evaluation):
             a config-named set outside it is not even read here -- its resolved
             path is recorded and the file loads on the mode's first use. See the
             class docstring's ``modes`` entry for the full contract and the peak RSS
-            measured on the acj-5-4-llm artifact, and :meth:`unload_mode` for the
+            measured on the acj-4-llm_0.15 artifact, and :meth:`unload_mode` for the
             explicit drop.
         trusted_modules : list[str] or None, optional
             Extra module roots the config is allowed to import (see
@@ -586,7 +587,7 @@ class SimpliPyEngine(_Evaluation):
             Which mode rule sets are built eagerly at load; ``'all'`` (the default)
             builds both, a lean selection such as ``modes=('strict',)`` defers the rest to
             first use. See :meth:`from_config` and the class docstring's ``modes`` entry (with
-            the peak RSS measured on the acj-5-4-llm artifact); :meth:`unload_mode` is the
+            the peak RSS measured on the acj-4-llm_0.15 artifact); :meth:`unload_mode` is the
             paired explicit drop.
         trusted_modules : list[str] or None, optional
             Extra module roots the fetched config is allowed to import (see
