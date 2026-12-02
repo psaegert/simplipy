@@ -118,7 +118,8 @@ class SimplifyStatus(NamedTuple):
     called with ``return_status=True``.
 
     ``interrupted`` is true where a resource cap stopped the call. Its answer is then the state
-    the walk reached by sound steps, never costlier than the input, but possibly not where the
+    the walk reached by sound steps, never costlier than the input (the known exceptions of the
+    simplification guide aside), but possibly not where the
     walk ends: a second call may simplify it further. ``caps`` names the caps that bound:
     ``'steps'`` (the step cap, 10^6 accepted rewrite steps per call), ``'max_passes'`` (the passes
     ran out before one confirmed the fixpoint), ``'effort'`` (the search budget ran out with
@@ -809,8 +810,9 @@ class SimpliPyEngine(_Evaluation):
             a second call can continue it; ``0`` never enters the phase and is byte-identical to the plain chain
             (rules and constructors), which does not factor.
             Every guarantee survives any budget: soundness (same certificates), never-worse
-            (strictly-below acceptance: never above the input, and never above the answer at a
-            smaller ``effort``), termination (well-founded ordering,
+            (strictly-below acceptance: never above the input, the known exceptions of the
+            simplification guide aside, and, where the allowance does not bind, never above the
+            answer at a smaller ``effort``), termination (well-founded ordering,
             independent of the budget) and deterministic output.
         return_status : bool, optional
             Return ``(answer, status)``, where ``status`` is a :class:`SimplifyStatus` that says
@@ -1137,7 +1139,9 @@ class SimpliPyEngine(_Evaluation):
         CERTIFIED canonical state (the same parse and certificate-carrying canonicalization
         the simplify chain starts from), with the one codebook (the unified measure mu). It
         is the measure :meth:`simplify` descends in that mode, so for every mode
-        ``complexity(simplify(e, mode=m), mode=m) <= complexity(e, mode=m)``. Prices in
+        ``complexity(simplify(e, mode=m), mode=m) <= complexity(e, mode=m)``, measured in the
+        mode's reading of ``e``, not on ``e`` as written (two kinds of answer are known
+        exceptions, listed in the simplification guide; a fix is coming soon). Prices in
         different modes price different readings and are not comparable across modes;
         :func:`simplipy.mining.cross_mode_complexity` prices answers of every mode on one
         shared scale.

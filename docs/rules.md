@@ -91,8 +91,8 @@ the file places it.
 The permissive mine runs last, and its post-pass is also offered the finished strict file
 (`offer_final_rules`, on by default). Permissive includes strict: every rule that holds in strict
 holds in permissive (tier `strict` excepted: a rule whose float64 truth rests on a division by an
-exact zero, which permissive reads as no value), so permissive's answer must never cost more than
-strict's, while a per-mode
+exact zero, which permissive reads as no value), so the strict file's rules belong in permissive's
+too, while a per-mode
 mine finds only what its own scan reaches. Every rule of the strict file runs through the proposal
 lane right after the proposals, certified by permissive's own acceptance (its mint certifies
 what strict's certifies, its judge licenses what strict holds), and enters where permissive's answer

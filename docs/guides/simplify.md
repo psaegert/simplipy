@@ -34,17 +34,40 @@ is one of permissive's own named simplifications, which can drop a domain or a s
 compose ignoring the sign, so `x*rootn(x, 3)` becomes `x^(4/3)`, which has no value for x < 0).
 The promise is per step, not for the whole answer. The result is
 never costlier than the input in the measure the chain itself descends — each
-mode's own canonical pricing — and idempotent at any fixpoint run. `complexity(e,
+mode's own canonical pricing — and idempotent where a call reaches its fixpoint; where the
+call's work allowance binds, a second call can continue. `complexity(e,
 mode=m)` is that measure: each mode reads an expression into its own canonical form,
 because the modes accept different simplifications as true (`strict` follows the float
 evaluator, so `atanh(tanh(x))` is not `x`, as `tanh` saturates to `1` in floats; `permissive`
 follows the reals, so it is, and also what holds only up to sign or domain, so `(x^2)^(1/2)`
 is `x`, where `strict` gives `abs(x)`), and prices
 that form. So
-`complexity(simplify(e, mode=m), mode=m) ≤ complexity(e, mode=m)` in every mode, and
+`complexity(simplify(e, mode=m), mode=m) ≤ complexity(e, mode=m)` in every mode (three known
+answers are exceptions, below), and
 prices of different modes are prices of different readings, not comparable across
 modes. Two *different spellings* of the same value may still settle at different
 fixpoints; each obeys its own bound.
+
+The guarantee is measured in the mode's own reading of the input, not on the input as written:
+`complexity(e, mode=m)` prices the state mode `m` reads `e` into, and that state can cost more
+than `e` as written (`x1*(x1 + 1)` is written at 20 bits and read as `x1 + x1^2`, 20.585 bits).
+So the answer's written price, [`written_complexity`](#the-written-price), can be above the
+input's: with `acj-4-llm_0.15` at the default effort it is on 665 of srbf's 6,531 ground truths in
+`strict` and 630 in `permissive`, on 7.60% and 7.37% of a tenth of flash-ansr's training-data
+inputs (12,949) and on 2.68% and 2.29% of a tenth of srbf's model predictions (12,513).
+
+Three known answers break a cost guarantee in 0.15, and a fix is coming soon:
+{: #known-exceptions }
+
+- in `strict`, 2 of srbf's 125,127 model predictions come back 1 bit dearer than their input
+  (none of srbf's ground truths or of flash-ansr's 129,490 training-data inputs does);
+- in `permissive`, 2 of srbf's 6,531 ground truths, where a recognised π stands beside another
+  number, price above their input: `0.638550856814101*3.141592653589793*x1` is
+  `0.638550856814101*pi*x1`, 64,833 against 67,182 milli-bits (none of a tenth of the
+  training-data inputs or of the predictions does);
+- `permissive` leaves `cos(atan2(-1, x0))` as written, where `strict` answers `sin(atan(x0))`:
+  not above its input, but dearer than `strict`'s answer on `strict`'s yardstick (22 against 20
+  bits).
 
 The chain itself does not search: **cancellation IS canonicalization** — like-term
 collection in flat bags, computed by one deterministic function, so inside a pass there
@@ -93,7 +116,8 @@ it applies:
     3. no match: the exact fold with the `<constant>` collapse (positive-measure
        licence; relaxed in permissive mode);
     4. still nothing: recurse into the operands and re-check the rebuilt node.
-4. **Serialize** back out: μ ≤ input, sound, idempotent. Callers that need
+4. **Serialize** back out: μ ≤ input ([three known exceptions](#known-exceptions)), sound,
+   idempotent where the call reaches its fixpoint. Callers that need
    placeholders then run `mask()` — the separate call above.
 
 The compiled core implements one engine line: numeric constant folding (including
@@ -301,8 +325,9 @@ its nearest float keeps its spelling, written or computed (`x1 + 6.2862239543988
 through several folds is not always the nearest double of the real value; carrying exact values
 through the walk is coming soon. Its search has one move of its own, joining reciprocal sums
 (`c/(A*B)` is held as `c * A^-1 * B^-1`, and the move proposes `(A*B)^-1` and `(A/c)^-1` with the
-inside distributed). So, as in every mode, its answer never prices above the input or above its
-answer at a smaller `effort`, and a second call returns it unchanged.
+inside distributed). So, as in every mode, its answer never prices above the input (two known
+ground truths aside, [above](#known-exceptions)) and, wherever the call's work allowance does not
+bind, never above its answer at a smaller `effort`, and a second call returns it unchanged.
 
 <!-- TO BE RE-MEASURED after the re-mine: this paragraph was measured before the search took
      over the distributive law and before permissive became one walk (permissive then: mean ratio
@@ -315,12 +340,12 @@ about 30% more median time per call.
 Every guarantee above survives any budget: candidates are built under the same
 certificates (soundness), the incumbent is only ever replaced by something strictly
 below it (the result is never worse than the fixpoint, hence never costlier than the
-input), both
+input, the [known exceptions](#known-exceptions) aside), both
 phases move only on strict descent of a well-founded ordering
 (termination, independent of the budget), and the walk order is deterministic
 (reproducibility). Idempotence needs the search to run
-until a round finds nothing, the default in every mode: a cap can stop it
-between two improvements, which a second call then continues.
+until a round finds nothing, which the default does wherever its work allowance does not bind:
+a cap or the allowance can stop it between two improvements, which a second call then continues.
 
 ## Named constants
 
@@ -430,7 +455,8 @@ rounds otherwise (`c*a + c*b` against `c*(a + b)`), with that factoring's premis
 a group only where nothing reads the zero of the group's sum. Where two spellings of a sum then
 cost the same in `permissive`, the one `strict` prices lower is taken. One known input still
 answers dearer in `permissive` than in `strict` on `strict`'s yardstick: `permissive` leaves
-`cos(atan2(-1, x0))` as written (22 bits), where `strict` writes `sin(atan(x0))` (20 bits).
+`cos(atan2(-1, x0))` as written (22 bits), where `strict` writes `sin(atan(x0))` (20 bits); a fix
+is coming soon.
 `prettify` displays the groups.
 
 ```python

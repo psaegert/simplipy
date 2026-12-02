@@ -848,8 +848,9 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
   keeps its value, pi - 4, while `asin(sin(x0))` is `x0`. A ground rule holds in `permissive`
   where the table's two values agree at float resolution.
 - **One walk.** `permissive` runs its chain and then the search, like every mode, so its answer
-  never prices above the input and a second call returns it unchanged. Its answers change
-  accordingly.
+  never prices above the input in its own reading (two of srbf's ground truths aside; see "One
+  complexity measure per mode" under In detail) and, wherever the call's work allowance does not
+  bind, a second call returns it unchanged. Its answers change accordingly.
 - **Literals are rounded once**, to their float, where they land (`3*(1/3 + 1e-20)` is `1`), and
   land on whichever of the two floats around them prints shorter.
 - **The ground fold is a step of the chain**, kept only where it is cheaper (`asin(1e-8)` is
@@ -866,7 +867,7 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
 - **The lean profile.** A worker that needs inference only loads `modes=('strict',)`, about
   86 MB with `acj-4-llm_0.15` (101 MB with both sets, on an AMD Ryzen 9 9950X); `permissive`
   then builds on its first use.
-- **One known input answers dearer than in `strict`**, `cos(atan2(-1, x))`, until 0.15.1 (see
+- **One known input answers dearer than in `strict`**, `cos(atan2(-1, x))`; a fix is coming soon (see
   "One known input where `permissive` answers dearer than `strict`" under In detail).
 
 **Publishers of rule files**
@@ -991,8 +992,10 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
   that stopped a call.
 - **One complexity measure per mode**, every number priced as it is written.
 - **A fully numeric part takes its value first**, read by one ground evaluator per mode.
-- **`permissive` is one walk**, like every mode: never above its input, and idempotent where a
-  call reaches its fixpoint; where the call's work allowance binds, a second call can continue.
+- **`permissive` is one walk**, like every mode: never above its input in its own reading (three
+  known answers break a cost guarantee, and a fix is coming soon; see "One complexity measure per
+  mode" under In detail), and idempotent where a call reaches its fixpoint; where the call's work
+  allowance binds, a second call can continue.
 - **Rule files per mode.** Each file is mined in its own mode, `verify-mine` checks it on a host
   with the libm its sidecar records, and an artifact names the simplipy versions that serve it.
 - **A pinned default engine**: `SimpliPyEngine.load()` reads `acj-4-llm_0.15` at the manifest
@@ -1923,11 +1926,12 @@ model predictions.
   64-digit coefficient becomes the shorter of the two doubles around it); and its search joins
   reciprocal sums (`c/(A*B)`,
   held as `c * A^-1 * B^-1`, is also tried as `(A*B)^-1` and `(A/c)^-1` with the inside
-  distributed). So, as in `strict`, its answer never prices above the input or above its answer
-  at a smaller `effort`, and wherever the allowance does not bind a second call returns it
-  unchanged: on srbf's 6,531 ground truths,
-  a tenth of the training-data inputs (12,949) and of srbf's predictions (12,513) none prices above
-  its input, and every answer a second call changes is one the allowance cut short.
+  distributed). So, as in `strict`, its answer never prices above the input (two ground truths
+  aside, below) and, wherever the allowance does not bind, never above its answer at a smaller
+  `effort`, and a second call returns it unchanged: on srbf's 6,531 ground truths, a tenth of the
+  training-data inputs (12,949) and of srbf's predictions (12,513), 2 ground truths price above
+  their input and no other answer does, and every answer a second call changes is one the
+  allowance cut short.
   It spends 1.75, 1.66 and 1.95 times `strict`'s work on these sets, in the meter's units (below).
   Where `strict`'s answer prices below
   permissive's in permissive's reading (91, 149 and 377 rows), the causes are a literal rounded
@@ -1939,10 +1943,19 @@ model predictions.
   `atanh(tanh(x))` is not `x`; `permissive` also what holds over the reals and what holds only
   up to sign or domain, so `atanh(tanh(x))` is `x` and `(x^2)^(1/2)` is `x`, where `strict`
   gives `abs(x)`), and each mode's `simplify` descends its own reading. So
-  `complexity(simplify(e, mode=m), mode=m) <= complexity(e, mode=m)` in both modes (no answer
-  prices above its input on srbf's ground truths, its predictions and the training-data inputs in
-  `strict`, nor in `permissive` on the ground truths and a tenth of each other set), and
-  prices of different modes are not comparable.
+  `complexity(simplify(e, mode=m), mode=m) <= complexity(e, mode=m)` in both modes, and prices of
+  different modes are not comparable. The guarantee is measured in the mode's own reading of the
+  input, not on the input as written: with `acj-4-llm_0.15` at the default effort, the answer's
+  written price is above the input's on 665 of srbf's 6,531 ground truths in `strict` and 630 in
+  `permissive`, on 7.60% and 7.37% of a tenth of the training-data inputs (12,949) and on 2.68%
+  and 2.29% of a tenth of the predictions (12,513). Three known answers break a cost guarantee,
+  and a fix is coming soon: in `strict`, 2 of srbf's 125,127 predictions come back 1 bit dearer
+  than their input (none of its ground truths or of the 129,490 training-data inputs does); in
+  `permissive`, 2 of srbf's 6,531 ground truths, where a recognised π stands beside another
+  number, price above their input (`0.638550856814101*3.141592653589793*x1` is
+  `0.638550856814101*pi*x1`, 64,833 against 67,182 milli-bits; none of a tenth of each other set
+  does); and `permissive` leaves `cos(atan2(-1, x0))` as written, dearer than `strict`'s answer
+  on `strict`'s yardstick ("One known input where `permissive` answers dearer than `strict`").
 - **The search runs until a round finds nothing.** `simplify()`'s default `effort` is now `None`
   (`simplipy.DEFAULT_EFFORT`; 4 in 0.14.7): the exploration phase stops when a whole round of
   expansions finds nothing cheaper (or where the call's work reaches its allowance,

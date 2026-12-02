@@ -402,7 +402,8 @@ and neither price bounds the other. `x1*x2/(4*pi*x3)` costs 34.322 bits written 
 its canonical form, which divides by each factor apart, `x1*x2/4/pi/x3`.
 
 The two answer different questions. `complexity()` asks what a formula is, so it gives two
-spellings of one formula one price, and simplification never raises it.
+spellings of one formula one price, and simplification never raises it (the
+[known exceptions](#simplification-never-raises-the-description-length) aside).
 `written_complexity()` charges a formula for how it was written, so a longer way of writing a
 formula costs more, and simplification can raise it: `x1*(x1 + 1)` costs 20 bits written, and
 its simplified form, `x1 + x1^2`, 20.585.
@@ -461,7 +462,11 @@ engine.written_complexity(['/', '3', '4'])       # -> 10322
 ## Simplification never raises the description length
 
 In each mode, `engine.complexity(engine.simplify(expr, mode=mode), mode=mode)` is never more
-than `engine.complexity(expr, mode=mode)`, and it may be the same.
+than `engine.complexity(expr, mode=mode)`, and it may be the same. Two kinds of answer are known
+exceptions in 0.15, and a fix is coming soon: in `strict`, 2 of srbf's 125,127 model predictions
+come back 1 bit dearer than their input, and in `permissive`, 2 of srbf's 6,531 ground truths,
+where a recognised π stands beside another number (`0.638550856814101*3.141592653589793*x1`
+costs 64.833 bits in `permissive`, and its answer, `0.638550856814101*pi*x1`, 67.182).
 
 ```python
 expr = 'x1*x2 + x1*x3'
@@ -471,13 +476,19 @@ engine.simplify(expr)                       # -> 'x1*(x2 + x3)'
 engine.complexity(engine.simplify(expr))    # -> 24000
 ```
 
-The written price has no such guarantee:
+The guarantee is measured in the mode's reading of the input, not on the input as written, and
+the written price has no such guarantee:
 
 ```python
 engine.written_complexity('x1*(x1 + 1)')                    # -> 20000
 engine.simplify('x1*(x1 + 1)')                              # -> 'x1 + x1^2'
 engine.written_complexity(engine.simplify('x1*(x1 + 1)'))   # -> 20585
 ```
+
+With `acj-4-llm_0.15` at the default effort, the answer's written price is above the input's on
+665 of srbf's 6,531 ground truths in `strict` and 630 in `permissive`, on 7.60% and 7.37% of a
+tenth of flash-ansr's training-data inputs (12,949), and on 2.68% and 2.29% of a tenth of srbf's
+model predictions (12,513).
 
 ## What the description length does not measure
 
