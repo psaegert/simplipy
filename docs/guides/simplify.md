@@ -591,15 +591,15 @@ its input one. It does not promise
 that float64 computes the answer within rounding of the input: where float64's own evaluation
 of the input is ill-conditioned (a jump or a pole between float64's argument and the real one,
 or a function so steep that its rounding is magnified), the two can differ by much more than
-rounding, though never in kind (arithmetic aside, below). The answer is then the closer of the
-two to the real value.
+rounding, though never in kind (arithmetic aside, below, and a recognized literal, next). The
+answer is then the closer of the two to the real value.
 
 A literal that float64 reads as the double of a number on the recognition list is that number
 from then on, so the identities of that number apply to it. `1/(atan(x1) - 1.5707963267948966)`
 is `-1/atan2(1, x1)`: the literal is read as π/2, and `π/2 - atan(x) = atan2(1, x)` holds in the
 reals. At x1 = 1e16 float64 gives the input `+inf`, the input's exact value (its literal read as
-its double) is -2.58e16, and the answer gives -1e16, the value with the literal read as π/2. Each
-step keeps its promise; the answer does not evaluate like the input in float64.
+its double) is -2.58e16, and the answer gives -1e16, the value with the literal read as π/2. The
+answer does not evaluate like the input in float64, there not even in kind.
 
 Overflow and underflow are a special case. An operation overflows when its operands and its
 exact value are finite but its float is `±inf` (`exp(800)`), and underflows when its exact
