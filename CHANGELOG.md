@@ -2908,7 +2908,9 @@ model predictions.
 
 ### Removed
 
-Each removal is a hard cut: the removed keyword or name raises instead of warning.
+Each removal is a hard cut, with no deprecation warning first: a removed keyword or name raises,
+a removed environment variable is no longer read, and a removed sidecar or report key is no longer
+written.
 
 - **`find_rules(..., save_every=)` and the CLI's `find-rules -s/--save-every`.** The rule file
   and its sidecar are written once, when the mode's mine ends, and progress survives in the
@@ -2934,9 +2936,10 @@ Each removal is a hard cut: the removed keyword or name raises instead of warnin
   `SIMPLIPY_TAGGED_FRACTION_MAX` is gone: the tagged form spells a decimal as a fraction bag
   up to numerator and denominator 10. No environment variable changes what the core mines,
   certifies or serves, so `simplipy.engine.ARTIFACT_ENV_SWITCHES` (declared by the compiled
-  core) is empty; a mine's sidecar records every `SIMPLIPY_*` variable set during it. The
+  core) is empty; a mine's sidecar records every `SIMPLIPY_*` variable set but the inert ones
+  (`soundness.env_overrides`). The
   sort promotion no longer reads the unprefixed `N_PTS` and `THRESH` at import.
-- **The mine's triple router.** The sidecar's `triple` record (counts, rejects, preempted)
+- **The mine's triple router.** The sidecar's `triple` record (counts, rejected, preempted, files)
   is replaced by each file's `gates` and `per_length`. The sidecar key
   `soundness.node_budget_env` is gone with the variable it recorded; the node budget is in the
   mine's parameters (`interval_node_budget`).
@@ -2951,32 +2954,32 @@ Each removal is a hard cut: the removed keyword or name raises instead of warnin
 - **The `fast-assets` cargo feature**, which gated nothing. Builds that passed it drop the flag.
 - **Entries of the compiled core.** `simplipy._core` is internal and carries no stability promise;
   for code that called it directly: the mode-less `Engine` entries `ac_simplify`,
-  `ac_simplify_infix`, `ac_ordered_below`, `ac_rules_info`, `ac_served_rules`, `set_rules` and
-  `ac_judge` are gone (use the `*_in_mode` entries, `ac_ordered_below_in`,
-  `set_mode_rules('default', ...)` and `mine_mark`, which take the mode explicitly, keyword-only
-  and without a default), and so are the probes `ac_odd_neg_carriers`,
-  `interval_entire_analytic_composition`, `interval_zero_set_null_generic_const` and
-  `registry_pole_refusals`. New on `Engine`: `ac_ordered_below_in`, `ac_translate_preview`,
-  `judge_hint`, `judge_pair`, `law_instance`, `mine_mark`, `mine_sources`, `prettify` and
-  `step_cap_binds`; new in the module: `ARTIFACT_ENV_SWITCHES`,
-  `NEAR_MISS_FRAC`, `is_numeric_string`, `range_event`, `reserved_numeric_spelling` and
-  `set_interval_node_budget`. The simplify entries default `explore_budget` to the public effort
-  (`None`), not 0.
+  `ac_simplify_infix`, `ac_ordered_below`, `ac_rules_info`, `ac_served_rules`, `set_rules`,
+  `ac_judge` and `equivalent_no_const` are gone (use the `*_in_mode` entries,
+  `ac_ordered_below_in`, `set_mode_rules('default', ...)` and `mine_mark`, which take the mode
+  explicitly and without a default, as the keyword `rule_mode` but in `set_mode_rules`), and so
+  are the probes `ac_odd_neg_carriers`, `interval_entire_analytic_composition`,
+  `interval_zero_set_null_generic_const` and `registry_pole_refusals`. New on `Engine`, among
+  others: `ac_ordered_below_in`, `ac_translate_preview`, `judge_hint`, `judge_pair`,
+  `law_instance`, `mine_mark`, `mine_sources`, `prettify` and `step_cap_binds`; new in the
+  module, among others: `ARTIFACT_ENV_SWITCHES`, `NEAR_MISS_FRAC`, `is_numeric_string`,
+  `range_event`, `reserved_numeric_spelling` and `set_interval_node_budget`. The simplify
+  entries but `ac_simplify_explore` default `explore_budget` to the public effort (`None`), not
+  0.
 
 ### Changed
 
 - **The repository's engine assets are 0.15's.** `assets/engines/acj-4-llm_0.15/` carries the
   default set's `config.yaml` (the 36 operators and the defined functions), which names its two
   rule files, published on the Hugging Face manifest, and its mine kit, `mine.yaml`;
-  `assets/engines/base_0.15/` carries the same config without the two names. The working names
-  `acj2-4`, `acj2-4-llm` and `acj2-5-4-llm` are retired, and the refusals of a rule file mined
-  before 0.15 or of a generation-1 asset name the default engine.
+  `assets/engines/base_0.15/` carries the same config without the two names and without
+  `requires_simplipy`. The refusals of a rule file mined before 0.15 or of a generation-1 asset
+  name the default engine.
 - **A deep expression's memory is linear in its depth.** The normal-form memo of a simplify pass
   keeps one id per distinct subtree, where it kept a copy of every subtree it marked, which grew
   with the square of the depth on a chain at the input cap of 4,096 tokens. Answers are unchanged.
 - **The core's tests are lint-clean.** `cargo clippy --all-targets -- -D warnings` passes, the
-  test targets included (it stopped at four lints in the tests of the interval layer and the
-  high-precision `besselj`).
+  test targets included.
 - **`masking.Role.ORDER`** is the role of `besselj`'s order (its first operand). Like a `pow`
   exponent it decides the domain (a non-integer order is NaN for every negative argument), so
   it types its whole subtree and `mask_fittable` keeps it; `mask_all` masks it.
@@ -2997,7 +3000,7 @@ Each removal is a hard cut: the removed keyword or name raises instead of warnin
   trigonometric and hyperbolic functions, `sinh`, `cosh`, `power` and `arctan2` through Intel's
   SVML. The transcendentals are the platform libm's, through one module of the core. So `tanh`
   is exactly 1.0 from 19.061547465398498 (glibc), where float64's tails are now read in `strict`
-  (`atan`'s stays 5805358775541310). Scalars give numpy float64 scalars (`abs` keeps a Python
+  (`atan`'s from 5805358775541310). Scalars give numpy float64 scalars (`abs` keeps a Python
   scalar's own type and `rootn` gives a float, as before); arrays of 32,768 elements or more
   are split over threads (`SIMPLIPY_KERNEL_THREADS` caps the count; 1 keeps every call on the
   calling thread), the GIL released. A complex operand of a function with a complex
@@ -3013,11 +3016,11 @@ Each removal is a hard cut: the removed keyword or name raises instead of warnin
   sign on a region, `pow(ceil(x0), 1/2)` stays the call it is, so `1/pow(ceil(x0), 1/2)` is
   `-inf` and `1/rootn(ceil(x0), 2)` is `inf` on (-1, 0), and `ceil(x0)^(-1/2)` is
   `1/rootn(ceil(x0), 2)`. Elsewhere `pow(x0, 1/2)` is `rootn(x0, 2)`, as before.
-- **Nine new operators and the `acj2-4` engine config.** `simplipy.operators` gains `floor`,
+- **Nine new operators.** `simplipy.operators` gains `floor`,
   `ceil`, `max`, `min` (IEEE 754-2019 at the zero tie: `max(-0, +0) = +0`, `min(+0, -0) = -0`),
   `mod` (numpy's `np.mod`, the divisor's sign), `harmonic` (H(x) = digamma(x + 1) +
-  euler_gamma, the core's own kernel: within 0.53 ulp on x > -1, `H(-0) = -0`, NaN at every
-  negative integer), `erf` and `atan2(y, x)` (the platform libm's), and `besselj(nu, x)`, the
+  euler_gamma, the core's own kernel: within 0.53 ulp on x > -1, 1.5 ulp on
+  1e-320 < |x| < 1e-306, `H(-0) = -0`, NaN at every negative integer), `erf` and `atan2(y, x)` (the platform libm's), and `besselj(nu, x)`, the
   Bessel function of the first kind of real order: scipy 1.18.1's `jv` carried in the core
   (AMOS and Cephes, BSD-3-Clause, notices in `LICENSES_bundled.txt`), with scipy's accuracy;
   its bits are scipy's where measured, not on every platform (the development host: 0 of the
@@ -3025,38 +3028,28 @@ Each removal is a hard cut: the removed keyword or name raises instead of warnin
   ulp). Each is a core kernel, and the
   evaluator dispatches it, so the folds, the miner, simplify and the realization compute the
   same bits. `max(a, b, c)` reads as one bag of three members (and `min` alike).
-  `assets/engines/acj2-4/config.yaml` declares acj-4's operators plus the nine, every
-  realization in `simplipy.operators`, with no rule sets yet: an engine loaded from it
-  simplifies with the constructors alone. The mine kits are `acj2-4/mine.yaml`,
-  `acj2-4-llm/` (the complete 4->4 mine with acj-5-4-llm's 194 LLM proposals) and
-  `acj2-5-4-llm/`.
 - **The nine heads in every layer.**
-  - *Folds.* `floor`, `ceil` and `mod` of literals fold exactly in `real` (`mod(a, 0)` is NaN)
-    and to their float in `strict` and `permissive`, where a literal reads as its float
-    (`floor(0.99999999999999999)` is 1 there, 0 in `real`). A function of literals whose float
-    is dearer than it stays written (`erf(1)`), as for the other heads. `erf` is odd, so
-    `erf(-x)` is `-erf(x)`.
-  - *Exact ground folds in `real`.* Where a certified enclosure (the interval layer's value
-    set, sound for the real function) decides it, a ground node of these heads folds to the
+  - *Folds.* `floor`, `ceil` and `mod` of literals fold exactly, a literal read as the number
+    it spells (`floor(0.99999999999999999)` is `0`; `mod(a, 0)` is NaN); `strict` writes
+    float64's value instead where it is cheaper, as for any fully numeric part
+    (`ceil(1.00000000000000001)` is `1` in `strict` and `2` in `permissive`). A function of
+    literals whose float is dearer than it stays written (`erf(1)`), as for the other heads.
+    `erf` is odd, so `erf(-x)` is `-erf(x)`.
+  - *Exact ground folds.* Where a certified enclosure (the interval layer's value set, sound
+    for the real function) decides it, a ground node of these heads folds in both modes to the
     exact number it denotes: `floor` and `ceil` of an argument between two integers or exactly
     one (`floor(tanh(1))` is `0`, `ceil(cos(0))` is `1`, `floor(atan2(1, 0))` is `1`), `erf` at
-    0 and +-inf, `mod` where the floor of the quotient is decided (`mod(1, sinh(1))` is `1`,
-    `mod(cosh(1), 1)` is `cosh(1) - 1`; under an infinite divisor, a dividend of the divisor's
-    sign, `mod(-1, log(0))` is `-1`), `besselj(nu, 0)` at an order certainly positive, zero or
-    a negative integer (`besselj(sin(1), 0)` is `0`) and `atan2(0, x)` at an `x` certainly
-    positive (`atan2(0, cosh(1))` is `0`). An undecided enclosure leaves the node as written:
-    `floor(tanh(40))` and `ceil(exp(-800))` stay, where float64 gives `1` and `0` and the reals
-    `0` and `1`. `strict` and `permissive` keep their float folds. The `real` rule file no longer
-    states these values one spelling at a time (the length-4 mine drops 816 such facts).
+    0 and +-inf, `mod` where the floor of the quotient is decided (`mod(1, sinh(1))` is `1`;
+    under an infinite divisor, a dividend of the divisor's sign, `mod(-1, log(0))` is `-1`),
+    `besselj(nu, 0)` at an order certainly positive, zero or a negative integer
+    (`besselj(sin(1), 0)` is `0`) and `atan2(0, x)` at an `x` certainly positive
+    (`atan2(0, cosh(1))` is `0`). `floor(tanh(40))` is `0` and `ceil(exp(-800))` is `1` in both
+    modes, the reals' values, where float64 gives `1` and `0`.
   - *A ground fold returns a member.* A ground node whose value is one of its own arguments'
-    folds to that argument, never to a newly written float: in `strict` and `permissive` where
-    float64 gives the argument's bits, in `real` where an enclosure proves it.
-    `mod(sin(1), 123456.78912345678)` and `mod(sin(1), 2)` are `sin(1)` in every mode (`strict` and
-    `permissive` wrote the float `0.8414709848078965`, or kept the call), `abs(sin(1))` and
-    `abs(-sin(1))` are `sin(1)`, and in `strict` and `permissive` `sin(1) + 1e-30` is `sin(1)`,
-    float64's value of the sum (`real` keeps it). Where several arguments carry the value the
-    cheapest is taken; a literal argument is its float (`floor(0.99999999999999999)` is `1` in
-    `strict`).
+    folds to that argument, never to a newly written float.
+    `mod(sin(1), 123456.78912345678)` and `mod(sin(1), 2)` are `sin(1)` in both modes,
+    `abs(sin(1))` and `abs(-sin(1))` are `sin(1)`, and `sin(1) + 1e-30` is `sin(1)`, float64's
+    value of the sum. Where several arguments carry the value the cheapest is taken.
   - *`max` and `min` are bags,* as sums and products are: `max(x2, max(x0, x1))`,
     `max(max(x1, x2), x0)` and `max(x0, x1, x2)` are one answer, written `max x0 max x1 x2`
     in the explicit form (the right-nested chain of the members in the canonical order),
@@ -3066,31 +3059,21 @@ Each removal is a hard cut: the removed keyword or name raises instead of warnin
     hold bit for bit in float64, whose kernels are IEEE 754-2019's `maximum` and `minimum`
     (NaN-propagating, `-0` below `+0`; like `np.maximum` they return the first NaN operand,
     whose payload the engine does not read), and each was put to the judge: equal members
-    collapse (`max(a, a)` is `a`; two `<constant>`s stay apart), the literal members fold to
-    their extreme (`max(-0.0, 0)` is `0`, `min(-0.0, 0)` is `-0.0` in `strict`; in `real` and
-    `permissive` `pi` and `e` fold with them, each comparison decided by a certified enclosure:
-    `max(3, pi)` is `pi`, `min(e, pi, 4)` is `e`; so does every ground member whose value set
-    certainly is a finite real, `max(sin(1), 1/2)` is `sin(1)` and `min(-1, asinh(1))` is `-1`,
-    and two members whose enclosures overlap both stay; `strict`'s ground fold reads them all as
-    their floats), `-inf` drops from
-    a `max` and `+inf` from a `min`, and a NaN member makes the bag NaN. A ground bag folds in
-    `strict` and `permissive` to the member whose float64 value is the bag's, never to a newly
-    written float, and members of one value (the same float64 bits; `+0` and `-0` are two) are
-    decided by price: `max(sin(1), 0.8414709848078965)` is `sin(1)` (it was the literal, 7 times
-    the price), `max(np.pi, 3.1415926535897933)` is `np.pi`, `min(sin(-0.0), 0)` is `-0.0`. `real`
-    orders two ground members whose enclosures overlap at high precision, each literal its exact
-    number, up to 1024 bits (an order two adjacent precisions agree on), and keeps both where
-    none decides: `max(sin(1), 0.8414709848078965)` is `sin(1)` (6.7e-18 apart; it kept both),
-    `max(cosh(acosh(2)), 2)` keeps both. The readings can pick differently:
-    `max(cosh(acosh(3)), 3.0000000000000001)` is the literal in `real` (3 is below it) and
-    `cosh(acosh(3))` in `strict` and `permissive`, whose kernels give 3.0000000000000004 and read
-    the literal as 3.0. The absorber and the
+    collapse (`max(a, a)` is `a`), the literal members fold to their extreme (`max(-0.0, 0)` is
+    `0`, `min(-0.0, 0)` is `-0.0` in `strict`), and so do `pi`, `e` and every other ground
+    member (`max(3, pi)` is `pi`, `min(e, pi, 4)` is `e`, `max(sin(1), 1/2)` is `sin(1)` and
+    `min(-1, asinh(1))` is `-1`), `-inf` drops from a `max` and `+inf` from a `min`, and a NaN
+    member makes the bag NaN. A ground bag folds to the member whose value is the bag's, never to
+    a newly written float, and members of one value (the same float64 bits; `+0` and `-0` are
+    two) are decided by price: `max(sin(1), 0.8414709848078965)` is `sin(1)`,
+    `max(np.pi, 3.1415926535897933)` is `pi`, and `min(sin(-0.0), 0)` is `-0.0` in `strict`
+    (`0` in `permissive`). The absorber and the
     dual bag need their other members to be no NaN almost everywhere (the finite-a.e. licence;
-    `max(+inf, nan)` is `nan`): `max(+inf, x0)` is `+inf` and `max(x0, min(x0, x1))` is `x0`,
-    while `max(+inf, log(x0))` and `max(x0, min(x0, log(x1)))` stay; a number of the dual bag
-    at most a number of the bag absorbs it too (`max(3, min(2, x0))` is `3`). A rule matches any
-    sub-bag of a bag, in any nesting, the other members kept: `max(|x|, x) -> |x|` turns
-    `max(max(|x0|, x1), x0)` into `max(x1, |x0|)`.
+    `max(inf, nan)` is `nan`): `max(inf, x0)` is `inf` and `max(x0, min(x0, x1))` is `x0`,
+    while in `strict` `max(inf, log(x0))` and `max(x0, min(x0, log(x1)))` stay; a number of the
+    dual bag at most a number of the bag absorbs it too (`max(3, min(2, x0))` is `3`). A rule
+    matches any sub-bag of a bag, in any nesting, the other members kept: in `strict`,
+    `max(abs(x), x) -> abs(x)` turns `max(max(abs(x0), x1), x0)` into `max(x1, abs(x0))`.
   - *Enclosures.* `floor`, `ceil`, `erf`, `max` and `min` map their operands' bounds (`erf`
     reaches exactly +-1 from |x| = 5.921587195794507); `atan2` lies in [-pi, pi];
     `besselj(nu, x)` in [-1, 1] for an order nu >= 0, within 1/sqrt(2) at an integer order
@@ -3110,32 +3093,32 @@ Each removal is a hard cut: the removed keyword or name raises instead of warnin
     pole-free operators names the operators that are, so an unnamed head is pole-bearing.
   - *Certificates.* The finite-almost-everywhere, nonzero-almost-everywhere and zero-set
     certificates read each of the nine by its argument, so a cancellation or a zero product
-    over one is licensed where it was refused: `x1*erf(x2)/erf(x2)`,
+    over one is licensed: `x1*erf(x2)/erf(x2)`,
     `x1*besselj(0, x2)/besselj(0, x2)`, `max(x1, x2)/max(x1, x2)` and
-    `x3*mod(x1, x2)/mod(x1, x2)` are `x1`, `1` and `x3`, and `mod(x1, x2)*0` is `0`, in `strict`
-    and `real`. `erf` vanishes only at 0; `besselj` at a literal order has isolated zeros in x;
+    `x3*mod(x1, x2)/mod(x1, x2)` are `x1`, `1` and `x3`, and `mod(x1, x2)*0` is `0`, in both
+    modes. `erf` vanishes only at 0; `besselj` at a literal order has isolated zeros in x;
     `harmonic` is finite off its poles at the negative integers and vanishes once between each
     two; `max` and `min` vanish only where a member does; `mod(x, y)` vanishes on countably many
-    hyperplanes x = k y and is NaN only at y = 0; `atan2(y, x)` vanishes only where y = 0. They
-    stay refused where the head vanishes, is NaN or has a pole on a region: `floor(x2)` (0 on
+    hyperplanes x = k y and is NaN only at y = 0; `atan2(y, x)` vanishes only where y = 0. In
+    `strict` they stay refused where the head vanishes, is NaN or has a pole on a region: `floor(x2)` (0 on
     [0, 1)), `ceil(x2)`, `besselj(3/2, x2)` (NaN below 0), `besselj(x1, x2)` (an order that is
     no literal), and `mod(x1, 2)`, which float64 makes 0 at every |x1| >= 2^53. A step head of
     an argument that certainly misses the interval is nonzero (`floor(exp(x2) + 2)`). In `strict`,
     `harmonic(x2)*0` and `x1*harmonic(x2)/harmonic(x2)` stay: float64's `harmonic` is NaN at
-    every float at or below -2^52, each a negative integer; `real` gives `0` and `x1`.
+    every float at or below -2^52, each a negative integer; `permissive` gives `0` and `x1`.
   - *Signed zeros.* `ceil(-0.5)`, `mod(3, -3)` and their kin are -0 in float64, and `atan2`
     reads the sign of a zero in both arguments, as an inverse does (`atan2(-0, -1)` is -pi,
     `atan2(+0, -0)` is pi). In `strict` such a ground folds to `-0.0` and a ground infinity takes
     float64's sign (`1/ceil(-0.5)` and `1/mod(3, -3)` are `-inf`). Every `atan2` node is built
     from its arguments' product members, however it arises (the parse, a rule's right-hand
     side, the pass's rebuild): a negative coefficient of the first leaves the call,
-    `atan2(-S, x) = -atan2(S, x)` (exact in float64, not in `real`), and no argument's sign
+    `atan2(-S, x) = -atan2(S, x)` (exact in float64; `permissive` keeps the call), and no argument's sign
     moves into a sum's orientation, so a sum that vanishes on a region keeps the sign of its
     zero in either argument (printed as the negation it is). The search moves inside an
     `atan2`'s arguments as inside any other head's (`atan2((x0 + 1)^2 - x0^2 - 1, x1)` is
     `atan2(2*x0, x1)`), and in `strict` takes no move where the product member it rewrites, or what
     it writes, vanishes with a sign of its own, the bar an inverse keeps:
-    `atan2(x0*x1 - x0*|x1|, -1)` stays, since the factored `x0*(x1 - |x1|)` is -0 for every
+    `atan2(x0*x1 - x0*abs(x1), -1)` stays, since the factored `x0*(x1 - abs(x1))` is -0 for every
     x1 >= 0 where x0 < 0 and the call would read -pi for pi. The step and lattice heads count as
     region zeros wherever an inverse reads one.
   - *Discontinuities.* The jumps of `floor`, `ceil` and `mod`, the poles of `harmonic` and the
@@ -3151,11 +3134,11 @@ Each removal is a hard cut: the removed keyword or name raises instead of warnin
     variable's battery, +-inf, NaN, -0, the float neighbours of the integers, tiny and huge
     magnitudes and the negative integers, every 0.05 over [-25, 25] and on the diagonal: one
     function in the core (`f64_bar`), which the
-    contract judge ANDs into a rule's realisation and the `strict` mine applies to every pick. So
-    `floor(x + 1) -> floor(x) + 1`, `mod(x + 1, 1) -> mod(x, 1)` and `floor(mod(x, 1)) -> 0`,
-    true over the reals and false in float64 just below an integer, are minted in `real` and
-    `permissive` and refused in `strict`, and `ceil(x) -> floor(x) + 1`, false at every integer,
-    is refused everywhere. A source `<constant>` is probed as a finite variable; a fitted target
+    contract judge ANDs into both of `strict`'s readings and the `strict` mine applies to every
+    pick. So `floor(x + 1) -> floor(x) + 1`, `mod(x + 1, 1) -> mod(x, 1)` and
+    `floor(mod(x, 1)) -> 0`, true over the reals and false in float64 just below an integer, fail
+    the float64 agreement and hold in `strict` by its reading in kind (both sides finite), and
+    `ceil(x) -> floor(x) + 1`, false at every integer, is refused everywhere. A source `<constant>` is probed as a finite variable; a fitted target
     constant beside a step head or `mod` cannot be judged bit for bit, so such a rule is not
     served in `strict`. A source constant of such a source is also swept over zero and the small
     integers and half-integers, and the refuter's witnesses read the new heads (integer
@@ -3169,8 +3152,8 @@ Each removal is a hard cut: the removed keyword or name raises instead of warnin
     working precision of mpmath's value at 400 digits, `H(1e-300)` included (mpmath's own
     `harmonic` gives -4e-84 there at 80 digits), and unresolved past the judge's 2000-digit
     ceiling, where it costs seconds a call. So the contract judges a rule with them like
-    any other, and such rules enter all three files: `floor(floor(x)) -> floor(x)` is `core`,
-    `floor(x + 1) -> floor(x) + 1` is `real`, `floor(<constant>) -> <constant>` and
+    any other, and such rules enter both files: `floor(floor(x)) -> floor(x)`,
+    `floor(x + 1) -> floor(x) + 1`, `floor(<constant>) -> <constant>` and
     `harmonic(<constant>) -> <constant>` are `core`. An operator the high-precision
     evaluators do not know (none of the nine) is unevaluable, even at a NaN operand: the
     contract point verdict is none (it read as equal), the licence registry refuses a pattern
@@ -3180,30 +3163,24 @@ Each removal is a hard cut: the removed keyword or name raises instead of warnin
     name; the high-precision oracle reads a complex value as NaN.
   - *Sort promotion.* Sort promotion's high-precision oracle evaluates the nine heads with the
     contract's kernels, so its contract atom bar and its exact-arbiter overturn read their
-    contract values (the atom bar fell back to float64 for them), and `floor(floor(x)) ->
-    floor(x)` and `mod(x, 1) -> x - floor(x)` ship at `_` in every mode. Beside the `pow`
+    contract values, and `floor(floor(x)) -> floor(x)` ships at `_` in both files. Beside the `pow`
     integer-preimage probe a step-preimage probe solves where a `floor`, `ceil` or `harmonic`
     argument, or a `mod` dividend by a literal divisor, crosses its jump or pole at a point no
     atom holds: `ceil(sinh(x) + 1/2) - floor(sinh(x) + 1/2) -> 1`, true at every atom, is
     killed at x = asinh(-5.5). Its ground tier skips a probe a contract kernel cannot decide
     (`erf(1e20)`, inside the band of its asymptote) instead of dropping the rule as unevaluable,
     so licensed constant collapses such as `acos(erf(c)) -> c_t` and
-    `harmonic(exp(c)) -> c_t` reach the `strict` and `real` files (`permissive` folds a function
-    of a constant itself).
+    `harmonic(exp(c)) -> c_t` are judged `core` (both modes answer `<constant>` for each).
   - *The judge's constant witness.* The witness of a target `<constant>` is polished at the
-    generic point the fit determined it at (it was always the first one, where a lattice head
-    can make the target flat in the witness: `max(x, acos(c)) -> max(c_t, x)` at x = 1.7), and
-    the measure and diagonal lanes re-round it at each rung as the battery lane does (frozen at
-    50 digits it left a fixed gap against an exact `<constant>` at every higher rung). Both
-    convicted identities at every head: `x + log(c) -> c_t + x`, `max(x, log(c)) -> max(c_t, x)`
-    and `atan2(x, acosh(c)) -> atan2(x, c_t)` were KILLs and are certified. The float64 fit
-    keeps the witness it found: a snap to a round value (0, +-1, an integer) is taken only where
-    it reproduces the source at least as well, so `asinh(exp(c)) -> c_t` keeps 3.7e-44 at
-    c = -100 (it snapped to 0) and `erf(c) -> c_t` keeps 0.9999999999984626 at c = 5 (it
-    snapped to 1), and both are realised (`core`; they were `real`). A fitted witness is no
-    written bound for the saturation test either, so `tanh(c) -> c_t` and `erf(c) -> c_t` are
-    certified (they were KILLs at c = 30, where no float64 carries the witness 1 - 1e-393);
-    `tanh(c) -> 1` is still refused.
+    generic point the fit determined it at, and the measure and diagonal lanes re-round it at
+    each rung as the battery lane does. `x + log(c) -> c_t + x`, a KILL in 0.14.7,
+    `max(x, acos(c)) -> max(c_t, x)`, `max(x, log(c)) -> max(c_t, x)` and
+    `atan2(x, acosh(c)) -> atan2(x, c_t)` are certified. The float64 fit keeps the witness it found: a snap to a round value (0, +-1, an
+    integer) is taken only where it reproduces the source at least as well, so
+    `asinh(exp(c)) -> c_t` keeps 3.7e-44 at c = -100 and `erf(c) -> c_t` keeps
+    0.9999999999984626 at c = 5, and both are realised (`core`; the first was `real` in 0.14.7).
+    A fitted witness is no written bound for the saturation test either, so `tanh(c) -> c_t`, a
+    KILL in 0.14.7, and `erf(c) -> c_t` are certified; `tanh(c) -> 1` is still refused.
   - *Fingerprints.* The libm fingerprint probes `erf`, `atan2` and `besselj` (whose port calls
     libm in each of its regimes), and the measure fingerprint prices `atan2(x0, x1)`, so every
     host's fingerprint moves.
@@ -3213,8 +3190,8 @@ Each removal is a hard cut: the removed keyword or name raises instead of warnin
 - **`besselj` is complete at every real order.**
   - *Identities in the engine, in every mode.* The canonical order is non-negative:
     `besselj(-3, x)` is `-besselj(3, x)` and `besselj(-2, x)` is `besselj(2, x)`. An even
-    integer order is an even function, so `besselj(2, -x)`, `besselj(2, |x|)` and
-    `besselj(2, sin(-x))` are `besselj(2, x)` and `besselj(0, x2 - x1)` is
+    integer order is an even function, so `besselj(2, -x)` and `besselj(2, abs(x))` are
+    `besselj(2, x)`, `besselj(2, sin(-x))` is `besselj(2, sin(x))` and `besselj(0, x2 - x1)` is
     `besselj(0, x1 - x2)`; an odd one carries a sign out, so `besselj(3, -2*x)` is
     `-besselj(3, 2*x)`. An odd order is an odd head, as `sin` is: its sign trades into a sum
     argument's orientation and the class owners place it (`-besselj(1, x0 - x1)` is
@@ -3241,11 +3218,11 @@ Each removal is a hard cut: the removed keyword or name raises instead of warnin
   - *High precision and the judge.* `besselj` has a high-precision kernel in the core (the
     Hankel expansion where its bounded error reaches the target, the power series elsewhere at
     a precision that carries the cancellation, Gamma by Stirling's series), within the last
-    place of mpmath's `besselj` at 169 to 3,325 bits over 980 points, and the contract judge
-    evaluates it with mpmath. Both read scipy's cells and refuse an order beyond 1e3 or an
-    argument beyond 1e12. So a `besselj` rule is judged like any other: `besselj(1, -x) ->
-    -besselj(1, x)` is `core`, `besselj(1/2, x) -> sqrt(2/(pi*x))*sin(x)` is `real` (equal over
-    the reals, a few ulp apart in float64), and `besselj` rules enter the `real` file and the
+    place of mpmath's `besselj` at 169 to 3,325 bits over 980 points (one left unresolved at 169
+    bits), and the contract judge evaluates it with mpmath. Both read scipy's cells and refuse an
+    order beyond 1e3 or an argument beyond 1e12. So a `besselj` rule is judged like any other:
+    `besselj(1, -x) -> -besselj(1, x)` is `core`, `besselj(1/2, x) -> sqrt(2/(pi*x))*sin(x)` is
+    refused (at x = 0 its right side has no value), and `besselj` rules enter both files and the
     `<constant>` lanes. The corpus monitor reads `besselj`, with float64's zero signs.
   - *Enclosures.* A negative integer order lies in [-1, 1] like a non-negative one; an order
     that may be a negative non-integer is bounded away from its pole at 0 by the recurrence
@@ -3264,7 +3241,7 @@ Each removal is a hard cut: the removed keyword or name raises instead of warnin
     scipy's where scipy leaves the function: `yv` and `kv` are `-inf` and `+inf` below
     x = 2.2e-305 (AMOS's cut; the true values at order 0 are about -447 and 702), `yv` is `+-0`
     on 7.2e8 <= x <= 2^51 at orders from 86, `iv` is 0 near 0 below order 50 wherever its
-    Wronskian overflows (`iv(0.5, 1e-250)`; the true value is 1.3e-125) and NaN at a subnormal
+    Wronskian overflows (`iv(0.5, 1e-250)`; the true value is 8.0e-126) and NaN at a subnormal
     argument, `kv` is 0 from x = 697.9 at order 0 and NaN at an infinite order, `iv(-1.5, 0)`
     is `+inf` (the limit is `-inf`). Torch tensors are evaluated on the host, as for `besselj`.
   - *The reals* (the judge's table, `permissive`'s folds): Y and K have no value at x < 0, I at
@@ -3295,20 +3272,16 @@ Each removal is a hard cut: the removed keyword or name raises instead of warnin
     other 0.15 heads' do.
 - **Every Bessel function reads its order's distance to the nearest integer.** Near a negative
   integer J and I swing by hundreds of digits with it (`besselj(-300 - 1e-58, 1.7)` is about
-  1.5e575, `besselj(-300, 1.7)` is 2.2e-636), and Y and K divide by `sin(nu pi)`. The table read
-  an order at the working precision, so it gave `besselj` and `besseli` the integer order's
-  value there. An exact order is now read at the precision its distance to the integer needs,
+  1.5e575, `besselj(-300, 1.7)` is 2.2e-636), and Y and K divide by `sin(nu pi)`. An exact
+  order is read at the precision its distance to the integer needs,
   `sin(nu pi)`, `cos(nu pi)` and Gamma's reflection read that distance exactly, and an
   approximate order within the working band of an integer leaves J and I undecided where they
   swing (a negative order, or x < 0).
 - **A Bessel head at a zero argument is exact.** `J_0(0)` and `I_0(0)` are 1 by their series,
-  and the table carried them as approximations, so `atanh(besseli(0, 0))`, atanh at its pole,
-  had no reading: the judge skipped the point, and `atanh(besselj(_0, 0)) -> 0` and
-  `atanh(besseli(_0, 0)) -> 0` held in `permissive`, although at `_0 = 0` the left side is
-  `inf`. The engine then rewrote `atanh(besseli(floor(x1), 0))` to 0, where it is `inf` on
-  [0, 1). The table now gives the formula's values at a zero argument exactly, whether the order
-  is written or bound: both rules are refused, and `atanh(besseli(0, 0))` is `inf` in every
-  mode.
+  and the table gives the formula's values at a zero argument exactly, whether the order is
+  written or bound: `atanh(besselj(_0, 0)) -> 0` and `atanh(besseli(_0, 0)) -> 0` are refused
+  (at `_0 = 0` the left side is `inf`), `atanh(besseli(floor(x1), 0))` stays, and
+  `atanh(besseli(0, 0))` is `inf` in both modes.
 - **An exceptional point the judge cannot read refuses the rule.** The judge takes each slot's
   exact atoms (zero, the units, the infinities, pi/2 and the rest of its sort's values), at the
   generic and special constant values, and a ground rule's one point because rules fail there.
@@ -3320,29 +3293,20 @@ Each removal is a hard cut: the removed keyword or name raises instead of warnin
   function (`tanh`, `erf`, `erfc`) left inside the band of its bound tells the reading its
   distance to the bound, and the next rung at an owed point is sized to resolve it:
   `floor(erf(exp(_0))) -> 0` is read at `_0 = 3`, where `erf(exp(3))` is 1 - 1.7e-177, at about
-  400 digits. The f64 bar of the 0.15 heads no longer turns a `strict` reading that reached no
-  answer into a pass.
-- **A rule file is read in the canon it was certified in.** Since the per-mode mines, every set
-  was read in its serving mode's canon, so a file mined before them could read as rules nothing
-  judged: `real` read the strict fact `rootn 2 atanh tanh 3 -> nan` as `rootn 2 3 -> nan`, and
-  `rootn(2, 3)`, `x1 + rootn(2, 3)` and `x1*rootn(10, 5)` simplified to `nan` in `real` (212
-  such rows served on acj-5-4-llm). `from_config` now reads each file's canon off its
-  provenance sidecar: a recorded `mode` is that mode's canon; a file whose sidecar records none
-  (simplipy 0.14 and earlier mined all three files in one canon), or that has no sidecar, is
-  read in that one canon (`legacy`). Numerals are read in the serving mode's number domain
-  either way. In-memory sets are read in their own mode. New keyword
+  400 digits.
+- **A rule file is read in the canon it was certified in.** `from_config` reads each file's
+  canon off its provenance sidecar: a recorded `mode` is that mode's canon; a file whose sidecar
+  records none (simplipy 0.14 and earlier mined all three files in one canon), or that has no
+  sidecar, is read in that one canon (`legacy`). Numerals are read in the serving mode's number
+  domain either way. In-memory sets are read in their own mode. New keyword
   `SimpliPyEngine(rule_canons=...)`; on the core, `from_strs(.., canon)`,
   `set_mode_rules(.., canon=)`, `ac_canonical_keys(.., canon=)` and `mode_rules_canon`.
-  On acj-5-4-llm, `real` now serves 133,552 rules (was 132,754; 122 subsumed at load, was 838)
-  and the strict file keeps 141 more rows through the construction dedup.
-- **The engine-owned-law gate takes the search's own FACTOR move.** The load and the miner
-  refused a distributive-law rule only over plain sums and products, so
-  `sin(x)*a + sin(x)*b -> sin(x)*(a + b)` loaded and was mined although the search performs it
-  in every mode. The gate now judges the rule on an instance the search meets, with the search's
-  licence and `factor_moves`. On acj-5-4-llm it drops 2 (strict), 10 (real) and 13 (permissive)
-  rows at load, was 0, 5 and 5.
-- **A mine without `--reset-rules` starts each mode from its own set.** The real and
-  permissive mines were seeded from the strict set.
+- **The load and the miner refuse a rule stating the distributive law.** The search performs
+  `sin(x)*a + sin(x)*b -> sin(x)*(a + b)` in every mode, so such a rule is dropped at load
+  (`engine-owned-law`) and never mined. The gate judges the rule on an instance the search
+  meets, with the search's licence and `factor_moves`.
+- **A mine without `--reset-rules` starts each mode from its own set**; another mode's set never
+  seeds it.
 - **No judge timeout inside a mine.** The judge's 30 s wall-clock timeout filed a slow
   judgment as a rejection, so a mined file depended on machine load. A mine now judges with no
   timeout under a watchdog: a judgment past `judge_warn_s` (60 s) is logged, one past
@@ -3350,10 +3314,12 @@ Each removal is a hard cut: the removed keyword or name raises instead of warnin
   and fails the mine with the rule's name. Both are new `find_rules` parameters, recorded in
   the sidecar. A judgment with no timeout leaves the process's own alarm and its handler
   alone. Outside a mine, `verify_ruleset` keeps its 30 s timeout.
-- **Checkpoints resume only their own mine.** The key now also holds the operator table, the
-  content of X and of the confirm matrix, the numeric environment (python, numpy, scipy,
-  mpmath, libc, the libm fingerprint) and the `SIMPLIPY_*` switches. A resumed mine keeps its
-  original `created` and `host` and records each resume under `resumed`.
+- **A checkpoint resumes only its own mine.** Its key holds the parameters, the mode, the code,
+  the operator table, the content of X and of the confirm matrix, the numeric environment
+  (python, numpy, scipy, mpmath, libc, the libm fingerprint), the `SIMPLIPY_*` switches, the
+  universe and the starting sets. A resumed mine keeps its original `created` and `host`,
+  records each resume under `resumed`, and writes every file and ladder snapshot a mine run
+  through writes.
 - **The judge loop's rounds cap is per source, and a source given up on does not fail the
   mine.** A source whose pick the acceptance refuses 8 times is given up on while the others
   converge: it gets no rule and the mine goes on. The sidecar records each incident
@@ -3366,13 +3332,7 @@ Each removal is a hard cut: the removed keyword or name raises instead of warnin
   candidate target as the engine reads its value (`min(log(1), x0)`, `min(sin(0), x0)` and
   `min(0, x0)` are one class), in the candidate library's deduplication and in the judge
   loop's exclusion alike, and writes the candidate as that reading. A refused value costs the
-  judge loop one round instead of one per spelling, so the sources and proposals that
-  exhausted its eight rounds on spellings of one value (`bessely(erfc(10), x1)`,
-  `(x0 - abs(x0))/2 -> min(x0, 0)`) are refused that value once and go on to the next
-  candidate. The library is smaller by the spellings it no longer holds.
-- **A mine resumed after a ladder snapshot finishes.** It took the strict snapshot it had
-  finished as unfinished and failed at the permissive snapshot; it now takes it as it is, and
-  every file and snapshot equals a mine run through.
+  judge loop one round, not one per spelling.
 - **The judge loop of a split length splits too** (`find_rules(split_loop=True)`, CLI
   `--split-loop`). The run that judges a round ends after one that leaves sources to re-scan,
   its checkpoint holding the loop; `--shard i/n` then re-scans every `n`-th of the round's
@@ -3390,67 +3350,48 @@ Each removal is a hard cut: the removed keyword or name raises instead of warnin
 - **The final gate checks, once.** Every pick is licensed where the mine first considers it
   and promotion licenses every rung, so the final gate runs once, on the set that ships, and
   drops nothing; a prune leans only on licensed rules by construction.
-- **`verify-mine` passes nothing vacuously.** New gates `sidecar` (a final, uninterrupted mine
-  of the mode asked) and `rules` (the file is not empty); `fingerprint` fails on a probe the
-  record lacks (an empty record) and on a record of another mode. The `engine_owned_law` gate
+- **`verify-mine` passes nothing vacuously.** Its gates include `sidecar` (a final,
+  uninterrupted mine of the mode asked) and `rules` (the file is not empty); `fingerprint` fails
+  on a probe the record lacks (an empty record) and on a record of another mode. The `engine_owned_law` gate
   catches a sign pull (`neg sin _0 -> sin neg _0`): the core places that sign itself, so both
   sides are one canonical state.
-- **`requires_simplipy`**: an empty specifier is malformed, and an exact pin of a pre-release
-  (`==0.15.0.dev2`) admits that pre-release. Other specifiers still judge a pre-release as the
+- **`requires_simplipy`**: an empty specifier is malformed, an exact pin of a pre-release
+  (`==0.15.0.dev2`) admits that pre-release, and other specifiers judge a pre-release as the
   release it precedes.
 - **Rule pushes**: the core's pushed-rules digest is stored only after the push compiles, and a
   push re-translates only the set it replaces (a default push used to discard and rebuild the
   real and permissive translations).
-- **The promotion refund reads the constructor's dedup** instead of a copy of it ("shortest
-  target"), which disagreed with the serve-ordering tie-break and sent every probe to the slow
-  rebuild.
-- **The search keeps a one-signed pole joined** in `strict` and `real`, where a pole is read by its
-  limit. Distributing `(1 + x3 - x1 + 5/3*exp(x2))/abs(x3)` gave
-  `5/3*exp(x2)*abs(1/x3) + (x3 + 1 - x1)*abs(1/x3)`, which is `inf - inf` at `x3 = 0` wherever
-  `1 < x1 < 1 + 5/3*exp(x2)`, where the expression is `+inf`. A factor is now distributed only
-  where at most one of the terms it lands in keeps its pole, where its poles are two-signed
-  (`1/x`, `1/sin(x)`), or where the terms it multiplies keep one sign. Answers change on 4 of
-  srbf's 6,531 ground truths and 11 of a tenth of the T8.1 inputs in each of the two modes, none
-  priced lower; `permissive` keeps no value at a pole and is unchanged.
-- **`mode='real'` is never served the strict set, also while another thread unloads it.** The
-  fail-closed check runs inside the core call, under the read guard the answer is computed
-  under. A call that finds the set unloaded rebuilds it and answers, where it used to raise
-  `ValueError` or, rarely, answer from the strict set.
-- **No call waits for the engine with the GIL held.** A call queued behind a rule push
-  (`set_mode_rules`, a deferred set's first build) froze every other Python thread until the push
-  landed (14.9 s measured); every entry now waits with the GIL released.
-- **Permissive answers holding tiny numbers are fixpoints.** `x1 + 5/1.7976931348623157e308`
-  folded to `2.781342323134002e-308`, a literal the reader keeps as a symbol, so a second call
-  reordered the sum. A folded float whose shortest decimal is outside the float64 number range stays
-  unfolded, as the written decimal does.
+- **The promotion refund reads the constructor's dedup** instead of a copy of it.
+- **The search keeps a one-signed pole joined** in `strict`, where a pole is read by its limit:
+  a factor is distributed only where at most one of the terms it lands in keeps its pole, where
+  its poles are two-signed (`1/x`, `1/sin(x)`), or where the terms it multiplies keep one sign.
+  `(1 + x3 - x1 + 5/3*exp(x2))/abs(x3)` is `abs(1/x3)*(x3 + 5*exp(x2)/3 + 1 - x1)`.
+- **A rule push releases the GIL.** `set_mode_rules` (and so a deferred set's first build)
+  compiled the set with the GIL held, so every other Python thread froze until the push landed;
+  the push, and every entry waiting for the engine, now run with the GIL released.
 - **`to_tagged` bags every quotient.** `to_tagged(['exp', '1/2'])` is
   `['exp', '<mul>', '1', '<div>', '2', '</mul>']` and `to_tagged(['inv', 'x0'])` is
   `['<mul>', '1', '<div>', 'x0', '</mul>']`. Such a sequence carried no bag, so `simplify` read it
   as explicit prefix and answered in explicit prefix. A lone negation stays `neg x0`.
-- **A token that is neither a string nor a number is refused** with `ValueError`:
-  `simplify(['+', 'x1', True])` read `True` as the symbol `'True'`, and `None` as `'None'`.
+- **A token may be a number; one that is neither a string nor a number is refused** with
+  `ValueError` (`simplify(['+', 'x1', True])`: "a token must be a str or a number, not bool
+  (True)"). 0.14.7 raised `TypeError` for every token that was not a string, numbers included.
 - **`read_infix` reads `pow1` and `pow_1` as the legacy operators only where they are called.**
   `read_infix('pow_1(x0)')` is still `['inv', 'x0']`, and a bare `pow_1` is a symbol, as `pow_2`
   is: `read_infix('x0*pow_1')` returned the malformed `['*', 'x0', 'inv']`.
-- **`import simplipy` succeeds without the compiled core**, and constructing an engine raises the
-  `ImportError` that names the failure; an unguarded import in `simplipy.utils` failed the import
-  itself. For code that calls `simplipy._core` directly: the simplify and infix entries take a
-  keyword `own_set`, which raises the new `simplipy._core.MissingModeSet` where the mode holds no
-  set of its own.
 - **The mining calls name their mode.** `prune_covered_rules`, `deduplicate_rules` and
-  `promote` take a required keyword `rule_mode`: `'strict'` (also spelled `'default'`, the core's
-  name for the strict set), `'real'` or `'permissive'`. The CLI's `prune-covered-rules` prunes the
-  strict set. Every entry of the compiled core that reads a mode takes it explicitly, and its
+  `promote` take a required keyword `rule_mode`, `'strict'` or `'permissive'`. The CLI's
+  `prune-covered-rules` prunes the strict set. Every entry of the compiled core that reads a mode takes it explicitly, and its
   mode-less twins are gone. Migration: add `rule_mode='strict'` where the call relied on the strict
   set.
 - **One mode vocabulary.** Every entry that takes a mode (`mode=`, `modes=`, `rule_mode=`,
   `unload_mode`, `verify_ruleset`, `verify_mine`, `cross_mode_complexity` and the CLI's
-  `verify-mine --mode`) accepts `'strict'` and `'default'` as the same mode, besides `'real'`,
-  `'permissive'` (in any case) and `simplipy.Mode` members. Before, `rule_mode` took
-  `'default'` and refused `'strict'` (`prune_covered_rules` raised a bare `KeyError`), while
-  `simplify`, `--mode` and `verify_mine` took `'strict'` and refused `'default'`. An unknown name
-  raises `ValueError` naming both spellings, and a mode that is neither a string nor a `Mode`
-  raises `TypeError` (`verify_ruleset` raised `ValueError`).
+  `verify-mine --mode`) accepts `'strict'` and `'permissive'` (in any case) and `simplipy.Mode`
+  members; `'default'` and `'f64'` select `strict` with a `DeprecationWarning` until 0.16, and
+  `'real'` raises `ValueError` (the mode is retired). In 0.14.7 the names were `'f64'`, `'real'`
+  and `'permissive'`. An unknown name raises `ValueError` naming `'strict'` and `'permissive'`,
+  and a mode that is neither a string nor a `Mode` raises `TypeError` (`verify_ruleset` raised
+  `ValueError`).
 - **`simplipy.mining` declares `verify_mine` and `cross_mode_complexity`** in `__all__`, so both
   are declared surface, in the power-user tier of the compatibility policy.
 - **Deduplication keeps the target lower in the mode's serve ordering**, not the one with
@@ -3458,9 +3399,9 @@ Each removal is a hard cut: the removed keyword or name raises instead of warnin
 - **`complexity(mode=...)` refuses an unknown mode with `ValueError`**, as `simplify` does (it
   raised `KeyError`).
 - **Infix text calling an undeclared function is refused by name**
-  (`unknown function 'sqrt' in 'sqrt(x1^2)'`) in `simplify`, `complexity`, `evaluate_constants`,
+  (`unknown function 'gamma' in 'gamma(x1)'`) in `simplify`, `complexity`, `evaluate_constants`,
   `mask` and the conversions, instead of "invalid or malformed prefix expression"; `read_infix`
-  still keeps such a call as written. Write an even root as `rootn(x, 2)`.
+  still keeps such a call as written.
 - **`simplify(max_passes=0)` raises `ValueError`** ("max_passes must be at least 1"); it used to
   run one pass. One pass reaches the fixpoint, so `max_passes=1` gives the same answers as the
   default; the cap guards against a bug and does not bind on real input.
@@ -3474,13 +3415,12 @@ Each removal is a hard cut: the removed keyword or name raises instead of warnin
   and `simplipy.normalization` flattened it); a bytes array is decoded.
 - **Rule sets are compiled when they load.** `load` returns with every set it was asked for
   translated and ready, so no mode's first call pays for it (before, the first call per mode
-  did, for seconds). Peak memory with `acj-5-4-llm`: about 0.9 GB for all three sets, about
-  0.7 GB for `modes=('strict', 'permissive')`, about 0.45 GB for `strict` alone; a set left out builds
-  on its mode's first use in about 3–4 s and adds about 100 MB. Answers do not change.
+  did). A set left out by `modes=` builds on its mode's first use. Answers do not change.
 - **Library messages go through `logging`.** The default-engine announcement and the first-use
   build of a deferred set are WARNING records on the `simplipy` logger (visible with no logging
   setup), install progress is INFO and an install failure ERROR; nothing in the library prints
-  except `list_assets`, whose output is its purpose. To silence them:
+  except `list_assets`, whose output is its purpose, the reports of `verify_ruleset` and
+  `monitor_ruleset`, and the progress of a call given `verbose=True`. To silence them:
   `logging.getLogger('simplipy').setLevel(logging.ERROR)`. The CLI shows INFO records on
   stderr.
 - **An installed asset loads without the network.** `get_path` (and so `load`) fetched the
@@ -3494,17 +3434,17 @@ Each removal is a hard cut: the removed keyword or name raises instead of warnin
   (`x<digits>`), so a subtree holding `y` was tried as a constant and left alone only by a
   blanket `except`; it now asks `expression_variables` and catches only the evaluator's
   `ValueError` for an operator it has no kernel for.
-- **An integer spelling of zero reads `+0`.** The core's literal reader (the offline evaluator,
-  the interval kernel, `permissive`'s ground fold) read `-0`, `-00` and `(-0)` as `-0.0`, while
-  the deployed evaluator reads an integer and an integer has one zero; they now read `+0.0`. A
-  float spelling keeps its sign (`-0.0`, `-0e0`), as Python's float literal does. No mined or
-  served token is affected.
-- **`verify_triple` checks the triple it is given.** With `engine_config`, permissive dominance
-  is checked on an engine built from the config's operators and the three rule sets passed in,
+- **A float spelling of zero keeps its sign.** `-0.0` and `-0e0` read as `-0.0`, as Python's
+  float literal does, so `1/(-0.0)` is `-inf` and `atan2(-0.0, -1)` is `-pi` in `strict` (0.14.7
+  read every spelling of zero as `+0`); an integer has one zero, so `-0`, `-00` and `(-0)` read
+  `+0` (`1/(-0)` is `inf`).
+- **`verify_artifact` checks the pair it is given.** With `engine_config`, permissive dominance
+  is checked on an engine built from the config's operators and the two rule sets passed in,
   not from the rule files the config names, and every answer is priced by
   `simplipy.mining.cross_mode_complexity`. Without `corpus_rows` it sweeps
-  `simplipy.verify.default_corpus()`, which ships in the wheel (a wheel install used to sweep
-  nothing and warn). A row on which a mode raises is a violation, reported with its error.
+  `simplipy.verify.default_corpus()`, which ships in the wheel (0.14.7's `verify_triple` swept
+  nothing from a wheel install and warned). A row on which a mode raises is a violation,
+  reported with its error.
 - **The load census names its reasons anew.** The rows the load drops are counted by reason
   (`_core`'s `ac_rules_drop_census` and `ac_shadow_census`): `engine-owned-law` is new (a rule
   stating the distributive law), and `inverse-of-earlier-rule` and `twin-inverse` are gone,
