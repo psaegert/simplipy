@@ -500,8 +500,9 @@ reads them back, and callers mask and compare token answers, so one fixed spelli
 them.
 
 Each mode names one **distinct, complete** rule set — `rules_strict.json` /
-`rules_permissive.json` (a config may name the strict file `rules.json`, as artifacts before 0.15
-did) — so selecting a mode selects a file, and what is loaded is what is served.
+`rules_permissive.json` (a config may name the strict file `rules.json`, as the published
+`acj-4-llm_0.15` and the artifacts before 0.15 do) — so selecting a mode selects a file, and
+what is loaded is what is served.
 
 ```python
 from simplipy import Mode

@@ -13,8 +13,9 @@ organised by who you are, then the highlights, then every change in detail.
 
 - **`f64` is now `strict`.** The mode whose every step float64 reproduces, or that holds in the
   reals with float64's kinds kept (see "What `strict` promises" below), is `Mode.strict`
-  (`mode='strict'`), and its rule file is `rules_strict.json`; a
-  provenance sidecar records the mode as `strict`, and `find-rules --modes` defaults to
+  (`mode='strict'`), and its rule file is the one a config names under `rules:` (`rules.json`
+  in the published `acj-4-llm_0.15`, `rules_strict.json` by the naming convention of a mine of
+  one's own); a provenance sidecar records the mode as `strict`, and `find-rules --modes` defaults to
   `strict,permissive`. `Mode.f64`, `Mode('f64')` and the names `'f64'` and `'default'` select it
   with a `DeprecationWarning` in 0.15 and are removed in 0.16. A file named `rules_f64.json` is
   not read by its name: the 0.15 rule sets are new and the older ones do not serve 0.15.
@@ -76,9 +77,9 @@ organised by who you are, then the highlights, then every change in detail.
   computes, and `permissive`, for training-corpus canonicalisation, which reads the reals'
   values. `Mode.real`, `mode='real'` and a config's `rules_real:` set raise `ValueError` at
   every entry: `simplify`, `load`, the verify APIs and CLIs, `find-rules`, the masking and
-  normalization helpers, and certification. An artifact is two files, `rules_strict.json` and
-  `rules_permissive.json`; `verify_artifact(strict, permissive)` gates it, and `verify_triple`
-  raises.
+  normalization helpers, and certification. An artifact is two rule files, the strict file
+  (`rules.json` in `acj-4-llm_0.15`) and `rules_permissive.json`;
+  `verify_artifact(strict, permissive)` gates it, and `verify_triple` raises.
 - **Answers and prices change.** The search owns the distributive law, poles are read by their
   limits, numbers stay exact beyond 128 bits, and `complexity` prices each mode in its own
   reading, every number as it is written. Regenerate every test, cache or

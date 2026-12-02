@@ -1,8 +1,9 @@
 # Artifacts and assets
 
 Every published engine asset carries `config.yaml` (the operator table and engine
-configuration), the rule sets that config names. A mine produces one file per mode,
-`rules_strict.json` and `rules_permissive.json`, and the asset carries its mine kit:
+configuration), the rule sets that config names. A mine produces one file per mode, the strict
+file (`rules.json` in `acj-4-llm_0.15`) and `rules_permissive.json`, and the asset carries its
+mine kit:
 `mine.yaml` (the exact mine configuration) and the proposal file it names
 (`acj-4-llm_0.15`: `llm_and_manual_proposals.json`, the 415 proposals the mine read, which its
 sidecars pin by sha256). Each artifact is byte-deterministically reproducible from the config and
@@ -16,12 +17,15 @@ its kit with one `simplipy find-rules` command at the recorded environment
 
 | file | mode | contains |
 |---|---|---|
-| `rules_strict.json` | `Mode.strict` (the default) | the rules that hold in strict: float64 reproduces them within 8 units in the last place, or they are true in the reals and float64 keeps every value's kind |
+| `rules.json` (`rules_strict.json` by the mining convention) | `Mode.strict` (the default) | the rules that hold in strict: float64 reproduces them within 8 units in the last place, or they are true in the reals and float64 keeps every value's kind |
 | `rules_permissive.json` | `Mode.permissive` | every rule that holds in permissive: every rule that holds in strict (permissive includes strict) but those of tier `strict`, whose float64 truth rests on a division by an exact zero, and the rules that agree with the reals' values up to float resolution or give a value where the input has none |
 
-The two files carry their mode in their name. `config.yaml` names its rule files
-explicitly and the loader serves whatever the config declares, so a file named `rules.json`
-(the convention before 0.15) loads too. The `rules_permissive:` config key is optional (the
+`config.yaml` names its rule files explicitly (`rules:` the strict file, `rules_permissive:`
+the permissive one) and the loader serves whatever the config declares, whatever the files
+are called: `acj-4-llm_0.15` publishes its strict file as `rules.json`, the name artifacts
+carried before 0.15, and a mine of your own writes it where `find-rules -o` says
+(`rules_strict.json` by convention, which names its sibling `rules_permissive.json`). The
+`rules_permissive:` config key is optional (the
 key `rules_corpus:` of earlier artifacts is read as it), and a mode naming no set of its own
 serves the default (strict) set. A config naming a `rules_real:` set is refused: the real mode
 is retired.
@@ -57,7 +61,7 @@ against its own mode's contract, and a freshly mined file with `simplipy verify-
 translation, the measure fingerprint, environment switches; see
 [Verifying a mine](../rules.md#verifying-a-mine)). Cleanliness is per mode:
 `atanh(tanh t) → t` is exactly what belongs in `rules_permissive.json` and would be a
-defect in `rules_strict.json`.
+defect in the strict file.
 
 The provenance
 sidecar records how the ruleset came to be: the mine parameters, the core build stamp

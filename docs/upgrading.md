@@ -30,8 +30,9 @@ criterion. Loading one raises:
 What to do: load the engine published for 0.15, `acj-4-llm_0.15`, the default
 (`acj-5-4-llm_0.15`, with sources to length 5, follows in 0.15.1), or pin `simplipy<0.15` to
 keep serving a 0.14 artifact. A rule file without a sidecar is treated as hand-written and still
-loads. A 0.15 artifact holds two rule files, `rules_strict.json` and `rules_permissive.json`, and
-its `config.yaml` names them; a config may still call its strict file `rules.json`. To mine rules
+loads. A 0.15 artifact holds two rule files, the strict file and `rules_permissive.json`, and its
+`config.yaml` names them: `acj-4-llm_0.15` calls its strict file `rules.json`, and a mine of your
+own writes it where `find-rules -o` says (`rules_strict.json` by convention). To mine rules
 of your own, start from `base_0.15`, the operator table and defined functions of 0.15 with no
 rules; `base`, published for 0.12 to 0.14, cannot read the thirteen operators 0.15 added.
 
