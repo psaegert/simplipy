@@ -413,10 +413,9 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
   `max_passes`, the `effort` budget, the default call's `allowance`); a call without it returns the
   answer alone, as before.
 - **Loading does more up front.** Every rule set named at load is compiled before `load`
-  returns, so the first call in each mode answers at once. With `acj-4-llm_0.15` (measured on an
-  AMD Ryzen 9 9950X, Python 3.13, the median of 9 fresh processes) `load` takes about 1.7 s and
-  the process peaks at about 101 MB with both sets, and 1.65 s and about 86 MB with `strict`
-  alone; a set left out builds on its mode's first use, in about 0.06 s and about 15 MB.
+  returns, so the first call in each mode answers at once. With `acj-4-llm_0.15` a fresh process
+  (Linux x86_64, Python 3.13) peaks at about 105 MB with both sets and about 90 MB with `strict`
+  alone; a set left out builds on its mode's first use, adding about 15 MB.
 - **Messages go through `logging`.** The default-engine announcement and the first-use build of
   a deferred set are WARNING records on the `simplipy` logger, install progress is INFO and an
   install failure ERROR; the library itself prints only what is asked for: `list_assets`'s list
@@ -870,8 +869,8 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
   is `inf`. The reciprocal of an infinity is its 0 at once, so `(0.5 - x1)/(exp(x2)/inf)`,
   a division by zero, is NaN (it was a signed infinity).
 - **The lean profile.** A worker that needs inference only loads `modes=('strict',)`, about
-  86 MB with `acj-4-llm_0.15` (101 MB with both sets, on an AMD Ryzen 9 9950X); `permissive`
-  then builds on its first use.
+  90 MB with `acj-4-llm_0.15` (about 105 MB with both sets); `permissive` then builds on its
+  first use.
 - **One known input answers dearer than in `strict`**, `cos(atan2(-1, x))`; a fix is coming soon (see
   "One known input where `permissive` answers dearer than `strict`" under In detail).
 

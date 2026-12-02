@@ -194,11 +194,10 @@ class SimpliPyEngine(_Evaluation):
         the tuple is therefore allowed but redundant.
 
         A built set is compiled at construction too, so the first call in a mode
-        pays nothing extra. Measured on the acj-4-llm_0.15 artifact (an AMD Ryzen 9 9950X,
-        the median of 9 fresh processes, peak RSS directly after ``load``): about 101 MB
-        with both sets and 86 MB for ``modes=('strict',)``, about 15 MB for the permissive
-        set; ``load`` takes about 1.7 s either way, and a deferred set then costs its
-        build on first use (about 0.06 s on this artifact, announced by the log line).
+        pays nothing extra. Measured on the acj-4-llm_0.15 artifact (a fresh process on
+        Linux x86_64, peak RSS directly after ``load``): about 105 MB with both sets and
+        about 90 MB for ``modes=('strict',)``, about 15 MB for the permissive set; a
+        deferred set then costs its build on first use, announced by the log line.
     defined_functions : dict[str, dict] or None, optional
         The DEFINED FUNCTIONS (a config's ``defined_functions:`` section): name ->
         ``{'arity': n, 'definition': infix}``, the definition written over this engine's
@@ -961,9 +960,9 @@ class SimpliPyEngine(_Evaluation):
             mode: Mode | str = Mode.strict) -> str | list[str]:
         """Write an expression for a READER: each number written to a digit budget, nothing else decided.
 
-        :meth:`simplify` returns the canonical form, whose numbers are exact
-        (``2.14583142772210003669120562399025*x1`` stays as long as it was given). ``prettify``
-        is the display of that form: it decides how each number is WRITTEN and leaves the
+        :meth:`simplify` returns the canonical form, whose numbers are the values its mode
+        admits (``2.14583142772210003669120562399025*x1`` is ``2.1458314277221002*x1`` in
+        ``strict``, float64's double of the literal). ``prettify`` is the display of a form: it decides how each number is WRITTEN and leaves the
         structure as it is: it changes how a number is written, never the structure, and
         applies no rules. Nothing inside SimpliPy calls it or reads what it returns; call it
         where people read expressions, on the answer of :meth:`simplify`::
@@ -1184,8 +1183,8 @@ class SimpliPyEngine(_Evaluation):
 
         :meth:`written_complexity` is the other half of the pair: the same code book applied to
         the expression exactly as written, with no mode and nothing read into a canonical
-        state. ``complexity`` measures what an expression is in a mode (srbf's symbolic
-        recovery); ``written_complexity`` measures what was written (srbf's MDL).
+        state. ``complexity`` measures what an expression is in a mode;
+        ``written_complexity`` measures what was written.
         """
         if not isinstance(certified, (bool, np.bool_)):
             # a string such as 'no' would read as true

@@ -40,14 +40,14 @@ sidecar is a hand-made set and loads.
 Loading is per-mode on request: `SimpliPyEngine.load(..., modes=('strict',))` builds only the
 named sets, each compiled before `load` returns — the profile an inference worker runs — and any
 other config-named set builds on its mode's first use, once, announced with one log record. The
-default `modes='all'` builds everything. Measured with `acj-4-llm_0.15` on an AMD Ryzen 9 9950X
-(Python 3.13, the median of 9 fresh processes, peak RSS of the process):
+default `modes='all'` builds everything. The peak RSS of a fresh process with `acj-4-llm_0.15`
+(Linux x86_64, Python 3.13):
 
-| profile | time | peak RSS |
-|---|---|---|
-| `load(..., modes='all')` | 1.72 s | 101 MB |
-| `load(..., modes=('strict',))` | 1.65 s | 86 MB |
-| then the first `permissive` call, which builds its set | 0.06 s | 94 MB |
+| profile | peak RSS |
+|---|---|
+| `load(..., modes='all')` | about 105 MB |
+| `load(..., modes=('strict',))` | about 90 MB |
+| then the first `permissive` call, which builds its set | about 100 MB |
 
 `engine.unload_mode(mode)` is the paired operational RAM knob: it drops that mode's built
 structures (about 15 MB for the permissive set of `acj-4-llm_0.15`) and the mode's next use
