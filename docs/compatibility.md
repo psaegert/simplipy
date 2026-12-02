@@ -88,7 +88,7 @@ Removed in 0.15.0, again without an alias cycle:
 
 | removed in 0.15.0 | replacement |
 |---|---|
-| `Mode.real`, `mode='real'`, `rule_mode='real'` (every entry: `simplify`, `load`, the verify APIs and CLIs, `find-rules`, masking and normalization helpers, certification) | `mode='strict'` for what the deployed float64 evaluator computes, `mode='permissive'` for training-corpus canonicalisation; naming the retired mode raises `ValueError` |
+| `Mode.real`, `mode='real'`, `rule_mode='real'` (every entry: `simplify`, `load`, the verify APIs and CLIs, `find-rules`, masking and normalization helpers, certification) | `mode='strict'` for what the deployed float64 evaluator computes, `mode='permissive'` for training-corpus canonicalisation; naming the retired mode raises `ValueError` (`Mode.real` raises `AttributeError`) |
 | a config's `rules_real:` key, `SimpliPyEngine(rules_real=)`, `real_simplification_rules` | none: a config naming a real set is refused; the artifact is the strict and the permissive file |
 | `verify.verify_triple(f64, real, permissive)` | `verify.verify_artifact(strict, permissive)`; `verify_triple` raises |
 | `complexity(..., canon=)` | `complexity(e, mode=m)` prices in mode `m`'s own reading; `simplipy.mining.cross_mode_complexity` compares answers across modes |
@@ -116,9 +116,10 @@ Behaviour changes in 0.14.0 that are **not** deprecations, because no name chang
 - **`Mode.f64` no longer folds `sin(np.pi)` to `0`.** It is exactly `0` in mathematics
   and `1.2246467991473532e-16` in f64, so the rewrite changes what the deployed
   evaluator computes. It moves to `Mode.real` and `Mode.permissive`, which still fold it.
-  102 rules are affected, nearly all of the same symbolic-cancellation family.
-- **`f64` mode preserves what the deployed evaluator computes for every rewrite it
-  applies, but not your evaluation order.** The canonical form flattens sums and
+  102 rules are affected, nearly all of the same symbolic-cancellation family. (0.15's
+  `Mode.strict` writes `0` again: a fully numeric part may be written as its real value where
+  float64's value agrees with it in kind.)
+- **`f64` mode does not keep your evaluation order.** The canonical form flattens sums and
   products into bags and re-emits them, and IEEE-754 addition commutes but does not
   associate. The association is deterministic and well-conditioned expressions keep
   their value; ill-conditioned ones may not.
@@ -157,7 +158,7 @@ differ from that scipy in the last bits (the same page has the details).
 No environment variable changes what the core mines, certifies or serves:
 `simplipy.engine.ARTIFACT_ENV_SWITCHES`, the registry of such switches, is empty.
 A mine still records every `SIMPLIPY_*` variable set while it runs (the inert
-diagnostic ones excepted) in its
+ones excepted) in its
 provenance sidecar, and `simplipy verify-mine` requires that record to be empty.
 `SIMPLIPY_TRUSTED_MODULES` extends the realization trust model as documented.
 All other `SIMPLIPY_*` switches are observability/debug knobs: undocumented and

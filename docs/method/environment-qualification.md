@@ -13,8 +13,8 @@ apart — and a one-ulp difference at a fold is enough to change what the miner
 can prove. This is not hypothetical; it is measured:
 
 > `cosh(acosh(2))` rounds to exactly `2` on glibc 2.43 and to a value one
-> ulp away on glibc 2.39, so a glibc 2.43 host mints `cosh acosh 2 → 2` — a
-> rule the publish host does not mint. Both artifacts are sound; they are
+> ulp away on glibc 2.39, the publish host's. A judgment that reads that value
+> can come out differently on the two hosts; both results are sound, they are
 > simply different, and only the environment record makes the difference
 > attributable.
 
@@ -54,9 +54,9 @@ last bits:
 
 | Platform | scipy's compiled kernels call | The engine against that scipy |
 |---|---|---|
-| Linux (x86_64, aarch64) | the system's libgcc | the same values where libgcc computes as GCC 15.2's and 16's do; Ubuntu 26.04's rounds some quotients of the scaling branches (subnormal and huge parts) one unit in the last place apart, `(1e-310 + 3i)/(1e-300 + 7e-301i)` to a real part of 1.4093959731543626e300 against 1.4093959731543623e300 |
-| macOS (x86_64, arm64) | LLVM's on x86_64 (the system's); none on arm64 | LLVM's quotient rounds differently (its product is the same): `besselj` differs at about 9% of a million points spanning orders and arguments from tiny to huge, by 4.5e-16 relative at the median and at most 1e-10, and never in class (a finite value stays finite, an infinity or NaN stays one) |
-| Windows (x64) | libgcc's, linked into scipy's build | as on Linux, by the runtime scipy's build links |
+| Linux (x86_64, aarch64) | the system's libgcc | identical values where libgcc computes as GCC 15.2's and 16's do |
+| macOS (x86_64, arm64) | LLVM's on x86_64 (the system's); none on arm64 | LLVM's quotient rounds differently (its product gives identical values): `besselj` differs at about 9% of a million points spanning orders and arguments from tiny to huge, by 4.5e-16 relative at the median and at most 1e-10, and never in class (a finite value stays finite, an infinity or NaN stays one) |
+| Windows (x64) | libgcc's, linked into scipy's build | identical values where the runtime scipy's build links computes as GCC 15.2's and 16's do |
 
 `bessely` and `besselk` call the same product and quotient as `besselj`; their
 identity with scipy is measured on Linux. A fold of one of these functions no

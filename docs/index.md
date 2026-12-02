@@ -8,8 +8,9 @@ One rule drives the engine. Expressions are canonicalized into flat AC bags
 with exact rational arithmetic, and a rewrite is applied only when it moves the
 expression strictly down one fixed order: first by its description length μ,
 then, between two forms of equal μ, by a canonical order. Termination,
-loop-freedom, never-worse-than-input (in μ) and idempotence follow from that
-rule (see the [formal specification](formal.md#5-the-reduction-ordering)).
+loop-freedom and never-worse-than-input (in μ) follow from that rule, and
+idempotence wherever a call runs to its fixpoint (see the
+[formal specification](formal.md#5-the-reduction-ordering)).
 
 Tokens are parsed straight into the
 canonical state (interned ids in flat bags) and serialized straight back

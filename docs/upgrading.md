@@ -42,9 +42,9 @@ The default mode has a new name and a precise promise.
 
 | 0.14 | 0.15 |
 |---|---|
-| `Mode.f64`, `mode='f64'`, `mode='default'` | `Mode.strict`, `mode='strict'` (the old names still work in 0.15, with a `DeprecationWarning`, and are removed in 0.16) |
-| `Mode.real`, `mode='real'` | removed: raises `ValueError` |
-| `Mode.permissive` | unchanged name |
+| `Mode.f64`, `mode='f64'` | `Mode.strict`, `mode='strict'` (the old names, and `mode='default'`, still work in 0.15, with a `DeprecationWarning`, and are removed in 0.16) |
+| `Mode.real`, `mode='real'` | removed: `Mode.real` raises `AttributeError`, `mode='real'` raises `ValueError` |
+| `Mode.permissive`, `mode='permissive'` | `Mode.permissive`, `mode='permissive'` |
 
 ```python
 Mode('strict') is Mode.strict
@@ -53,18 +53,23 @@ Mode('strict') is Mode.strict
 
 **What `strict` promises.** Every step it takes is either reproduced by float64 itself (the two
 sides agree within 8 units in the last place) or true in the real numbers with float64 giving
-both sides the same kind of value at every point: both finite, the same infinity, both
-undefined, and a zero's sign wherever it changes a value on a region. Where an operation
-overflows or underflows, a step may give the true value instead of float64's. The promise is
-made for each step, not for the whole answer: where float64's evaluation of your input is
-ill-conditioned, the answer can differ from it by much more than rounding, never in kind.
+both sides the same kind of value at every point where the reals give the input a value: both
+finite, the same infinity, both undefined, and a zero's sign wherever it changes a value on a
+region. At a point where the reals give the input no value, a step may give it one (`x0/x0` is
+`1`, where float64 gives NaN at 0), and where an operation overflows or underflows, a step may
+give the true value instead of float64's. The promise is made for each step, not for the whole
+answer: where float64's evaluation of your input is ill-conditioned, the answer can differ from
+it by much more than rounding, even in kind (`x0/(x0 + 1 - 1)` is `1`, where float64 evaluates
+the input to `inf` at x0 = 1e-17).
 [What `strict` mode does and does not promise](guides/simplify.md#what-strict-mode-does-and-does-not-promise)
 explains this with examples.
 
 **What changed for `permissive`.** It includes `strict`: every rule `strict` holds, `permissive`
 holds too, so `permissive` simplifies at least as far as `strict` wherever a strict rule applies,
 except a rule whose float64 truth rests on a division by an exact zero, which `permissive` reads as
-no value (tier `strict`: `exp(-inf/x0) -> 0^(1/x0)`). Its own promise is per
+no value (tier `strict`: `exp(-inf/x0) -> 0^(1/x0)`). One known input is an exception until
+0.15.1: `permissive` leaves `cos(atan2(-1, x0))` as written, where `strict` answers
+`sin(atan(x0))`. Its own promise is per
 rule as well: each rule agrees with the reals' values up to float resolution, or holds in
 `strict`; its named simplifications (such as `sqrt(x^2)` becoming `x`) may drop a domain or a
 sign. Use it only to canonicalize training data, never on an inference or scoring path.
@@ -131,8 +136,8 @@ an unbounded search makes them. `effort=simplipy.UNBOUNDED` (`math.inf`) removes
 The call counts all of its work in one meter, a unit being about a nanosecond of the reference
 machine: its search may spend `10,000,000 + 150,000 n` units for an input of `n` nodes, and the
 whole call one and a half times that. The meter is counted, not timed, so it binds the same way on
-every machine and whatever any cache holds. On srbf's census it binds on 25 rows in `strict` and
-134 in `permissive`, and 14 and 78 of those answers come out longer; where it binds, the call
+every machine and whatever any cache holds. On srbf's census (31,993 expressions) it binds on 11
+in `strict` and 74 in `permissive`, and 8 and 40 of those answers come out longer; where it binds, the call
 reports `'allowance'` in `SimplifyStatus.caps` and a second call can continue. Pass `effort=4` for
 the old cap, or `effort=0` on throughput-critical paths.
 
@@ -198,7 +203,7 @@ explains the difference.
 ## A checklist
 
 1. Install 0.15 and load the engine published for it.
-2. Replace `f64` and `'default'` with `strict`, and remove any use of `real`.
+2. Replace `f64` with `strict`, and remove any use of `real`.
 3. Regenerate stored answers, prices and masked datasets.
 4. If you mine your own rules, mine them again with 0.15.
 5. If you compared `DEFAULT_EFFORT` with an integer, it is now `None`.

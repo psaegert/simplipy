@@ -66,10 +66,11 @@ engine.simplify(engine.to_tagged(expr))      # convert, then simplify: the tagge
 ```
 
 `simplify(expr, mode=...)` takes `'strict'`, the default, for outputs evaluated in float64:
-every step is reproduced by float64 or is true in the reals with float64's kind of value kept
-(promised per step, not for the whole answer). Or it takes `'permissive'`, for training-corpus
-canonicalisation, which reads the reals' values and promises per rule. The `real` mode is
-retired: naming it raises.
+every step is reproduced by float64 or is true in the reals with float64's kind of value kept,
+except that a step may give the true value where an operation overflows or underflows, and a
+value at a point where the input has none in the reals (`x0/x0` is `1`). The promise is per
+step, not for the whole answer. Or it takes `'permissive'`, for training-corpus canonicalisation, which reads
+the reals' values and promises per rule. The `real` mode is retired: naming it raises.
 
 ## Normalization
 

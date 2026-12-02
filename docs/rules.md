@@ -7,8 +7,9 @@ complete mining configuration.
 
 ## How mining works
 
-`SimpliPyEngine.find_rules` mines two files in one run, one per mode:
-`rules_strict.json` (`Mode.strict`) and `rules_permissive.json` (`Mode.permissive`). Each file is
+`SimpliPyEngine.find_rules` mines two files in one run, one per mode: the strict file
+(`Mode.strict`, at the path it is given, `rules_strict.json` by convention) and
+`rules_permissive.json` beside it (`Mode.permissive`). Each file is
 mined in its own mode from start to end: the mode reads each source, the mode's own answer
 is the mark a target must beat, the mode's numerics accept a target, and the contract
 judge's tier must be one the mode licenses. The permissive mine runs against the finished
@@ -318,7 +319,7 @@ complete universes through length 4 hold 413,772 sources
 against the counting recurrence, and the length-4 tier dominates: a full mine of
 this cell took about 25 minutes on a 16-core desktop host under 0.14. The 0.15 vocabulary
 has more operators, so its universes, and its mines, are larger. Cost climbs
-steeply with either cap. Length 5 — the published artifact's source tier — adds
+steeply with either cap. Length 5 — the source tier of `acj-5-4-llm` — adds
 roughly 13 million sources, and the target cap sizes the candidate library every
 source is judged against.
 Progress, per-length rule counts, judge rounds and universe coverage are printed as
@@ -404,7 +405,8 @@ full report as JSON). `simplipy.mining.verify_mine` is the same check from Pytho
 ## LLM-proposed rules
 
 Mining guarantees completeness where enumeration (or sampling) reaches, but the
-source universe grows by roughly a factor of thirty per token so the
+source universe grows by a factor of about forty per token (23,374 sources of length 3
+and 938,440 of length 4 in 0.15's vocabulary), so the
 *mathematically salient* long identities sit far beyond any enumerable horizon:
 `sin²x + cos²x → 1` is a nine-token source in this vocabulary
 (`+ pow sin x 2 pow cos x 2`). A language model,
@@ -448,11 +450,12 @@ the just-mined rule state with the exact machinery of the mine: the same evaluat
 matrices, constant challenges, tolerances, and seeds derived from the master `seed`.
 A proposal the mined rules already shorten is skipped exactly like an
 already-reducible source, and a certified proposal joins the ruleset through the same
-deduplication path (shortest target per canonical source).
+deduplication path (per canonical source, the target lower in the mode's ordering).
 
-Each proposal ends in exactly one of four outcomes — `certified` (joined the
-ruleset), `already_covered` (the mined rules already shorten it), `rejected`
-(invalid, no shorter equivalent found, or failed numerical verification), or
+Each proposal ends in exactly one of five outcomes — `certified` (joined the
+ruleset and is in the file), `certified_then_dropped` (certified, then removed by a later
+stage, which the sidecar names), `already_covered` (the mined rules already shorten it),
+`rejected` (invalid, no shorter equivalent found, or failed numerical verification), or
 `duplicate` (certified, but canonically identical to an earlier certified proposal)
 and the provenance sidecar records the proposals file, its sha256, and the
 per-outcome counts. The pass is deterministic: proposals are processed in file order
@@ -543,7 +546,7 @@ mine's enumerated horizon.
 2. **Mine + certify** with the configuration above, including its `proposals:` key —
    one command (`simplipy find-rules ...`) runs the mine and then certifies every
    proposal against the freshly mined state (roughly 1–2 seconds per proposal).
-   The complete 4→4 mine is a half-hour run on a 16-core host; the provenance
+   The published 4→4 mine over 0.15's 36 operators ran 33.1 hours on a 16-core host; the provenance
    sidecar records everything needed to reproduce the run from its seed,
    including the proposal file's sha256 and per-outcome counts.
 3. **Post-process** (optional): `prune-covered-rules` / `resolve-rules`, below.
@@ -574,7 +577,7 @@ simplipy resolve-rules -e "acj-4-llm_0.15" -o "path/to/resolved_rules.json" -v
 One prune shrinks a ruleset without changing what the engine can simplify:
 
 - **`SimpliPyEngine.prune_covered_rules(rule_mode=...)`** (CLI: `prune-covered-rules`,
-  which prunes the default set) is the compositional prune: it removes any rule of the
+  which prunes the strict set) is the compositional prune: it removes any rule of the
   named mode's set whose effect the remaining rules achieve on their own. A rule is
   covered only if every instantiation variant of its source still reaches, in that mode,
   a state at most the corresponding target in the mode's serve ordering: each slot is
@@ -604,21 +607,21 @@ List the engines (and test-data assets) available on Hugging Face and which are
 already installed locally:
 
 ```sh
-simplipy list --type engine
+simplipy list --type engine    # one line per asset; the descriptions are wrapped here
 # --- Available engine assets ---
-# - acj-4-llm_0.15 [installed] Complete AC-judged rule mine of the 36-operator 0.15
-#                         vocabulary (sources and targets to length 4) plus the LLM and
-#                         manual proposal lane: 3,963 strict rules (rules.json) and 4,616
-#                         permissive rules (rules_permissive.json), both files verified by
-#                         verify-mine. The default engine of simplipy 0.15. Pairs with
-#                         simplipy 0.15.
-# - base_0.15             Bare 36-operator engine configuration of simplipy 0.15 (no rules):
-#                         acj-4-llm_0.15's operator table and defined functions, the
-#                         starting point for fresh mining. Pairs with simplipy >= 0.15.
-# - ...                   (older assets remain listed for older installs, among them `base`,
-#                         the 23-operator configuration of 0.12 to 0.14; a rule file mined
-#                         before 0.15 refuses to load on >= 0.15, a generation-1 artifact
-#                         on >= 0.12)
+# - acj-4-llm_0.15  [installed]  Complete AC-judged rule mine of the 36-operator 0.15
+#                                vocabulary (sources and targets to length 4) plus the LLM and
+#                                manual proposal lane: 3,963 strict rules (rules.json) and 4,616
+#                                permissive rules (rules_permissive.json), both files verified by
+#                                verify-mine. The default engine of simplipy 0.15. Pairs with
+#                                simplipy 0.15.
+# - base_0.15                    Bare 36-operator engine configuration of simplipy 0.15 (no rules):
+#                                acj-4-llm_0.15's operator table and defined functions, the
+#                                starting point for fresh mining. Pairs with simplipy >= 0.15.
+# - ...                          (older assets remain listed for older installs, among them `base`,
+#                                the 23-operator configuration of 0.12 to 0.14; a rule file mined
+#                                before 0.15 refuses to load on >= 0.15, a generation-1 artifact
+#                                on >= 0.12)
 
 simplipy list --installed        # only assets already downloaded
 ```

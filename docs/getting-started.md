@@ -41,9 +41,13 @@ engine.to_infix(engine.simplify(expr))
 `simplify`'s default `Mode.strict` is for expressions you will evaluate in float64. Every step
 it takes is either reproduced by float64 itself (within 8 units in the last place), or true in
 the real numbers with float64 giving both sides the same kind of value (both finite, the same
-infinity, or both undefined). That promise is made per step, not for the whole answer: where
-float64 rounds badly (near a pole, a jump or a saturation) the answer can differ from float64's
-evaluation of your input by more than rounding. Where only a step's answer overflows or
+infinity, or both undefined). Where an operation of the input overflows or underflows, a step
+may give the true value instead (`log(exp(x0))` is `x0`), and at a point where the reals give
+the input no value, a step may give it one (`x0/x0` is `1`, where float64 gives NaN at 0). That
+promise is made per step, not for the whole answer: where float64 rounds badly (near a pole, a
+jump, a saturation or a cancellation) the answer can differ from float64's evaluation of your
+input by more than rounding, even in kind (`x0/(x0 + 1 - 1)` is `1`, where float64 evaluates
+the input to `inf` at x0 = 1e-17). Where only a step's answer overflows or
 underflows, to an infinity, 0 or NaN that is not its true value, strict refuses the step. The
 training-only `Mode.permissive` reads the reals' values and trades soundness for recall:
 `atanh(tanh(t)) → t` is true for every real `t` yet returns `inf` in float64 once `tanh`
@@ -58,24 +62,25 @@ budget, and the guarantee the engine actually makes.
 ## Engine assets
 
 Available engines can be browsed and downloaded from Hugging Face. The
-asset manager handles listing, installing, and uninstalling:
+asset manager handles listing, installing, and uninstalling (each asset is printed on one
+line; the descriptions are wrapped here):
 
 ```python
 sp.list_assets("engine")
 # --- Available engine assets ---
-# - acj-4-llm_0.15 [installed] Complete AC-judged rule mine of the 36-operator 0.15
-#                         vocabulary (sources and targets to length 4) plus the LLM and
-#                         manual proposal lane: 3,963 strict rules (rules.json) and 4,616
-#                         permissive rules (rules_permissive.json), both files verified by
-#                         verify-mine. The default engine of simplipy 0.15. Pairs with
-#                         simplipy 0.15.
-# - base_0.15             Bare 36-operator engine configuration of simplipy 0.15 (no rules):
-#                         acj-4-llm_0.15's operator table and defined functions, the
-#                         starting point for fresh mining. Pairs with simplipy >= 0.15.
-# - ...                   (older assets remain listed for older installs, among them `base`,
-#                         the 23-operator configuration of 0.12 to 0.14; a rule file mined
-#                         before 0.15 refuses to load on >= 0.15, a generation-1 artifact
-#                         on >= 0.12)
+# - acj-4-llm_0.15  [installed]  Complete AC-judged rule mine of the 36-operator 0.15
+#                                vocabulary (sources and targets to length 4) plus the LLM and
+#                                manual proposal lane: 3,963 strict rules (rules.json) and 4,616
+#                                permissive rules (rules_permissive.json), both files verified by
+#                                verify-mine. The default engine of simplipy 0.15. Pairs with
+#                                simplipy 0.15.
+# - base_0.15                    Bare 36-operator engine configuration of simplipy 0.15 (no rules):
+#                                acj-4-llm_0.15's operator table and defined functions, the
+#                                starting point for fresh mining. Pairs with simplipy >= 0.15.
+# - ...                          (older assets remain listed for older installs, among them `base`,
+#                                the 23-operator configuration of 0.12 to 0.14; a rule file mined
+#                                before 0.15 refuses to load on >= 0.15, a generation-1 artifact
+#                                on >= 0.12)
 ```
 
 `base_0.15` loads with a warning: an engine without rules parses, evaluates and
