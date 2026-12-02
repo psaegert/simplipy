@@ -40,9 +40,11 @@ mined with. A config therefore may also carry ``requires_simplipy``, a PEP 440
 specifier naming the simplipy versions that serve it. The miner derives it from the
 version that ran the mine (:func:`requires_simplipy_specifier`: that version's minor
 series, ``>=X.Y,<X.(Y+1)``) and records it in the provenance sidecar, and the
-published config carries it. A pre-release is judged as the release it precedes, so
+published config carries it (``acj-4-llm_0.15``: ``>=0.15,<0.16``). A config that names
+no rule file has no mined rules to guard and carries none (``base_0.15``, a starting point
+for mines of later versions too). A pre-release is judged as the release it precedes, so
 the development builds of a release serve the artifacts mined for it. A config
-without the key predates it and loads as before.
+without the key predates it, or names no rule file, and loads as before.
 
 From 0.15 a rule FILE mined before :data:`RULES_MINED_SINCE` is refused at the same
 boundary, by the version its provenance sidecar records (:func:`check_rule_file`): 0.15

@@ -550,7 +550,8 @@ organised by who you are, then the highlights, then every change in detail.
 
 - A config may carry `requires_simplipy`, a PEP 440 specifier; a simplipy version outside it
   refuses the artifact. The miner records the specifier for its own minor series
-  (`>=0.15,<0.16`).
+  (`>=0.15,<0.16`), and `acj-4-llm_0.15`'s published config carries it; the rule-free
+  `base_0.15` carries none.
 - Each rule file has its own provenance sidecar, and loading compares each sidecar present
   probe by probe.
 - No environment variable changes what the core mines, certifies or serves:

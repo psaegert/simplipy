@@ -96,9 +96,24 @@ class TestTheDefaultIsPinnedAndAnnounced:
         assert config['rules'] == './rules.json'
         assert config['rules_permissive'] == './rules_permissive.json'
 
+    def test_the_default_config_names_the_versions_that_serve_it(self):
+        # Its rule files were mined under this minor series' canonical forms, and both sidecars
+        # record the series; the published config carries the same specifier.
+        import os
+        import yaml
+        from simplipy.compat import requires_simplipy_specifier
+        path = os.path.join(os.path.dirname(__file__), '..', 'assets', 'engines',
+                            simplipy.DEFAULT_ENGINE, 'config.yaml')
+        with open(path) as f:
+            config = yaml.safe_load(f)
+        assert config['requires_simplipy'] == requires_simplipy_specifier(simplipy.__version__)
+
     def test_base_0_15_is_the_default_config_without_rule_files(self):
         # The rule-free engine of 0.15: the default's operator table and defined functions,
         # and no key that names a rule file, so a mine of one's own starts from what 0.15 reads.
+        # Nor does it name the versions that serve it: `requires_simplipy` guards rules mined
+        # under one minor series' canonical forms, and base_0.15 holds none (it pairs with
+        # simplipy >= 0.15).
         import os
         import yaml
         root = os.path.join(os.path.dirname(__file__), '..', 'assets', 'engines')
@@ -107,8 +122,9 @@ class TestTheDefaultIsPinnedAndAnnounced:
             with open(os.path.join(root, name, 'config.yaml')) as f:
                 configs[name] = yaml.safe_load(f)
         assert not [key for key in configs['base_0.15'] if key.startswith('rules')]
+        assert 'requires_simplipy' not in configs['base_0.15']
         assert configs['base_0.15'] == {key: value for key, value in configs[simplipy.DEFAULT_ENGINE].items()
-                                        if not key.startswith('rules')}
+                                        if not key.startswith('rules') and key != 'requires_simplipy'}
 
 
 #: The manifest commit a release pins, the commit its entry records for the files, and the commit

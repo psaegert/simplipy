@@ -214,8 +214,10 @@ therefore carry `requires_simplipy`, a PEP 440 specifier such as `">=0.15,<0.16"
 version outside it refuses to load the artifact with `IncompatibleArtifactError` and
 names the pin to install. The miner records the specifier for the version that ran
 the mine (its minor series) in the provenance sidecar, and the published config
-carries it. A pre-release counts as the release it precedes, and a config without the
-key loads as before.
+carries it: `acj-4-llm_0.15`'s is `">=0.15,<0.16"`, as both its sidecars record. The
+rule-free `base_0.15` names no rule file, so it has no mined rules to guard and carries
+none: it is a starting point for mines of later versions too. A pre-release counts as the
+release it precedes, and a config without the key loads as before.
 
 For a fleet operator, `simplipy.compat.SUPPORTED_ENGINE_GENERATIONS` is the
 machine-readable statement of what this package loads, and
