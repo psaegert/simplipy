@@ -28,7 +28,7 @@ its verdict is a proof or a refutation, not evidence.
 
 Each route reports per mode: 'proved', 'refuted' or None (unknown). The reals' answer is the
 route's own. Permissive's follows it, a refutation only where the two real values at the
-witness round to doubles more than 8 units in the last place apart (P3). f64's is proved only
+witness round to doubles more than 8 units in the last place apart. f64's is proved only
 where every operation of the rule is exact in float64 (`neg`, `abs`, `max`, `min` on doubles,
 literals that are doubles), and refuted where float64 itself disagrees at a double near the
 witness with no operation leaving the range.
@@ -259,7 +259,8 @@ def piecewise_affine(tl, tr, d_eval, f64_agree):
     """The piecewise-affine route on the judge's parsed sides `tl`, `tr`: `None` where the rule is
     outside the fragment or past a size limit, else `{'route', 'reals', 'permissive', 'strict',
     'witness'}`, each mode 'proved', 'refuted' or None (`_modes.ModeKeyed`). `d_eval(tree, env, in_range)` is the
-    judge's float64 evaluator and `f64_agree(a, b)` F6's agreement."""
+    judge's float64 evaluator and `f64_agree(a, b)` float64's agreement (within 8 units in the last
+    place, the two zeros one value)."""
     slots = set()
     for t in (tl, tr):
         _ops_and_slots(t, set(), slots)
@@ -301,7 +302,8 @@ def whole_domain_literal(lhs_spelled, tr, value_set, literal_f64):
     """The whole-domain enclosure route: `{'route', 'reals', 'permissive', 'strict'}` where the left
     side's enclosure over every finite binding is exactly the right side's literal (`tr` a
     literal), each mode 'proved' or None; `None` where the right side is no literal.
-    `value_set(tokens, f64)` is the layer's enclosure, `literal_f64(token)` F2's reading."""
+    `value_set(tokens, f64)` is the layer's enclosure, `literal_f64(token)` a literal's nearest
+    double."""
     if tr[0] != 'lit' or len(tr) < 3:
         return None
     tok, v = tr[2], tr[1]

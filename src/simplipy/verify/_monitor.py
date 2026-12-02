@@ -16,12 +16,12 @@ Verdict classes per rewrite: OK | VIOLATION | UNSCORED (a rewrite the judge cann
 reaches no decision on). A violation the rules-empty engine commits too is the engine's own
 (NATIVE-LINE), not the rule set's.
 
-WHAT A WHOLE ANSWER IS HELD TO (F8). Every rule step the engine took (each fire's rule instance,
+WHAT A WHOLE ANSWER IS HELD TO. Every rule step the engine took (each fire's rule instance,
 `_core.ac_simplify_fires`) must be licensed in the mode by the judge, and the rewrite as a whole
 either licensed in the mode or, the engine's own algebra being exact in real arithmetic, true in
 the reals with float64's own events kept: its disagreements with the input what rounding does
 (a sign or a zero near a cancellation or a pole included) or a value where float64 reads the
-input as NaN, never a zero's sign (F7) or an infinity gained or lost (at an overflow or
+input as NaN, never a zero's sign an operation reads or an infinity gained or lost (at an overflow or
 underflow the true value is accepted, the judge's range standard). `x/(x/(x^2 - x)) -> x*(x - 1)` is exact, though float64's rounding near
 x = 1 keeps the two apart: it is OK. Where a step holds in the mode and not in the reals (a rule
 float64 holds and the reals do not), the engine's algebra around it cannot be read apart from the
@@ -58,41 +58,43 @@ literal), and the parts of the rewrite are found on that reading.
 `27.940055475362794*x1 + 7.981907865777503*x2`, is OK where the reals refute the answer as written
 by the fold's rounding.
 
-TWO KINDS OF STEP, EACH HELD BY RULING 24'S PER-STEP GUARANTEE. Each fold that rounds a number is a
+TWO KINDS OF STEP, EACH HELD BY STRICT'S PER-STEP GUARANTEE. Each fold that rounds a number is a
 step of its own, judged as the ground rule it makes (`_fold_rules`). The engine's algebra is one
 step, judged with every number it built at its exact value: the answer so read must hold in the
 reals, and a change of kind float64 makes in it refuses it. Float64's events are the answer's own,
 as written (`_judged_part`); one refuses only where the answer so read, its numbers at the doubles
 of their exact values, has it too (`_held`). An event only the answer as written has comes from
-composing the two kinds of step, a fold's rounding magnified by the operations around it, which
-ruling 24 does not promise: the monitor does not check events that only a built number's rounding
-produces, which ruling 24 leaves to the fold. pred 79450's `inv(0.6191235350453459*x1^2 - 1)` is
-+inf at x1 = 1.270899893520316, where the input is finite and the answer read at the exact value's
-double, 0.619123535045346, is too: OK. An event both share is the algebra's and refuses: pred
-51160's `1.593426542119883e-19*(x3 + 1325.97...)^4` leaves float64's range past |x3| ~ 1.3e77, where
-its input stays finite to ~6.5e81, at every spelling of its coefficient. A judgment of the
-answer as written reads an input's own overflow beside the reals' agreement there, which the
-answer as written lacks; the reading has it, and so an input's range event where the answer gives
-the true value is no event the two share (ruling 44's excuse).
+composing the two kinds of step, a fold's rounding magnified by the operations around it, which the
+per-step guarantee does not promise: the monitor does not check events that only a built number's
+rounding produces, which that guarantee leaves to the fold. The answer
+`inv(0.6191235350453459*x1^2 - 1)` is +inf at x1 = 1.270899893520316, where the input is finite and
+the answer read at the exact value's double, 0.619123535045346, is too: OK. An event both share is
+the algebra's and refuses: the answer `1.593426542119883e-19*(x3 + 1325.97...)^4` leaves float64's
+range past |x3| ~ 1.3e77, where its input stays finite to ~6.5e81, at every spelling of its
+coefficient. A judgment of the answer as written reads an input's own overflow beside the reals'
+agreement there, which the answer as written lacks; the reading has it, and so an input's range
+event where the answer gives the true value is no event the two share (an input's range event keeps
+its excuse, an answer's own excuses nothing).
 
-THE MONITOR DOES NOT YET READ RULING 49. An arithmetic step (sums, differences, products, quotients,
-negations, reciprocals, absolute values, powers and roots with numeric exponents, rearranged by the
-laws of arithmetic and of exponents) keeps strict's float64 promise everywhere but at its
-exceptional points: (E1) a range point, where an operation of either side overflows or underflows
-from finite, nonzero operands, with every value computed from it; (E2) a rounding pole, a double
-where float64 rounds a divisor of either side to +-0 while the reals give it a nonzero value. There
-strict promises nothing about float64's value. The monitor does not tell an arithmetic step or its
-exceptional points apart: it refuses the events there as it refuses any other (pred 51160's range
-point above, pred 40500's rounding pole), which is stricter than the semantics, never wider. The
-reading, with the judge's reading of an arithmetic step and of E1/E2 at each point, is coming soon.
+THE MONITOR DOES NOT YET READ AN ARITHMETIC STEP'S EXCEPTIONAL POINTS. An arithmetic step (sums,
+differences, products, quotients, negations, reciprocals, absolute values, powers and roots with
+numeric exponents, rearranged by the laws of arithmetic and of exponents) keeps strict's float64
+promise everywhere but at its exceptional points: (E1) a range point, where an operation of either
+side overflows or underflows from finite, nonzero operands, with every value computed from it; (E2)
+a rounding pole, a double where float64 rounds a divisor of either side to +-0 while the reals give
+it a nonzero value. There strict promises nothing about float64's value. The monitor does not tell
+an arithmetic step or its exceptional points apart: it refuses the events there as it refuses any
+other (the range point of the answer above, or a rounding pole), which is stricter than the
+semantics, never wider. The reading, with the judge's reading of an arithmetic step and of E1/E2 at
+each point, is coming soon.
 
 A STEP IS HELD AS THE RULE IT INSTANTIATES (`_rule_held`). A rule step the judge refuses as an
-instance holds where the judge holds the rule with each subterm that has a variable and that its
-two sides share as a slot: a slot ranges over every value, the infinities, NaN and the two zeros
-included (ruling 34), so the rule holds at every instance. Where the rule is not held, the
-instance's verdict stands.
+instance holds where the judge holds the rule with each subterm that has a variable and that its two
+sides share as a slot: a slot ranges over every value, the infinities, NaN and the two zeros
+included (a slot that matches any subexpression guards no point), so the rule holds at every
+instance. Where the rule is not held, the instance's verdict stands.
 
-A WHOLE ANSWER IS READ AT ITS ROOT. A zero's sign is a value where an operation reads it (F7),
+A WHOLE ANSWER IS READ AT ITS ROOT. A zero's sign is a value where an operation reads it,
 and no operation of the answer reads its root's: there two zeros of opposite sign are one value,
 while a value that turns on a zero's sign an operation inside reads is a change
 (`_contract.strict_at_the_root`). `0*sinh(x0) -> 0` is OK in f64; the same step under `1/` is a
@@ -148,24 +150,24 @@ def _reading(detail, mode):
     counterexample) or None (no answer: neither passed nor convicted)."""
     return _contract.judged_reading(detail, mode)
 
-#: The reals' verdicts that are no answer: under F8 they leave open whether the engine's own
-#: algebra was exact.
+#: The reals' verdicts that are no answer: they leave open whether the engine's own algebra was
+#: exact.
 _REALS_UNDECIDED = ('NO-WITNESS', 'UNRESOLVED-COVERAGE', 'UNSUPPORTED-SHAPE', 'JUDGE-TIMEOUT',
                     'UNDECIDED-MEASURE')
 
 
-#: Float64's disagreements F8 lets the engine's exact algebra leave: rounding and what rounding
-#: does near a zero or a pole (a sign, a zero against a nonzero), a value where float64 reads
-#: the input as NaN (the rewrite holds in the reals: the reals' value, or an extension on a null
-#: set, `x/x -> 1` at 0), an infinity's sign at an isolated pole, which strict does not promise
+#: Float64's disagreements the engine's exact algebra may leave in a whole answer: rounding and what
+#: rounding does near a zero or a pole (a sign, a zero against a nonzero), a value where float64
+#: reads the input as NaN (the rewrite holds in the reals: the reals' value, or an extension on a
+#: null set, `x/x -> 1` at 0), an infinity's sign at an isolated pole, which strict does not promise
 #: (`1/(-x0 - 3) -> -1/(x0 + 3)`, +inf against -inf at x0 = -3 alone), and any value where the input
 #: has an isolated two-signed pole, which counts as a point without a value
 #: (`1/(x0 - 3) + 1/(3 - x0) -> 0`, +inf against 0 at x0 = 3). Two zeros of opposite sign
-#: (`ZERO-SIGN`, which the f64 lane names at every point where the two sides' zeros differ) are
-#: one value where nothing reads them: at isolated points, and at the answer's root, which no
-#: operation reads (F7); a zero's sign on a region under an operation that reads it is read
-#: apart (`_contract.answer_zero_sign`): `atan2(0*x0, -1) -> pi` stays refused. Not an infinity
-#: gained or lost elsewhere.
+#: (`ZERO-SIGN`, which the f64 lane names at every point where the two sides' zeros differ) are one
+#: value where nothing reads them: at isolated points, and at the answer's root, which no operation
+#: reads; a zero's sign on a region under an operation that reads it is read apart
+#: (`_contract.answer_zero_sign`): `atan2(0*x0, -1) -> pi` stays refused. Not an infinity gained or
+#: lost elsewhere.
 _F8_KINDS = frozenset({'ROUNDING', 'SIGN', 'EXT', 'POLE-SIGN', 'ZERO-SIGN', 'LIMIT'})
 
 
@@ -241,8 +243,8 @@ def _one_literal(v):
     """Does one literal token hold the rational `v`? Each of its two integers within the digits
     Python spells an integer with (`sys.get_int_max_str_digits`, 4,300 by default) and the token
     within the judge's longest literal (`_contract._MAX_LITERAL_CHARS`), both read off the
-    integers' bit lengths, never by spelling them: pred 76410's coefficient, built by four powers
-    and a reciprocal of 0.8516954007329246, is a rational of about 4,800 digits."""
+    integers' bit lengths, never by spelling them: a coefficient built by four powers and a
+    reciprocal of 0.8516954007329246 is a rational of about 4,800 digits."""
     import sys
     digits = [int(abs(n).bit_length() * 0.30103) + 1 for n in (v.numerator, v.denominator)]
     limit = sys.get_int_max_str_digits() if hasattr(sys, 'get_int_max_str_digits') else 0
@@ -340,7 +342,7 @@ _MADE_OF_CANDIDATES = 64
 
 
 #: The most readings `_unfolded` gives one answer where a number of it is both an input literal and
-#: a number a fold wrote (each such occurrence read as either: `1.80053` in gt 5359), the answer's
+#: a number a fold wrote (each such occurrence read as either), the answer's
 #: occurrences read as the input's first.
 _AMBIGUOUS_READINGS = 8
 
@@ -440,8 +442,8 @@ def _unfolded(lhs, rhs, folds):
     # of those written as a quotient of two integers, each with its divisor. A number is read by
     # the last fold that wrote it before the place it is read at: the answer's after every fold, a
     # fold's operand before that fold. So a number written again (a sum that adds a constant below
-    # its last place, pred 20240) reads with what was added, and a reciprocal inverted twice (t81
-    # 40560) reads back through its first power, never in a cycle
+    # its last place) reads with what was added, and a reciprocal inverted twice reads back
+    # through its first power, never in a cycle
     writers, numerators = {}, {}
     for i, fold in enumerate(folds):
         written = list(fold[2])
@@ -609,8 +611,8 @@ def _unfolded(lhs, rhs, folds):
                 if r == v:
                     return node
                 if not _one_literal(r):
-                    # no literal the judge reads holds it (pred 76410's coefficient, four powers
-                    # and a reciprocal of 0.8516954007329246, about 4,800 digits): the number,
+                    # no literal the judge reads holds it (a coefficient of four powers and a
+                    # reciprocal of 0.8516954007329246, about 4,800 digits): the number,
                     # and every number built from it, stays as written, so the reading reads
                     # nothing apart there (the operations that built it, spelled out, hold
                     # numbers too long for the judge's exact polynomial reading)
@@ -943,7 +945,7 @@ def _changed_factors(node_l, node_r):
 def _held(detail, name, engine, exact_steps, part=False, reals=None):
     """The mode's reading of the judged rewrite `detail` (`judge_pair`, its steps' verdicts
     `exact_steps` read already): `(verdict, why, kinds)`, where `kinds` names float64's events
-    where a change of kind beyond rounding's alone refused a rewrite true in the reals (F8), else
+    where a change of kind beyond rounding's alone refused a rewrite true in the reals, else
     None: a refusal that names no event, or beside an undecided measure of float64's extension,
     is read as it stands. A `part` of an answer is no root: its context may read its zero's
     sign, so a zero's sign on a region refuses it, as it refuses a rule. With `reals`, the
@@ -962,7 +964,7 @@ def _held(detail, name, engine, exact_steps, part=False, reals=None):
                              f'context may read: {str(detail.get("zero_sign"))[:160]}'), None
     if name == 'strict' and not part and not detail.get('ground') \
             and _contract.strict_at_the_root(detail) is True:
-        # no operation reads the root's zero's sign (F7)
+        # no operation reads the root's zero's sign
         return 'OK', (f'{verdict} ({tier}): strict at the root, two zeros of opposite sign one '
                       f'value there'), None
     said = detail.get('detail')
@@ -986,27 +988,27 @@ def _held(detail, name, engine, exact_steps, part=False, reals=None):
     elif _reading(detail, name) is None:
         return 'UNSCORED', (f'{name} reaches no answer ({verdict}): {str(said)[:200]}'), None
     if engine is not None and name == 'strict' and verdict in _REALS_UNDECIDED:
-        # F8 excuses float64's rounding where the engine's algebra is exact in the reals, and
-        # the reals reach no answer on it
+        # a whole answer may keep float64's rounding where the engine's algebra is exact in the
+        # reals, and the reals reach no answer on it
         return 'UNSCORED', (f'F8: the reals reach no answer ({verdict}): {str(said)[:200]}'), None
     if engine is not None and verdict in _contract.HOLDS_IN_THE_REALS:
-        # F8: the rewrite holds in the reals; float64's own events must be kept
+        # the rewrite holds in the reals; float64's own events must be kept
         kinds = set(detail.get('f64_kinds') or ())
         if detail.get('realised' if reals is None else 'realised_f6') is None:
             return 'UNSCORED', f'F8: {verdict} ({tier}), float64 read at no point', None
         if reals is not None and not kinds <= _F8_KINDS:
             # float64's events are the answer's own; one the rewrite so read does not share is no
             # refusal: there the reals agree and the answer gives the true value at an input's
-            # range event (ruling 44's excuse, which the judge reads beside the reals' agreement
-            # at the point), or the last bits of a number a fold wrote alone place it (the
-            # reading's double of the exact value misses it), the fold's rounding magnified
-            # around it (ruling 24: the guarantee is per step)
+            # range event (whose excuse an input's range event keeps, which the judge reads beside
+            # the reals' agreement at the point), or the last bits of a number a fold wrote alone
+            # place it (the reading's double of the exact value misses it), the fold's rounding
+            # magnified around it (strict's guarantee is per step)
             kinds = (kinds & _F8_KINDS) | (kinds & set(reals.get('f64_kinds') or ())) \
                 or {'ROUNDING'}
         if not kinds:
             # float64 refused the answer with no event of its own to name: as it stands (fail
-            # closed). Where the measure of float64's extension is undecided (FX-83's 44400) or a
-            # coincidence of the variables refused it (69730), the reason is named
+            # closed). Where the measure of float64's extension is undecided or a coincidence of
+            # the variables refused it, the reason is named
             coincide = detail.get('unrealised_coincidence')
             reason = (f'refused at the coincidence {coincide} of its variables' if coincide else
                       'no event named')
@@ -1019,7 +1021,7 @@ def _held(detail, name, engine, exact_steps, part=False, reals=None):
                                  f'{str(detail.get("unrealised"))[:160]}'), \
                 sorted(kinds) if alone else None
         if name == 'strict' and _contract.answer_zero_sign(detail) is False:
-            # rounding alone apart, but a value that turns on a zero's sign on a region (F7):
+            # rounding alone apart, but a value that turns on a zero's sign on a region:
             # `atan2(0*x0, -1) -> pi` is -pi against pi for x0 < 0
             return 'VIOLATION', (f'F8: {verdict} ({tier}), a value that turns on a zero\'s sign: '
                                  f'{str(detail.get("zero_sign_answer") or detail.get("zero_sign"))[:160]}'), \
@@ -1044,7 +1046,8 @@ def judge_pair(inp, out, rng=None, *, mode='strict', engine=None):
     mode's label: `(x - x)/(x - x) -> 1` is a VIOLATION in f64, which refuses it on its own
     values, and OK in permissive, though the reals' measure is undecided. ``engine`` reads a
     tagged side (`to_prefix`). ``rng`` is accepted for the callers that pass one; the judgment is
-    deterministic and draws nothing. With ``engine``, the rewrite is held to F8 (above): its rule
+    deterministic and draws nothing. With ``engine``, the rewrite is held to what a whole answer is
+    held to (above): its rule
     steps are judged too, a rewrite true in the reals whose float64 disagreements are rounding
     alone is OK, a change of kind in the steps' context is read only for a zero's sign, and one
     f64 refuses whose exactness in the reals the judge cannot decide is UNSCORED."""
@@ -1124,7 +1127,8 @@ def _step_as_rule(step_lhs, step_rhs):
 
 def _rule_held(step_lhs, step_rhs, name):
     """A STEP HELD AS THE RULE IT INSTANTIATES (`_step_as_rule`). A slot ranges over every value,
-    the infinities, NaN and the two zeros included (ruling 34: a slot guards no point), so where
+    the infinities, NaN and the two zeros included (a slot that matches any subexpression guards
+    no point), so where
     the judge holds the rule in the mode, the step holds at every instance: at its own points,
     whatever the subterm it binds does in float64 (`inv exp A -> exp neg A`, A's float64 extension
     measure undecided at a coincidence of its variables, holds as `inv exp _0 -> exp neg _0`).

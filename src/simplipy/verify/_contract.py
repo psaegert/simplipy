@@ -2,7 +2,7 @@
 #!/usr/bin/env python
 """The contract judge: `holds(L, R, mode)` for a rewrite rule, on THE TABLE.
 
-A single implementation of the criterion (the specification's section 3): every soundness
+A single implementation of the criterion (below): every soundness
 instrument (the rule-completeness gate, the mine's gates, verify-mine) reads it. Every value at a
 point is THE TABLE's (`rust/table.rs`, read through `_core.TableExpr`): the reals' exact or
 high-precision values with the limit rule at poles and infinite arguments (`log(0)` is -inf,
@@ -13,10 +13,11 @@ fitting, the sampled points -- and owns none of the values.
 
 The criterion, per mode:
   - (a) agreement: at every binding the sorts quantify over where `L` has a value, finite or
-    infinite, `R` has an agreeing one (real: equal; f64: within 8 units in the last place, or
-    the true value at a range event). A disagreement at any such point fails the rule, whatever
-    its measure: an infinity is a value like any other, and an enclosing `atan` or `1/.` turns
-    it into a finite one.
+    infinite, `R` has an agreeing one (real: equal; f64: FLOAT64'S AGREEMENT, both undefined, the
+    same infinity, or both finite and at most 8 units in the last place apart, the two zeros one
+    value, or the true value at a range event). A disagreement at any such point fails the rule,
+    whatever its measure: an infinity is a value like any other, and an enclosing `atan` or `1/.`
+    turns it into a finite one.
   - (b) no invented function: the bindings where `L` is undefined and `R` has a value form a
     set of measure zero, one that lies on lower-dimensional cells of the interval layer's
     partition of the real input space. A certified cell of positive measure, each cell read in
@@ -311,7 +312,7 @@ def literal_value(t):
 def _constant_names(tokens, cname, number):
     """The name of each `<constant>` of `tokens`, in order: `cname` for all of them, or with
     `number` one symbol each (`<C_L>` gives `<C_L0>`, `<C_L1>`, ...: every constant is its own
-    symbol, specification 3.2)."""
+    symbol)."""
     names, k = [], 0
     for t in tokens:
         if t == '<constant>':
@@ -562,10 +563,10 @@ _UNASKED = object()
 
 
 def _float_resolution(tl, tr, env, extends=False):
-    """PERMISSIVE'S READING AT FLOAT RESOLUTION (P3) of `tl` against `tr` at the point `env()`
-    builds (`_float_reading`), the two sides' values as the doubles nearest to them: True where
-    they agree (F6), or, with `extends`, where the left side has no value there (permissive may
-    give one); False where they disagree; None where nothing was read."""
+    """PERMISSIVE'S READING AT FLOAT RESOLUTION of `tl` against `tr` at the point `env()`
+    builds (`_float_reading`), the two sides' values as the doubles nearest to them: True where they
+    agree (within 8 units in the last place), or, with `extends`, where the left side has no value
+    there (permissive may give one); False where they disagree; None where nothing was read."""
     reading = _float_reading(tl, tr, env)
     if reading is None:
         return None
@@ -573,12 +574,12 @@ def _float_resolution(tl, tr, env, extends=False):
 
 
 def _float_reading(tl, tr, env, enclosure_only=False):
-    """THE READING AT FLOAT RESOLUTION (P3) of `tl` against `tr` at the point `env()` builds
-    (`_core.table_float_resolution`), the two sides' values as the doubles nearest to them:
-    'agree' where they agree (F6), 'extends' where the left side has no value there and the right
-    side has one, 'differ' where they disagree otherwise, None where nothing was read. Permissive's
-    own criterion reads a point so, and so does strict's second reading at a point the reals read
-    nowhere else (`kind_holds`).
+    """THE READING AT FLOAT RESOLUTION of `tl` against `tr` at the point `env()` builds
+    (`_core.table_float_resolution`), the two sides' values as the doubles nearest to them: 'agree'
+    where they agree (within 8 units in the last place), 'extends' where the left side has no value
+    there and the right side has one, 'differ' where they disagree otherwise, None where nothing was
+    read. Permissive's own criterion reads a point so, and so does strict's second reading at a
+    point the reals read nowhere else (`kind_holds`).
 
     Running out of precision never reads as equality. The reading is decided by a rigorous
     bound first, the interval layer's enclosure of both sides at the point (`x^2 + 1 + 1e-3000`
@@ -878,7 +879,7 @@ def _ulp_gap(a, b):
 
 
 def compare_deployed_realised(cl, cr):
-    """The REALISATION comparison, THE TABLE's f64 agreement (`_core.table_f64_agree`, F6):
+    """The REALISATION comparison, THE TABLE's f64 agreement (`_core.table_f64_agree`):
     both undefined, the same infinity, or both finite and at most `REALISED_ULP` units in the
     last place apart, the two zeros counting as one value. It decides `realised`, and so the
     `f64` tier. Why 8: over the 390 acj-4-3 rules bit-exactness moves, the gap distribution is
@@ -889,8 +890,8 @@ def compare_deployed_realised(cl, cr):
 
 def _f64_kind(dv, a, b):
     """The kind of a float64 disagreement (`compare_deployed_realised`'s `dv` between the doubles
-    `a` and `b`), as F8 reads it: a class change as it is, else SIGN where a zero meets a nonzero
-    or the signs differ, else ROUNDING."""
+    `a` and `b`), as the reading of a whole answer classes it: a class change as it is, else SIGN
+    where a zero meets a nonzero or the signs differ, else ROUNDING."""
     if dv != 'REAL-CHANGE':
         return dv
     a, b = float(a), float(b)
@@ -900,8 +901,8 @@ def _f64_kind(dv, a, b):
 
 
 def opposite_zeros(a, b):
-    """Are the doubles `a` and `b` zeros of opposite sign (one value to F6, two to a head that
-    reads a zero's sign)?"""
+    """Are the doubles `a` and `b` zeros of opposite sign (one value to float64's agreement, two to
+    a head that reads a zero's sign)?"""
     a, b = float(a), float(b)
     return a == 0 and b == 0 and math.copysign(1.0, a) != math.copysign(1.0, b)
 
@@ -972,7 +973,7 @@ WIDE_CONSTS = [c * s for c in (10., 30., 100., 300., 1e3, 3e3, 1e4, 0.1, 0.01, 0
 
 #: The constants' magnitude samples, span and saturation: the constant battery reads a rule there
 #: as the slots' magnitude ladder reads it, sampled, where the battery's own values (`CONSTS` and
-#: the special points) are the ones a mode owes a reading at (4.10).
+#: the special points) are the ones a mode owes a reading at (one left unread refuses: fail closed).
 MAGNITUDE_CONSTS = frozenset(WIDE_CONSTS) | frozenset(SATURATION_CONSTS)
 
 
@@ -1024,7 +1025,7 @@ GRID_REACH = max(abs(float(g)) for g in GRID)
 
 #: The slot magnitude at and below which the reals read a sampled point at float resolution alone
 #: (`_float_reading`), never by the precision ladder's decay test, which is measured unreliable there
-#: for true identities (FX-75: `acos(cos(sin(x0))) -> abs(sin(x0))` read apart at 1e-200): the
+#: for true identities (`acos(cos(sin(x0))) -> abs(sin(x0))` read apart at 1e-200): the
 #: magnitude ladder's rungs from 1e-8 down, and the approach and plateau probes that land there.
 TINY_REALS = 1e-8
 
@@ -1252,7 +1253,7 @@ def _owes_at(lhs, spelling, key, f64):
 
 
 def _eligible(tl, lhs, spelling, nvars, builders, key):
-    """THE SPECIFICATION'S 3.2 ELIGIBILITY, decided apart from the witness search and per mode:
+    """THE ELIGIBILITY OF A RULE WITH CONSTANTS, decided apart from the witness search and per mode:
     is the left side, its constants at `key` (`builders`, their exact values), finite on a set
     of bindings of positive measure, so that a witness is owed there? Each mode asks it of its
     own values: f64 of float64's (`'f64'`), permissive of the reals' (`'reals'`). The one
@@ -1689,7 +1690,7 @@ def _fit_multi_mp(tl, tr, generic, cl_env, rnames, strict=False):
             return d, miss(d)
 
         def found(d, at):
-            # constants range over the finite reals (3.2): a witness past the doubles' range
+            # constants range over the finite reals: a witness past the doubles' range
             # (e^1000 for `exp(x + c) -> d*exp(x)` at c = 1000) is kept as it is, and float64
             # reads it as its infinity, where it owes nothing (its left side is not finite there
             # either)
@@ -2325,7 +2326,7 @@ def _approach_level(point, side, offset):
 
 
 #: THE HEADS FLOAT64 ROUNDS TO A CONSTANT ON A RUN OF DOUBLES around a finite argument, a
-#: rounding plateau (a region by ruling 33, where the reals have no zero): `exp` and `erfc` to 1
+#: rounding plateau (a region, since the reals have no zero there): `exp` and `erfc` to 1
 #: around 0, `cos` and `cosh` to 1 around 0 and `cos` to -1 around +-pi, `sin` to +-1 around
 #: +-pi/2, `erfc` to 2 and `erf` and `tanh` to +-1 past their saturation. A change of kind on a part
 #: of one side's plateau lies between the plateaus' edges, which no battery point, grid point or
@@ -2499,10 +2500,10 @@ def _solve_preimage(f, lo, hi):
 def _point_verdict(tl, tr, env_mp, owed=False):
     """confirmed contract verdict at one point -> (verdict|None, snapped)
 
-    At a point the judge `owed` a reading (4.10), rung 2 is sized to resolve a bounded function
-    left inside its band at rung 1 too, from its distance to the bound (`floor(erf(exp(3)))`
-    is 0, read at about 400 digits; `erf(exp(3))` is 1 - 1.7e-177). A sampled point keeps the
-    rung its intermediates size, and where it stays unread it counts neither way.
+    At a point the judge `owed` a reading (one it may not leave unread), rung 2 is sized to resolve
+    a bounded function left inside its band at rung 1 too, from its distance to the bound
+    (`floor(erf(exp(3)))` is 0, read at about 400 digits; `erf(exp(3))` is 1 - 1.7e-177). A sampled
+    point keeps the rung its intermediates size, and where it stays unread it counts neither way.
 
     Rung agreement alone is necessary and NOT sufficient, and this is where that used to
     bite. Confirming the CLASS of a verdict ('REAL-CHANGE' at both rungs) says nothing
@@ -2789,7 +2790,7 @@ def _point_verdict(tl, tr, env_mp, owed=False):
 #: modes whose files may hold it (`verify.MODE_TIERS` is read off it, and the documentation's
 #: tier table is checked against it). PERMISSIVE INCLUDES FLOAT64 AS IT READS NUMBERS: a rule holds
 #: in permissive where float64, read with one zero and with a division by an exact zero as no value
-#: (ruling 48, `division_refused`), holds it, or where permissive's own criterion holds (the
+#: (`division_refused`), holds it, or where permissive's own criterion holds (the
 #: reals' values at float resolution, with its extensions). So a rule strict holds is `core`,
 #: whatever permissive's own reading says (`floor(tanh(40)) -> 1` is float64's own value, off the
 #: reals), unless its float64 truth rests on a division by an exact zero and permissive's own
@@ -2827,8 +2828,8 @@ TIER_MEANINGS = {
 HOLDS_IN_THE_REALS = frozenset({'CERTIFIED', 'TOLERATED', 'ENGINE-MISALIGN'})
 
 
-#: The float64 disagreements that keep the kind (strict's (b), `strict_reading`): both sides
-#: finite, apart by more than F6's units in the last place.
+#: The float64 disagreements that keep the kind (strict's second reading, `strict_reading`): both
+#: sides finite, apart by more than the 8 units in the last place of float64's agreement.
 KIND_AGREEMENTS = frozenset({'REAL-CHANGE'})
 
 
@@ -2929,10 +2930,11 @@ def reals_valued_at(tl, tr, env, valued=(False, False)):
 
 def kind_holds(dv, valued, agrees=None):
     """STRICT'S SECOND READING AT ONE POINT, its one definition: float64's two sides that disagree
-    there (`dv`, `compare_deployed_realised`) agree in kind -- both finite, `KIND_AGREEMENTS` --
-    at a point where the reals give both sides a value (`valued()`, `reals_valued_at`) and agree
-    (`agrees()`), where their difference is rounding; at any other point they agree only as F6
-    asks. -> True, False, or None where the reals' reading of the point reached no answer.
+    there (`dv`, `compare_deployed_realised`) agree in kind -- both finite, `KIND_AGREEMENTS` -- at
+    a point where the reals give both sides a value (`valued()`, `reals_valued_at`) and agree
+    (`agrees()`), where their difference is rounding; at any other point they agree only as
+    float64's agreement asks. -> True, False, or None where the reals' reading of the point reached
+    no answer.
 
     `agrees()` is the reals' reading of the two values at the point: the precision ladder's where
     it read the point, else the reading at float resolution (`_float_reading`), True, False, or
@@ -2951,20 +2953,21 @@ def kind_holds(dv, valued, agrees=None):
 
 
 def answer_left_range(left, right, left_in, right_in):
-    """J-5 (owner, 2026-11-27) at float64's point: did only the answer `right` leave float64's
-    range (`left_in`, `right_in`: no operation of the side overflowed or underflowed,
-    `numeric::RangeKind`), to +-inf, to 0 or to NaN? The core's range events do not tell an
-    overflow from an underflow, so a NaN counts whichever made it. Whether that refuses is
-    `answer_misread`'s (the core's `battery::answer_left_range`)."""
+    """AN ANSWER'S OWN RANGE EVENT, which excuses nothing in strict, at float64's point: did only
+    the answer `right` leave float64's range (`left_in`, `right_in`: no operation of the side
+    overflowed or underflowed, `numeric::RangeKind`), to +-inf, to 0 or to NaN? The core's range
+    events do not tell an overflow from an underflow, so a NaN counts whichever made it. Whether
+    that refuses is `answer_misread`'s (the core's `battery::answer_left_range`)."""
     right = float(right)
     return left_in and not right_in and (math.isinf(right) or right == 0 or math.isnan(right))
 
 
 def answer_misread(tr, right, env):
-    """J-5: does the answer's double `right` differ from the answer's true value at float64's point
-    `env` (each name bound to its double), read at float resolution (`_float_reading`)? False where
-    they agree, where the reals give the answer no value there, and where nothing was read (the
-    range standard then reads the point as before). The core's `battery::answer_misread`."""
+    """An answer's own range event: does the answer's double `right` differ from the answer's true
+    value at float64's point `env` (each name bound to its double), read at float resolution
+    (`_float_reading`)? False where they agree, where the reals give the answer no value there, and
+    where nothing was read (the range standard then reads the point as before). The core's
+    `battery::answer_misread`."""
     def exact():
         return {k: mpf(float(x)) for k, x in env.items()}
 
@@ -2990,21 +2993,21 @@ def _double_leaf(x):
 
 
 def range_reading(tl, tr, env, first=_UNASKED, enclosure_only=False):
-    """THE RANGE STANDARD AT A POINT THE PRECISION LADDER LEFT UNREAD (F5, F6): float64's two sides
-    differ at float64's point `env` (each name bound to its double), an operation of a side
-    overflowed or underflowed there, and the reals' ladder reached no answer for the true values.
-    The true values are read at the resolution F6 asks for, as permissive reads a point
-    (`_float_resolution`: a rigorous enclosure, else the precision the point demands, twice):
-    they agree or they differ. Where that reads nothing and one side alone left the range, F6's
-    letter decides: that side's value is its double or its true value, the other side's its double
-    alone ("at a range event, when one is the true value"), so the true value of the side that left
-    the range is read against the other side's double. `- besselk 1 x besselk -1 x -> besselj
-    exp 10 x` at x = 1e5: the left side is 0 and its two Bessel functions underflow; the right
-    side, read by no rung, stays in range at -0.0022, which is neither 0 nor the left side's true
-    value 0. -> True (an agreement), False (a disagreement), or None (unread: counts neither
-    way at a sampled point). `first`: the reading at float resolution at these doubles, where the
-    caller took it already (`_float_reading`); with `enclosure_only`, every reading is the
-    enclosure's alone."""
+    """THE RANGE STANDARD AT A POINT THE PRECISION LADDER LEFT UNREAD: float64's two sides differ at
+    float64's point `env` (each name bound to its double), an operation of a side overflowed or
+    underflowed there, and the reals' ladder reached no answer for the true values. The true values
+    are read at the resolution float64's agreement asks for, as permissive reads a point
+    (`_float_resolution`: a rigorous enclosure, else the precision the point demands, twice): they
+    agree or they differ. Where that reads nothing and one side alone left the range, the letter of
+    float64's agreement decides: that side's value is its double or its true value, the other side's
+    its double alone ("at a range event, when one is the true value"), so the true value of the side
+    that left the range is read against the other side's double.
+    `- besselk 1 x besselk -1 x -> besselj exp 10 x` at x = 1e5: the left side is 0 and its two
+    Bessel functions underflow; the right side, read by no rung, stays in range at -0.0022, which is
+    neither 0 nor the left side's true value 0. -> True (an agreement), False (a disagreement), or
+    None (unread: counts neither way at a sampled point). `first`: the reading at float resolution
+    at these doubles, where the caller took it already (`_float_reading`); with `enclosure_only`,
+    every reading is the enclosure's alone."""
     def exact():
         return {k: mpf(float(x)) for k, x in env.items()}
 
@@ -3052,7 +3055,7 @@ def zero_sign_refusal(tl, tr, env, guards, answer=False):
     """STRICT'S READING OF A ZERO'S SIGN AT float64's POINT `env`, the core's one definition
     (`_core.table_zero_sign_refusal`): the two sides are zeros of opposite sign
     (`'opposite-zeros'`: `0*asin(x)` is -0 and `0*acos(x)` +0 for x < 0), or finite values that
-    differ (F6) where exactly one side's value turns on a zero's sign (`'turns-on-a-zero-sign'`:
+    disagree where exactly one side's value turns on a zero's sign (`'turns-on-a-zero-sign'`:
     `atan2(0*x, -1)` is -pi against pi for x < 0), and the event is not isolated along a name of
     `guards` (the data slots and the left side's constants: a slot matching any subexpression
     guards no point). Where an operation of either side overflowed or underflowed, the range
@@ -3065,19 +3068,20 @@ def zero_sign_refusal(tl, tr, env, guards, answer=False):
     return _table.table_zero_sign_refusal(lexpr, rexpr, vals, along, answer)
 
 
-#: The heads that can divide by an exact zero (ruling 11's divisions as float64 meets them: `/`'s
-#: divisor, `inv`, the base of `pow` and `rootn` at a negative exponent; the core's `pole_operand`):
-#: a rule without one reads no division (`division_refuses`).
+#: The heads that can divide by an exact zero (the divisions by zero, which have no value however
+#: they are written, as float64 meets them: `/`'s divisor, `inv`, the base of `pow` and `rootn` at a
+#: negative exponent; the core's `pole_operand`): a rule without one reads no division
+#: (`division_refuses`).
 DIVIDING_HEADS = frozenset({'/', 'inv', 'pow', 'rootn'})
 
 
 def division_refuses(tl, tr, env):
-    """RULING 48 AT float64's POINT `env`, the core's one definition (`_core.table_division_refuses`):
-    float64's two sides agree there, a side divides by an exact zero, and read with that division
-    as no value (ruling 11) the left side has a value the right side does not agree with, so the
-    float64 that permissive includes refuses the rule: `exp(-inf/x0) -> 0^(1/x0)` at x0 = -1 (+inf
-    against no value), `-0.1*log(x0) -> log(rootn(x0, -10))` at x0 = 0. Where only the left side
-    divides, it has no value so read and nothing is owed (`1/(0*x0) -> inf/x0`)."""
+    """THE DIVISION READING AT float64's POINT `env`, the core's one definition
+    (`_core.table_division_refuses`): float64's two sides agree there, a side divides by an exact
+    zero, and read with that division as no value the left side has a value the right side does not
+    agree with, so the float64 that permissive includes refuses the rule: `exp(-inf/x0) -> 0^(1/x0)`
+    at x0 = -1 (+inf against no value), `-0.1*log(x0) -> log(rootn(x0, -10))` at x0 = 0. Where only
+    the left side divides, it has no value so read and nothing is owed (`1/(0*x0) -> inf/x0`)."""
     lexpr, rexpr, names, extra = _pair_compiled(tl, tr)
     vals = [float(extra[n] if n in extra else env[n]) for n in names]
     return _table.table_division_refuses(lexpr, rexpr, vals) is True
@@ -3086,7 +3090,7 @@ def division_refuses(tl, tr, env):
 def pole_sign(tl, tr, env, guards):
     """STRICT'S READING OF A POLE'S SIGN AT float64's POINT `env`, the core's one definition
     (`_core.table_pole_sign`): None where the two sides do not differ there by the sign of an
-    infinity at a pole alone -- float64's values differ (F6), no operation overflowed or
+    infinity at a pole alone -- float64's values disagree, no operation overflowed or
     underflowed, and they agree once the zeros one side's operations read as poles (a divisor,
     `inv`, the base of `pow` and `rootn` at a negative exponent) are read with the other sign --
     else whether its pole is isolated along a name of `guards` (the data slots and the left side's
@@ -3481,7 +3485,8 @@ def _zero_of_the_reals(part, env):
 
 
 def _f6_agree(a, b):
-    """F6 between two doubles, without the range clause (`compare_deployed_realised`)."""
+    """Float64's agreement between two doubles, without the range clause
+    (`compare_deployed_realised`)."""
     return compare_deployed_realised(cls_np(a), cls_np(b)) == 'eq'
 
 
@@ -3607,7 +3612,7 @@ def limit_point(tl, tr, env, names, left, right):
       3. none (a two-signed pole, sides that differ): R may take any value.
     AT THE RUN'S OTHER DOUBLES, where the reals give L a value: L NaN, any R; else R agrees with L
     (an infinity's sign open) or with the reals' value of L there, and beside a finite limit an
-    infinity of L may become NaN. Agreement is F6 without its range clause.
+    infinity of L may become NaN. Agreement is float64's agreement without its range clause.
     -> None (no such point: read as before), or `(where, verdict)`: `where` 'exact' or 'run',
     `verdict` 'admit', 'refuse' or 'unplaced' (a point whose case the judge cannot certify: it
     fails closed, R agreeing with L)."""
@@ -3616,7 +3621,7 @@ def limit_point(tl, tr, env, names, left, right):
         return None
     where, point, leaving, scale = placed
     if math.isnan(left):
-        return where, 'admit'          # float64 gives L no value: section 3.1 (b) decides
+        return where, 'admit'          # float64 gives L no value: clause (b) decides
     if where == 'exact':
         limit = input_limit(tl, point, leaving, scale)
         if limit is None:
@@ -3702,7 +3707,7 @@ class limits_off:
 
 def strict_at_the_root(detail):
     """STRICT'S READING OF A STEP NO OPERATION READS ABOVE, the root of an answer: a zero's sign is
-    a value where an operation reads it (F7), and nothing reads the root's, so two zeros of opposite
+    a value where an operation reads it, and nothing reads the root's, so two zeros of opposite
     sign are one value there, while a value that turns on a zero's sign an operation inside the
     step reads is still a change (`zero_sign_refusal`'s second event). `0*sinh(x0) -> 0` holds
     there (+0 against -0 for x0 < 0), `atan2(0*x0, -1) -> pi` does not (-pi against pi), and
@@ -3718,7 +3723,7 @@ def strict_at_the_root(detail):
 def answer_zero_sign(detail):
     """A WHOLE ANSWER'S READING OF A ZERO'S SIGN, IN ITS CONTEXT: an engine step is held at its
     own points, and in its context only to a zero's sign, which the engine keeps under an
-    operation that reads it (F7). The answer is refused where, on a region, its value differs
+    operation that reads it. The answer is refused where, on a region, its value differs
     from the input's and exactly one side's value turns on a zero's sign, an infinity included
     (`zero_sign_refusal` with `answer`): `1/(0*sinh(x0)) -> 1/0` is -inf against +inf for
     x0 < 0. Any other difference is float64's rounding of a step's input, magnified by an
@@ -3741,27 +3746,27 @@ def answer_keeps_poles(detail):
 
 def strict_reading(f6, kinds, reals):
     """THE STRICT READING, the one place the judge decides `f64` (strict): a rule holds there where
-    (a) float64's two sides agree (F6, with the range standard at an overflow) at every point
-    read, or (b) the reals hold the rule at every point where they give both sides a value, and
-    float64's two sides agree in kind at every point read: both finite, the same infinity or both
-    undefined, an extension only on a null set, the range standard at an overflow. (b) has no
-    error bound, and reads kind only at a point where the reals give both sides a value
-    (`kind_holds`): there the two sides have one real value, and their float64 difference is
-    rounding. At every other point float64's two sides agree as F6 asks, and a counterexample of
-    the reals there (an extension, a loss, a cell of clause (b)) is float64's to decide:
-    `1/3^t -> (1/3)^t` holds at `_`, where at t = -inf the reals give the left side no value (1/0)
-    and float64 gives +inf on both sides. The reals' counterexamples (b) reads are those of
-    `VALUED_DISAGREEMENTS`, from the precision ladder and from the reading at float resolution
-    alike: `ceil(atan(atan(x0))) -> ceil(erf(x0))` is refused, 2 against 1 for x0 > 74.7 in the
-    reals and in float64, though no affordable rung reads erf(x0) beside 1 there. In both,
-    a zero's sign is read (`zero_sign_refusal`): float64 may give the two sides zeros of opposite
-    sign, and (b) may admit a difference at which one side's value turns on a zero's sign and the
-    other's does not, only on a null set. `0*asin(x0) -> 0*acos(x0)` (-0 against +0 for x0 < 0)
-    and `atan2(0*x0, -1) -> pi` (-pi against pi for x0 < 0) are refused; `log(exp(x0)) -> x0`
-    holds (+0 against -0 at x0 = -0 alone). `sin(x0 + pi) -> -sin(x0)` holds by (b) (1.2e-16
-    against -0 at x0 = 0), and so do `floor(x0 + 1) -> floor(x0) + 1` (1 against 0 at
-    x0 = -1e-17) and `floor(tanh(abs(x0))) -> 0`; `atanh(tanh(x0)) -> x0` does not (+inf against
-    x0 from x0 = 19.06), nor `exp(log(x0)) -> x0` (NaN against x0 for x0 < 0), nor
+    (a) float64's two sides agree (within 8 units in the last place, the two zeros one value, with
+    the range standard at an overflow) at every point read, or (b) the reals hold the rule at every
+    point where they give both sides a value, and float64's two sides agree in kind at every point
+    read: both finite, the same infinity or both undefined, an extension only on a null set, the
+    range standard at an overflow. (b) has no error bound, and reads kind only at a point where the
+    reals give both sides a value (`kind_holds`): there the two sides have one real value, and their
+    float64 difference is rounding. At every other point float64's two sides agree as float64's
+    agreement asks, and a counterexample of the reals there (an extension, a loss, a cell of clause
+    (b)) is float64's to decide: `1/3^t -> (1/3)^t` holds at `_`, where at t = -inf the reals give
+    the left side no value (1/0) and float64 gives +inf on both sides. The reals' counterexamples
+    (b) reads are those of `VALUED_DISAGREEMENTS`, from the precision ladder and from the reading at
+    float resolution alike: `ceil(atan(atan(x0))) -> ceil(erf(x0))` is refused, 2 against 1 for x0 >
+    74.7 in the reals and in float64, though no affordable rung reads erf(x0) beside 1 there. In
+    both, a zero's sign is read (`zero_sign_refusal`): float64 may give the two sides zeros of
+    opposite sign, and (b) may admit a difference at which one side's value turns on a zero's sign
+    and the other's does not, only on a null set. `0*asin(x0) -> 0*acos(x0)` (-0 against +0 for x0 <
+    0) and `atan2(0*x0, -1) -> pi` (-pi against pi for x0 < 0) are refused; `log(exp(x0)) -> x0`
+    holds (+0 against -0 at x0 = -0 alone). `sin(x0 + pi) -> -sin(x0)` holds by (b) (1.2e-16 against
+    -0 at x0 = 0), and so do `floor(x0 + 1) -> floor(x0) + 1` (1 against 0 at x0 = -1e-17) and
+    `floor(tanh(abs(x0))) -> 0`; `atanh(tanh(x0)) -> x0` does not (+inf against x0 from x0 = 19.06),
+    nor `exp(log(x0)) -> x0` (NaN against x0 for x0 < 0), nor
     `tanh(1/(abs(x0) - x0)) -> tanh(-1/(x0 - abs(x0)))` (1 against -1 on x0 > 0, where the reals
     give neither side a value), nor any rule the reals refute at a point they read.
 
@@ -3785,19 +3790,19 @@ def strict_reading(f6, kinds, reals):
 
 
 def _settle(r):
-    """The modes' readings of the judged rule `r` from its parts, in place: float64's, the two
-    zeros one value (`strict_reading` of `realised_f6`, `realised_kinds` and the reals' reading at
-    the points where they give both sides a value, `reals_valued_holds`, or, where the judgment
-    has none, the reals' `verdict`, kept as `realised_one_zero`); strict's, which is that reading
+    """The modes' readings of the judged rule `r` from its parts, in place: float64's, the two zeros
+    one value (`strict_reading` of `realised_f6`, `realised_kinds` and the reals' reading at the
+    points where they give both sides a value, `reals_valued_holds`, or, where the judgment has
+    none, the reals' `verdict`, kept as `realised_one_zero`); strict's, which is that reading
     refused where a zero's sign changes on a region (`zero_sign_refused`, `zero_sign_refusal`) and
-    where only the answer leaves float64's range and is not its true value (J-5,
-    `answer_range_refused`), kept as `realised`; permissive's, which includes f64 as permissive
-    reads it, with one zero and with a division by an exact zero as no value (ruling 48: that
-    reading refused where `division_refused`; `mode_reading` of it and permissive's own
-    criterion's reading `permissive_own`, kept as `permissive`): a zero's sign is strict's alone,
-    so `0*asin(x0) -> 0*acos(x0)` holds in permissive, through f64, as before strict read it,
-    while `exp(-inf/x0) -> 0^(1/x0)` does not (+inf against no value at x0 = -1); and the tier
-    they give. -> `r`."""
+    where only the answer leaves float64's range and is not its true value (an answer's own range
+    event excuses nothing, `answer_range_refused`), kept as `realised`; permissive's, which includes
+    f64 as permissive reads it, with one zero and with a division by an exact zero as no value (that
+    reading refused where `division_refused`; `mode_reading` of it and permissive's own criterion's
+    reading `permissive_own`, kept as `permissive`): a zero's sign is strict's alone, so
+    `0*asin(x0) -> 0*acos(x0)` holds in permissive, through f64, as before strict read it, while
+    `exp(-inf/x0) -> 0^(1/x0)` does not (+inf against no value at x0 = -1); and the tier they give.
+    -> `r`."""
     reals = r['reals_valued_holds'] if 'reals_valued_holds' in r else reals_hold(r.get('verdict'))
     one_zero = strict_reading(r.get('realised_f6'), r.get('realised_kinds'), reals)
     r['realised_one_zero'] = one_zero
@@ -3866,8 +3871,9 @@ def judge_rule(lhs, rhs, deployed_check=True):
     (`_core.f64_bar_sorted`, at the jumps and the poles float64 parts from the reals at, which
     the battery and the grid do not reach, a zero's sign told apart where a head of the rule
     reads it, and an isolated NaN of the left side excused: `ceil(atan(x)/x) -> 1` holds, though
-    the left side has no value at x = +-0), read both ways strict reads float64: by F6 for
-    `realised_f6` and in kind for `realised_kinds`. So `floor(x + 1) -> floor(x) + 1` fails F6
+    the left side has no value at x = +-0), read both ways strict reads float64: by float64's
+    agreement for `realised_f6` and in kind for `realised_kinds`. So `floor(x + 1) -> floor(x) + 1`
+    fails float64's agreement
     (float64 breaks it at x = -1e-17, 1 against 0) and holds in strict by (b): it is true in the
     reals and both sides are finite. The bar probes each slot over its sort's values (a `?` slot
     over finite doubles only: +-inf is no data), and a probe where an operation overflowed or
@@ -3879,7 +3885,7 @@ def judge_rule(lhs, rhs, deployed_check=True):
     enclosed by one literal over its whole domain), the exact route's proof or refutation stands
     beside the battery's reading (`_with_exact_routes`).
 
-    Every verdict says how it was reached, per mode (`basis`, the specification's 3.4):
+    Every verdict says how it was reached, per mode (`basis`):
     'proved' where an exact route proves the rule in the mode, 'evidence' where the mode holds it
     on the battery's points alone, 'refused' where it does not hold in the mode.
 
@@ -3907,7 +3913,7 @@ def judge_rule(lhs, rhs, deployed_check=True):
     return dict(r, basis=ModeKeyed({mode: _basis(r, mode) for mode in MODES}))
 
 
-#: What a verdict rests on in a mode (the specification's 3.4).
+#: What a verdict rests on in a mode.
 BASES = ('proved', 'evidence', 'refused')
 
 
@@ -3941,9 +3947,9 @@ def _basis(r, mode):
 
 
 # ---------------------------------------------------------------- permissive's named steps
-#: THE SCHEMAS OF PERMISSIVE'S NAMED STEPS (the specification's 4.9), the core's
-#: (`_core.permissive_schemas`, built from the tables the constructors read), as `_term` trees:
-#: `((name, ((lhs, rhs), ...)), ...)` in the specification's order. Read once.
+#: THE SCHEMAS OF PERMISSIVE'S NAMED STEPS, the core's (`_core.permissive_schemas`, built from
+#: the tables the constructors read), as `_term` trees: `((name, ((lhs, rhs), ...)), ...)` in the
+#: core's order. Read once.
 _NAMED_STEPS = None
 
 
@@ -4032,13 +4038,13 @@ def _by_named_steps(node, used, budget):
 
 
 def _with_named_steps(lhs, rhs, r, deployed_check=True):
-    """PERMISSIVE'S NAMED STEPS (the specification's 4.9): the judged rule `r`, held in permissive
+    """PERMISSIVE'S NAMED STEPS: the judged rule `r`, held in permissive
     where it is an instance of the steps permissive takes inside its constructors and the sound
     modes refuse. Both sides are rewritten by the steps' schemas (`named_steps`, the core's), and
     where a step was taken the rewritten rule is read by permissive's own criterion: two sides
     the rewrite makes one hold, and otherwise the rewritten rule is judged. Where it holds,
     permissive holds the rule, the steps' names are the reason (`permissive_by`, in the
-    specification's order) and the rewritten rule is kept (`permissive_by_rule`).
+    core's order) and the rewritten rule is kept (`permissive_by_rule`).
     `asin(sin(x0)) -> x0` (pi - 2 against 2 at x0 = 2), `acosh(cosh(x0)) -> x0` and
     `(x0^2)^(1/4) -> x0^(1/2)` hold so; `asin(sin(x0)) -> x0 + 1` does not. A rule permissive
     already holds, and a fully numeric one, which no named step reaches, are left as they are."""
@@ -4192,12 +4198,12 @@ def _ground_settled(r, ex, deployed_check=True):
 
 def _with_f64_bar(lhs, rhs, r):
     """The judged rule `r` with the core's f64 bar for a rule spelled with a 0.15 head ANDed into
-    strict's two readings (`judge_rule`), each read its way: F6's agreement into `realised_f6`, the
-    agreement in kind into `realised_kinds` (`strict_reading`). Read in kind, the bar asks the reals'
-    agreement at a probe where float64's two finite sides differ (`battery::kind_holds`); a probe
-    whose reading at float resolution reads nothing is read here by the precision ladder (a kind
-    row): an agreement holds, a disagreement refuses, and a probe neither reads leaves the reading
-    without an answer (4.10)."""
+    strict's two readings (`judge_rule`), each read its way: float64's agreement into `realised_f6`,
+    the agreement in kind into `realised_kinds` (`strict_reading`). Read in kind, the bar asks the
+    reals' agreement at a probe where float64's two finite sides differ (`battery::kind_holds`); a
+    probe whose reading at float resolution reads nothing is read here by the precision ladder (a
+    kind row): an agreement holds, a disagreement refuses, and a probe neither reads leaves the
+    reading without an answer (fail closed)."""
     from simplipy._core import f64_bar_sorted  # type: ignore[attr-defined]
     slot = {}
     for t in list(lhs) + list(rhs):
@@ -4249,7 +4255,8 @@ def _with_f64_bar(lhs, rhs, r):
         held = ok and range_ok
         if held and kind_rows:
             # the kind rows: strict's second reading by the precision ladder where the reading at
-            # float resolution read nothing (never at a slot at or below `TINY_REALS`, FX-75)
+            # float resolution read nothing (never at a slot at or below `TINY_REALS`, where its
+            # decay test is unreliable)
             tl = parse(lhs, '<C_L>', number=True)
             tr = parse(rhs, '<C_R>', number=True)
             lnames = _constant_names(lhs, '<C_L>', True)
@@ -4271,7 +4278,7 @@ def _with_f64_bar(lhs, rhs, r):
         readings[kinds] = (held, probes, first, len(range_rows))
     (f6_ok, probes, first, n_range), (kinds_ok, _, kind_first, _) = readings[False], readings[True]
     # the readings ANDed: the bar refuses where it fails, and a reading that reached no answer
-    # stays without one (4.10)
+    # stays without one (fail closed)
     kinds_now = r.get('realised_kinds')
     if kinds_ok is False:
         kinds_now = False
@@ -4319,11 +4326,12 @@ def _with_zero_sign_bar(lhs, rhs, r):
 
 
 def _with_answer_range_bar(lhs, rhs, r):
-    """The judged rule `r` with J-5 read at the core's f64 bar's probes (`_core.answer_range_bar`,
-    each slot over its sort's values), strict's alone: where only the answer left float64's range,
-    to +-inf, 0 or NaN, and its double is not its true value, strict refuses (`answer_range_refused`),
-    and float64's readings with the two zeros one value, which permissive includes, are untouched.
-    The judge's lanes read the rest of its points themselves (`answer_left_range`)."""
+    """The judged rule `r` with an answer's own range event, which excuses nothing in strict, read
+    at the core's f64 bar's probes (`_core.answer_range_bar`, each slot over its sort's values),
+    strict's alone: where only the answer left float64's range, to +-inf, 0 or NaN, and its double
+    is not its true value, strict refuses (`answer_range_refused`), and float64's readings with the
+    two zeros one value, which permissive includes, are untouched. The judge's lanes read the rest
+    of its points themselves (`answer_left_range`)."""
     from simplipy._core import answer_range_bar  # type: ignore[attr-defined]
     slot = {}
     for t in list(lhs) + list(rhs):
@@ -4345,7 +4353,7 @@ def _with_answer_range_bar(lhs, rhs, r):
 
 
 def _with_division_bar(lhs, rhs, r):
-    """The judged rule `r` with ruling 48 read at the core's bar probes and magnitude ladder
+    """The judged rule `r` with the division reading at the core's bar probes and magnitude ladder
     (`_core.division_bar`, each slot over its sort's values), the probes permissive's float64 route
     in the mint reads too (`worker::f64_refusal`), so the mint refuses only where the judge does:
     where float64's sides agree through a division by an exact zero and, that division read as no
@@ -4375,7 +4383,7 @@ def _with_division_bar(lhs, rhs, r):
 RANGE_ROWS_CAP = 256
 
 
-#: Each `<constant>` is its own symbol (3.2): with two or more on the left, the battery is the
+#: Each `<constant>` is its own symbol: with two or more on the left, the battery is the
 #: product of the generic constants plus each constant over the full battery with the others at
 #: distinct generic values (the full product of the full battery is out of reach).
 def _cl_combos(lnames, saturation):
@@ -5103,7 +5111,7 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
     """-> dict: the reals' verdict, with clause/class, points and the certified measure, f64's
     `realised` and permissive's `permissive`; `judge_rule` adds the tier.
 
-    the reals' verdict (the criterion of the specification's section 3):
+    the reals' verdict (the criterion of the module docstring):
       KILL               a disagreement at a point where the left side has a value, finite or
                          infinite (clause (a): a real binding, a `_` slot's +-inf or NaN, any
                          constant owed), read by the precision ladder or, where it ran out, at
@@ -5119,13 +5127,13 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
     permissive's own criterion (`permissive_own`): clause (a) alone at the real-valued
     bindings, every slot judged as the `_` the permissive matcher binds it as (any
     subexpression), so with no measure-zero allowance: a disagreement at an isolated point is one
-    on positive measure in some instance; up to float resolution (P3).
-    f64: the deployed lane, each side's own fitted constant, the range standard, read by F6
-    (`realised_f6`) and in kind (`realised_kinds`), which `strict_reading` joins with the reals'
-    outcome; `_settle` gives each mode's reading and the tier.
+    on positive measure in some instance; up to float resolution.
+    f64: the deployed lane, each side's own fitted constant, the range standard, read by float64's
+    agreement (`realised_f6`) and in kind (`realised_kinds`), which `strict_reading` joins with the
+    reals' outcome; `_settle` gives each mode's reading and the tier.
 
     The one measure-zero allowance, an extension on a null set (clause (b)), holds only where a
-    slot guards it (the owner's rulings, specification 3.1): a `?` slot, which binds a variable,
+    slot guards it: a `?` slot, which binds a variable,
     after every way the `?` slots can coincide is judged too (`coincide`); `!` and `$` slots
     guard their certificates' null events (`!` at +-inf, `$` at 0 and +-inf) against an
     extension and a zero's sign, while a value the left side has there is read. An extension
@@ -5233,7 +5241,7 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                 mp.dps = old
             if unread and not MAGNITUDE_CONSTS.intersection(key):
                 # a part the table cannot read at one of the battery's own constants: the
-                # reals reach no answer there (4.10)
+                # reals reach no answer there (fail closed)
                 unwitnessed['reals'].append(key)
             if not (f64_read or reals_read):
                 skipped_cl.append(key)
@@ -5272,7 +5280,7 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
             else:
                 ws = fit_witness_multi(tl, tr, set(nvars), cl_env, rnames, fit_env)
             if ws is None:
-                # ELIGIBILITY IS DECIDED APART FROM THE SEARCH (3.2), PER MODE: a constant at
+                # ELIGIBILITY IS DECIDED APART FROM THE SEARCH, PER MODE: a constant at
                 # which the left side is finite on a set of positive measure, in the mode's
                 # values, is owed a witness there, and a search that found none refuses the rule
                 # in that mode with uncertainty -- never "owes nothing" (`tanh(x + log(C))` at
@@ -5340,12 +5348,12 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
 
     def isolated_f64(env):
         """Does float64's extension at `env` (the left side NaN, the right side a value) lie on a
-        lower-dimensional cell, a null set (ruling 15)? It does where, along some `?` slot, the
-        neighbouring doubles on both sides are no extension: `x/x -> 1` at 0, where
-        5e-324/5e-324 is 1. A neighbour where an operation overflowed or underflowed is no
-        float64 extension: there the true value stands (the range standard; `x^5/x^5` at
-        5e-324). Only a `?` slot guards a null set; a saturation plateau, a whole cell of
-        doubles, is no null set."""
+        lower-dimensional cell, a null set (measure in float64 is taken on the interval layer's real
+        cells)? It does where, along some `?` slot, the neighbouring doubles on both sides are no
+        extension: `x/x -> 1` at 0, where 5e-324/5e-324 is 1. A neighbour where an operation
+        overflowed or underflowed is no float64 extension: there the true value stands (the range
+        standard; `x^5/x^5` at 5e-324). Only a `?` slot guards a null set; a saturation plateau, a
+        whole cell of doubles, is no null set."""
         for n in q_names:
             x = float(env[n])
             if not math.isfinite(x):
@@ -5364,7 +5372,8 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
 
     # a zero's sign is guarded by a data slot or a left-side constant (`zero_sign_refusal`)
     zero_sign_guards = frozenset(q_names) | (frozenset() if has_cr else frozenset(lnames))
-    # ruling 48 reads a point only where a side can divide by an exact zero (`division_refuses`)
+    # the division reading reads a point only where a side can divide by an exact zero
+    # (`division_refuses`)
     divides = bool(DIVIDING_HEADS & (set(lhs) | set(rhs)))
 
     def isolated_by_a_refit(env, shown):
@@ -5484,16 +5493,16 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
     def deployed(tl_env, v, point, all_real, snapped, out, owed=False, isolated=False,
                  env_mp=None, fr=_UNASKED, at_doubles=True, enclosure_only=False, sampled=False):
         """The f64 lane at one point, on float64's own values: append `(kind, point)` to
-        `out['bad']` / `out['div']`; an extension on a lower-dimensional cell is clause (b)'s,
-        and is counted apart. The reals' reading `v` (and whether a snap read it) is asked at a
-        range event, where the true value is accepted (F5): where an operation of either
-        side overflowed or underflowed and float64's sides differ, a true value the reals
-        resolved decides; where their ladder resolved none, the true values read at F6's
-        resolution, or by F6's letter where one side alone left the range, decide
-        (`range_reading`), and a point none of them reads stays unread (`out['unread']`; an
-        `owed` point so left is recorded, `out['owed_unread']`). At a slot's `isolated` value
-        (`battery_for`) a value is read as anywhere, while an extension is the sort's null
-        set's and a zero's sign there is no event (a difference at an isolated point).
+        `out['bad']` / `out['div']`; an extension on a lower-dimensional cell is clause (b)'s, and
+        is counted apart. The reals' reading `v` (and whether a snap read it) is asked at a range
+        event, where the true value is accepted: where an operation of either side overflowed or
+        underflowed and float64's sides differ, a true value the reals resolved decides; where their
+        ladder resolved none, the true values read at the resolution of float64's agreement, or by
+        its letter where one side alone left the range, decide (`range_reading`), and a point none
+        of them reads stays unread (`out['unread']`; an `owed` point so left is recorded,
+        `out['owed_unread']`). At a slot's `isolated` value (`battery_for`) a value is read as
+        anywhere, while an extension is the sort's null set's and a zero's sign there is no event (a
+        difference at an isolated point).
 
         Strict's second reading at a point where float64's sides differ in range asks the reals
         whether they agree at the doubles float64 reads (`kind_holds`): `v` where the precision
@@ -5530,7 +5539,8 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                     0 < abs(float(tl_env[n])) <= TINY_REALS for n in names if n in tl_env):
                 # unread at float resolution (a residue no affordable reading pins, a value
                 # cancelled to an exact zero): the precision ladder reads it where it never read
-                # the point, never at a slot at or below `TINY_REALS` (FX-75)
+                # the point, never at a slot at or below `TINY_REALS`, where its decay test is
+                # unreliable
                 try:
                     v2, sn2 = _point_verdict(tl, tr, env_mp)
                 except Exception:  # noqa: BLE001  (a point it cannot read stays unread)
@@ -5551,26 +5561,27 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
             out['finite_f64'] = out['finite_f64'] or bool(np.isfinite(_dl))
             _dcl, _dcr = cls_np(_dl), cls_np(_dr)
             dv = compare_deployed_realised(_dcl, _dcr)
-            # A FULLY NUMERIC REWRITE IS BIT-EXACT (F8, 3.3): a ground rule's one point agrees
+            # A FULLY NUMERIC REWRITE IS BIT-EXACT: a ground rule's one point agrees
             # only where the two sides are the same double, a zero's sign included, and no range
             # standard applies there
             exact_point = ground and not has_cl
             if exact_point and dv == 'eq' and not _table.table_f64_same(float(_dl), float(_dr)):
                 dv = 'REAL-CHANGE'
             if dv == 'eq' and not exact_point and divides and division_refuses(tl, tr, tl_env):
-                # RULING 48: THE FLOAT64 PERMISSIVE INCLUDES READS A DIVISION BY AN EXACT ZERO AS
-                # NO VALUE (ruling 11). Float64's sides agree here through such a division, and so
-                # read the left side has a value the right side does not agree with:
-                # `exp(-inf/x0) -> 0^(1/x0)` at x0 = -1, +inf against 0^(-1), which float64 reads
-                # as +inf and permissive as no value. Permissive's inclusion of float64 refuses
-                # the rule (`division_refused`); strict's readings are untouched
+                # THE FLOAT64 PERMISSIVE INCLUDES READS A DIVISION BY AN EXACT ZERO AS NO VALUE, as
+                # a division by zero has none however it is written. Float64's sides agree here
+                # through such a division, and so read the left side has a value the right side does
+                # not agree with: `exp(-inf/x0) -> 0^(1/x0)` at x0 = -1, +inf against 0^(-1), which
+                # float64 reads as +inf and permissive as no value. Permissive's inclusion of
+                # float64 refuses the rule (`division_refused`); strict's readings are untouched
                 out['division'].append(point)
             if dv != 'eq' and not exact_point and any(
                     x == 0 and math.copysign(1.0, float(x)) < 0 for x in tl_env.values()):
                 # A DIFFERENCE THAT TURNS ON AN INPUT ZERO'S SIGN ALONE: with every -0 of the point
-                # read as +0 the two sides agree (F6). Float64's readings with the two zeros one
-                # value (F6 and (b), which permissive includes) agree here; strict reads the sign
-                # (ruling 29, `zero_sign_at`): `tanh(-log(x0)) -> tanh(log(1/x0))` is 1 against NaN
+                # read as +0 the two sides agree. Float64's readings with the two zeros one
+                # value (its agreement and strict's second reading, which permissive includes)
+                # agree here; strict reads the sign where it changes a value on a region
+                # (`zero_sign_at`): `tanh(-log(x0)) -> tanh(log(1/x0))` is 1 against NaN
                 # at the row x0 = -0 (1/-0 is -inf) and 1 against 1 at +0, refused in strict where a
                 # `!` slot can bind a -0 on a region, held in permissive
                 pos = {k: (F(0.0) if x == 0 else x) for k, x in tl_env.items()}
@@ -5614,8 +5625,8 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                 if pole:
                     # AN INFINITY'S SIGN AT AN ISOLATED POLE IS NOT PROMISED: the two sides differ
                     # there only by the sign of a zero an operation reads as a pole, and agree, as
-                    # two zeros of opposite sign do (F6 and the reading where the reals give a side
-                    # no value alike)
+                    # two zeros of opposite sign do (by float64's agreement and by the reading where
+                    # the reals give a side no value alike)
                     out['kinds'].add('POLE-SIGN')
                     out['read'] += 1
                     return
@@ -5630,7 +5641,7 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                     return
             if not exact_point and dv != 'eq' and answer_left_range(_dl, _dr, l_in[0], r_in[0]) \
                     and answer_misread(tr, _dr, tl_env):
-                # J-5 (owner, 2026-11-27): AN ANSWER'S OWN RANGE EVENT EXCUSES NOTHING. Where only
+                # AN ANSWER'S OWN RANGE EVENT EXCUSES NOTHING. Where only
                 # the answer over- or underflows (to +-inf, to 0, or to NaN) and its double then
                 # differs from its true value here, strict refuses: `exp(-0.1*x0)
                 # -> rootn(exp(x0), -10)` is +inf at x0 = -800 (the true value 5.5e34),
@@ -5651,8 +5662,9 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                 out['read'] += 1
                 return
             if not exact_point and not in_range[0] and dv != 'eq' and (v is None or snapped):
-                # the ladder left the true values unread: read them at F6's resolution, or by
-                # F6's letter where one side alone left the range (`range_reading`)
+                # the ladder left the true values unread: read them at the resolution of
+                # float64's agreement, or by its letter where one side alone left the range
+                # (`range_reading`)
                 try:
                     # a constant-free rule's point reads the same doubles in both lanes, so a
                     # reading at float resolution already taken there serves
@@ -5693,9 +5705,9 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                     out['zero_sign_answer'].append(point)
                 if held is None and not sampled:
                     # a probe point (`sampled`, `read_probe`) the reals leave unread counts
-                    # neither way (4.10): `log(exp(x0)*exp(-x0)) -> 0` at exp's rounding plateau
+                    # neither way: `log(exp(x0)*exp(-x0)) -> 0` at exp's rounding plateau
                     # edge x0 = -5.55e-17, where float64 gives -1.1e-16 and no affordable reading
-                    # places the left side's exact 0 (the decay test is off there, FX-75)
+                    # places the left side's exact 0 (the decay test is off at so small a slot)
                     out['kind_unread'].append(point)
                 elif held is False:
                     out['kind_bad'].append((dv, point))
@@ -5720,8 +5732,8 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                             out['pole_lost'].append(point)
             elif _dl == 0 and _dr == 0 and math.copysign(1.0, _dl) != math.copysign(1.0, _dr):
                 out['kinds'].add('ZERO-SIGN')
-                # F6 reads the two zeros as one; strict reads their signs where they differ on
-                # a region
+                # float64's agreement reads the two zeros as one; strict reads their signs where they
+                # differ on a region
                 event = None if (exact_point or isolated) else zero_sign_at(tl_env)
                 if event is not None and run_at(tl_env) is None:
                     out['zero_sign'].append((event, point))
@@ -5766,14 +5778,14 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
 
     def unread_at_float_resolution(acc, v, point, where, env, count, enclosure_only=False):
         """A point the reals' ladder left unread (`v` None, precision run out): permissive's
-        float-resolution reading needs no exact equality (P3), and a rigorous bound or the
-        precision the point demands may decide it (`_float_resolution`). A disagreement is
-        permissive's counterexample, and, where the reals give both sides a value there (or that
-        reads no answer), one of the reals that strict's second reading reads
+        float-resolution reading needs no exact equality, and a rigorous bound or the precision the
+        point demands may decide it (`_float_resolution`). A disagreement is permissive's
+        counterexample, and, where the reals give both sides a value there (or that reads no
+        answer), one of the reals that strict's second reading reads
         (`ceil(atan(atan(x))) -> ceil(erf(x))` at x = 100, 2 against 1, where no affordable rung
         reads erf(100) beside 1); an agreement, with `count`, a point permissive read. A ground
-        rule's one point owes its value (3.3): no extension there. Returns the reading at float
-        resolution (`_float_reading`, None where it read nothing; with `enclosure_only` the
+        rule's one point owes its value (no tolerance): no extension there. Returns the reading at
+        float resolution (`_float_reading`, None where it read nothing; with `enclosure_only` the
         enclosure's alone), or `_UNASKED` where the precision ladder read the point (`v`)."""
         if v is not None:
             return _UNASKED
@@ -5816,7 +5828,7 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
     owes_cache = {}
 
     def owes_at(key, builders):
-        """3.2, per mode (`_eligible`): is a witness owed at this constant tuple? Without
+        """Eligibility, per mode (`_eligible`): is a witness owed at this constant tuple? Without
         constants, always. Where nothing is owed, nothing is checked (a fitted constant never
         lands there: the f64 fit may still have found one at the constant's float,
         `log(|cos(c)|)` at fl(pi/2), but the exact pi/2 gives -inf)."""
@@ -5832,13 +5844,13 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
 
     vacuous, owed_keys = [], set()
     zero_sign_events, zero_sign_answer, pole_lost, answer_range = [], [], [], []
-    division = []           # ruling 48's refusals of the float64 permissive includes
+    division = []           # the division reading's refusals of the float64 permissive includes
     # the float-resolution reading's counterexamples where the reals give both sides a value
     float_kills = []
     ext_where = []
     f64_owed, f64_null_keys = set(), set()
     f64_read = [0, 0]           # f64's battery points read, and left unread at a range event
-    # THE OWED POINTS (4.10). The battery takes each slot's atoms because they are exceptional
+    # THE OWED POINTS. The battery takes each slot's atoms because they are exceptional
     # (`battery_for`: zero, the units, the infinities and the rest of each sort's exact values),
     # and a ground rule has its one point: at every constant tuple of the battery's own values
     # (the generic and the special constants) where the mode owes a witness, the mode owes a
@@ -5927,7 +5939,7 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                 acc['resolved'] += 1
             if ground and not has_cl and v == 'EXT':
                 # a GROUND rule has one point, its whole domain: an extension there is no
-                # null event, in permissive too (no tolerance, 3.3: a fully numeric
+                # null event, in permissive too (no tolerance: a fully numeric
                 # expression takes its table value)
                 acc['a'].append((v, point))
                 acc['perm'].append((v, point, (key, values)))
@@ -5973,14 +5985,14 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
           1e-4, they read at float resolution alone (`_float_reading`: the rigorous point
           enclosure, else the table at the precision the point demands, twice), as the
           permissive mint reads them (`battery::permissive_magnitudes_mint`). The precision
-          ladder's decay test is measured unreliable there for true identities (FX-75): it reads
+          ladder's decay test is measured unreliable there for true identities: it reads
           `acos(cos(sin(x0))) -> abs(sin(x0))` apart at 1e-200 (105 decades of decay from 452
           to 904 digits, against a bar of 226). `tanh(1e10*abs(x0)) -> ceil(tanh(abs(x0)))` is
           false on 0 < |x0| < 1.9e-9, tanh(1e-6) against 1 at 1e-16.
 
         float64's sides are compared at every rung on the lanes: where they agree there is
-        nothing more to read; where they disagree and no operation left the range, F6 fails
-        there, and strict's second reading asks the reals' agreement at the rung
+        nothing more to read; where they disagree and no operation left the range, float64's
+        agreement fails there, and strict's second reading asks the reals' agreement at the rung
         (`kind_holds`); where an operation overflowed or underflowed, the true value stands
         (`deployed`, `range_reading`), and a point nothing reads counts neither way."""
         for cfg, n in lanes + ([(None, None)] if len(names) >= 2 else []):
@@ -6025,7 +6037,7 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
     def mint_rows(acc, cr_f64):
         """THE MINT'S ROWS (`judge_rows`, the shipped artifacts' mine's), at the generic
         constants: the deployed sides at every row such a mine's mint reads, slot k reading column
-        k (a slot past the columns the grid's 1.7). Every row where float64's sides disagree (F6)
+        k (a slot past the columns the grid's 1.7). Every row where float64's sides disagree
         is read, each point once; a `$` slot's 0, its sort's isolated value, is read by the
         battery (`battery_for`).
 
@@ -6038,11 +6050,11 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
           abs(atanh(x0))` differs in float64 at 454 rows, nearly all by acos's rounding near 1,
           and is refuted at row 2611 (x0 = -0.9997006899413192, 1.88 against 4.40, in float64
           and in the reals), its 390th.
-        - Past the first, a point where float64's two values are zeros of opposite sign (F6's
-          one value) is read by float64's lane alone, which reads their signs.
+        - Past the first, a point where float64's two values are zeros of opposite sign (one
+          value to float64's agreement) is read by float64's lane alone, which reads their signs.
         - Past the first, a point where an operation of either side overflowed or underflowed is
           read by the enclosure alone (`_float_reading`'s first step), in both lanes: there the
-          true value stands (F5), the range standard's reading, which the judged points, the
+          true value stands, the range standard's reading, which the judged points, the
           magnitude ladder and the f64 bar's range probes read at full precision; at the rows the
           table's reading costs about 46 ms a point (measured on the strict length-4 file: 732 s
           for 15,760 points, against 129 s for the 115,516 in range) and found no counterexample
@@ -6077,7 +6089,8 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                 return
         dl, dr = sides
         in_range = ranges[0] & ranges[1]
-        # zeros of opposite sign are equal to numpy and one value to F6: strict reads their signs
+        # zeros of opposite sign are equal to numpy and one value to float64's agreement: strict
+        # reads their signs
         opposite = (dl == 0) & (dr == 0) & (np.signbit(dl) != np.signbit(dr))
         differ = keep & (~((dl == dr) | (np.isnan(dl) & np.isnan(dr))) | opposite)
         judged, seen = 0, set()
@@ -6112,7 +6125,8 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                 deployed(ed, v, point, True, snapped, acc, env_mp=env_mp, fr=fr)
                 continue
             if _table.table_f64_agree(float(dl[r]), float(dr[r])) == 'eq':
-                # zeros of opposite sign, F6's one value: float64's lane reads their signs
+                # zeros of opposite sign, one value to float64's agreement: float64's lane reads
+                # their signs
                 deployed(ed, None, point, True, False, acc, env_mp=env_mp)
                 continue
             enclosed = not in_range[r]
@@ -6248,7 +6262,8 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
             def env_dv(exact=exact):
                 return {**{m: +y for m, y in exact.items()},
                         **{k: bb() for k, bb in gbuilders.items()}, **fitted(grid_key)}
-            # never the precision ladder's decay test at a slot at or below `TINY_REALS` (FX-75)
+            # never the precision ladder's decay test at a slot at or below `TINY_REALS`, where
+            # it is unreliable
             v2, sn2 = (None, False) if any(0 < abs(float(y)) <= TINY_REALS
                                           for y in exact.values()) else \
                 _point_verdict(tl, tr, env_dv)
@@ -6342,9 +6357,9 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                                         **{k: bb() for k, bb in gbuilders.items()},
                                         **fitted(grid_key)}
                             # never the precision ladder's decay test at a slot at or below
-                            # `TINY_REALS` (FX-75): the doubles beside a divisor's zero at 0
-                            # are subnormal (`(cosh(x) - 1)/sinh(x) -> tanh(x/2)` read apart
-                            # at -1e-323 by it, -5e-324 in both readings)
+                            # `TINY_REALS`, where it is unreliable: the doubles beside a divisor's
+                            # zero at 0 are subnormal (`(cosh(x) - 1)/sinh(x) -> tanh(x/2)` read
+                            # apart at -1e-323 by it, -5e-324 in both readings)
                             v2, sn2 = (None, False) if any(0 < abs(float(y)) <= TINY_REALS
                                                           for y in exact.values()) else \
                                 _point_verdict(tl, tr, env_dv)
@@ -6357,10 +6372,11 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
 
     def read_probe(acc, vals, cr_f64, every):
         """One probe point `vals` (each slot bound to a double), at the generic constants: with
-        `every`, or where float64's two sides disagree there (F6, or zeros of opposite sign),
-        judged as a grid point, in the reals (by the precision ladder and, where it runs out, at
-        float resolution; at float resolution alone where a slot lies at or below `TINY_REALS` in
-        magnitude, FX-75) and in float64. A sampled point: unread, it counts neither way."""
+        `every`, or where float64's two sides disagree there (by float64's agreement, or zeros of
+        opposite sign), judged as a grid point, in the reals (by the precision ladder and, where it
+        runs out, at float resolution; at float resolution alone where a slot lies at or below
+        `TINY_REALS` in magnitude) and in float64. A sampled point: unread, it counts neither
+        way."""
         ed = {m: F(x) for m, x in vals.items()}
         ed.update({k: F(c) for k, c in zip(lnames, grid_key)})
         ed.update({k: F(w) for k, w in cr_f64.items()})
@@ -6598,7 +6614,7 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
                 # on, reads the extension at its points. The check cannot decide: refused.
                 undecided.append(('cells-vs-grid',) + tuple(key))
 
-    # CLAUSE (b) IN f64 (ruling 15): the same cells, each read in float64's values, where a
+    # CLAUSE (b) IN f64: the same cells, each read in float64's values, where a
     # saturation plateau is a cell like any other (`0*atanh(tanh(x))` has no value past 19.06):
     # at the generic constants and wherever float64 extended on a null set. Undecided refuses
     # f64, which owes (b).
@@ -6616,7 +6632,7 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
             else:
                 f64_width = max(f64_width, w)
 
-    # THE GUARD (the owner's ruling): the measure-zero allowance of clause (b) holds only where
+    # THE GUARD: the measure-zero allowance of clause (b) holds only where
     # a slot guards it. An extension that depends on a slot other than `?` -- it disappears
     # when that slot moves to a generic value -- is an extension on positive measure in the
     # instance where the slot is bound to a subexpression constant at that value, and refuses
@@ -6657,13 +6673,13 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
     read_pts = resolved_pts + float_read[0]
     perm_covered = read_pts > 0 and read_pts / max(1, attempted_pts) >= 0.25
 
-    # PERMISSIVE IS JUDGED AT THE SORT ITS MATCHER BINDS (the owner's ruling, 2026-10-31): every
+    # PERMISSIVE IS JUDGED AT THE SORT ITS MATCHER BINDS: every
     # permissive slot matches any subexpression, so a disagreement at a real-valued binding is
     # one on positive measure in the instance where the slot is bound to a subexpression constant
     # at that value (`ceil(abs(cos(_0))) -> 1` at `_0 = asin(ceil(x0))`, 0 against 1 on (0, 1]),
     # and no measure-zero allowance holds without a match-time guard, which permissive has none
-    # of. P3 excuses a disagreement only where the two real values round to doubles at most
-    # REALISED_ULP apart (F6): a pointwise reading, no measure, decided by a rigorous bound or
+    # of. Float resolution excuses a disagreement only where the two real values round to doubles
+    # at most REALISED_ULP apart: a pointwise reading, no measure, decided by a rigorous bound or
     # read at the precision the point demands (`_float_resolution`), never by readings that ran
     # out of precision.
     def float_close(env, trees=None):
@@ -6699,7 +6715,7 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
             perm_left.append(event)
             break
     # permissive's reading: a counterexample refuses it; a battery mostly unread at float
-    # resolution, an owed point left unread (4.10), or a constant owed a witness in the reals
+    # resolution, an owed point left unread, or a constant owed a witness in the reals
     # and none found, reaches no answer
     permissive = False if perm_left else (
         True if perm_covered and not unwitnessed['reals'] and not unread_owed['permissive']
@@ -6767,13 +6783,13 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
         if unwitnessed['f64'] and held is not False:
             held = None        # owed a witness at a constant, and none found: no answer
         if unread_owed['strict'] and held is not False:
-            held = None        # an owed point left unread: no answer (4.10)
+            held = None        # an owed point left unread: no answer (fail closed)
         return held
 
-    # (a) float64's two sides agree (F6) at every point read; (b)'s half in float64: they agree
-    # in kind, both finite, at every point where the reals give both sides a value, and as F6
-    # asks at every other (`kind_holds`). A fully numeric rule has no (b): its one point is
-    # bit-exact (3.3).
+    # (a) float64's two sides agree within 8 units in the last place at every point read; (b)'s half
+    # in float64: they agree in kind, both finite, at every point where the reals give both sides a
+    # value, and as float64's agreement asks at every other (`kind_holds`). A fully numeric rule has
+    # no (b): its one point is bit-exact (a ground rule has no tolerance).
     _f6 = f64_reading(dep_bad)
     if ground and not has_cl:
         _kinds = _f6
@@ -6783,15 +6799,16 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
             _kinds = None      # a disagreement where the reals reached no answer
 
     # nothing owed at any constant (the left side finite nowhere the judge read it): the rule
-    # holds vacuously (3.2), which is no coverage failure; evidence (4.1) refuses it
+    # holds vacuously (nothing is owed where the left side is not finite), which is no coverage
+    # failure; the evidence policy refuses it
     vacuous_rule = has_cl and bool(vacuous) and not owed_keys
     covered = resolved_pts > 0 and resolved_pts / max(1, attempted_pts) >= 0.25
 
     # THE REALS' READING STRICT'S SECOND READING ASKS FOR (`strict_reading`): do they hold the
     # rule at every point where they give both sides a value? Their counterexamples there, from
     # the precision ladder or the reading at float resolution, refute it. An extension, a loss or
-    # a cell of clause (b) leaves one side without a value, and float64 decides there by F6 and
-    # its own clause (b); each coincidence of `?` slots is judged as its own rule
+    # a cell of clause (b) leaves one side without a value, and float64 decides there by its
+    # agreement and its own clause (b); each coincidence of `?` slots is judged as its own rule
     # (`correlated_f64`). No answer where a constant owed a witness in the reals has none, or
     # where the battery was mostly left unread.
     valued_kills = [k for k, _ in a_kills + atom_kills if k in VALUED_DISAGREEMENTS]
@@ -6829,14 +6846,14 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
         # (`answer_keeps_poles`)
         base['pole_lost'] = pole_lost[:3]
     if answer_range:
-        # J-5, strict's alone: where only the answer left float64's range and its double is not
-        # its true value (`answer_left_range`, `answer_misread`)
+        # an answer's own range event, strict's alone: where only the answer left float64's range and
+        # its double is not its true value (`answer_left_range`, `answer_misread`)
         base['answer_range'] = answer_range[:3]
         base['answer_range_refused'] = True
     if division:
-        # ruling 48: where float64 agrees through a division by an exact zero that permissive
-        # reads as no value, and so read the left side has a value the right side does not
-        # agree with: permissive's inclusion of float64 refuses the rule (`division_refuses`)
+        # the division reading: where float64 agrees through a division by an exact zero that
+        # permissive reads as no value, and so read the left side has a value the right side does
+        # not agree with: permissive's inclusion of float64 refuses the rule (`division_refuses`)
         base['division'] = division[:3]
         base['division_refused'] = True
     if zero_sign_events:
@@ -6845,9 +6862,9 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
         base['zero_sign_refused'] = True
         base['zero_sign_kinds'] = sorted({event for event, _ in zero_sign_events})
     if dep_kinds:
-        # what float64's disagreements are (F8): ROUNDING (finite, one sign), SIGN (a zero against
+        # what float64's disagreements are: ROUNDING (finite, one sign), SIGN (a zero against
         # a nonzero, or opposite signs), a class change (EXT, SHRINK, INF-CHANGE), and ZERO-SIGN
-        # (the two zeros, which F6 reads as one, of opposite signs: F7)
+        # (the two zeros, which float64's agreement reads as one, of opposite signs)
         base['f64_kinds'] = sorted(dep_kinds)
 
     def verdict(name, **extra):
@@ -6893,7 +6910,7 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
     if correlated is not None:
         undecided.append(('coincidence', str(correlated['coincide'])))
     if undecided:
-        # clause (b) could not be decided: fail closed (4.10), counted
+        # clause (b) could not be decided: fail closed, counted
         return verdict('UNDECIDED-MEASURE', undecided=[list(k) for k in undecided[:3]])
     if dep_div:
         # contract certifies; deployed diverges: a genuine realisation split

@@ -104,8 +104,8 @@ def effective_tier(detail: dict) -> str:
     return detail.get('tier') or 'reject'
 
 
-#: The named policies of the specification's section 4 that :func:`licensed` applies: which
-#: true rules the project wants. Each is defined in one place and read from there.
+#: The named policies that :func:`licensed` applies: which true rules the project wants. Each is
+#: defined in one place and read from there.
 POLICIES = ('evidence', 'constant_count', 'ground_composite', 'cell_bound', 'ordering',
             'specials', 'duplication', 'engine_owned', 'well_formed', 'slow_operator')
 
@@ -197,7 +197,7 @@ def _held_with_evidence(lhs: list[str], rhs: list[str], detail: dict, tier: str)
     """Does permissive hold the rule in a reading that has evidence? Permissive includes f64, read
     with one zero as permissive reads float64 (`realised_one_zero`: a zero's sign is strict's
     alone), so a rule holds there where f64 so read holds it or by permissive's own criterion, and
-    its evidence is float64's or the reals' (4.1): the evidence of a reading the rule holds in. A
+    its evidence is float64's or the reals': the evidence of a reading the rule holds in. A
     rule f64 holds needs float64's evidence, one held by permissive's own criterion the reals'.
     `neg(acosh(erf(x0))) -> acosh(erf(x0))` holds in f64 read with one zero (strict refuses it
     for -0 against +0 past erf's saturation), and has float64's evidence there.

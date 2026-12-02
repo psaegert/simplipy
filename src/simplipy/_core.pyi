@@ -43,7 +43,8 @@ class Engine:
         rule_mode: str,
     ) -> list[str]: ...
     #: `ac_simplify_in_mode` with the rule steps it took: (answer, [(lhs instance, rhs
-    #: instance)]), each fire's rule instance as prefix tokens, in firing order (F8's steps).
+    #: instance)]), each fire's rule instance as prefix tokens, in firing order (the steps a whole
+    #: answer is held to, each as its rule).
     def ac_simplify_fires(
         self,
         tokens: list[str],
@@ -296,7 +297,7 @@ class Engine:
         # the interval node budget of the scan (the mine's; None: the process's)
         node_budget: int | None = ...,
     ) -> tuple[bool, str]: ...
-    #: The overlap gate's undecided reading (4.10): does the mint refuse ``source`` as a
+    #: The overlap gate's undecided reading (fail closed): does the mint refuse ``source`` as a
     #: variable-free source the interval layer cannot read (``worker::variable_free_reading``)?
     def mint_undecided(
         self,
@@ -408,25 +409,29 @@ def f64_bar(lhs: list[str], rhs: list[str], var_names: list[str],
 #: The f64 bar as the contract judge reads it: each variable probed over its slot sort's values
 #: (`sorts[i]` one of `?!$_`), and the probes that differ where an operation overflowed or
 #: underflowed returned for the judge: (agree, probes, first differing probe, range probes, kind
-#: probes). With `kinds`, a probe's two sides are read in kind (strict's (b)), else by F6; the kind
-#: probes are those where the reals' reading at float resolution read nothing, for the judge.
+#: probes). With `kinds`, a probe's two sides are read in kind (strict's second reading: true in the
+#: reals, float64's kinds kept), else by float64's agreement (within 8 units in the last place, the
+#: two zeros one value); the kind probes are those where the reals' reading at float resolution read
+#: nothing, for the judge.
 def f64_bar_sorted(lhs: list[str], rhs: list[str], var_names: list[str], sorts: str,
                    arity: dict[str, int], *, kinds: bool = False
                    ) -> tuple[bool, int, list[float] | None, list[list[float]],
                               list[list[float]]] | None: ...
-#: J-5's reading, strict's alone (`rust/battery.rs` `answer_range_bar`): the first of the f64 bar's
-#: probes (and with `ladder` the magnitude ladder's) where only the answer left float64's range, to
-#: +-inf, 0 or NaN, and its double is not its true value (the used variables' values), or None.
+#: An answer's own range event, which excuses nothing in strict (strict's reading alone,
+#: `rust/battery.rs` `answer_range_bar`): the first of the f64 bar's probes (and with `ladder` the
+#: magnitude ladder's) where only the answer left float64's range, to +-inf, 0 or NaN, and its
+#: double is not its true value (the used variables' values), or None.
 def answer_range_bar(lhs: list[str], rhs: list[str], var_names: list[str], sorts: str,
                      arity: dict[str, int], *, ladder: bool = ...) -> list[float] | None: ...
-#: Ruling 48's reading, permissive's inclusion of float64 (`rust/battery.rs` `division_bar`): the
-#: first of the f64 bar's probes (and with `ladder` the magnitude ladder's) where float64's sides
-#: agree, a side divides by an exact zero, and read with that division as no value the left side
-#: has a value the right side does not agree with (the used variables' values), or None.
+#: Permissive's inclusion of float64, which leaves out a rule whose float64 truth rests on a
+#: division by an exact zero (`rust/battery.rs` `division_bar`): the first of the f64 bar's probes
+#: (and with `ladder` the magnitude ladder's) where float64's sides agree, a side divides by an
+#: exact zero, and read with that division as no value the left side has a value the right side
+#: does not agree with (the used variables' values), or None.
 def division_bar(lhs: list[str], rhs: list[str], var_names: list[str], sorts: str,
                  arity: dict[str, int], *, ladder: bool = ...) -> list[float] | None: ...
-#: Ruling 48 at one point: does float64 read with a division by an exact zero as no value refuse
-#: the two sides (compiled over one name list) at `env`? None where a side has no f64 kernel.
+#: The same reading at one point: does float64 read with a division by an exact zero as no value
+#: refuse the two sides (compiled over one name list) at `env`? None where a side has no f64 kernel.
 def table_division_refuses(lhs: TableExpr, rhs: TableExpr, env: list[float]) -> bool | None: ...
 #: The zero-sign bar (`rust/battery.rs`): strict's reading of a zero's sign at the deployed bar's
 #: probes, each variable over its slot sort's values: (holds, probes, first refusing probe, its
@@ -469,13 +474,13 @@ def collapse_spans(lhs: list[str], rhs: list[str], var_names: list[str],
 #: The engine's nonconstant-entire certificate: are the level sets of `tokens` null, in
 #: float64's reading (`f64`) or the reals'?
 def nonconstant_entire(tokens: list[str], arity: dict[str, int], f64: bool = ...) -> bool: ...
-#: Permissive's own simplifications (spec 4.9), as the core names them.
+#: Permissive's own simplifications, as the core names them.
 def permissive_simplifications() -> list[str]: ...
-#: The schemas of permissive's named steps: [(name, [(lhs, rhs)])], every entry in the
-#: specification's order, an entry that is a reading with none.
+#: The schemas of permissive's named steps: [(name, [(lhs, rhs)])], every entry in
+#: `permissive_simplifications`'s order, an entry that is a reading with none.
 def permissive_schemas() -> list[tuple[str, list[tuple[list[str], list[str]]]]]: ...
 def laws() -> list[tuple[str, str]]: ...
-#: Evidence (policy 4.1): is `tokens` finite on a positive-measure set of its variables and
+#: The evidence policy: is `tokens` finite on a positive-measure set of its variables and
 #: constants, in float64's values (`f64`) or the table's real ones? None when undecided.
 def table_evidence(tokens: list[str], arity: dict[str, int], f64: bool) -> bool | None: ...
 #: Evidence in a rule mode (`'default'` or `'permissive'`): float64's for f64; float64's or the
@@ -493,8 +498,9 @@ def table_float_resolution(lhs: list[str], rhs: list[str], names: list[str],
 #: reals) in float64's values (`f64`) or the reals': (has_fin, pinf, ninf, nan, lo, hi).
 def table_value_set(tokens: list[str], arity: dict[str, int],
                     f64: bool) -> tuple[bool, bool, bool, bool, float, float] | None: ...
-#: Eligibility (spec 3.2): does `tokens`, its constants bound to `params`, owe a witness there,
-#: being finite on a positive-measure set of its variables? The one evidence function decides it
+#: Eligibility (a constant owes a value only where its expression is finite): does `tokens`, its
+#: constants bound to `params`, owe a witness there, being finite on a positive-measure set of its
+#: variables? The one evidence function decides it
 #: at the tuple; where it cannot, a witness is owed.
 def table_owes_at(tokens: list[str], params: list[float], arity: dict[str, int],
                   f64: bool = ...) -> bool: ...
