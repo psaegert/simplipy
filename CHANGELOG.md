@@ -2103,7 +2103,8 @@ model predictions.
   `0.001` and, in `strict`, `12345678901234567890` keep their digits (`permissive` writes the
   shorter double, `12345678901234570000`). The measure prices such a number at most
   like the float it reads as (above).
-- **strict mode holds a number only where float64 can.** In `mode='strict'` (and `permissive`) a
+- **strict mode holds a number only where float64 can.** In `mode='strict'` (and `permissive`, a
+  folded ground power aside: see "Known limit: large ground powers" under `strict` users) a
   number's numerator and denominator must both be at most 2^1022, so the number and its reciprocal
   are normal float64 values; any other literal stays as written (`1e308`, `1e400`, the subnormal
   `5e-324`), as before, while a fully numeric part that overflows is float64's infinity where
