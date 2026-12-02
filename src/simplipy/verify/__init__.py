@@ -52,8 +52,9 @@ def _load(rules: list | str) -> list:
 
 def verify_rule(lhs: list[str], rhs: list[str], deployed_check: bool = True) -> dict:
     """Judge a single ``lhs -> rhs`` rule at its symbolic trigger points, each mode on its own
-    values: ``f64`` on float64's, where its two sides agree (F6, the true value accepted at a
-    range event) or the rule is true in the reals and they agree in kind at every point
+    values: ``f64`` on float64's, where its two sides agree (both undefined, the same infinity,
+    or finite within 8 units in the last place, the true value accepted at a range event) or
+    the rule is true in the reals and they agree in kind at every point
     (``_contract.strict_reading``); ``permissive`` on the reals' values at float resolution, and
     wherever ``f64`` holds. Variables are read whatever they are called.
 

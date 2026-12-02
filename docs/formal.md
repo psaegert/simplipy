@@ -602,6 +602,12 @@ Every drop is counted by reason (`ac_rules_drop_census`). On the 0.14.0 mine `ac
 No row is dropped by G1, G3, G5 or G6 (G5 measured on the current build: 0 in both files),
 and the registry refuses none.
 
+**Float64 agreement.** Two float64 values *agree* when both are undefined (NaN), both are
+the same infinity, or both are finite and at most 8 units in the last place apart (the two
+zeros count as one value here), and, at a range event (an operation that overflows or
+underflows), when one of them is the true value. The 8 units are a chosen tolerance, not a
+theorem.
+
 **How a rule is mined, per mode.** Each mode $m$'s file is mined in $m$. For a source $s$
 (the canonical projection of its class in $m$'s reading) the mark is $m$'s own answer
 $\mathrm{simplify}_m(s)$ under the rules of the shorter lengths, and a candidate $t$ is
@@ -609,7 +615,7 @@ $\mathrm{simplify}_m(s)$ under the rules of the shorter lengths, and a candidate
 determined source, no special constant absorbed, $\mathrm{nf}_m(t) <_o$ the mark in $m$'s
 serve ordering, no instance of an engine-owned law — G8's predicate — and no defined
 extended-real value changed at a pole), the numeric agreement on the mine's matrix (in `strict`
-one row agreement, `battery::strict_row_agrees`, at every row it reads: F6, or both finite
+one row agreement, `battery::strict_row_agrees`, at every row it reads: float64 agreement, or both finite
 within the mine's tolerances where the reals give both sides a value, the true value at a row
 where an operation overflowed; at the special points and the Dirac witnesses strict's two
 readings, the judge deciding what lies between; and strict's reading of a zero's sign at the
@@ -625,7 +631,7 @@ candidate per class, written as that reading.
 
 **A zero's sign in `strict`** [BY CONSTRUCTION — one definition, `battery::zero_sign_event`].
 At a point where no operation of either side overflows or underflows, float64 gives a rule an
-*event* where its two sides are zeros of opposite sign, or finite values that differ (F6) where
+*event* where its two sides are zeros of opposite sign, or finite values that fail float64 agreement where
 exactly one side's value *turns on a zero's sign*: it changes when every $-0$ that a divisor,
 `inv`, `pow`, `rootn` or `atan2` receives is read as $+0$, the reals' one zero. An event is
 *isolated* where, along some data variable or left-side constant, the neighbouring doubles on
@@ -655,12 +661,12 @@ of tier `strict`.
 
 **A pole's sign in `strict`** [BY CONSTRUCTION — one definition, `battery::pole_sign_event`]. At a
 point where no operation of either side overflows or underflows, float64's two sides differ only
-by a *pole's sign* where they differ (F6) and agree once the zeros one side's operations read as
+by a *pole's sign* where they fail float64 agreement and agree once the zeros one side's operations read as
 poles (a divisor, `inv`'s operand, the base of `pow` or `rootn` at a negative exponent) are read
 with the other sign: `-1/(x - 3)` and `1/(3 - x)` are $-\infty$ and $+\infty$ at $x = 3$. Where
 the pole is isolated -- along some data variable or left-side constant, at the neighbouring
 doubles on both sides no operation reads a zero as a pole, or one overflows or underflows -- the
-two sides agree there, in F6 and wherever the reals give a side no value alike: `strict` does not
+two sides agree there, in float64 agreement and wherever the reals give a side no value alike: `strict` does not
 promise the sign of an infinity at an isolated pole. On a region it is a zero's sign on a region
 and stays refused (`1/(0 \cdot x) \to -\infty/x`), as does a pole whose zero holds on a region
 though the infinities part at isolated points only ($\lceil x_0\rceil^{x_1}\lceil x_0\rceil^{x_1}
@@ -680,9 +686,9 @@ open) or agrees with $L$; the limit is finite, and $R$ agrees with $L$ or with t
 where $L$ is an infinity; there is none (a two-signed pole, sides that differ), and $R$ may take
 any value. At the run's other doubles, where the reals give $L$ a value: float64 gives $L$ NaN, and
 $R$ may take any value; otherwise $R$ agrees with $L$ (an infinity's sign open) or with the reals'
-value of $L$ there, or is NaN where $L$ is an infinity beside a finite limit. Agreement is F6
+value of $L$ there, or is NaN where $L$ is an infinity beside a finite limit. Agreement is float64 agreement
 without its range clause; a point whose case the judge cannot certify fails closed ($R$ agrees with
-$L$); float64's agreement alone, clause (a), keeps this latitude at the exact double only. The
+$L$); float64 agreement alone keeps this latitude at the exact double only. The
 judge reads the limit at offsets of $10^{-8}$ to $10^{-40}$ times a scale (the run's width, or the
 double's magnitude times $10^{-12}$), at 120 digits, the last three deciding: growing $10^4$-fold
 at each step with one sign, an infinity; settling, each step at least ten times smaller than

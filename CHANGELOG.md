@@ -2592,7 +2592,8 @@ model predictions.
   leaves float64's range and no rung of
   the precision ladder reads the true values, float64's lane reads them at float resolution, and
   where one side alone left the range, that side's true value against the other side's double
-  (F6: "at a range event, when one is the true value"); the f64 bar's range probes read the same.
+  (at a range event, float64 agreement accepts the true value); the f64 bar's range probes read
+  the same.
   Refused now in both modes, each false in the reals: `min(10, log(x0)) -> log(x0)` (10 against
   11.5 at 1e5; false past e^10 = 22,026), `min(x0, exp(10)) -> x0`, `max(-10, asinh(x0)) ->
   asinh(x0)`, `mod(acosh(x0), 10) -> acosh(x0)`, `min(-8, asinh(x0)) -> min(-8, exp(x0))` (-9.9
@@ -2901,8 +2902,9 @@ model predictions.
   own answer: `OK` where the mode holds the rewrite, `VIOLATION` where it refuses it, `UNSCORED`
   where it reaches no answer. The reals' verdict is no mode's label: `(x - x)/(x - x) -> 1`,
   whose measure is undecided in the reals, is a `VIOLATION` in strict (0/0 against 1 at every
-  double), where it was `UNSCORED`. Holding an engine's answer to F8, a rewrite strict refuses
-  whose exactness in the reals the judge cannot decide stays `UNSCORED`.
+  double), where it was `UNSCORED`. Holding an engine's answer to strict's promise for a whole
+  answer (every rule it applies true in float64, its own algebra exact in the reals), a rewrite
+  strict refuses whose exactness in the reals the judge cannot decide stays `UNSCORED`.
 - **The differential test runs the specification's workload.** `tests/test_differential_workload.py`
   holds every step to the judge on generated inputs, in strict and permissive: every (source,
   candidate) pair the length-4 scan considers for 500 sources, with the verdict that decided it;
@@ -3083,11 +3085,12 @@ model predictions.
   `verify-mine` does, and the permissive mint certifies through `strict` with the two zeros one
   value.
 - **`strict` reads an infinity's sign at an isolated pole as a zero's.** At a point where float64's
-  two sides differ (F6) and agree once the zeros one side's operations read as poles (a divisor,
-  `inv`'s operand, the base of `pow` or `rootn` at a negative exponent) are read with the other
-  sign, they agree where the pole is isolated (along a data variable or a fitted constant, no
-  operation reads a zero as a pole at the neighbouring doubles), in F6 and where the reals give a
-  side no value alike; on a region they stay apart. The definition is the
+  two sides do not agree (both undefined, the same infinity, or finite within 8 units in the last
+  place, the two zeros one value) and agree once the zeros one side's operations read as poles (a
+  divisor, `inv`'s operand, the base of `pow` or `rootn` at a negative exponent) are read with the
+  other sign, they agree where the pole is isolated (along a data variable or a fitted constant,
+  no operation reads a zero as a pole at the neighbouring doubles), in float64's agreement and
+  where the reals give a side no value alike; on a region they stay apart. The definition is the
   core's (`battery::pole_sign_event`, `table::Expr::pole_flipped_f64`); the judge's f64 lane reads
   it at every point where the sides differ (`_core.table_pole_sign`; a verdict reports
   `POLE-SIGN` among `f64_kinds`), and the deployed bar at its probes, along a data variable or a

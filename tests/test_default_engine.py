@@ -243,9 +243,40 @@ class TestThePinnedRevisionIsWhatLoads:
         message = str(refusal.value)
         for named in (PIN, FILES_PINNED, FILES_LATER, simplipy.DEFAULT_ENGINE):
             assert named in message, f'the refusal names {named}'
+        # A copy the current manifest records: all three ways on are named.
+        for remedy in (f"SimpliPyEngine.load(engine='{simplipy.DEFAULT_ENGINE}')",
+                       'another local_dir with install=True',
+                       f"simplipy.uninstall('{simplipy.DEFAULT_ENGINE}')"):
+            assert remedy in message, f'the refusal names the remedy {remedy}'
         assert loaded == {}, 'nothing is loaded'
         installed = tmp_path / 'cache' / hub.directory / 'config.yaml'
         assert installed.read_text() == hub.contents[FILES_LATER]['config.yaml'], 'nor replaced'
+        assert not [c for c in hub.calls if c['filename'] != 'manifest.json'], 'no file is downloaded'
+
+    def test_a_modified_installed_copy_is_not_served(self, tmp_path, monkeypatch, loaded):
+        # The release's copy with one byte of a rule file changed: no manifest in the cache records
+        # it, so a load by name refuses it too, and only removing it or installing elsewhere helps.
+        hub = FakeHub(tmp_path)
+        hub.cache_manifest(PIN)
+        hub.cache_manifest('main')
+        hub.stage(tmp_path / 'cache', FILES_PINNED)
+        rules = tmp_path / 'cache' / hub.directory / 'rules.json'
+        rules.write_text('[[' + rules.read_text()[2:])
+        modified = rules.read_text()
+        monkeypatch.setattr(huggingface_hub, 'hf_hub_download', hub)
+        monkeypatch.setattr('simplipy.engine.DEFAULT_ENGINE_REVISION', PIN)
+        with pytest.raises(RuntimeError) as refusal:
+            SimpliPyEngine.load(install=True, local_dir=tmp_path / 'cache')
+        message = str(refusal.value)
+        for named in (PIN, FILES_PINNED, simplipy.DEFAULT_ENGINE, 'rules.json',
+                      'one no manifest copy in the local cache records'):
+            assert named in message, f'the refusal names {named}'
+        for remedy in ('another local_dir with install=True',
+                       f"simplipy.uninstall('{simplipy.DEFAULT_ENGINE}')"):
+            assert remedy in message, f'the refusal names the remedy {remedy}'
+        assert 'SimpliPyEngine.load(engine=' not in message, 'a load by name would refuse it too'
+        assert loaded == {}, 'nothing is loaded'
+        assert rules.read_text() == modified, 'nor replaced'
         assert not [c for c in hub.calls if c['filename'] != 'manifest.json'], 'no file is downloaded'
 
     def test_an_installed_matching_default_loads_offline(self, tmp_path, monkeypatch, loaded):

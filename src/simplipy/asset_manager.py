@@ -239,28 +239,36 @@ def _refuse_another_copy(asset: str, revision: str, local_dir: Path, asset_info:
     other copy is typically one a newer manifest published under the same name, installed by
     another version or by an install that read the current manifest. It is not served in place
     of the recorded one, and it is not replaced either: replacing it would take it from whatever
-    installed it, which would replace it back."""
+    installed it, which would replace it back.
+
+    The remedies named fit the copy. One the cached current manifest records can be used by
+    name, or set aside for the recorded one. One no cached manifest records (a corrupted or
+    modified copy) fails every resolution's digest check, by name too, so only removing it or
+    installing elsewhere is named."""
     mismatches = _digest_mismatches(local_dir, asset_info)
     if not mismatches:
         return
     current = _cached_manifest(repo_id=repo_id, manifest_filename=manifest_filename).get(asset)
+    install_recorded = (f"pass another local_dir with install=True, or remove the installed copy "
+                        f"(simplipy.uninstall('{asset}')) and resolve again with install=True")
     if (current and current.get('sha256') and current.get('directory') == asset_info.get('directory')
             and _asset_files_present(local_dir, current) and not _digest_mismatches(local_dir, current)):
         installed = (f"the one the last manifest fetched records (files at revision "
                      f"{current.get('revision')})")
+        remedies = (f"To use the installed copy, resolve the asset by name alone "
+                    f"(SimpliPyEngine.load(engine='{asset}')), which reads the current manifest. "
+                    f"To install the recorded one, {install_recorded}.")
     else:
-        installed = "one no manifest copy in the local cache records"
+        installed = ("one no manifest copy in the local cache records (a corrupted or modified "
+                     "copy, which a load by name refuses too)")
+        remedies = f"To install the recorded one, {install_recorded}."
     files = '; '.join(f"{path.name}: sha256 {actual} installed, {expected} recorded"
                       for path, expected, actual in mismatches)
     raise RuntimeError(
         f"the installed copy of '{asset}' in {_asset_root(local_dir, asset_info)} is not the one "
         f"the asset manifest at revision {revision} records (files at revision "
         f"{asset_info.get('revision')}): {files}. The installed copy is {installed}; it is "
-        f"neither served in place of the recorded one nor replaced. To use the installed copy, "
-        f"resolve the asset by name alone (SimpliPyEngine.load(engine='{asset}')), which reads "
-        f"the current manifest. To install the recorded one, pass another local_dir with "
-        f"install=True, or remove the installed copy (simplipy.uninstall('{asset}')) and "
-        f"resolve again with install=True.")
+        f"neither served in place of the recorded one nor replaced. {remedies}")
 
 
 def get_path(asset: str, install: bool = False, local_dir: Path | str | None = None, repo_id: str | None = None, manifest_filename: str | None = None, *, manifest_revision: str | None = None) -> str:
