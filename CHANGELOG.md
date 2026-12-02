@@ -2327,8 +2327,7 @@ model predictions.
   a part of its box is readable: `harmonic(x)` is refused over a box holding its poles and read
   past -1, and `harmonic(c)` collapses to a fitted constant there, as the judge licenses. Where the matrix holds fewer rows than the floor inside that set, the
   missing rows are drawn from the certified cells, by a stream the seed fixes, and judged with
-  the rest. `abs(atanh(acos(x))) -> atanh(acos(x))`, finite for x in (cos 1, 1] (15 rows of
-  512), is mined now.
+  the rest. `abs(atanh(acos(x))) -> atanh(acos(x))`, finite for x in (cos 1, 1], is mined now.
 - **A high-precision refutation needs a resolved row.** `permissive` re-judges a strict near
   miss row by row as the contract judge reads a point: at 50 digits, then at a precision scaled
   to the row's operands, then at 250 digits or more, a row a rung cannot resolve read again a
