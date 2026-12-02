@@ -3648,8 +3648,7 @@ class RuleMiner:
             promotion) runs on a COPY of the mine and writes that cell's artifact plus a
             sidecar recording its ladder origin, then the raw un-pruned state is restored and
             the climb continues. This makes one ``(7, 4)`` run produce ``(5, 4)``, ``(6, 4)``
-            and ``(7, 4)`` for the price of the tallest -- worth roughly two exhaustions of
-            lengths <= 5 (days of wall-clock). A snapshot at or above
+            and ``(7, 4)`` for the price of the tallest. A snapshot at or above
             ``max_source_pattern_length`` is refused: that cell is the run's own output.
         judge : callable or None, optional
             The judge of the per-length loop: ``judge(pairs) -> tiers``, the effective

@@ -270,36 +270,36 @@ them. `effort=simplipy.UNBOUNDED` removes the bound.
 
 The work is counted in one meter: every member the constructors are handed, every node the walk
 visits, every rule it tries, every node the price walk visits, every interval cell a certificate
-reads, every zero-set question, every ground reading, each with a weight that makes a unit about a
-nanosecond of the reference machine. The search may spend its ALLOWANCE,
+reads, every zero-set question, every ground reading, each with a weight for its cost. The search
+may spend its ALLOWANCE,
 `A(n) = 10,000,000 + 150,000 n` units for an input of `n` nodes, and the whole call `1.5 A(n)`, in
 both modes. The meter is a count, never a clock, so the bound and every answer are the same on
 every machine, and whatever any cache holds. Where a limit binds, the search returns the cheapest
 state it accepted, a certificate asked past it refuses (fails closed), the walk takes no further
 step past the call's ceiling, and the call reports the `'allowance'` cap (`return_status=True`); a
-second call can continue it. On the reference machine no default call of the time ECDF's prefix
-corpora takes more than 38 ms; the allowance binds on 11 of the census's rows (above) in `strict`
-and 74 in `permissive`, and 8 and 40 of those answers come out longer. `effort=simplipy.UNBOUNDED`
+second call can continue it. On srbf's 6,531 ground truths and 125,127 model predictions the
+allowance binds on 30 rows in `strict` and 380 in `permissive`, and 7 and 190 answers come out
+longer than the unbounded search makes them. `effort=simplipy.UNBOUNDED`
 (`math.inf`, so `float('inf')` is the same) searches without it, until a round finds nothing
 however long that takes. `simplify(expr, effort=64)` caps the search at 64
 candidate descents, and `effort=0` never enters the phase — byte-identical to the chain alone.
 Pass `effort=0` on throughput-critical paths.
 
 A cap counts every candidate tried, refused ones included, over the whole expression, so
-the cap a search needs grows with the expression: one of srbf's model predictions needs 5
-candidates to reach its uncapped answer, a sum of two copies of it 10 and of six 30, so no fixed
-cap is enough. Capped at 4, the old default, 1,632 of srbf's 125,127 model predictions change on
-a second call in `strict`, every one to a cheaper form, because the first call stopped
-between two improvements. Uncapped, none does in `strict`, on any of the three sets. On
-the predictions no answer is costlier than at cap 4 and 1,633 are cheaper. The search is one
+the cap a search needs grows with the expression: a sum of copies of an expression needs more
+candidates than the expression alone, so no fixed cap is enough. Capped at 4, the 0.14.7
+default, 730 of srbf's 125,127 model predictions change on a second call in `strict`, because
+the first call stopped between two improvements. At the default, none does wherever the
+allowance does not bind, on any of the three sets. On the predictions 1,486 answers are cheaper
+than at cap 4 in `strict`, and 6 are costlier, each one the allowance cut short. The search is one
 walk: it rebuilds each candidate of the current answer into the whole expression it makes,
 tries them cheapest first, steps to the first whose descent ends cheaper than the current
 answer, and stops when a whole round finds nothing; `effort=k` is the first `k` descents of that
 walk. A round tries a sum's pairs of terms only once every other move found nothing: their count
 grows with the square of the terms, and a factor every term shares goes first
-(`x0*x1 + ... + x0*x64` factors `x0` out in 13 ms, where reading its 2,016 pairs took a second;
-past 64 terms the pairs are not read, and a longer sum still factors what all its terms share). On srbf's predictions it spends 15% more matcher steps and constructor calls than
-`effort=4` in `strict`. The library's own checks search unbounded (`effort=UNBOUNDED`): the
+(`x0*x1 + ... + x0*x64` factors `x0` out before any of its 2,016 pairs is read; past 64 terms
+the pairs are not read, and a longer sum still factors what all its terms share). The library's
+own checks search unbounded (`effort=UNBOUNDED`): the
 mine's gates (the preempted gate, the overlap gate, the marks), the promotion refund, the
 verification monitor and the dominance check. The user-facing helpers (normalization, masking)
 follow the default, as `simplify` does.

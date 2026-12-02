@@ -133,11 +133,12 @@ finds nothing or that work is spent, and where a step needs a proof the call has
 then, that part of the expression stays as written. Answers stay true; a few come out longer than
 an unbounded search makes them. `effort=simplipy.UNBOUNDED` (`math.inf`) removes the bound.
 
-The call counts all of its work in one meter, a unit being about a nanosecond of the reference
-machine: its search may spend `10,000,000 + 150,000 n` units for an input of `n` nodes, and the
+The call counts all of its work in one meter, each kind of work weighted by its cost: its search
+may spend `10,000,000 + 150,000 n` units for an input of `n` nodes, and the
 whole call one and a half times that. The meter is counted, not timed, so it binds the same way on
-every machine and whatever any cache holds. On srbf's census (31,993 expressions) it binds on 11
-in `strict` and 74 in `permissive`, and 8 and 40 of those answers come out longer; where it binds, the call
+every machine and whatever any cache holds. On srbf's 6,531 ground truths and 125,127 model
+predictions it binds on 30 rows in `strict` and 380 in `permissive`, and 7 and 190 answers come out
+longer than the unbounded search makes them; where it binds, the call
 reports `'allowance'` in `SimplifyStatus.caps` and a second call can continue. Pass `effort=4` for
 the old cap, or `effort=0` on throughput-critical paths.
 

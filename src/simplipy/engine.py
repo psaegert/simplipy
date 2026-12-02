@@ -95,7 +95,7 @@ DEFAULT_ENGINE_REVISION: str | None = '358867dc2d9db9fa93f2eef0af8c44c0b5b7df4b'
 #: ``None``: the default call, whose work is counted in one deterministic meter (``docs/formal.md``,
 #: the call's work): its search runs until a round finds nothing or its work reaches the ALLOWANCE
 #: its input's size sets, ``A(n) = 10,000,000 + 150,000 n`` units for an input of ``n`` nodes as
-#: read (a unit is about a nanosecond of the reference machine), and the whole call stays under
+#: read (each kind of work weighted by its cost), and the whole call stays under
 #: ``1.5 A(n)``. Where a limit binds, the call returns the cheapest state it reached soundly and
 #: reports the ``'allowance'`` cap, and a second call can continue it. :data:`UNBOUNDED` searches
 #: without it.
@@ -790,8 +790,8 @@ class SimpliPyEngine(_Evaluation):
             unbounded search makes them, and ``UNBOUNDED`` removes the bound. The work is
             counted in one meter (``docs/formal.md``, the call's work: every member the
             constructors are handed, every node the walk visits, every rule it tries, every
-            interval cell a certificate reads, every ground reading, ...; a unit is about a
-            nanosecond of the reference machine, but the meter is a count, never a clock, so
+            interval cell a certificate reads, every ground reading, ..., each weighted by its
+            cost; the meter is a count, never a clock, so
             the bound and every answer are the same on every machine and whatever any cache
             holds). Its search runs until a round finds nothing or its work reaches the
             ALLOWANCE the input's size sets, ``A(n) = 10,000,000 + 150,000 n`` units for an

@@ -221,8 +221,8 @@ The published `acj-4-llm_0.15` artifact, the default rule set of 0.15, is this m
 its shipped scale: complete sources and targets through length 4 over the 36-operator
 vocabulary, plus the LLM and manual proposal lane, certified by the same gates as the mined
 rules. It holds 3,963 rules in its strict file (`rules.json`) and 4,616 in its permissive file
-(`rules_permissive.json`), from one run of its mine kit at commit `cfc646e`, 33.1 hours on
-solomon, the host its sidecars record, and `verify-mine` passes both files on that host (glibc
+(`rules_permissive.json`), from one run of its mine kit at commit `cfc646e` on solomon, the
+host its sidecars record, and `verify-mine` passes both files on that host (glibc
 2.39; on a host whose libm differs it can refuse a rule, below). `acj-5-4-llm_0.15`,
 the same mine with sources through length 5, is coming soon.
 The 0.14 artifact `acj-5-4-llm`, as mined by simplipy 0.14.0, held 138,651 rules in its f64 file
@@ -317,8 +317,8 @@ offer_final_rules: true
 With these leaves and acj-4's 23-operator set (17 unary and 6 binary operators) the
 complete universes through length 4 hold 413,772 sources
 (29 / 493 / 13,427 / 399,823 at lengths 1–4), the enumeration is cross-checked
-against the counting recurrence, and the length-4 tier dominates: a full mine of
-this cell took about 25 minutes on a 16-core desktop host under 0.14. The 0.15 vocabulary
+against the counting recurrence, and the length-4 tier dominates the cost of a full mine of
+this cell. The 0.15 vocabulary
 has more operators, so its universes, and its mines, are larger. Cost climbs
 steeply with either cap. Length 5 — the source tier of `acj-5-4-llm` — adds
 roughly 13 million sources, and the target cap sizes the candidate library every
@@ -426,8 +426,8 @@ by contrast, can name such identities directly. SimpliPy therefore supports a co
 **an LLM proposes candidate source expressions; the engine certifies them with the
 exact same gates as mined rules.** Proposals only ever add source expressions, so a
 certified proposal is precisely as sound as a mined rule. The LLM's correctness is
-never trusted, only its taste in candidates. Wrong proposals cost about a CPU-second
-each and are rejected.
+never trusted, only its taste in candidates. Wrong proposals cost their certification and
+are rejected.
 
 ### The reproduction path: `proposals:` in the find-rules config
 
@@ -556,8 +556,8 @@ mine's enumerated horizon.
    Save the proposals as a JSON file (either schema above).
 2. **Mine + certify** with the configuration above, including its `proposals:` key —
    one command (`simplipy find-rules ...`) runs the mine and then certifies every
-   proposal against the freshly mined state (roughly 1–2 seconds per proposal).
-   The published 4→4 mine over 0.15's 36 operators ran 33.1 hours on a 16-core host; the provenance
+   proposal against the freshly mined state. Each sidecar records the wall time of each
+   length of the published 4→4 mine over 0.15's 36 operators; the provenance
    sidecar records everything needed to reproduce the run from its seed,
    including the proposal file's sha256 and per-outcome counts.
 3. **Post-process** (optional): `prune-covered-rules` / `resolve-rules`, below.

@@ -1966,17 +1966,15 @@ model predictions.
   which the call reports), so wherever the allowance does not bind a second call has nothing left
   to continue. A cap counts
   every candidate tried over the whole expression, refused ones included, so the cap a search
-  needs grows with the expression (one srbf prediction needs 5 candidates, a sum of 2 copies of it
-  10 and of 6 copies 30). Capped at 4, 730 of srbf's 125,127 model predictions change on a
+  needs grows with the expression. Capped at 4, 730 of srbf's 125,127 model predictions change on a
   second call in `strict`. At the default, none does wherever the allowance does not bind (with
   the canonical forms that read back as themselves, above). On the predictions 1,486 answers
   are cheaper than at cap 4 in `strict`, and 6 are costlier, each one the allowance cut short.
   The search is one walk: it tries the current
   answer's candidates cheapest whole expression first, steps to the first that ends cheaper, and
   stops when a whole round finds nothing. Each candidate's whole state is rebuilt through the
-  canonical constructors and is not re-canonicalized in full before its descent. On srbf's
-  predictions the uncapped search spends 15% more matcher steps and constructor calls than
-  `effort=4` in `strict`. Normalization and masking pass no `effort` and follow the default;
+  canonical constructors and is not re-canonicalized in full before its descent. Normalization
+  and masking pass no `effort` and follow the default;
   mining and the verification monitor pass `effort=UNBOUNDED`. `effort=k` caps the search at `k`
   candidates (a cap beyond 2^63 - 1 is none), the first `k` of that one walk; `effort=0` never
   enters the search. Code that compares `DEFAULT_EFFORT` with an int now sees `None`.
@@ -2015,7 +2013,7 @@ model predictions.
   in one deterministic meter: every member the sum and product constructors are handed, every node
   the walk visits, every rule it tries, every node the price walk visits, every pair of terms
   FACTOR reads, every interval cell a certificate reads, every zero-set question and every ground
-  reading, weighted so that a unit is about a nanosecond of the reference machine. The search may
+  reading, each weighted by its cost. The search may
   spend `A(n) = 10,000,000 + 150,000 n` units for an input of `n` nodes, the whole call
   `1.5 A(n)`, in both modes. Where a limit binds, the search returns the cheapest state it
   accepted, as an `effort` cap does, a certificate asked past it refuses (fails closed), the walk
@@ -2023,11 +2021,9 @@ model predictions.
   `'allowance'`. The meter is a count, never a clock: a default call reads no certificate verdict
   another call left (the engine's cross-call certificate caches serve every call but a default
   one), so its answer and its work are a function of its input alone, on every machine and
-  whatever the caches hold. On the time ECDF's prefix corpora the slowest default call takes
-  38 ms on the reference machine; srbf's 12 Friedman random functions take at most 0.43 s. On
-  srbf's 6,531 ground truths and 125,127 predictions the allowance binds on 30 rows in `strict`
-  and 380 in `permissive`, and 7 and 190 answers come out longer than the unbounded search makes
-  them (+102 and +11,653 bits in total). `effort=simplipy.UNBOUNDED` (`math.inf`) names the
+  whatever the caches hold. On srbf's 6,531 ground truths and 125,127 predictions the allowance
+  binds on 30 rows in `strict` and 380 in `permissive`, and 7 and 190 answers come out longer than
+  the unbounded search makes them (+102 and +11,653 bits in total). `effort=simplipy.UNBOUNDED` (`math.inf`) names the
   unbounded search; mining and the verification monitor use it. `effort=k` keeps its meaning.
 - **The zero-set certificate does not search a function that is NaN everywhere, or zero on a
   piece.** A ground part that is NaN, below operations that all carry NaN through
@@ -2368,10 +2364,8 @@ model predictions.
   The scan never fits a candidate the policy refuses, the mint's licence refuses such a target,
   and `verify.licensed`, and so `verify-mine`, name the policy, so no file carries such a rule. A
   config that declares nothing slow refuses nothing. The 0.15 engines declare the four Bessel
-  functions slow, one family `bessel`: on the mine's rows their float64 kernels take 100 to 300
-  nanoseconds a row against 34 for `harmonic` and at most 8 for every other operator, and in a
-  mine's own fits, whose orders and arguments range wider, 0.7 to 2.9 microseconds against at
-  most 0.2. `besselk(0, x0)` may still be rewritten with `besselj`; `sin(x0)/sqrt(x0)` is not
+  functions slow, one family `bessel`, the operators whose float64 kernels are the slowest.
+  `besselk(0, x0)` may still be rewritten with `besselj`; `sin(x0)/sqrt(x0)` is not
   rewritten as a multiple of `besselj(0.5, x0)`, however true. `erf` and `erfc` are one family,
   neither slow.
 - **A mine may support an operator without mining it.** `operator_max_length` in `mine.yaml` may
@@ -2549,8 +2543,7 @@ model predictions.
   that argument replaced by its exact level, so the heads read their values at the level;
   `float64` reads the 17 doubles nearest the point. The rule above is refused in both modes;
   identities through jumps (`mod(sinh(x0), 2) -> sinh(x0) - 2*floor(sinh(x0)/2)`) hold.
-  A point where a side, so substituted, still jumps is skipped. At most 16 points a rule, about
-  0.1 s more on a rule with a jump head.
+  A point where a side, so substituted, still jumps is skipped. At most 16 points a rule.
 - **The rule judge reads the rows the mine's mint reads.** The mine's sampler is one function
   (`verify._contract.mine_rows`), the judge reads the deployed sides at every row of the mine's
   sample and confirmation matrix (the shipped mines', seed 42, below), and a row where
@@ -2996,10 +2989,9 @@ model predictions.
   set, with a seed derived from its own source, in one call into the core. The batch runs on as
   many threads as the core's pool (`RAYON_NUM_THREADS`, read by `simplipy._core.mine_threads()`),
   and the results are taken in file order, so the files and the sidecar are the serial loop's.
-  Most of a certification is the scan's constant fits (with 16 challenges and retries, 87% of
-  the time on the length-4 strict mine's completions, the stage-2 confirmation's fits included);
-  64 completions of that mine took 629 s on one thread and 51 s on 16, with the same results,
-  and its 415 proposals certify on 16 threads to the serial run's pairs, in the same order.
+  Most of a certification is the scan's constant fits (with 16 challenges and retries, the
+  stage-2 confirmation's fits included); a batch certified on 16 threads gives the serial run's
+  results, in the same order.
 - **The gates ask `licensed`.** The mine's completion step offers, its overlap gate demands,
   its judge loop keeps, and its final gate and `verify-mine` pass only what `verify.licensed`
   passes in the mode: the

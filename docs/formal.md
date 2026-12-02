@@ -995,14 +995,11 @@ the monitor, dominance) search unbounded, and the miner never reaches the defaul
 
 What the meter proves is a bound on the call's work: at most $C(n)$ units, plus one piece of work
 past it (one rebuild or descent of the search, one step of the walk, one interval evaluation), each
-of which the input's size bounds. The weights make a unit about a nanosecond of the reference
-machine's CPU, so "fast" is a calibrated expectation there, not a theorem for every machine
-[EMPIRICAL: on the 14,564 calls of the time ECDF's tail sample (every prefix row above 3 ms in
-either mode, plus 1% of the rest) and srbf's 12 Friedman random functions, the call's CPU per unit
-lies between 0.47 and 1.46 ns on every row the meter rates above 10 ms; on the
-reference machine the slowest prefix row then takes 38 ms (pred 82320 in strict) and the slowest
-Friedman call 0.43 s; the allowance binds on 25 of srbf's census rows in `strict` and 134 in
-`permissive`, whose answers change on 14 and 78, all dearer]. A call a limit stops can stop
+of which the input's size bounds. The weights price each kind of work by its cost, so "fast" is
+an expectation calibrated on one machine, not a theorem for every machine [EMPIRICAL: on srbf's
+6,531 ground truths and 125,127 model predictions the allowance binds on 30 rows in `strict`
+and 380 in `permissive`, and 7 and 190 answers come out longer than the unbounded search makes
+them]. A call a limit stops can stop
 between two accepted valleys or before a certificate it would have read; a second call then
 continues it, as after an `effort` cap.
 Whole-state acceptance is what the law needs: factoring is not confluent (`x1*x2 + x1*x3 + x2*x4`
@@ -1387,10 +1384,10 @@ search proposes the same candidates in the same order, which descend to the same
 and are refused again. Two further premises: the step cap does not bind (a capped walk
 skips fire sites), and the descent of a candidate does not depend on the memo's contents
 (the memo only marks fixpoints). A capped search (`effort=k`) can stop between two accepted
-valleys, and the re-run then continues it [EMPIRICAL:
-srbf's 125,127 model predictions change on a second call 1,632 times in `strict` at cap 4, the former
-default, every one to a cheaper form; uncapped, never, in `strict`, on these and on
-srbf's ground truths and the training-data generator's inputs]. Where
+valleys, and the re-run then continues it [EMPIRICAL: capped at 4, the 0.14.7 default, 730 of
+srbf's 125,127 model predictions change on a second call in `strict`; at the default effort,
+none does wherever the allowance does not bind, on these and on srbf's ground truths and the
+training-data generator's inputs]. Where
 the round-trip premise fails (L6a) the re-run starts from a different state. A further
 premise: each accepted candidate's descent reaches its fixpoint within `max_passes`.
 `permissive` is one walk like every mode (its chain, then the search, in its own canon and
