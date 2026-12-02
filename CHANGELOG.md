@@ -546,6 +546,8 @@ organised by who you are, then the highlights, then every change in detail.
   a division by zero, is NaN (it was a signed infinity).
 - **The lean profile.** A worker that needs inference only loads `modes=('strict',)`, about
   0.45 GB with `acj-5-4-llm`; `permissive` then builds on its first use.
+- **One known input answers dearer than in `strict`**, `cos(atan2(-1, x))`, until 0.15.1 (see
+  "One known input where `permissive` answers dearer than `strict`" under In detail).
 
 **Publishers of rule files**
 
@@ -916,6 +918,18 @@ model predictions.
   reals, such as a division by zero however it is written) is not priced, since `strict`'s answer
   then holds float64's value (`1/(0*x)` is `inf/x` there), which permissive does not share. A
   violation now reports three prices: `strict`, `permissive` and `strict_as_permissive`.
+- **One known input where `permissive` answers dearer than `strict`.** On `acj-4-llm_0.15`,
+  `permissive` leaves `cos(atan2(-1, x))` as written (22,000 milli-bits on `strict`'s yardstick),
+  where `strict` answers `sin(atan(x))` (20,000), so the dominance check above fails on it; the
+  release's corpus and census hold no `atan2` input. The cause is the rule load: permissive's
+  rule-load canon reads a permissive rule's left side in `strict`'s structural canon (`rule_cx`
+  in the core), where the sign of `atan2`'s first argument moves under float64's zeros, so
+  permissive's `cos atan2 1 _0 -> sin atan _0` never fires on `-1`, and the rule for `-1` the
+  mine completed reads as that same rule and was refused as dead. The fix changes the mine and
+  comes in 0.15.1. The permissive sidecar's recorded `gates.overlaps` (180) was recorded under
+  the overlap gate's earlier reading: `verify-mine` of this release reads overlaps 0, with 179
+  left undecided by the mint (ruling 4.10) and 1,224 refused by named checks. No consumer reads
+  the recorded count.
 - **In `permissive` a zero factor absorbs the product without a definedness check**, a step of
   its own named beside like-term cancellation (`_core.permissive_simplifications()` lists
   `a zero factor absorbs the product`, and the judge's permissive tier reads its schema
