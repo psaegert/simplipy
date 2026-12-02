@@ -28,9 +28,10 @@ v25 SR training prior (seed 20260830, n = 65,536), the same prior under the engi
 'all' (n = 65,536), and an external neutral problem set (SOOSE fc/nc/wc, n = 600; every row
 compiles in the engine language).
 
-Scoring: ratio = complexity(output, mode) / complexity(input, mode), priced by the engine's
-shipped ``complexity()`` in each SimpliPy arm's own mode (the measure that mode's simplify
-descends), SymPy's answers in strict's; lower is better. SymPy is censored -- a 1 s timeout, or
+Scoring: ratio = complexity(output) / complexity(input), every arm's answers (SymPy's included)
+priced by the engine's shipped ``complexity()`` in one measure, strict's, so every arm's ratio on
+a row has the same denominator; lower is better. Each SimpliPy arm's ratio in its own mode's
+measure (the one that mode's simplify descends) is kept beside it. SymPy is censored -- a 1 s timeout, or
 an output with no spelling in the engine's language (Piecewise, sign, complex, ...) -- and
 censored rows score ratio 1.0 in every mean and table stat, the charitable choice; in the ECDF
 panels the censored curves end below 1.
@@ -471,22 +472,34 @@ def run_simplipy(corpus, label, kwargs, status=False):
 
 # ------------------------------------------------------------------------- scoring
 def score(corpora, results):
-    """Per-row ratio/time arrays + the per-arm summary, priced by complexity()."""
+    """Per-row ratio/time arrays + the per-arm summary.
+
+    Every arm, SymPy's included, is priced in one measure, `complexity(x)` (strict's), so the
+    arms' ratios share their denominator and compare row for row. Each SimpliPy arm's ratio in
+    its own mode's measure, `complexity(x, mode=m)` (the measure that mode's `simplify`
+    descends, where its guarantee lives), is kept beside it as `ratio_own`."""
     pricer = load_engine()
     arrays, summary = {}, {}
     for tag in CORPORA:
         corpus = corpora[tag]
         mu0 = np.array([pricer.complexity(r) for r in corpus], float)
         arrays[f'{tag}/mu0'] = mu0
+        mu_in_own = {'strict': mu0}
         for label, d in results[tag]['modes'].items():
             mode = label.split('_')[0]
-            mu_in = mu0 if mode == 'strict' else \
-                np.array([pricer.complexity(r, mode=mode) for r in corpus], float)
-            mu = np.array([pricer.complexity(r, mode=mode) for r in d['outputs']], float)
-            ratio = mu / mu_in
+            ratio = np.array([pricer.complexity(r) for r in d['outputs']], float) / mu0
+            if mode == 'strict':
+                ratio_own = ratio
+            else:
+                if mode not in mu_in_own:
+                    mu_in_own[mode] = np.array([pricer.complexity(r, mode=mode) for r in corpus],
+                                               float)
+                ratio_own = np.array([pricer.complexity(r, mode=mode) for r in d['outputs']],
+                                     float) / mu_in_own[mode]
             arrays[f'{tag}/{label}/t'] = np.array(d['seconds'], float)
             arrays[f'{tag}/{label}/t_first'] = np.array(d['seconds_first'], float)
             arrays[f'{tag}/{label}/ratio'] = ratio
+            arrays[f'{tag}/{label}/ratio_own'] = ratio_own
             summary[f'{tag}/{label}'] = {
                 't_p50_us': float(np.percentile(d['seconds'], 50) * 1e6),
                 't_first_p50_us': float(np.percentile(d['seconds_first'], 50) * 1e6),
@@ -494,7 +507,10 @@ def score(corpora, results):
                 't_first_max_ms': float(np.max(d['seconds_first']) * 1e3),
                 'ratio_mean': float(np.mean(ratio)),
                 'wins': float(np.mean(ratio < 1)),
-                'inflated': int(np.sum(ratio > 1))}
+                'inflated': int(np.sum(ratio > 1)),
+                'ratio_mean_own': float(np.mean(ratio_own)),
+                'wins_own': float(np.mean(ratio_own < 1)),
+                'inflated_own': int(np.sum(ratio_own > 1))}
             if 'caps' in d:
                 summary[f'{tag}/{label}'].update({
                     'allowance_bound': int(sum('allowance' in c for c in d['caps'])),
@@ -579,6 +595,9 @@ def compute_stats(arrays):
                 't_max_ms': _q(t_fin, 'max', 1e3),
             }
             if arm != 'sympy':
+                ro = arrays[f'{c}/{arm}/ratio_own']
+                d['own'] = {'ratio_mean': float(ro.mean()), 'wins': float((ro < 1).mean()),
+                            'bigger': float((ro > 1).mean()), 'n_bigger': int((ro > 1).sum())}
                 tf = arrays[f'{c}/{arm}/t_first']
                 d['t_first_p50_us'] = float(np.median(tf) * 1e6)
                 d['t_first_p95_us'] = float(np.percentile(tf, 95) * 1e6)
@@ -600,10 +619,12 @@ def compute_stats(arrays):
         r = arrays[f'unmasked/{arm}/ratio']
         t = arrays[f'unmasked/{arm}/t']
         lo, hi = cis[f'unmasked/{arm}']
+        ro = arrays[f'unmasked/{arm}/ratio_own']
         sweep[arm] = {'mean': float(r.mean()), 'ci_lo': lo, 'ci_hi': hi,
                       'wins': float((r < 1).mean()),
                       'same': float((r == 1).mean()),
                       'bigger': float((r > 1).mean()),
+                      'mean_own': float(ro.mean()), 'wins_own': float((ro < 1).mean()),
                       't_p50_us': float(np.median(t) * 1e6)}
     for mode, base in (('strict', 'strict_e0'), ('permissive', 'permissive_e0')):
         sweep[f'{mode}_time_vs_e0'] = sweep[mode]['t_p50_us'] / sweep[base]['t_p50_us'] - 1
@@ -612,6 +633,9 @@ def compute_stats(arrays):
         'n_sr': sum(out[c][arm]['n'] for c in ('unmasked', 'masked')),
         'n_bigger_sr': sum(out[c][arm]['n_bigger'] for c in ('unmasked', 'masked'))}
         for arm in ARMS}
+    for arm in ENGINE_ARMS:
+        out['totals'][arm]['n_bigger_sr_own'] = sum(out[c][arm]['own']['n_bigger']
+                                                    for c in ('unmasked', 'masked'))
     return out
 
 
@@ -646,19 +670,19 @@ CORPUS_META = {
         head='Benchmark — SR prior, unmasked',
         meta=f'Benchmark — unmasked leg  ·  {ENGINE_NOTE}  ·  SymPy 1.14.0 (1 s cap)  ·  '
              'corpus: SR prior v25, seed 20260830  ·  scored by the shipped complexity(), '
-             'each arm in its own mode',
+             'one measure for every arm',
         out='ecdf_unmasked.png'),
     'masked': dict(
         head='Benchmark — SR prior, masked',
         meta=f'Benchmark — masked leg  ·  {ENGINE_NOTE}  ·  SymPy 1.14.0 (1 s cap)  ·  '
              "corpus: v25 prior, seed 20260830, mask policy 'all'  ·  scored by the shipped "
-             'complexity(), each arm in its own mode',
+             'complexity(), one measure for every arm',
         out='ecdf_masked_raw.png'),
     'external': dict(
         head='Benchmark — external: SOOSE',
         meta=f'Benchmark — external leg  ·  {ENGINE_NOTE}  ·  SymPy 1.14.0 (1 s cap)  ·  '
              'corpus: SOOSE fc/nc/wc, all rows compile  ·  scored by the shipped '
-             'complexity(), each arm in its own mode',
+             'complexity(), one measure for every arm',
         out='ecdf_external.png'),
 }
 
@@ -898,7 +922,7 @@ def make_corpus(plt, A, S, corpus, figdir):
     # --- left: headline size ECDF
     x0 = PANEL_X[0]
     panel_title(fig, x0, 0.858, 'Headline: expression size',
-                "each arm priced in its own mode's complexity()", fs=12, sfs=10,
+                'every arm priced by one complexity()', fs=12, sfs=10,
                 dy=0.030)
     ratio_panel(col_ax(x0), A, S, corpus, ARMS)
     rows = []
@@ -972,7 +996,7 @@ def make_sweep(plt, A, S, figdir):
     fig = plt.figure(figsize=(8.6, 5.9), dpi=DPI, facecolor=BG)
     panel_title(fig, 0.085, 0.945,
                 'Search budget: expression size by effort',
-                f'unmasked SR leg, {n:,} rows; each mode priced in its own '
+                f'unmasked SR leg, {n:,} rows; every arm priced by one '
                 'complexity()', fs=13.5, sfs=10.5, dy=0.045)
     ax = fig.add_axes([0.085, 0.43, 0.885, 0.415])
     style_ax(ax, fs=10)
@@ -1839,6 +1863,8 @@ def main():
                 simplipy_core=args.simplipy_core, sympy_cores=args.sympy_cores,
                 sympy_workers=(len(parse_cores(args.sympy_cores)) if args.sympy_cores
                                else SYMPY_WORKERS))
+    if args.rescore:  # the answers and times are the timed tree's; the scoring is this tree's
+        meta['scoring_commit'] = os.environ.get('SIMPLIPY_SCORING_COMMIT')
     summary = {'meta': meta, 'arms': per_arm, 'stats': stats}
     if args.rescore and os.path.exists(paths['summary']):  # the judge leg's result stays
         with open(paths['summary']) as fh:

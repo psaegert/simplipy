@@ -11,10 +11,17 @@ otherwise idle AMD Ryzen 9 9950X (BLAS and Rayon thread caps at 1). For each cor
 run first, on {{meta.sympy_workers}} worker processes, each pinned to a core of its own, the
 core's second hardware thread idle, and each row is timed in its worker around `simplify()`
 alone; SimpliPy's arms then run one after another on one pinned core, timed as the median of 3
-calls per row after a 20-row warm-up. Scoring runs in the deployment space: ratio =
-`complexity(output, mode)` / `complexity(input, mode)`, each SimpliPy arm priced in its own mode
-(the measure that mode's `simplify` descends) and SymPy's answers in `strict`'s; lower is better,
-means carry bootstrap 95% CIs, and "made bigger" is the fraction of rows an arm inflated. SymPy
+calls per row after a 20-row warm-up. Scoring: ratio = `complexity(output)` /
+`complexity(input)`, every arm's answers, SymPy's included, priced in one measure, `strict`'s
+(the default of `complexity`), so every arm's ratio on a row has the same denominator; lower is
+better, means carry bootstrap 95% CIs, and "made bigger" is the share of rows where an arm's
+answer prices above its input. The pre-registered scoring priced each SimpliPy arm in its own
+mode's measure instead; it was changed after the run, because each mode reads an input at its own
+price, so the two modes' ratios did not share a denominator and could not be compared. In its own
+measure, the one its `simplify` descends, `permissive`'s mean ratio is
+{{stats.unmasked.permissive.own.ratio_mean:.3f}} / {{stats.masked.permissive.own.ratio_mean:.3f}} /
+{{stats.external.permissive.own.ratio_mean:.3f}} across the corpora (`strict`'s own measure is the
+one used here). SymPy
 is censored (a 1 s timeout, or an answer with no spelling in the engine's language) on
 {{stats.unmasked.sympy.censored_ratio:,}} / {{stats.masked.sympy.censored_ratio:,}} /
 {{stats.external.sympy.censored_ratio:,}} rows of the three corpora
@@ -38,11 +45,18 @@ the cap and end the wall-clock ECDFs below 1.
 | external set | SimpliPy permissive | {{stats.external.permissive.ratio_mean:.3f}} | {{stats.external.permissive.wins:.1%}} | {{stats.external.permissive.bigger:pct}} | {{stats.external.permissive.t_p50_us:,.0f}} µs |
 | external set | SymPy simplify | {{stats.external.sympy.ratio_mean:.3f}} | {{stats.external.sympy.wins:.1%}} | {{stats.external.sympy.bigger:pct}} | {{stats.external.sympy.t_p50_ms:,.1f}} ms |
 
-Rows made bigger, each arm in its own measure: {{stats.totals.strict.n_bigger_sr:,}} of the
-{{stats.totals.strict.n_sr:,}} SR rows in `strict`, {{stats.totals.permissive.n_bigger_sr:,}} in
-`permissive`, and {{stats.totals.sympy.n_bigger_sr:,}} for SymPy's `simplify` (in `strict`'s
-measure); on the external set {{stats.external.strict.n_bigger:,}}, {{stats.external.permissive.n_bigger:,}}
-and {{stats.external.sympy.n_bigger:,}} of {{meta.rows.external:,}}. SymPy's medians cover the
+Rows made bigger: {{stats.totals.strict.n_bigger_sr:,}} of the {{stats.totals.strict.n_sr:,}} SR
+rows in `strict`, {{stats.totals.permissive.n_bigger_sr:,}} in `permissive`, and
+{{stats.totals.sympy.n_bigger_sr:,}} for SymPy's `simplify`; on the external set
+{{stats.external.strict.n_bigger:,}}, {{stats.external.permissive.n_bigger:,}} and
+{{stats.external.sympy.n_bigger:,}} of {{meta.rows.external:,}}. A `permissive` answer prices above
+its input in `strict`'s measure where `permissive` reads the input differently from `strict`: an
+input that divides by an exact zero (`pow(x8 - x8, -2)`), which `strict` reads by its limit and
+`permissive` as `nan`, or an exact constant `permissive` keeps where `strict` folds the number
+(`8*log(4) + 81.40001106055401` against `92.49036594951315`). In each mode's own measure,
+{{stats.totals.strict.n_bigger_sr_own:,}} and {{stats.totals.permissive.n_bigger_sr_own:,}} of the
+SR rows are made bigger, and {{stats.external.strict.own.n_bigger:,}} and
+{{stats.external.permissive.own.n_bigger:,}} of the external ones. SymPy's medians cover the
 rows it finished. Paired wall clock on the same rows: median speedup
 {{stats.unmasked.strict.paired_speedup.median:,.0f}}× / {{stats.masked.strict.paired_speedup.median:,.0f}}× /
 {{stats.external.strict.paired_speedup.median:,.0f}}× across the corpora (`strict` against SymPy,
