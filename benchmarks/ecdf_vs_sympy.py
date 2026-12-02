@@ -44,9 +44,9 @@ with ``return_status=True``: its answer must equal the timed answer, and the cal
 the work allowance bound (``allowance_bound``).
 
 SymPy bridge: each ``<constant>`` occurrence becomes a distinct real Symbol (C1, C2, ... in
-order), variables are real Symbols. ``rootn(x, n)`` maps to ``x**Rational(1, n)``;
-principal-branch semantics differ on x < 0, the mismatch confined to the negative branch of odd
-roots.
+order), variables are real Symbols. ``rootn(x, n)`` maps to ``x**Rational(1, n)`` (``x**(1/n)``
+for an index that is no integer literal); principal-branch semantics differ on x < 0 for odd
+roots, so the judge leg judges SymPy's rewrite from that power (below).
 
 THE JUDGE LEG (``--judge``, a separate run after the timed legs, from their results checkpoint,
 so it never touches a timing). Each rewrite input -> answer is judged by SimpliPy's rule judge
@@ -59,45 +59,54 @@ each mode as an answer is read (``strict``: float64's two values agree within ro
 identity holds over the reals with float64 giving both sides the same kind of value, a zero's
 sign read where an operation reads it, and so not at the root, where no operation reads it;
 ``permissive``: the reals' values at float resolution, strict's reading included, and
-permissive's named steps): allowed, refused, or undecided (the judge reaches no answer or
-cannot read the rewrite, a judgment over ``--judge-timeout`` seconds, or an error). The worker runs
-``judge_pair``'s steps for no engine once per rewrite and reads both modes from the one
-judgment (``judge_pair`` judges once per mode); the gate checks each of its verdicts against
-``judge_pair`` itself. With no engine there is no fold log, so no mode reads an answer's numbers
-as folds (steps of their own): each literal is the exact value of its double, in SymPy's answers
-and SimpliPy's alike. Each refusal is classified by the judge's own names, read off the
-judgment (the reals' verdict and tier, the reals' kinds, float64's kinds), and by what the
-judge's points show: both sides evaluated in float64 by SimpliPy's evaluator
-(``_contract.d_eval``) at every point the judgment names, read by the judge's float64 agreement
-(F6, ``_contract.compare_deployed_realised``; ``CHANGES``): a class change (one side finite, the
-other infinite or undefined) at some point, or a value change (both finite, apart beyond F6) at
-a counterexample of the reals' KILL, is a refusal whose value changes, the headline. Values
-apart beyond F6 only at float64's own points, where the reals hold or reach no answer, are
-counted apart (``value-f64``: float64's rounding of a rearranged expression lies there), as are
-the refusals no named point shows in float64 (an infinity's sign, a zero's sign, values within
-F6). Refusals of answers that spell a number the input does not (a number the simplifier
-computed) are counted apart too, and each refused rewrite whose computed numbers equal, as
-doubles, number-only parts of the input is judged again with those numbers written as the parts
+permissive's named steps): allowed, refused, or undecided. Undecided: no judgment (a judgment
+over ``--judge-timeout`` seconds, an error), no answer in the mode (the monitor's UNSCORED), or
+a refusal where the reals' verdict is no decision (the monitor's own list,
+``_monitor._REALS_UNDECIDED``: NO-WITNESS, UNRESOLVED-COVERAGE, UNSUPPORTED-SHAPE,
+JUDGE-TIMEOUT, UNDECIDED-MEASURE; the monitor refuses those as they stand, fail closed); each
+undecided rewrite keeps its reason. Censored, unchanged, allowed, refused and undecided are
+disjoint and sum to the rows. The worker runs ``judge_pair``'s steps for no engine once per
+rewrite and reads both modes from the one judgment (``judge_pair`` judges once per mode); the
+gate checks each of its readings against ``judge_pair`` itself. With no engine there is no fold
+log, so no mode reads an answer's numbers as folds (steps of their own): each literal is the
+exact value of its double, in SymPy's answers and SimpliPy's alike.
+
+One reading of constants for both: SymPy's answers and SimpliPy's are judged as the judge reads
+a rule, a ``<constant>`` of the input a source constant (any value), one of the answer a fitted
+constant (SymPy's symbols Ck written back as ``<constant>``). Where the judge cannot fit an
+answer's constants it reaches no answer (NO-WITNESS): such an answer is undecided, not refused.
+SymPy's rewrite is judged from the input as handed to SymPy (``sympy_judged_pair``): where the
+input holds a root the bridge hands SymPy as a power that reads differently (an odd index, or an
+index that is no integer literal: ``_root_bridge``), every ``rootn A n`` is written as the power
+SymPy received, ``pow A 1/n`` (``pow A inv B`` for an index B that is no integer), so both
+sides are read in one semantics; where the bridge cannot write the input, the row is judged
+from the input as it stands and kept out of the headline (counted). SymPy's censored rows are
+not judged. The two SimpliPy arms' answers (strict and permissive at the default call; the
+sweep's budgets are not judged) are judged as the control, from the input as it stands.
+
+Each refusal is classified by the judge's own names, read off the judgment (the reals' verdict
+and tier, the reals' kinds, float64's kinds), and by what the judge's points show: both sides
+evaluated in float64 by SimpliPy's evaluator (``_contract.d_eval``, with its range flag on the
+input) at every point the judgment names, read by the judge's float64 agreement (F6,
+``_contract.compare_deployed_realised``; ``CHANGES``). The headline counts a refusal with a
+point where the input evaluates in range (no operation overflows or underflows) to a finite
+value and the answer is infinite or undefined (``class``), or finite and apart beyond F6 at a
+counterexample of the reals' KILL (``value``). Values apart beyond F6 only at float64's own
+points, where the reals hold or reach no answer, are counted apart (``value-f64``: float64's
+rounding of a rearranged expression lies there). The points 0.15's semantics leave to the
+answer are counted apart by kind and never in the headline: the input undefined (NaN: the
+answer may take any value), infinite, or out of range (the agreement does not apply there).
+Refusals of answers that spell a number the input does not (a number the simplifier computed)
+are counted apart too, and each refused rewrite whose computed numbers equal, as doubles,
+number-only parts of the input is judged again with those numbers written as the parts
 (``_restored``): a refusal the restored answer does not get is a refusal of the number's
 spelling alone (``fold only``: a fold such as ``0.1*3`` written ``0.30000000000000004``, or a
-literal of the input written as its double's shortest spelling), counted apart from the
-headline's other refusals. SymPy's refusals whose input holds a root the bridge hands SymPy as
-a power of another reading (an odd index, or an index that is no integer: ``_root_bridge``) are
-counted, in all and in the headline, and give no example. An answer equal to its input token
-for token is no rewrite: it is counted as unchanged and not judged (the judge would read the
-identity, at a cost).
-SymPy's answers are judged with every constant
-as a variable of its own: the k-th ``<constant>`` of the input and SymPy's symbol Ck become one
-variable ``x<B+k-1>``, B one past the input's highest variable index, so the identity is judged
-in all variables and constants alike. SymPy's censored rows are not judged. The two SimpliPy
-arms' answers (strict and permissive at the default call; the sweep's budgets are not judged)
-are judged as the control, read as the judge reads a rule: a ``<constant>`` of the input
-is a source constant, one of the answer a fitted constant (SimpliPy's answers carry no identity
-for their constants); on rows without constants, which are all rows of the unmasked and external
-corpora, the two readings are one. A gate that can fail runs first through the same pipeline
-(``JUDGE_GATE``): known-invalid rewrites the judge must refuse and known-valid ones it must
-allow, each verdict also equal to ``judge_pair``'s; if any differs, the leg writes the gate's
-result alone and exits 3, and the measurement is void. ``--judge-sample K`` judges a
+literal of the input written as its double's shortest spelling), kept out of the headline. An
+answer equal to its input token for token is no rewrite: it is counted as unchanged and not
+judged (the judge would read the identity, at a cost). A gate that can fail runs first through
+the same pipeline (``JUDGE_GATE``): known-invalid rewrites the judge must refuse and known-valid
+ones it must allow, each reading also equal to ``judge_pair``'s; if any differs, the leg writes
+the gate's result alone and exits 3, and the measurement is void. ``--judge-sample K`` judges a
 random sample of K rows per corpus instead of every row (a corpus of K rows or fewer whole): the
 first K rows of a fixed permutation of the corpus (``numpy.random.default_rng([JUDGE_SAMPLE_SEED,
 corpus index])``), the same rows for every arm, so a larger K extends a smaller one's sample.
@@ -178,19 +187,19 @@ JUDGE_RLIMIT_AS = 3 << 30
 JUDGE_SAMPLE_SEED = 20261202
 JUDGE_WORKERS = 4  # without --judge-cores
 JUDGE_MODES = ('strict', 'permissive')
-#: The gate: rewrites in the form SymPy's answers arrive in (the input with `<constant>`
-#: leaves, the answer with SymPy's constant names), each with the verdicts the judge must give.
-#: A verdict that differs voids the measurement.
+#: The gate: rewrites in the form SymPy's answers arrive in (``sympy_judged_pair``: `<constant>`
+#: leaves on both sides, read as a rule), each with the verdicts the judge must give. A verdict
+#: that differs voids the measurement.
 JUDGE_GATE = (
     ('sqrt(x0^2) -> x0', 'rootn pow x0 2 2', 'x0', {'strict': 'refused'}),
     ('log(x0^2) -> 2*log(x0)', 'log pow x0 2', '* 2 log x0',
      {'strict': 'refused', 'permissive': 'refused'}),
     ('sin(x0) -> x0', 'sin x0', 'x0', {'strict': 'refused', 'permissive': 'refused'}),
-    ('C1*x0 + C2 -> C2*x0 + C1 (constants keep their identity)', '+ * <constant> x0 <constant>',
-     '+ * C2 x0 C1', {'strict': 'refused', 'permissive': 'refused'}),
+    ('C*x0 -> x0^2 (an input constant takes any value)', '* <constant> x0', 'pow x0 2',
+     {'strict': 'refused', 'permissive': 'refused'}),
     ('x0 + x0 -> 2*x0', '+ x0 x0', '* 2 x0', {'strict': 'allowed', 'permissive': 'allowed'}),
-    ('C1*x0 + C2*x0 -> x0*(C1 + C2)', '+ * <constant> x0 * <constant> x0', '* x0 + C1 C2',
-     {'strict': 'allowed', 'permissive': 'allowed'}),
+    ('C1*x0 + C2*x0 -> C*x0 (an answer constant is fitted)', '+ * <constant> x0 * <constant> x0',
+     '* <constant> x0', {'strict': 'allowed', 'permissive': 'allowed'}),
 )
 
 ARITY = {'+': 2, '-': 2, 'neg': 1, '*': 2, '/': 2, 'abs': 1, 'inv': 1, 'pow': 2,
@@ -198,7 +207,6 @@ ARITY = {'+': 2, '-': 2, 'neg': 1, '*': 2, '/': 2, 'abs': 1, 'inv': 1, 'pow': 2,
          'sinh': 1, 'cosh': 1, 'tanh': 1, 'asinh': 1, 'acosh': 1, 'atanh': 1,
          'exp': 1, 'log': 1}
 VAR_RE = re.compile(r'^x(\d+)$')
-CONST_NAME_RE = re.compile(r'^C(\d+)$')
 
 
 def parse_cores(spec):
@@ -1023,40 +1031,72 @@ def make_figures(arrays, stats, figdir):
 
 
 # --------------------------------------------------------------------- judge leg
-def judged_sympy_pair(inp, named_out):
-    """The rewrite input -> SymPy's answer with every constant a variable of its own: the k-th
-    `<constant>` of the input and SymPy's symbol Ck are both `x<B+k-1>`, B one past the
-    input's highest variable index. -> (lhs, rhs, {variable: constant name})."""
-    idx = [int(m.group(1)) for t in inp if (m := VAR_RE.match(t))]
-    base = max(idx) + 1 if idx else 0
-    lhs, k = [], 0
-    for t in inp:
-        if t == '<constant>':
-            k += 1
-            lhs.append(f'x{base + k - 1}')
-        else:
-            lhs.append(t)
-    rhs = []
-    for t in named_out:
-        m = CONST_NAME_RE.match(t)
-        if t == '<constant>' or (m and not 1 <= int(m.group(1)) <= k):
-            raise ValueError(f'an answer constant with no input constant: {t}')
-        rhs.append(f'x{base + int(m.group(1)) - 1}' if m else t)
-    return lhs, rhs, {f'x{base + j}': f'C{j + 1}' for j in range(k)}
+def _bridged(tokens):
+    """The input as handed to SymPy, in the engine's language: every ``rootn A n`` as the power
+    SymPy receives (``_to_sympy``), ``pow A 1/n`` for an integer literal n (``pow A neg 1/|n|``
+    below zero), ``pow A inv B`` for any other index B. ValueError where the tokens are no one
+    expression."""
+    pos = 0
+
+    def rec():
+        nonlocal pos
+        t = tokens[pos]
+        pos += 1
+        kids = [rec() for _ in range(ARITY.get(t, 0))]
+        if t != 'rootn':
+            return [t] + [tok for kid in kids for tok in kid]
+        a, b = kids
+        try:
+            n = int(b[0]) if len(b) == 1 else None
+        except ValueError:
+            n = None
+        if n:
+            inv = ['1'] if abs(n) == 1 else [f'1/{abs(n)}']
+            return ['pow'] + a + (inv if n > 0 else ['neg'] + inv)
+        return ['pow'] + a + ['inv'] + b
+
+    try:
+        out = rec()
+    except IndexError:
+        raise ValueError('no one expression') from None
+    if pos != len(tokens):
+        raise ValueError('trailing tokens')
+    return out
+
+
+def sympy_judged_pair(inp, out):
+    """The rewrite SymPy made, as it is judged: the input as handed to SymPy -> SymPy's answer,
+    both with SymPy's constants as `<constant>` leaves (the rule reading, as SimpliPy's answers:
+    a constant of the input takes any value, one of the answer is fitted to it). Where the input
+    holds a root SymPy reads as another power (``_root_bridge``), the input is ``_bridged``.
+    -> (lhs, rhs, bridged): bridged True (the bridged input), False (no such root), None (the
+    bridge failed: the input as it stands, the row out of the headline)."""
+    if not _root_bridge(inp):
+        return list(inp), list(out), False
+    try:
+        return _bridged(list(inp)), list(out), True
+    except ValueError:
+        return list(inp), list(out), None
 
 
 #: The judgment's lanes of points a refusal was read at: float64's refusals (F6, then strict's
 #: kind reading), then the reals' counterexamples and permissive's own.
 WITNESS_LANES = ('unrealised', 'kind_refused', 'points', 'permissive_points')
 #: What a point shows, by the judge's own float64 agreement (F6, ``compare_deployed_realised``)
-#: of the two sides' doubles: 'class' (one side finite, the other infinite or undefined),
-#: 'value' (both finite, apart beyond F6, at a point where the reals refute the rewrite: a
-#: counterexample of the reals' KILL), 'value-f64' (both finite, apart beyond F6, at a point of
-#: float64's lanes alone, where the reals do not refute it: they hold, or reach no answer),
-#: 'other' (both non-finite and apart: an infinity's sign, an infinity against no value), 'agree'
-#: (F6 holds at the point). The headline counts the refusals with a 'class' or 'value' point.
-CHANGES = ('class', 'value', 'value-f64', 'other', 'agree')
+#: of the two sides' doubles. Only where the input evaluates in float64 in range (no operation
+#: overflows or underflows: ``d_eval``'s range flag) to a finite value: 'class' (the answer
+#: infinite or undefined), 'value' (the answer finite, apart beyond F6, at a point where the
+#: reals refute the rewrite: a counterexample of the reals' KILL), 'value-f64' (the answer
+#: finite, apart beyond F6, at a point of float64's lanes alone, where the reals do not refute
+#: it). The points 0.15's semantics leave to the answer are excluded, by kind:
+#: 'input-out-of-range' (an operation of the input leaves float64's range: the agreement does not
+#: apply), 'input-undefined' (the input is NaN: the answer may take any value),
+#: 'input-infinite' (the input is infinite). 'agree': F6 holds at the point. The headline counts
+#: the refusals with a 'class' or 'value' point.
+CHANGES = ('class', 'value', 'value-f64', 'input-infinite', 'input-out-of-range',
+           'input-undefined', 'agree')
 HEADLINE_CHANGES = ('class', 'value')
+EXCLUDED_CHANGES = ('input-infinite', 'input-out-of-range', 'input-undefined')
 REALS_LANES = ('points', 'permissive_points')
 
 
@@ -1064,16 +1104,18 @@ def _witnesses(detail, lhs, rhs, limit=2):
     """The points the judge read in refusing the rewrite, each with both sides evaluated in
     float64 by SimpliPy's evaluator (``_contract.d_eval``, the core's own kernels) and read by the
     judge's float64 agreement (``CHANGES``). -> ``(witnesses, change)``: up to ``limit`` points,
-    value-changing ones first, and the strongest change any point shows (None: no point
-    evaluated)."""
+    value-changing ones first, the strongest change any point shows (None: no point
+    evaluated), and every change a point shows. Each side is read with the judge's own names for
+    a rule's constants (``<C_L0>``, ... on the input, ``<C_R0>``, ... fitted on the answer)."""
     import math
 
     from simplipy.verify import _contract
     rows, seen = [], set()
     try:
-        tl, tr = _contract.parse(list(lhs)), _contract.parse(list(rhs))
+        tl = _contract.parse(list(lhs), '<C_L>', number=True)
+        tr = _contract.parse(list(rhs), '<C_R>', number=True)
     except Exception:
-        return [], None
+        return [], None, []
 
     def points(lanes):
         for lane in lanes:
@@ -1095,26 +1137,32 @@ def _witnesses(detail, lhs, rhs, limit=2):
             continue
         seen.add(key)
         try:
+            in_range = [True]
             with np.errstate(all='ignore'):
-                a = float(_contract.d_eval(tl, point))
+                a = float(_contract.d_eval(tl, point, in_range))
                 b = float(_contract.d_eval(tr, point))
             agree = _contract.compare_deployed_realised(_contract.cls_np(a), _contract.cls_np(b))
         except Exception:
             continue
         if agree == 'eq':
             change = 'agree'
-        elif math.isfinite(a) != math.isfinite(b):
+        elif not in_range[0]:
+            change = 'input-out-of-range'
+        elif math.isnan(a):
+            change = 'input-undefined'
+        elif math.isinf(a):
+            change = 'input-infinite'
+        elif not math.isfinite(b):
             change = 'class'
-        elif math.isfinite(a):
-            change = 'value' if key in refuted else 'value-f64'
         else:
-            change = 'other'
-        rows.append({'point': point, 'input': a, 'answer': b, 'f6': agree, 'change': change,
-                     'lane': lane, 'kind': item[0] if isinstance(item, tuple) else None})
+            change = 'value' if key in refuted else 'value-f64'
+        rows.append({'point': point, 'input': a, 'answer': b, 'input_in_range': in_range[0],
+                     'f6': agree, 'change': change, 'lane': lane,
+                     'kind': item[0] if isinstance(item, tuple) else None})
     if not rows:
-        return [], None
+        return [], None, []
     rows.sort(key=lambda r: CHANGES.index(r['change']))
-    return rows[:limit], rows[0]['change']
+    return rows[:limit], rows[0]['change'], sorted({r['change'] for r in rows}, key=CHANGES.index)
 
 
 #: The monitor's verdicts as readings: allowed, refused, no answer.
@@ -1153,7 +1201,8 @@ def _judge_worker(lhs, rhs):
         out[f'{mode}_why'] = str(why)[:240]
     out['seconds'] = time.perf_counter() - t0
     if False in (out[m] for m in JUDGE_MODES):
-        out['witness'], out['change'] = _witnesses(detail, rule_lhs, rule_rhs)
+        out['witness'], out['change'], out['changes_seen'] = _witnesses(detail, rule_lhs,
+                                                                        rule_rhs)
     return out
 
 
@@ -1191,17 +1240,41 @@ def run_judgments(pairs, cores, fallback, ckpt, label='', timeout=JUDGE_TIMEOUT_
     return done
 
 
+def _undecided_verdicts():
+    """The reals' verdicts that are no decision, as the monitor names them
+    (``_monitor._REALS_UNDECIDED``: NO-WITNESS, UNRESOLVED-COVERAGE, UNSUPPORTED-SHAPE,
+    JUDGE-TIMEOUT, UNDECIDED-MEASURE)."""
+    from simplipy.verify._monitor import _REALS_UNDECIDED
+    return tuple(_REALS_UNDECIDED)
+
+
 def _verdict(res, mode):
-    if res.get('status') != 'ok':
+    """allowed, refused or undecided. Undecided: no judgment (a timeout, an error), no answer in
+    the mode (the monitor's UNSCORED), and a refusal the mode gives where the reals' verdict is no
+    decision (``_undecided_verdicts``: the monitor refuses it as it stands, fail closed)."""
+    if res.get('status') != 'ok' or res[mode] is None:
         return 'undecided'
-    return {True: 'allowed', False: 'refused', None: 'undecided'}[res[mode]]
+    if res[mode] is False and res.get('reals_verdict') in _undecided_verdicts():
+        return 'undecided'
+    return 'allowed' if res[mode] else 'refused'
+
+
+def _undecided_reason(res, mode):
+    """Why a rewrite is undecided in ``mode``, in the judge's names."""
+    if res.get('status') == 'timeout':
+        return 'timeout'
+    if res.get('status') != 'ok':
+        return 'error'
+    if res[mode] is None:
+        return f"no answer ({res.get('reals_verdict') or 'unreadable'})"
+    return f"refused fail-closed ({res.get('reals_verdict')})"
 
 
 def run_gate(cores, fallback):
     """The gate, through the judged pipeline (the SymPy pair mapping, the pool, the reading)."""
     pairs, rows = [], []
     for name, inp, ans, expect in JUDGE_GATE:
-        lhs, rhs, _ = judged_sympy_pair(inp.split(), ans.split())
+        lhs, rhs, _ = sympy_judged_pair(inp.split(), ans.split())
         pairs.append((tuple(lhs), tuple(rhs)))
         rows.append((name, lhs, rhs, expect))
     got = run_judgments(pairs, cores, fallback, None, label='[gate]')
@@ -1209,10 +1282,12 @@ def run_gate(cores, fallback):
     report, passed = [], True
     for (name, lhs, rhs, expect), p in zip(rows, pairs):
         verdicts = {m: _verdict(got[p], m) for m in JUDGE_MODES}
-        # the worker's reading must be the entry point's own verdict
-        entry = {m: _verdict({'status': 'ok', m: READING[judge_pair(lhs, rhs, mode=m)[0]]}, m)
-                 for m in JUDGE_MODES}
-        ok = all(verdicts[m] == want for m, want in expect.items()) and verdicts == entry
+        # the worker's reading must be the entry point's own (the monitor's OK / VIOLATION /
+        # UNSCORED, before undecided reals are read as undecided)
+        entry = {m: judge_pair(lhs, rhs, mode=m)[0] for m in JUDGE_MODES}
+        raw = {m: {True: 'OK', False: 'VIOLATION', None: 'UNSCORED'}[got[p].get(m)]
+               if got[p].get('status') == 'ok' else got[p].get('status') for m in JUDGE_MODES}
+        ok = all(verdicts[m] == want for m, want in expect.items()) and raw == entry
         passed &= ok
         report.append({'rewrite': name, 'judged': [' '.join(lhs), ' '.join(rhs)],
                        'expect': expect, 'got': verdicts, 'judge_pair': entry, 'ok': ok})
@@ -1247,6 +1322,9 @@ def _new_counts(sympy):
     c = {'rows': 0, 'censored': 0, 'unchanged': 0, 'judged': 0, 'allowed': 0, 'refused': 0,
          'undecided': 0,
          'undecided_no_answer': 0, 'undecided_timeout': 0, 'undecided_error': 0,
+         'undecided_fail_closed': 0, 'undecided_by_reason': {},
+         # the refusals with at least one point of each change (``CHANGES``), excluded ones too
+         'refused_with_point': {k: 0 for k in CHANGES},
          # the refusals by what the judge's points show in float64 (CHANGES; 'none': the
          # judgment names no point both sides evaluate at), and by the judge's own names
          'refused_change': {k: 0 for k in CHANGES + ('none',)}, 'refused_by_kind': {},
@@ -1255,10 +1333,12 @@ def _new_counts(sympy):
          # the restored answer is allowed (the number's spelling alone refused)
          'refused_restorable': 0, 'refused_fold_only': 0, 'refused_value_change_fold_only': 0}
     if sympy:
-        # refused_root_bridge: refusals whose input holds a root the bridge hands SymPy as a
-        # power of another reading (``_root_bridge``); of them, those in the headline
-        c.update({'censored_by_status': {}, 'refused_root_bridge': 0,
-                  'refused_value_change_root_bridge': 0, 'wins_judged': 0, 'wins_refused': 0})
+        # from_bridge: rows judged from the input as handed to SymPy (``sympy_judged_pair``),
+        # their refusals and those in the headline; bridge_failed: rows the bridge could not
+        # write, judged from the input as it stands and kept out of the headline
+        c.update({'censored_by_status': {}, 'from_bridge': 0, 'refused_from_bridge': 0,
+                  'refused_value_change_from_bridge': 0, 'bridge_failed': 0,
+                  'refused_bridge_failed': 0, 'wins_judged': 0, 'wins_refused': 0})
     return c
 
 
@@ -1363,10 +1443,13 @@ def run_judge(args, paths, corpora, results, cores, fallback):
             'cores': list(cores) if cores else None,
             'sample': ({'k': args.judge_sample, 'seed': JUDGE_SAMPLE_SEED}
                        if args.judge_sample else None),
-            'constants': ('SymPy: the k-th <constant> of the input and the answer symbol Ck are '
-                          "one variable x<B+k-1>, B one past the input's highest variable index; "
-                          'SimpliPy: a <constant> of the input is a source constant, one of the '
-                          'answer a fitted constant (the rule reading)')}
+            'constants': ("one reading for SymPy's and SimpliPy's answers, the rule reading: "
+                          'a <constant> of the input takes any value, one of the answer is '
+                          "fitted to it (SymPy's Ck written back as <constant>)"),
+            'sympy_input': ('the input as handed to SymPy: where it holds a root of odd or '
+                            'non-integer index, every rootn(A, n) as pow(A, 1/n) '
+                            '(sympy_judged_pair); else the input as it stands'),
+            'undecided_verdicts': list(_undecided_verdicts())}
     if not passed:
         summary['judge'] = {'meta': meta, 'gate': {'passed': False, 'pairs': gate},
                             'void': True}
@@ -1390,11 +1473,12 @@ def run_judge(args, paths, corpora, results, cores, fallback):
         for i in rows:
             dt, toks, status, named = results[tag]['sympy'][i]
             if status == 'ok':
-                lhs, rhs, cmap = judged_sympy_pair(corpus[i], named)
+                lhs, rhs, bridged = sympy_judged_pair(corpus[i], toks)
                 pair = (tuple(lhs), tuple(rhs))
+                info = {'bridged': bridged, 'named': named}
                 # an answer equal to its input token for token is no rewrite: not judged
-                items.append((tag, 'sympy', i, None, 'unchanged', cmap) if pair[0] == pair[1]
-                             else (tag, 'sympy', i, pair, None, cmap))
+                items.append((tag, 'sympy', i, None, 'unchanged', info) if pair[0] == pair[1]
+                             else (tag, 'sympy', i, pair, None, info))
             else:
                 items.append((tag, 'sympy', i, None, status, None))
             for label in ARM_CALLS:  # the arms; the sweep's budgets are not judged
@@ -1433,7 +1517,7 @@ def run_judge(args, paths, corpora, results, cores, fallback):
         'judge_s_p95': float(np.percentile(secs, 95)) if len(secs) else 0.0,
         'judge_s_max': float(secs.max()) if len(secs) else 0.0}
     counts, examples, control = {}, [], []
-    for tag, arm, i, pair, cens, cmap in items:
+    for tag, arm, i, pair, cens, info in items:
         per_mode = counts.setdefault(tag, {}).setdefault(
             arm, {m: _new_counts(arm == 'sympy') for m in JUDGE_MODES})
         for m in JUDGE_MODES:
@@ -1451,13 +1535,20 @@ def run_judge(args, paths, corpora, results, cores, fallback):
             c['judged'] += 1
             c[v] += 1
             if v == 'undecided':
-                c['undecided_timeout' if res.get('status') == 'timeout' else
-                  'undecided_error' if res.get('status') != 'ok' else
-                  'undecided_no_answer'] += 1
+                reason = _undecided_reason(res, m)
+                c['undecided_by_reason'][reason] = c['undecided_by_reason'].get(reason, 0) + 1
+                c['undecided_timeout' if reason == 'timeout' else 'undecided_error'
+                  if reason == 'error' else 'undecided_fail_closed'
+                  if reason.startswith('refused') else 'undecided_no_answer'] += 1
+            bridged = info.get('bridged') if arm == 'sympy' else False
             change = None
             if v == 'refused':
                 change = res.get('change') or 'none'
-                c['refused_change'][change] += 1
+                if bridged is None:
+                    change = 'bridge-failed'  # out of the headline
+                c['refused_change'][change] = c['refused_change'].get(change, 0) + 1
+                for seen_change in res.get('changes_seen') or ():
+                    c['refused_with_point'][seen_change] += 1
                 kind = _kind_key(res)
                 c['refused_by_kind'][kind] = c['refused_by_kind'].get(kind, 0) + 1
                 if _new_number(pair):
@@ -1474,13 +1565,15 @@ def run_judge(args, paths, corpora, results, cores, fallback):
                 if arrays[f'{tag}/sympy/ratio'][i] < 1:
                     c['wins_judged'] += 1
                     c['wins_refused'] += v == 'refused'
+                c['from_bridge'] += bridged is True
+                c['bridge_failed'] += bridged is None
                 if v == 'refused':
-                    bridge = _root_bridge(corpora[tag][i])
-                    c['refused_root_bridge'] += bridge
-                    c['refused_value_change_root_bridge'] += bridge and change in HEADLINE_CHANGES
-                    # no example where the bridge's power, not SymPy's rewrite, may change the value
-                    if m == 'strict' and change in HEADLINE_CHANGES and not bridge:
-                        examples.append((len(pair[0]) + len(pair[1]), tag, i, pair, cmap,
+                    c['refused_from_bridge'] += bridged is True
+                    c['refused_value_change_from_bridge'] += bridged is True \
+                        and change in HEADLINE_CHANGES
+                    c['refused_bridge_failed'] += bridged is None
+                    if m == 'strict' and change in HEADLINE_CHANGES:
+                        examples.append((len(pair[0]) + len(pair[1]), tag, i, pair, info,
                                          _verdict(res, 'permissive'), _kind_key(res),
                                          res['witness'][0]))
             elif arm.split('_')[0] == m and v != 'allowed':
@@ -1488,6 +1581,8 @@ def run_judge(args, paths, corpora, results, cores, fallback):
                                 'input': ' '.join(pair[0]), 'answer': ' '.join(pair[1]),
                                 'status': res.get('status'), 'why': res.get(f'{m}_why'),
                                 'kind': _kind_key(res) if v == 'refused' else None,
+                                'undecided': (_undecided_reason(res, m) if v == 'undecided'
+                                              else None),
                                 'change': change, 'witness': res.get('witness')})
     for tag in counts:
         for arm in counts[tag]:
@@ -1495,8 +1590,12 @@ def run_judge(args, paths, corpora, results, cores, fallback):
                 c = counts[tag][arm][m]
                 # shares of the answers (rows not censored), unchanged answers included
                 c['answers'] = c['rows'] - c['censored']
+                parts = ('allowed', 'refused', 'undecided', 'censored', 'unchanged')
+                assert sum(c[k] for k in parts) == c['rows'], (tag, arm, m, c)
                 a, j = max(c['answers'], 1), max(c['judged'], 1)
                 changed = sum(c['refused_change'][k] for k in HEADLINE_CHANGES)
+                # refusals whose strongest point is one the semantics leave to the answer
+                excluded = sum(c['refused_change'][k] for k in EXCLUDED_CHANGES)
                 c.update({'allowed_share': c['allowed'] / a, 'refused_share': c['refused'] / a,
                           'undecided_share': c['undecided'] / a,
                           'unchanged_share': c['unchanged'] / a,
@@ -1505,6 +1604,8 @@ def run_judge(args, paths, corpora, results, cores, fallback):
                           'refused_value_change': changed,
                           'refused_value_change_share': changed / a,
                           'refused_fold_only_share': c['refused_fold_only'] / a,
+                          'refused_excluded_only': excluded,
+                          'refused_excluded_only_share': excluded / a,
                           # the headline without the refusals of a number's spelling alone
                           'refused_value_change_not_fold': changed
                           - c['refused_value_change_fold_only'],
@@ -1527,16 +1628,19 @@ def run_judge(args, paths, corpora, results, cores, fallback):
         for arm in counts[tag]:
             for m in JUDGE_MODES:
                 c = counts[tag][arm][m]
-                ch = c['refused_change']
-                print(f"  judge {tag}/{arm}/{m}: rows {c['rows']} censored {c['censored']} "
-                      f"unchanged {c['unchanged']} allowed {c['allowed']} refused "
-                      f"{c['refused']} (value changes {c['refused_value_change']}: class "
-                      f"{ch['class']} value {ch['value']}; value-f64 {ch['value-f64']} other "
-                      f"{ch['other']} agree {ch['agree']} none {ch['none']}; new number "
-                      f"{c['refused_new_number']}; restorable {c['refused_restorable']}, fold "
-                      f"only {c['refused_fold_only']}, of the value changes "
-                      f"{c['refused_value_change_fold_only']}) undecided {c['undecided']}",
-                      flush=True)
+                ch = ' '.join(f'{k} {n}' for k, n in c['refused_change'].items() if n)
+                bridge = (f"; from the bridged input {c['from_bridge']}, refused "
+                          f"{c['refused_from_bridge']}, headline "
+                          f"{c['refused_value_change_from_bridge']}, bridge failed "
+                          f"{c['bridge_failed']}") if arm == 'sympy' else ''
+                print(f"  judge {tag}/{arm}/{m}: rows {c['rows']} = censored {c['censored']} "
+                      f"+ unchanged {c['unchanged']} + allowed {c['allowed']} + refused "
+                      f"{c['refused']} + undecided {c['undecided']}; headline "
+                      f"{c['refused_value_change_not_fold']} (refusals by strongest point: "
+                      f"{ch or '-'}; fold only {c['refused_fold_only']}, of the headline "
+                      f"{c['refused_value_change_fold_only']}; new number "
+                      f"{c['refused_new_number']}{bridge}); undecided "
+                      f"{c['undecided_by_reason'] or '-'}", flush=True)
     print(f"  judge cost: {out['cost']}", flush=True)
     print(f'  control: {len(control)} SimpliPy answers not allowed in their own mode, in full in '
           f"{paths['control']}", flush=True)
@@ -1558,14 +1662,16 @@ def _control_detail(control, k=50):
 def _render_examples(examples, k=6, per_corpus=3):
     """A few short SymPy rewrites ``strict`` refuses whose value changes at a point the judge
     read, in infix, one per input and at most ``per_corpus`` per corpus, each with that point and
-    both sides' doubles there; the judged variables that stand for constants carry their names.
-    Order: those the judge refutes over the reals (verdict KILL) first, among them a change of
-    kind (finite against infinite or undefined) before a change of value, then the shortest."""
+    both sides' doubles there. The input is shown as judged (as handed to SymPy), its k-th
+    constant named Ck as SymPy named it, and SymPy's answer with its own names; at the point,
+    the answer's constants carry the values the judge fitted. Order: those the judge refutes over
+    the reals (verdict KILL) first, among them a change of kind (the answer infinite or
+    undefined) before a change of value, then the shortest."""
     if not examples:
         return []
     engine = load_engine()
     out, seen, per = [], set(), {}
-    for size, tag, i, (lhs, rhs), cmap, vp, why, wit in sorted(examples, key=lambda e: (
+    for size, tag, i, (lhs, rhs), info, vp, why, wit in sorted(examples, key=lambda e: (
             not e[6].startswith('KILL'), e[7]['change'] != 'class', e[:3])):
         if len(out) >= k:
             break
@@ -1574,19 +1680,26 @@ def _render_examples(examples, k=6, per_corpus=3):
         seen.add(lhs)
         wits = [wit]
         per[tag] = per.get(tag, 0) + 1
-        name = dict(cmap)
+        k = iter(range(1, len(lhs) + 1))
+        named_in = [f'C{next(k)}' if t == '<constant>' else t for t in lhs]
+        named_out = list(info.get('named') or rhs)
         try:
-            infix_in = engine.to_infix([name.get(t, t) for t in lhs])
-            infix_out = engine.to_infix([name.get(t, t) for t in rhs])
+            infix_in, infix_out = engine.to_infix(named_in), engine.to_infix(named_out)
         except Exception:
-            infix_in, infix_out = ' '.join(lhs), ' '.join(rhs)
-        at = {}
+            infix_in, infix_out = ' '.join(named_in), ' '.join(named_out)
+        at, fitted = {}, {}
         for slot, v in wits[0]['point'].items():
-            var = f'x{slot[1:]}' if slot.startswith('?') else slot
-            at[name.get(var, var)] = v
+            if slot.startswith('?'):
+                at[f'x{slot[1:]}'] = v
+            elif slot.startswith('<C_L'):
+                at[f'C{int(slot[4:-1]) + 1}'] = v
+            elif slot.startswith('<C_R'):
+                fitted[int(slot[4:-1])] = v
         out.append({'corpus': tag, 'row': i, 'input': infix_in, 'sympy': infix_out,
+                    'bridged': bool(info.get('bridged')),
                     'strict': 'refused', 'permissive': vp, 'kind': why,
-                    'witness': {'at': at, 'input_f64': wits[0]['input'],
+                    'witness': {'at': at, 'answer_constants': [fitted[j] for j in sorted(fitted)],
+                                'input_f64': wits[0]['input'],
                                 'sympy_f64': wits[0]['answer'], 'change': wits[0]['change'],
                                 'f6': wits[0]['f6']}})
     return out

@@ -50,56 +50,66 @@ over the rows SymPy finished), and the slowest `strict` row took
 {{stats.unmasked.strict.t_max_ms:,.1f}} / {{stats.masked.strict.t_max_ms:,.1f}} /
 {{stats.external.strict.t_max_ms:,.1f}} ms.
 
-**SymPy's answers in SimpliPy's reading.** On {{@judge_scope}}, each rewrite input → answer
-SymPy returned (its censored rows aside) is judged by SimpliPy's rule judge as a whole answer,
-as SimpliPy's own answers are held to their modes, here without SimpliPy's steps or its record
-of the numbers it computed, which only SimpliPy's answers have: in `strict`, float64's values of the two sides
+**SymPy's answers in SimpliPy's reading.** On {{@judge_scope}}, each rewrite SymPy made (its
+censored rows aside) is judged by SimpliPy's rule judge as a whole answer, as SimpliPy's own
+answers are held to their modes, here without SimpliPy's steps or its record of the numbers it
+computed, which only SimpliPy's answers have: in `strict`, float64's values of the two sides
 agree within rounding at every point the judge reads, or the identity holds over the reals and
 float64 gives both sides the same kind of value (both finite, the same infinity, or both
 undefined; a zero's sign counts where an operation reads it); in `permissive`, the reals' values
 agree at float resolution, or `strict` allows the rewrite, or one of permissive's named steps
 makes it (they may drop a domain or a sign: `sqrt(x^2)` becomes `x`). This is SimpliPy's reading
 in float64 over the reals, not SymPy's own semantics: SymPy reads its symbols as real numbers
-too, but treats `x**(1/3)` as the principal complex root (the benchmark hands it each `rootn`
-as that power) and makes its own choices where an expression has no value. Each constant is a
-variable of its own here: the k-th `<constant>` of the input and SymPy's symbol `Ck` are one
-variable, so a rewrite must hold for every value of every constant, as SymPy's answer claims.
-Every number of an answer is read as the exact value of its double: a number SymPy or SimpliPy
-computed (`0.1*3` written as `0.30000000000000004`) is judged as written, not as the
-computation it came from.
-SimpliPy's own answers are judged the same way, as the control, with their constants read as a
-rule's (a constant of the input takes any value, one of the answer is fitted to it), since
-SimpliPy's answers do not say which constant became which; the unmasked and external corpora
-hold no constants, and there the two readings are one. This reading refuses some of SimpliPy's
-own answers as well (a zero's sign on a region, a divisor float64 rounds to an exact zero on one
-side only, a number computed from several others), so the control's counts stand beside
-SymPy's. An answer equal to its input token for token is no rewrite and is not judged
-("unchanged"); shares are of the answers, censored rows aside. The column "refused, value
-changed at a named point" counts the refusals where, at a point the judge names, the two sides
-evaluated in float64 differ in kind (one finite, the other infinite or undefined), or differ in
-value by more than the judge's agreement of 8 units in the last place at a point where the
-judge refutes the rewrite over the reals. The other refusals show no such change at the
-judge's points: values apart only where the reals hold or the judge reaches no answer over the
-reals (float64's rounding of a rearranged expression), an infinity's or a zero's sign, or
-values within that agreement. Before any answer, a gate runs through
-the same pipeline: `sqrt(x0^2) -> x0` must be refused in `strict`, `log(x0^2) -> 2*log(x0)`,
-`sin(x0) -> x0` and the swap `C1*x0 + C2 -> C2*x0 + C1` in both modes, and `x0 + x0 -> 2*x0` and
-`C1*x0 + C2*x0 -> x0*(C1 + C2)` allowed in both; any other verdict voids the measurement. A
-judgment that reaches no answer, or runs past {{judge.meta.timeout_s:.0f}} s, is undecided.
+too, but makes its own choices where an expression has no value. SymPy's rewrite is judged from
+the input as SymPy received it: the benchmark hands SymPy each root `rootn(x, n)` as the power
+`x**(1/n)`, which SymPy reads as the principal root (not real for `x < 0` and odd `n`), so in the
+{{judge.counts.unmasked.sympy.strict.from_bridge:,}} / {{judge.counts.masked.sympy.strict.from_bridge:,}} /
+{{judge.counts.external.sympy.strict.from_bridge:,}} judged rows whose input holds a root of odd
+index or of an index that is no integer, the judged input writes every root as that power,
+`pow(x, 1/n)`; every other input is judged as it stands. One reading of constants holds for
+SymPy's answers and SimpliPy's: a constant of the input takes any value, and a constant of the
+answer is fitted to it (SymPy's constants are written back as such); where the judge cannot fit
+an answer's constants, it reaches no answer. Every number of an answer is read as the exact
+value of its double: a number SymPy or SimpliPy computed (`0.1*3` written as
+`0.30000000000000004`) is judged as written, not as the computation it came from.
+SimpliPy's own answers are judged the same way, from the input as it stands, as the control.
+This reading refuses some of SimpliPy's own answers as well (a zero's sign on a region, a
+divisor float64 rounds to an exact zero on one side only, a number computed from several
+others), so the control's counts stand beside SymPy's. An answer equal to its input token for
+token is no rewrite and is not judged ("unchanged"). A judgment that reaches no answer, runs past
+{{judge.meta.timeout_s:.0f}} s, or refuses where the judge reaches no decision over the reals
+(its verdicts NO-WITNESS, UNRESOLVED-COVERAGE, UNSUPPORTED-SHAPE, JUDGE-TIMEOUT and
+UNDECIDED-MEASURE) is undecided, not refused. Censored, unchanged, allowed, refused and
+undecided answers add up to the rows; shares are of the answers, censored rows aside. The column
+"refused, value changed at a named point" counts the refusals with a point the judge names
+where the input evaluates in float64 to a finite value, no operation leaving float64's range,
+and SymPy's or SimpliPy's answer there is infinite or undefined, or differs by more than the
+judge's agreement of 8 units in the last place at a point where the judge refutes the rewrite
+over the reals. Points where the input is undefined (an answer may take any value there),
+infinite, or out of float64's range (where the agreement does not apply) are not counted:
+{{judge.counts.unmasked.sympy.strict.refused_excluded_only:,}} / {{judge.counts.masked.sympy.strict.refused_excluded_only:,}} /
+{{judge.counts.external.sympy.strict.refused_excluded_only:,}} of SymPy's `strict` refusals and
+{{judge.counts.unmasked.strict.strict.refused_excluded_only:,}} / {{judge.counts.masked.strict.strict.refused_excluded_only:,}} /
+{{judge.counts.external.strict.strict.refused_excluded_only:,}} of SimpliPy's show a change only
+there. The other refusals show no change at the judge's points: values apart only where the
+reals hold or the judge reaches no answer over the reals (float64's rounding of a rearranged
+expression), an infinity's or a zero's sign, or values within that agreement. Before any answer,
+a gate runs through the same pipeline: `sqrt(x0^2) -> x0` must be refused in `strict`,
+`log(x0^2) -> 2*log(x0)`, `sin(x0) -> x0` and `C*x0 -> x0^2` in both modes, and
+`x0 + x0 -> 2*x0` and `C1*x0 + C2*x0 -> C*x0` allowed in both; any other verdict voids the
+measurement.
 
 {{@judge_table}}
 
 ¹ Refusals of a computed number's spelling alone (below) not counted.
 
-Of SymPy's answers `strict` refuses, {{judge.counts.unmasked.sympy.strict.refused_root_bridge:,}} /
-{{judge.counts.masked.sympy.strict.refused_root_bridge:,}} / {{judge.counts.external.sympy.strict.refused_root_bridge:,}}
-have an input whose root the benchmark hands SymPy as a power that reads differently (an odd
-index, where the principal power and SimpliPy's real root part for negative values, or an index
-that is no integer); {{judge.counts.unmasked.sympy.strict.refused_value_change_root_bridge:,}} /
-{{judge.counts.masked.sympy.strict.refused_value_change_root_bridge:,}} /
-{{judge.counts.external.sympy.strict.refused_value_change_root_bridge:,}} of them are counted in
-the column above, where the change may come from that hand-over rather than from SymPy's
-rewrite. Of the same refusals, {{judge.counts.unmasked.sympy.strict.refused_new_number:,}} /
+Of SymPy's answers `strict` refuses, {{judge.counts.unmasked.sympy.strict.refused_from_bridge:,}} /
+{{judge.counts.masked.sympy.strict.refused_from_bridge:,}} / {{judge.counts.external.sympy.strict.refused_from_bridge:,}}
+are judged from an input whose roots are written as powers
+({{judge.counts.unmasked.sympy.strict.refused_value_change_from_bridge:,}} /
+{{judge.counts.masked.sympy.strict.refused_value_change_from_bridge:,}} /
+{{judge.counts.external.sympy.strict.refused_value_change_from_bridge:,}} of them in the column
+above), and {{judge.counts.unmasked.sympy.strict.refused_new_number:,}} /
 {{judge.counts.masked.sympy.strict.refused_new_number:,}} / {{judge.counts.external.sympy.strict.refused_new_number:,}}
 spell a number the input does not ({{judge.counts.unmasked.strict.strict.refused_new_number:,}} /
 {{judge.counts.masked.strict.strict.refused_new_number:,}} / {{judge.counts.external.strict.strict.refused_new_number:,}}
@@ -120,8 +130,8 @@ and {{judge.counts.unmasked.strict.strict.refused_value_change_not_fold_share:pc
 `strict`. Among the rows SymPy made smaller, `strict` refuses
 {{judge.counts.unmasked.sympy.strict.wins_refused_share:pct}} / {{judge.counts.masked.sympy.strict.wins_refused_share:pct}} /
 {{judge.counts.external.sympy.strict.wins_refused_share:pct}}. Some of SymPy's answers `strict`
-refuses whose value changes at a point the judge names (none with such a root in its input),
-each with that point and both sides' doubles there, evaluated by SimpliPy's evaluator:
+refuses whose value changes at a point the judge names, each with the input as judged, that
+point and both sides' doubles there, evaluated by SimpliPy's evaluator:
 
 {{@judge_examples}}
 

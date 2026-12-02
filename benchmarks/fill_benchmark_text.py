@@ -113,13 +113,19 @@ def judge_examples(summary):
     judge named), each with that point and both sides' doubles."""
     lines = []
     for ex in lookup(summary, 'judge.examples'):
-        at = ', '.join(f'{k} = {v!r}' for k, v in sorted(ex['witness']['at'].items()))
+        wit = ex['witness']
+        at = ', '.join(f'{k} = {v!r}' for k, v in sorted(wit['at'].items()))
+        fitted = wit.get('answer_constants') or []
+        if fitted:
+            at += (", the answer's constants fitted to "
+                   + ', '.join(repr(v) for v in fitted))
         said = {'allowed': 'allows it', 'refused': 'refuses it too',
-                'undecided': 'reaches no answer on it'}[ex['permissive']]
-        lines.append(f"- `{ex['input']}` → `{ex['sympy']}` ({PROSE_NAME[ex['corpus']]}; "
+                'undecided': 'reaches no decision on it'}[ex['permissive']]
+        how = '; its roots as the powers SymPy received' if ex.get('bridged') else ''
+        lines.append(f"- `{ex['input']}` → `{ex['sympy']}` ({PROSE_NAME[ex['corpus']]}{how}; "
                      f"`permissive` {said}): at {at} the input is "
-                     f"`{ex['witness']['input_f64']!r}` and SymPy's answer "
-                     f"`{ex['witness']['sympy_f64']!r}` in float64.")
+                     f"`{wit['input_f64']!r}` and SymPy's answer "
+                     f"`{wit['sympy_f64']!r}` in float64.")
     if not lines:
         raise KeyError('the summary carries no refused example')
     return '\n'.join(lines)
