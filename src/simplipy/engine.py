@@ -76,7 +76,8 @@ __all__ = ['SimpliPyEngine', 'Mode', 'SimplifyStatus', 'ARTIFACT_ENV_SWITCHES', 
 #: entry. When `load()` is called with no engine and it is set, the manifest is read at that
 #: commit (from its cached copy when the cache holds one, since a commit's manifest never
 #: changes, so an installed default loads offline once that copy is cached), the default's
-#: files are installed at the revision its entry records and checked against its sha256
+#: files are installed (with ``install=True``; otherwise a missing asset raises
+#: ``FileNotFoundError``) at the revision its entry records and checked against its sha256
 #: digests, and an installed copy whose files differ from that entry (a later mine published
 #: under the same name, installed by another simplipy version or by an install by name) raises,
 #: naming both copies, and is not replaced (`asset_manager.get_path(..., manifest_revision=)`).

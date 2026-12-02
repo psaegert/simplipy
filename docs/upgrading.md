@@ -67,7 +67,9 @@ explains this with examples.
 **What changed for `permissive`.** It includes `strict`: every rule `strict` holds, `permissive`
 holds too, so `permissive` simplifies at least as far as `strict` wherever a strict rule applies,
 except a rule whose float64 truth rests on a division by an exact zero, which `permissive` reads as
-no value (tier `strict`: `exp(-inf/x0) -> 0^(1/x0)`). One known input is an exception, and a
+no value (tier `strict`: `exp(-inf/x0) -> 0^(1/x0)`), and a fully numeric rule only float64's value
+holds (`floor(tanh(100)) -> 1`; each mode's ground fold writes such a part's value itself, so no
+file needs the rule). One known input is an exception, and a
 fix is coming soon: `permissive` leaves `cos(atan2(-1, x0))` as written, where `strict` answers
 `sin(atan(x0))`. Its own promise is per
 rule as well: each rule agrees with the reals' values up to float resolution, or holds in
@@ -194,7 +196,9 @@ each part of a formula is priced.
 - `load` compiles every rule set it is asked for before it returns (0.14 compiled each on its
   first use); as in 0.14, `load(..., modes=('strict',))` builds only the strict set, and
   `engine.unload_mode(mode)` frees one.
-- Messages go through the `simplipy` logger instead of being printed. Silence them with
+- Messages go through the `simplipy` logger. The library prints only what is asked for:
+  `list_assets`'s list (also shown for an unknown asset name), `verify_ruleset`'s report and
+  `verbose=True` output. Silence the logger with
   `logging.getLogger('simplipy').setLevel(logging.ERROR)`.
 - An installed asset loads without the network.
 - `simplify(..., return_status=True)` returns `(answer, status)`, and the status says whether a

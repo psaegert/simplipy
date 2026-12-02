@@ -88,7 +88,7 @@ Removed in 0.15.0, again without an alias cycle:
 
 | removed in 0.15.0 | replacement |
 |---|---|
-| `Mode.real`, `mode='real'`, `rule_mode='real'` (every entry: `simplify`, `load`, the verify APIs and CLIs, `find-rules`, masking and normalization helpers, certification) | `mode='strict'` for what the deployed float64 evaluator computes, `mode='permissive'` for training-corpus canonicalisation; naming the retired mode raises `ValueError` (`Mode.real` raises `AttributeError`) |
+| `Mode.real`, `mode='real'`, `rule_mode='real'` (every entry that takes a mode or a config: `simplify`, `load`, the verify APIs and CLIs, `find-rules`, the mining helpers, certification; masking and normalization take no mode) | `mode='strict'` for what the deployed float64 evaluator computes, `mode='permissive'` for training-corpus canonicalisation; naming the retired mode raises `ValueError` (`Mode.real` raises `AttributeError`) |
 | a config's `rules_real:` key, `SimpliPyEngine(rules_real=)`, `real_simplification_rules` | none: a config naming a real set is refused; the artifact is the strict and the permissive file |
 | `verify.verify_triple(f64, real, permissive)` | `verify.verify_artifact(strict, permissive)`; `verify_triple` raises |
 | `complexity(..., canon=)` | `complexity(e, mode=m)` prices in mode `m`'s own reading; `simplipy.mining.cross_mode_complexity` compares answers across modes |

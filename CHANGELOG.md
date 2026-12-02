@@ -446,8 +446,9 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
 - **`packaging` is a declared dependency** (it was already installed through `huggingface_hub`).
 - **Rule files mined before 0.15 are refused.** 0.15 changes the canonical forms, the measure
   and the rule judge, and serves only the rule sets mined for it. `SimpliPyEngine.from_config`
-  and `load` refuse a rule file whose provenance sidecar records a simplipy before 0.15, naming
-  that version: load `acj-4-llm_0.15`, or pin the version that mined the file. A rule file without
+  and `load` refuse a rule file whose provenance sidecar records a simplipy before 0.15 with
+  `IncompatibleArtifactError`, naming that version: load `acj-4-llm_0.15`, or pin the version
+  that mined the file. A rule file without
   a sidecar (a hand-made set) loads. The acj-4 and acj-4-3 rule files are no longer in the
   package (their configs are).
 
@@ -877,7 +878,7 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
 **Publishers of rule files**
 
 - A config may carry `requires_simplipy`, a PEP 440 specifier; a simplipy version outside it
-  refuses the artifact. The miner records the specifier for its own minor series
+  refuses the artifact with `IncompatibleArtifactError`. The miner records the specifier for its own minor series
   (`>=0.15,<0.16`), and `acj-4-llm_0.15`'s published config carries it; the rule-free
   `base_0.15` carries none.
 - Each rule file has its own provenance sidecar, and loading compares each sidecar present
@@ -932,8 +933,9 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
   artifact this version loads by default and `simplipy.DEFAULT_ENGINE_REVISION` the commit of
   the manifest repository that pins it, `358867dc2d9db9fa93f2eef0af8c44c0b5b7df4b` (its entry records the
   files at `4dd85e456e507dc9b3e8acb3445e835fa4e0e1a1`): `load()` with no engine reads the manifest at that
-  commit (from the local cache once it holds that copy, so offline too), installs the default's
-  files at the revision its entry records, checks them against its digests, and refuses with
+  commit (from the local cache once it holds that copy, so offline too), with `install=True`
+  installs the default's files at the revision its entry records (without it, an asset not
+  installed raises `FileNotFoundError`), checks them against its digests, and refuses with
   `RuntimeError`, naming both copies, an installed copy whose files differ (a later mine
   published under the same name), which it neither loads nor replaces. A name passed to `load`
   reads the current manifest, as the default does where the revision is `None`;
@@ -1715,7 +1717,10 @@ model predictions.
   tails and, on each tail, as the expression with the function replaced by its limit, whose zero
   set must be null too, so no sign moves through such a sum under an inverse:
   `-1/(x2*tanh(x1) - x2)` stays as written, and so, under an inverse, do
-  `tanh(x1 - x3) + 1`, `atan(x1) - fl(π/2)` and `tanh(tanh(x1)) - tanh(1)`. `x2*tanh(x1) - x1` and
+  `tanh(x1 - x3) + 1` and `tanh(tanh(x1)) - tanh(1)`. `1/(atan(x1) - 1.5707963267948966)` is
+  `-1/atan2(1, x1)` in both modes: the literal reads as π/2, and `π/2 - atan(x) = atan2(1, x)`
+  holds in the reals, so the answer is finite where float64 gives the input +inf (every
+  x1 ≥ 5.81e15). `x2*tanh(x1) - x1` and
   `atan(x1) - x1`, whose tails do not cancel, are null. `permissive` reads the
   real functions (`-1/(x2*tanh(x1) - x2)` is `1/x2/(1 - tanh(x1))` there).
 - **The `!` and `$` certificates read float64's tails in `strict` too.** The certificates behind the
