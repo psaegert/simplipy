@@ -416,7 +416,8 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
 - **Loading does more up front.** Every rule set named at load is compiled before `load`
   returns, so the first call in each mode answers at once. With `acj-4-llm_0.15` a fresh process
   (Linux x86_64, Python 3.13) peaks at about 105 MB with both sets and about 90 MB with `strict`
-  alone; a set left out builds on its mode's first use, adding about 15 MB.
+  alone; a set left out builds on its mode's first use (the first `permissive` call then peaks
+  at about 100 MB).
 - **Messages go through `logging`.** The default-engine announcement and the first-use build of
   a deferred set are WARNING records on the `simplipy` logger, install progress is INFO and an
   install failure ERROR; the library itself prints only what is asked for: `list_assets`'s list
@@ -431,7 +432,8 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
   filesystem use; an absolute path or one with a `..` segment raises `ValueError`.
 - **A config declares the arity the core evaluates an operator with.** An operator the core
   has a kernel for (`sin`, `max`, `besselj`, ...) declared with another arity is refused at
-  ingestion with `ValueError` (a zero-arity `sin` used to panic at evaluation).
+  ingestion with `ValueError` (0.14.7 accepted a zero-arity `sin` and raised only when evaluating
+  it).
 - **The rule judge runs on mpmath 1.3.** It reads a `Fraction` through its numerator and
   denominator, which every supported mpmath accepts (mpmath before 1.4 builds no `mpf` from a
   `Fraction`, and Torch's SymPy pins mpmath below 1.4).
@@ -965,7 +967,9 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
   `gates.overlaps_refused` carries `refused_by`, the named policies that refuse it.
 - The overlap gate demands a completion exactly where the mine's completion step would add it.
   A completion whose source the mint refuses as undecided (a variable-free source holding a
-  head the interval layer cannot enclose) is recorded under `gates.overlaps_undecided`:
+  head the interval layer cannot enclose) is recorded under `gates.overlaps_undecided` (the
+  published `acj-4-llm_0.15` sidecars do not carry the key; `verify-mine` counts it, 179 in the
+  permissive file and none in the strict one on the mining host):
   `besselj(<constant>, acos(0)) -> <constant>` holds, and the judge proves it, but the layer
   encloses `besselj` with a free order in neither reading. A completion the mine's acceptance
   refuses is recorded under `gates.overlaps_refused` with the check's name in `refused_by`
