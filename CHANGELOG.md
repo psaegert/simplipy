@@ -93,12 +93,14 @@ organised by who you are, then the highlights, then every change in detail.
   `(v1 - x1)/(v1 - x1)` is NaN, as `(x1 - x1)/(x1 - x1)` is (it was 1), and `x0*(<c> - <c>)` is
   `<constant>*x0`, as `x0*(<constant> - <constant>)` is (it was 0).
 - **The search runs until a round finds nothing, within the call's allowance.**
-  `simplipy.DEFAULT_EFFORT` is `None` (it was 4): the default call searches until a round finds
-  nothing or its work reaches the allowance its input's size sets (the call's work, below), so
-  wherever the allowance does not bind a second call has nothing left to continue, and where it
-  binds the call says so and a second call can continue. Code that compares `DEFAULT_EFFORT` with
-  an int now sees `None`; pass `effort=4` for the old cap, or `effort=simplipy.UNBOUNDED` for no
-  allowance.
+  `simplipy.DEFAULT_EFFORT` is `None` (it was 4): a default call has a bounded amount of work, set
+  by its input's size (the call's work, below), and searches until a round finds nothing or that
+  work is spent. Where a step needs a proof the call has not finished by then, that part of the
+  expression stays as written: answers stay true, and a few come out longer than an unbounded
+  search makes them. Wherever the allowance does not bind a second call has nothing left to
+  continue; where it binds the call says so and a second call can continue. Code that compares
+  `DEFAULT_EFFORT` with an int now sees `None`; pass `effort=4` for the old cap, or
+  `effort=simplipy.UNBOUNDED` to remove the bound.
 - **A call can say whether a cap stopped it.** `simplify(..., return_status=True)` returns
   `(answer, status)`, a `SimplifyStatus` naming the resource caps that bound (the step cap,
   `max_passes`, the `effort` budget, the default call's `allowance`); a call without it returns the
@@ -1817,27 +1819,30 @@ model predictions.
   `strict` (a tenth of the predictions), 2 of them cheaper and 2 spelled with a distribution the
   certificate now licenses, and 3 of 8,000 masked priors. srbf's prediction `101490` takes 57 ms
   where it took 2.3 s, `50260` 18 ms (0.11 s) and `17770` 0.12 s (0.25 s).
-- **The default call has a work allowance** (FX-85 option B, FX-88). `simplify`'s default
-  (`effort=None`) counts all of the call's work in one deterministic meter: every member the sum
-  and product constructors are handed, every node the walk visits, every rule it tries, every node
-  the price walk visits, every pair of terms FACTOR reads, every interval cell a certificate reads,
-  every zero-set question and every ground reading, weighted so that a unit is about a nanosecond
-  of the reference machine. Its search may spend `A(n) = 10,000,000 + 150,000 n` units for an input
-  of `n` nodes, the whole call `1.5 A(n)`, in both modes. Where a limit binds, the search returns
-  the cheapest state it accepted, as an `effort` cap does, a certificate asked past it refuses
-  (fails closed), the walk takes no further step past the call's ceiling, and `return_status=True`
-  reports the new cap `'allowance'`. The meter is a count, never a clock: a default call reads no
-  certificate verdict another call left (the engine's cross-call certificate caches serve the
-  unbounded search only), so its answer and its work are a function of its input alone, on every
-  machine and whatever the caches hold. On the time ECDF's prefix corpora the slowest default call
-  takes 38 ms on the reference machine (pred 39540 took 91 ms in `strict`, nearly all
-  of it in zero-set certificates the former unit did not count); srbf's 12 Friedman
-  random functions take at most 0.43 s, their answers unchanged. On srbf's census the allowance binds
-  on 25 rows in `strict` and 134 in `permissive`, and 14 and
-  78 answers change, all dearer (+276 and +2,384 bits in total), where the
+- **A default call has a bounded amount of work** (FX-85 option B, FX-88). `simplify`'s default
+  (`effort=None`) may do only as much work as its input's size allows. Once that is spent the
+  search stops, and a step that needs a proof the call has not finished is not taken, so that part
+  of the expression stays as written. Every answer stays true; a few come out longer than an
+  unbounded search makes them. `effort=simplipy.UNBOUNDED` removes the bound. The work is counted
+  in one deterministic meter: every member the sum and product constructors are handed, every node
+  the walk visits, every rule it tries, every node the price walk visits, every pair of terms
+  FACTOR reads, every interval cell a certificate reads, every zero-set question and every ground
+  reading, weighted so that a unit is about a nanosecond of the reference machine. The search may
+  spend `A(n) = 10,000,000 + 150,000 n` units for an input of `n` nodes, the whole call
+  `1.5 A(n)`, in both modes. Where a limit binds, the search returns the cheapest state it
+  accepted, as an `effort` cap does, a certificate asked past it refuses (fails closed), the walk
+  takes no further step past the call's ceiling, and `return_status=True` reports the new cap
+  `'allowance'`. The meter is a count, never a clock: a default call reads no certificate verdict
+  another call left (the engine's cross-call certificate caches serve the unbounded search only),
+  so its answer and its work are a function of its input alone, on every machine and whatever the
+  caches hold. On the time ECDF's prefix corpora the slowest default call takes 38 ms on the
+  reference machine (pred 39540 took 91 ms in `strict`, nearly all of it in zero-set certificates
+  the former unit did not count); srbf's 12 Friedman random functions take at most 0.43 s, their
+  answers unchanged. On srbf's census the allowance binds on 25 rows in `strict` and 134 in
+  `permissive`, and 14 and 78 answers come out longer (+276 and +2,384 bits in total), where the
   unbounded search would have gone on. `effort=simplipy.UNBOUNDED` (`math.inf`) is the new name of
-  the unbounded search the default ran before; the mine's gates, verification, the promotion refund,
-  the monitor and the dominance check use it. `effort=k` keeps its meaning.
+  the unbounded search the default ran before; the mine's gates, verification, the promotion
+  refund, the monitor and the dominance check use it. `effort=k` keeps its meaning.
 - **The zero-set certificate does not search a function that is NaN everywhere, or zero on a
   piece** (FX-85). A ground part that is NaN, below operations that all carry NaN through
   (`x1 + acos(1.5707963267948966)`, `x10 + rootn(-1, 2)`), makes the function NaN at every point;

@@ -935,9 +935,13 @@ two differ wherever the landing releases a sum the constructors hold, FX-85). `e
 first $k$ descents of this walk, and `effort=0` is the chain alone (rules and constructors), which
 does not factor.
 
-**The call's work and its allowance (the default, `effort=None`).** The default call counts all of
-its work in one meter (THE CALL'S WORK, `rust/meter.rs`), charged where the work is done: every
-member handed to the sum and product constructors (200 units), every node the rewrite walk visits
+**The call's work and its allowance (the default, `effort=None`).** A default call has a bounded
+amount of work, set by the input's size. Once it is spent the search stops, and a step that needs a
+proof the call has not finished is not taken, so that part of the expression stays as written:
+every answer stays true, a few come out longer than an unbounded search makes them, and
+`effort=UNBOUNDED` removes the bound. The call counts all of its work in one meter (THE CALL'S
+WORK, `rust/meter.rs`), charged where the work is done: every member handed to the sum and product
+constructors (200 units), every node the rewrite walk visits
 (200), every rule it tries past the signature filter (300), every node the price walk visits (200),
 every pair of terms the FACTOR move reads (500), every tape the interval layer evaluates on a cell
 (32 per node), every token of a zero-set question's recursion (128), every certificate subject
@@ -971,11 +975,11 @@ machine's CPU, so "fast" is a calibrated expectation there, not a theorem for ev
 either mode, plus 1% of the rest) and srbf's 12 Friedman random functions, the call's CPU per unit
 lies between 0.47 and 1.46 ns on every row the meter rates above 10 ms, where the former unit,
 which counted the search's constructor members and visits alone, spread from 4 to 181 µs; on the
-reference machine the slowest prefix row then takes 38 ms (pred 82320 in strict) and the slowest Friedman call
-0.43 s; the allowance binds on 25 of srbf's census rows in `strict` and
-134 in `permissive`, whose answers change on 14 and
-78, all dearer]. A call a limit stops can stop between two accepted valleys or
-before a certificate it would have read; a second call then continues it, as after an `effort` cap.
+reference machine the slowest prefix row then takes 38 ms (pred 82320 in strict) and the slowest
+Friedman call 0.43 s; the allowance binds on 25 of srbf's census rows in `strict` and 134 in
+`permissive`, whose answers change on 14 and 78, all dearer]. A call a limit stops can stop
+between two accepted valleys or before a certificate it would have read; a second call then
+continues it, as after an `effort` cap.
 Whole-state acceptance is what the law needs: factoring is not confluent (`x1*x2 + x1*x3 + x2*x4`
 has two factorings, and which pays is decided by the merges it enables in the enclosing product),
 so it is not a rule, whose acceptance is local to its node.

@@ -748,7 +748,11 @@ class SimpliPyEngine(_Evaluation):
             through the same certified constructors and the same descent loop, cheapest
             first, and replaces the result only when the candidate's endpoint lands
             STRICTLY below it in the serve-time reduction ordering.
-            ``None`` (the default, ``DEFAULT_EFFORT``) is the default call, whose work is
+            ``None`` (the default, ``DEFAULT_EFFORT``) gives the call a bounded amount of
+            work, set by the input's size: once it is spent the search stops, and a step
+            that needs a proof the call has not finished is not taken, so that part of the
+            expression stays as written; answers stay true, a few come out longer than an
+            unbounded search makes them, and ``UNBOUNDED`` removes the bound. The work is
             counted in one meter (``docs/formal.md``, the call's work: every member the
             constructors are handed, every node the walk visits, every rule it tries, every
             interval cell a certificate reads, every ground reading, ...; a unit is about a
