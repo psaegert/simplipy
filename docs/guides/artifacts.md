@@ -67,7 +67,9 @@ Verify a shipped artifact with `simplipy.verify.verify_artifact`, which sweeps e
 against its own mode's contract, and a freshly mined file with `simplipy verify-mine <file>
 --mode <m> -e <engine>`, which also checks the re-mine gates (twin-shadowed rows, engine-owned laws,
 translation, the measure fingerprint, environment switches; see
-[Verifying a mine](../rules.md#verifying-a-mine)). Cleanliness is per mode:
+[Verifying a mine](../rules.md#verifying-a-mine)); its verdict is the host's, so run it on a
+host with the libm fingerprint the sidecar records ([the host's libm](simplify.md#the-hosts-libm)).
+Cleanliness is per mode:
 `atanh(tanh t) → t` is exactly what belongs in `rules_permissive.json` and would be a
 defect in the strict file.
 

@@ -611,6 +611,19 @@ rewrite as a rule: it does not yet read an arithmetic step's exceptional points 
 x6 = 3.3999999999999995 float64 rounds the input's divisor to 0, a rounding pole, where the
 input is +inf and the answer 3828059683264921.5.
 
+**The host's libm.** float64's value of an elementary function is the libm's of the host that
+evaluates it, so `strict`'s rules are certified against float64 as the libm of the mining host
+computes it. Each rule file's provenance sidecar records that host and its libm (`host`,
+`environment.libc`, `environment.libm_fingerprint`; for both files of `acj-4-llm_0.15`: solomon,
+glibc 2.39). A host whose libm rounds a function differently can disagree with a rule at isolated
+points: glibc 2.43 gives `acosh(cosh(1.0))` = 0.9999999999999999, so float64's
+`floor(acosh(cosh(1)))` is 0 there, while the rule `floor(acosh(cosh(x))) -> floor(abs(x))` gives 1.
+`verify-mine` on such a host refuses those rules: on glibc 2.43 it refuses 3 of `acj-4-llm_0.15`'s
+3,963 strict rules, `floor(acosh(cosh(x))) -> floor(abs(x))`, `1/cos(atan(x)) -> cosh(asinh(x))` and
+`max(x, acosh(x)) -> cosh(acosh(x))`. Run `verify-mine`
+on a host with the recorded fingerprint. Comparing the fingerprint at load and in `verify-mine` is
+coming soon.
+
 **How a rule is mined, per mode.** Each mode $m$'s file is mined in $m$. For a source $s$
 (the canonical projection of its class in $m$'s reading) the mark is $m$'s own answer
 $\mathrm{simplify}_m(s)$ under the rules of the shorter lengths, and a candidate $t$ is

@@ -645,6 +645,19 @@ compute the same bits. Where they differ from numpy, they differ by name:
 | `erfc`, `besseli` | the package's own kernels, scipy 1.18.1's `erfc` and `iv` code (Cephes) | numpy has none; against `scipy.special.erfc` and `scipy.special.iv`, measured on the development host (Linux, glibc 2.43): 0 of 1,594,018 and 0 of 1,318,385 points differ |
 | `bessely`, `besselk` | the package's own kernels, scipy 1.18.1's `yv` and `kv` code (AMOS, and Cephes for `yv` where AMOS gives up) | numpy has none; against `scipy.special.yv` and `scipy.special.kv`, measured on the development host: 0 of 1,258,385 and 0 of 1,318,385 points differ. Their complex arithmetic is `besselj`'s, and so is their difference from another platform's scipy ([environment qualification](../method/environment-qualification.md)) |
 
+**The host's libm.** `strict`'s rules are certified against float64 as the libm of the host
+that mined them computes it. Each rule file's provenance sidecar records that host and its libm:
+both files of `acj-4-llm_0.15` record `host` solomon, `environment.libc` glibc-2.39 and
+`environment.libm_fingerprint`. A host whose libm rounds a function differently can disagree with
+a rule at isolated points: glibc 2.43 gives `acosh(cosh(1.0))` = 0.9999999999999999, so float64's
+`floor(acosh(cosh(1)))` is 0 there, while the rule `floor(acosh(cosh(x))) -> floor(abs(x))`
+gives 1. `verify-mine` on such a host refuses those rules: on glibc 2.43 it refuses 3 of
+`acj-4-llm_0.15`'s 3,963 strict rules, `floor(acosh(cosh(x))) -> floor(abs(x))`,
+`1/cos(atan(x)) -> cosh(asinh(x))` and `max(x, acosh(x)) -> cosh(acosh(x))`. Run `verify-mine` on
+a host with the recorded fingerprint. Comparing the fingerprint at load and in `verify-mine` is
+coming soon.
+{: #the-hosts-libm }
+
 It does **not** promise to preserve your evaluation order. The canonical form flattens sums
 and products into bags and re-emits them, and IEEE-754 addition commutes but does not
 associate:

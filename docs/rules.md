@@ -222,7 +222,8 @@ its shipped scale: complete sources and targets through length 4 over the 36-ope
 vocabulary, plus the LLM and manual proposal lane, certified by the same gates as the mined
 rules. It holds 3,963 rules in its strict file (`rules.json`) and 4,616 in its permissive file
 (`rules_permissive.json`), from one run of its mine kit at commit `cfc646e`, 33.1 hours on
-solomon, the host its sidecars record, and `verify-mine` passes both files. `acj-5-4-llm_0.15`,
+solomon, the host its sidecars record, and `verify-mine` passes both files on that host (glibc
+2.39; on a host whose libm differs it can refuse a rule, below). `acj-5-4-llm_0.15`,
 the same mine with sources through length 5, is coming soon.
 The 0.14 artifact `acj-5-4-llm`, as mined by simplipy 0.14.0, held 138,651 rules in its f64 file
 (`rules.json`) and 139,299 in its permissive file (`rules_corpus.json`); 0.15 refuses those files.
@@ -401,6 +402,16 @@ simplipy verify-mine rules_permissive.json --mode permissive -e config.yaml
 
 It prints one line per gate and exits non-zero when any gate fails (`--report` writes the
 full report as JSON). `simplipy.mining.verify_mine` is the same check from Python.
+
+The verdict is the host's: the judge reads float64 through the libm of the host it runs on, and
+the file's rules are certified against the libm of the host that mined them, which the sidecar
+records (`host`, `environment.libc`, `environment.libm_fingerprint`). On a host whose libm rounds
+a function differently, `verify-mine` refuses the rules that disagree there: on glibc 2.43 it
+refuses 3 of `acj-4-llm_0.15`'s 3,963 strict rules, mined on glibc 2.39, `floor(acosh(cosh(x))) -> floor(abs(x))`, `1/cos(atan(x)) -> cosh(asinh(x))` and
+`max(x, acosh(x)) -> cosh(acosh(x))`
+(glibc 2.43 gives `acosh(cosh(1.0))` = 0.9999999999999999, so float64's `floor(acosh(cosh(1)))` is
+0 there, and the rule gives 1). Run `verify-mine` on a host with the recorded fingerprint.
+Comparing the fingerprint at load and in `verify-mine` is coming soon.
 
 ## LLM-proposed rules
 

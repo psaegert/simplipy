@@ -463,6 +463,16 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
   answer is not promised to agree with float64's evaluation of its input within rounding where that
   evaluation is ill-conditioned (`atanh(tanh(19*sin(x0)))` becomes `19*sin(x0)`, 19 where float64
   evaluates the input to 18.71 at `x0 = pi/2`, with no jump or pole between).
+- **The host's libm.** `strict`'s rules are certified against float64 as the libm of the host
+  that mined them computes it; each sidecar records that host and its libm (`acj-4-llm_0.15`:
+  solomon, glibc 2.39, `environment.libm_fingerprint`). A host whose libm rounds a function
+  differently can disagree with a rule at isolated points: glibc 2.43 gives `acosh(cosh(1.0))` =
+  0.9999999999999999, so float64's `floor(acosh(cosh(1)))` is 0 there, while the rule
+  `floor(acosh(cosh(x))) -> floor(abs(x))` gives 1. `verify-mine` on such a host refuses those
+  rules: 3 of `acj-4-llm_0.15`'s 3,963 strict rules on glibc 2.43, `floor(acosh(cosh(x))) ->
+  floor(abs(x))`, `1/cos(atan(x)) -> cosh(asinh(x))` and `max(x, acosh(x)) -> cosh(acosh(x))`.
+  Run `verify-mine` on a host with the recorded fingerprint; comparing the fingerprint at load and
+  in `verify-mine` is coming soon.
 - **A fully numeric part is float64's value, or the reals' where float64's kind agrees.**
   `strict` writes a fully numeric part as its double, or as its value in the reals where float64's
   two values agree in kind (both finite, two zeros of one sign, the same infinity, both NaN, or
@@ -909,7 +919,8 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
   under names that carry the minor version. The default, `acj-4-llm_0.15`, mines sources and
   targets to length 4 with the LLM and manual proposals on: 3,963 rules in `strict`
   (`rules.json`) and 4,616 in `permissive` (`rules_permissive.json`), and `verify-mine` passes
-  both files. The asset carries its mine kit, `mine.yaml` and the 415 proposals it read
+  both files on the host that mined them (solomon, glibc 2.39; see "The host's libm" under
+  `strict` users). The asset carries its mine kit, `mine.yaml` and the 415 proposals it read
   (`llm_and_manual_proposals.json`), so the mine is reproducible from the asset alone. `acj-5-4-llm_0.15` (sources to length 5) is coming soon. `base_0.15` is the
   rule-free config of 0.15's 36 operators and defined functions, the start of a mine of one's
   own (`base` stays the 23-operator one of 0.12 to 0.14). `simplipy.DEFAULT_ENGINE` names the
@@ -982,8 +993,8 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
 - **A fully numeric part takes its value first**, read by one ground evaluator per mode.
 - **`permissive` is one walk**, like every mode: never above its input, and idempotent where a
   call reaches its fixpoint; where the call's work allowance binds, a second call can continue.
-- **Rule files per mode.** Each file is mined in its own mode, `verify-mine` checks it, and an
-  artifact names the simplipy versions that serve it.
+- **Rule files per mode.** Each file is mined in its own mode, `verify-mine` checks it on a host
+  with the libm its sidecar records, and an artifact names the simplipy versions that serve it.
 - **A pinned default engine**: `SimpliPyEngine.load()` reads `acj-4-llm_0.15` at the manifest
   commit the release pins (`simplipy.DEFAULT_ENGINE_REVISION`), checks its files against their
   digests, and refuses an installed copy that differs.
@@ -1252,8 +1263,8 @@ model predictions.
   permissive's `cos atan2 1 _0 -> sin atan _0` never fires on `-1`, and the rule for `-1` the
   mine completed reads as that same rule and was refused as dead. A fix, which changes the mine,
   is coming soon. The permissive sidecar's recorded `gates.overlaps` (180) was recorded under
-  the overlap gate's earlier reading: `verify-mine` of this release reads overlaps 0, with 179
-  left undecided by the mint (`overlaps_undecided`) and 1,224 refused by named checks. No
+  the overlap gate's earlier reading: `verify-mine` of this release reads, on the mining host
+  (solomon, glibc 2.39), overlaps 0, with 179 left undecided by the mint (`overlaps_undecided`) and 1,224 refused by named checks. No
   consumer reads the recorded count.
 - **In `permissive` a zero factor absorbs the product without a definedness check**, a step of
   its own named beside like-term cancellation (`_core.permissive_simplifications()` lists

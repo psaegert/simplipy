@@ -72,6 +72,13 @@ value at a point where the input has none in the reals (`x0/x0` is `1`). The pro
 step, not for the whole answer. Or it takes `'permissive'`, for training-corpus canonicalisation, which reads
 the reals' values and promises per rule. The `real` mode is retired: naming it raises.
 
+`strict`'s rules are certified against float64 as the libm of the host that mined them computes
+it; each rule file's provenance sidecar records that host and its libm (for `acj-4-llm_0.15`:
+solomon, glibc 2.39, and `environment.libm_fingerprint`). A host whose libm rounds a function
+differently can disagree with a rule at isolated points: glibc 2.43 gives `acosh(cosh(1.0))` =
+0.9999999999999999, so float64's `floor(acosh(cosh(1)))` is 0 there, while the rule
+`floor(acosh(cosh(x))) -> floor(abs(x))` gives 1. Comparing the fingerprint at load is coming soon.
+
 ## Normalization
 
 The root-exported `to_skeleton`, `to_expression`, and `normalize_variable_token`
