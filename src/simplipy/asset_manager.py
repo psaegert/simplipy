@@ -387,7 +387,7 @@ def _get_path_at_revision(asset: str, revision: str, install: bool, local_dir: P
                 or fetch_manifest(repo_id=repo_id, manifest_filename=manifest_filename, revision=revision))
     if not manifest:
         raise RuntimeError(f"Could not fetch the asset manifest at revision {revision}: the local "
-                           "cache holds no copy of it and the hub is unreachable.")
+                           "cache holds no copy of it, and the hub served none (its error is logged).")
     asset_info = manifest.get(asset)
     if not asset_info:
         raise ValueError(f"Error: the asset manifest at revision {revision} lists no asset '{asset}'.")
