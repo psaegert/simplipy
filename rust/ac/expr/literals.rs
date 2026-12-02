@@ -52,8 +52,8 @@ use super::*;
 ///   the answer, from the exact pure source: a float the ground fold wrote for a pure part takes
 ///   the cheaper of the two doubles around the part's value, so it is one of the two around the
 ///   input's true value by construction (L1a: `x1 - 5.103636245534446*cos(1)` is
-///   `x1 - 2.757506431774477`, not the nearest `2.7575064317744764`). Two choices are reopened for
-///   0.15.1 (FX-80), as no fixpoint: L2's reciprocal placement (`x/d` for a coefficient landed
+///   `x1 - 2.757506431774477`, not the nearest `2.7575064317744764`). Two choices are reopened, as
+///   no fixpoint (a fix is coming soon): L2's reciprocal placement (`x/d` for a coefficient landed
 ///   from a pure quotient; a second call reads the divisor as written and lands the coefficient
 ///   as base does), and the shorter double for a pure number that already spells its nearest
 ///   one (`x1 + 1.000602477555869 + 6.23278492333406` keeps the exact `7.233387400889929`; landed

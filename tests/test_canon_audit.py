@@ -315,7 +315,7 @@ def test_a_part_a_step_builds_fully_numeric_reads_as_the_parse_reads_it(engine) 
 
 
 # FX-78 L1a: every number the input writes keeps its spelling; a pure number that already spells its
-# nearest double keeps its exact value (the shorter double is reopened for 0.15.1: no fixpoint); a
+# nearest double keeps its exact value (the shorter double is reopened, coming soon: no fixpoint); a
 # landed number never lands again.
 @pytest.mark.parametrize('expression, answer', [
     # a sum: exactly 7.233387400889929
@@ -338,7 +338,7 @@ def test_a_computed_value_lands_on_the_shorter_float(engine, expression, answer)
     ('x1 - 5.103636245534446*cos(1)', '2.757506431774477',
      lambda: mpmath.mpf('5.103636245534446') * mpmath.cos(1)),
     # a coefficient that is a quotient by a pure decimal, landed as a decimal (L2's reciprocal
-    # placement is reopened for 0.15.1: no fixpoint without a written-divisor clause)
+    # placement is reopened, coming soon: no fixpoint without a written-divisor clause)
     ('x1/(4*3.1415926535897*8.854e-12)', '8987742437.988483',
      lambda: 1 / (4 * mpmath.mpf('3.1415926535897') * mpmath.mpf('8.854e-12'))),
 ])

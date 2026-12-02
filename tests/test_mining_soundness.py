@@ -2583,7 +2583,7 @@ class TestPermissiveDominanceReplacesTheSetInvariant:
     def test_a_permissive_keeping_the_exact_sum_is_still_reported(self) -> None:
         """The widened exemption can fail where strict's double is one of the two around the exact
         value: 1.000602477555869 + 6.23278492333406 is exactly 7.233387400889929, which permissive
-        keeps (the shorter double is reopened for 0.15.1), and float64's sum 7.23338740088993 is
+        keeps (the shorter double is reopened; coming soon), and float64's sum 7.23338740088993 is
         the other double around it, so the row is reported."""
         from simplipy import Mode
         from conftest import acj_config_path

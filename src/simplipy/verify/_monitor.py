@@ -83,8 +83,8 @@ from finite, nonzero operands, with every value computed from it; (E2) a roundin
 where float64 rounds a divisor of either side to +-0 while the reals give it a nonzero value. There
 strict promises nothing about float64's value. The monitor does not tell an arithmetic step or its
 exceptional points apart: it refuses the events there as it refuses any other (pred 51160's range
-point above, pred 40500's rounding pole), which is stricter than the ruling, never wider. 0.15.1 adds
-the reading, with the judge's reading of an arithmetic step and of E1/E2 at each point.
+point above, pred 40500's rounding pole), which is stricter than the semantics, never wider. The
+reading, with the judge's reading of an arithmetic step and of E1/E2 at each point, is coming soon.
 
 A STEP IS HELD AS THE RULE IT INSTANTIATES (`_rule_held`). A rule step the judge refuses as an
 instance holds where the judge holds the rule with each subterm that has a variable and that its

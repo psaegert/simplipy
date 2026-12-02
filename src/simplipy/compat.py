@@ -47,7 +47,7 @@ without the key predates it, or names no rule file, and loads.
 From 0.15 a rule FILE mined before :data:`RULES_MINED_SINCE` is refused at the same
 boundary, by the version its provenance sidecar records (:func:`check_rule_file`): 0.15
 changed the canonical forms, the measure and the rule judge, and serves only the rule sets
-mined for it (``acj-4-llm_0.15``, the default; ``acj-5-4-llm_0.15`` follows in 0.15.1). A rule
+mined for it (``acj-4-llm_0.15``, the default; ``acj-5-4-llm_0.15`` is coming soon). A rule
 file without a sidecar is a hand-made set and loads.
 """
 

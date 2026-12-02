@@ -223,7 +223,7 @@ vocabulary, plus the LLM and manual proposal lane, certified by the same gates a
 rules. It holds 3,963 rules in its strict file (`rules.json`) and 4,616 in its permissive file
 (`rules_permissive.json`), from one run of its mine kit at commit `cfc646e`, 33.1 hours on
 solomon, the host its sidecars record, and `verify-mine` passes both files. `acj-5-4-llm_0.15`,
-the same mine with sources through length 5, follows in 0.15.1.
+the same mine with sources through length 5, is coming soon.
 The 0.14 artifact `acj-5-4-llm`, as mined by simplipy 0.14.0, held 138,651 rules in its f64 file
 (`rules.json`) and 139,299 in its permissive file (`rules_corpus.json`); 0.15 refuses those files.
 The exact mine configuration ships with the asset as `mine.yaml`, and `simplipy find-rules -e config.yaml -c mine.yaml -o rules.json -v --reset-rules`

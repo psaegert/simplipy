@@ -2365,7 +2365,7 @@ def test_the_monitor_admits_an_arithmetic_steps_range_point(census_engine) -> No
     # 1.593426542119883e-19*(x3 + 1325.97...)^4, which leaves float64's range past |x3| ~ 1.3e77
     # where the input stays finite to ~6.5e81: a range point of an arithmetic step, where strict
     # promises nothing of float64's value. The 0.15 monitor does not read ruling 49 and refuses it
-    # (stricter than the ruling); this flips when 0.15.1's judge reads the arithmetic step
+    # (stricter than the ruling); this flips when the judge reads the arithmetic step (coming soon)
     x, answer = _census_answer(
         census_engine,
         '* pow * 1.997942621985803e-05 - v3 -1325.9736634037247 4 * + -124.60935842111694 abs + '

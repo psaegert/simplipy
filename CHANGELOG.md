@@ -674,7 +674,7 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
   admitting: the judge tiers 8
   arithmetic rules on an answer's own range event (`inv(rootn(_0, k)) -> rootn(inv(_0), k)`, k = 3,
   5, 7, 9; both sides price alike, so neither direction is mined), and the monitor refuses an
-  arithmetic step's exceptional points. Both read the exceptional points from 0.15.1.
+  arithmetic step's exceptional points. Reading the exceptional points in both is coming soon.
 - **The monitor's reading of a fold is the same whatever the fold log spells.** Each number a
   fold wrote is read as one number, the exact value of the operations that built it, so a fold that
   writes a product of two literals and one that writes the product's exact value as a long literal
@@ -686,7 +686,8 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
   it too: events that only a built number's rounding produces are left to the fold. An event both
   share still refuses: an answer leaving float64's range where its input does not (a poisoned rule
   `exp(-0.1*x0) -> rootn(exp(x0), -10)` is refused), and in 0.15 an arithmetic step's exceptional
-  points too, which `strict`'s promise admits (such an answer is refused until 0.15.1).
+  points too, which `strict`'s promise admits (such an answer is refused; reading them is coming
+  soon).
   A number that is both an input literal and a fold's output is read either way, a fraction a
   fold wrote whose divisor the answer merged into a quotient around it is read with that divisor,
   and an integer beyond 2^53 held between folds is read like any other built number.
@@ -909,7 +910,7 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
   targets to length 4 with the LLM and manual proposals on: 3,963 rules in `strict`
   (`rules.json`) and 4,616 in `permissive` (`rules_permissive.json`), and `verify-mine` passes
   both files. The asset carries its mine kit, `mine.yaml` and the 415 proposals it read
-  (`llm_and_manual_proposals.json`), so the mine is reproducible from the asset alone. `acj-5-4-llm_0.15` (sources to length 5) follows in 0.15.1. `base_0.15` is the
+  (`llm_and_manual_proposals.json`), so the mine is reproducible from the asset alone. `acj-5-4-llm_0.15` (sources to length 5) is coming soon. `base_0.15` is the
   rule-free config of 0.15's 36 operators and defined functions, the start of a mine of one's
   own (`base` stays the 23-operator one of 0.12 to 0.14). `simplipy.DEFAULT_ENGINE` names the
   artifact this version loads by default and `simplipy.DEFAULT_ENGINE_REVISION` the commit of
@@ -1249,8 +1250,8 @@ model predictions.
   rule-load canon reads a permissive rule's left side in `strict`'s structural canon (`rule_cx`
   in the core), where the sign of `atan2`'s first argument moves under float64's zeros, so
   permissive's `cos atan2 1 _0 -> sin atan _0` never fires on `-1`, and the rule for `-1` the
-  mine completed reads as that same rule and was refused as dead. The fix changes the mine and
-  comes in 0.15.1. The permissive sidecar's recorded `gates.overlaps` (180) was recorded under
+  mine completed reads as that same rule and was refused as dead. A fix, which changes the mine,
+  is coming soon. The permissive sidecar's recorded `gates.overlaps` (180) was recorded under
   the overlap gate's earlier reading: `verify-mine` of this release reads overlaps 0, with 179
   left undecided by the mint (`overlaps_undecided`) and 1,224 refused by named checks. No
   consumer reads the recorded count.

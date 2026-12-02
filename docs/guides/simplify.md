@@ -296,9 +296,9 @@ not the nearest float's `0.46867105279529636`). A written integer is a literal t
 can land on the shorter of its two doubles (`89875517873681764*x1` is `89875517873681760*x1` and
 `10000000000000000001*x1` is `1e19*x1`, where `strict` keeps both as written). A number that already spells
 its nearest float keeps its spelling, written or computed (`x1 + 6.286223954398879` stays, and
-`x1 + 1.000602477555869 + 6.23278492333406` is `x1 + 7.233387400889929`). The limit in 0.15: its numbers agree with the real value to within
-1e-9, but a number computed through several folds is not always the nearest double of the real
-value; 0.15.1 carries exact values through the walk. Its search has one move of its own, joining reciprocal sums
+`x1 + 1.000602477555869 + 6.23278492333406` is `x1 + 7.233387400889929`). The limit in 0.15: a number it computes
+through several folds is not always the nearest double of the real value; carrying exact values
+through the walk is coming soon. Its search has one move of its own, joining reciprocal sums
 (`c/(A*B)` is held as `c * A^-1 * B^-1`, and the move proposes `(A*B)^-1` and `(A/c)^-1` with the
 inside distributed). So, as in every mode, its answer never prices above the input or above its
 answer at a smaller `effort`, and a second call returns it unchanged.

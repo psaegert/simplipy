@@ -773,7 +773,7 @@ parity and sign laws) or was probed at float64's range edges without a witness
 (`exp(a)*exp(b) = exp(a + b)`, `t^y*t^y = t^(2*y)`, `r^(-t) = (1/r)^t`). In 0.15 the judge tiers
 8 arithmetic rules on an answer's own range event, `inv(rootn(_0, k)) -> rootn(inv(_0), k)` for
 k = 3, 5, 7, 9 (both sides price alike, so neither direction is mined), and the monitor refuses an
-arithmetic step's exceptional points (`verify` guide); both read them from 0.15.1.
+arithmetic step's exceptional points (`verify` guide); reading them in both is coming soon.
 
 **The judge loop** [THEOREM]. Let $J$ be the contract judge and $L_m$ the tiers $m$
 licenses. For each source, start with $E = \emptyset$; while $p = \mathrm{pick}(s, E)$
@@ -1123,7 +1123,7 @@ writes whichever of the two doubles around the exact value prints shorter
 quotient by a decimal as a decimal too (`x/(4*3.1415926535897*8.854e-12)` is
 `8987742437.988483*x`, in `strict` too): the reciprocal placement
 is no fixpoint, since a second call reads its divisor as a written literal and lands the
-coefficient again, and goes to 0.15.1 with a written-divisor clause. Every number the input writes
+coefficient again; a written-divisor clause that makes it one is coming soon. Every number the input writes
 reads exactly as written (`x + 6.286223954398879` stays) and keeps its spelling, but for a
 written integer beyond $2^{53}$ and a quotient by a written integer (below); every pure number (the exact result of
 arithmetic on written numbers alone) lands once on one of the two doubles around its exact value;
@@ -1133,14 +1133,14 @@ from the part's exact value, so the answer is a fixpoint. A pure number that alr
 nearest double keeps it (`x + 1.000602477555869 + 6.23278492333406` is `x + 7.233387400889929`,
 where float64's sum is `7.23338740088993`): landed on the shorter double, it would no longer differ
 from another literal of the answer by the exact number it did, and a second call could take
-another path, so that choice goes to 0.15.1 too. The limit in 0.15: `permissive`'s numbers agree with the real value to within
-1e-9, but a number computed through several folds is not always the nearest double of the real
-value; 0.15.1 carries exact values through the walk. In `strict` a written integer keeps its exact
+another path, so that choice is coming soon too. The limit in 0.15: a number `permissive` computes
+through several folds is not always the nearest double of the real value; carrying exact values
+through the walk is coming soon. In `strict` a written integer keeps its exact
 spelling (`89875517873681764*x1` stays), a divisor as below. In `permissive` in 0.15, a written integer beyond $2^{53}$
 where a literal lands (a coefficient, a sum's term, an exponent, the answer itself) is written as
 the shorter of the two doubles around it where that prints cheaper (`89875517873681764*x1` is
 `89875517873681760*x1`, `10000000000000000001*x1` is `1e19*x1`), within permissive's number
-bound; 0.15.1 keeps every written literal. A quotient by a written integer keeps the integer in
+bound; keeping every written literal is coming soon. A quotient by a written integer keeps the integer in
 both modes (`x/89875517873681764`, `x1/18014398509481984`, `x1/7`) unless float64's reciprocal,
 written as a decimal coefficient, costs less: `x1/1000` is `0.001*x1`, `x1/9223372036854775807`
 is `1.0842021724855044e-19*x1` (the integer reads as $2^{63}$) and `x1/10000000000000000001` is

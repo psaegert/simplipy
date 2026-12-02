@@ -244,7 +244,7 @@ GROUND_ROWS = [
     ('num.lattice_numbers', 'max 2 3', '3', '3'),
     ('num.lattice_numbers', 'max x0 max 2 3', 'max 3 x0', 'max 3 x0'),
     # permissive: the shorter of the two doubles around the exact quotient (L2's divisor placement is
-    # reopened for 0.15.1)
+    # reopened; coming soon)
     ('num.literal_to_float', '* x0 / 200000000000000000000000000000 426738538271436458205631863649',
      '* 0.4686710527952963 x0', '* 0.4686710527952964 x0'),
     ('num.signed_zero', '+ x0 -0.0', 'x0', 'x0'),

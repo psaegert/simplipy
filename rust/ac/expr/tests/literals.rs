@@ -52,7 +52,7 @@ fn a_pure_number_lands_once_a_written_one_keeps_its_spelling() {
         record_pure(&[a, b], &sum);
         assert_eq!(standing(&sum), Standing::Pure);
         assert_eq!(lossy_literal(&sum), None);
-        // and keeps it at the answer: the shorter double is reopened for 0.15.1 (no fixpoint)
+        // and keeps it at the answer: the shorter double is reopened (no fixpoint; coming soon)
         let e = add(vec![x(view), Ex::Num(sum.clone())], &lossy);
         assert_eq!(land_answer_numbers(e.clone(), &lossy), e);
     });
