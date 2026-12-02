@@ -6,10 +6,12 @@ re-measures itself, or carries a dated scope. A ``<!-- docs-example: skip: reaso
 comment immediately above a fence opts a block out WITH its reason on record
 (unrunnable externals, cache-mutating operations); everything else must exec in a
 per-file namespace (blocks build on earlier blocks in the same file, like a reader
-following along). A bare-expression line whose following comment is
-``# -> <python-literal>`` (or the README's ``# > <literal>``) is rewritten into an
-equality assertion -- the printed claims are the strongest ones the docs make, so
-they are exactly what must not drift.
+following along). An expression statement that carries a comment
+``# -> <python-literal>`` (or the README's ``# > <literal>``), at the end of its last
+line or alone on the line after it, is rewritten into an equality assertion -- the
+printed claims are the strongest ones the docs make, so they are exactly what must not
+drift. A claim the test cannot assert (one that follows no expression, or whose text is
+not a literal) fails the test.
 """
 import ast
 import io

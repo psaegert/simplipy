@@ -101,7 +101,8 @@ non-finite results such as `1/0 -> float("inf")`) and real-semantics power evalu
 
 ## The written price
 
-`complexity(e, mode=m)` prices what an expression *is* in a mode: its canonical state.
+`complexity(e, mode=m)` prices what an expression *is* in a mode: its canonical state (the
+[description-length guide](description-length.md) explains its prices with worked examples).
 `written_complexity(e)` prices what was *written*: the same code book (the symbol table, the sign
 bit and the literal code, in milli-bits) applied to the expression exactly as written. It takes no
 mode and no certificate, because nothing is read into a state and nothing is simplified: every

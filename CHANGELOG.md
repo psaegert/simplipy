@@ -1078,10 +1078,10 @@ model predictions.
     strict's promise is per step and in kind, kernels' error bounds and platform
     differences as measured, the judge's readings, the step cap, the 0.14 -> 0.15 upgrading guide.
 
-- **Security.** Operator realizations are now checked against the trusted modules at the
-  callable they resolve to. Previously an engine file from an untrusted source could make
-  `as_callable` call functions outside them. The realizations of the shipped engines are
-  unchanged. Advisory: GHSA-9wrh-8xx4-gmh5.
+- **Security.** Operator realizations are checked against the trusted modules at the callable
+  they resolve to, so an engine file from an untrusted source cannot make `as_callable` call
+  functions outside them. The fix first shipped in 0.14.8 (advisory GHSA-9wrh-8xx4-gmh5), and
+  0.15 carries it. The realizations of the shipped engines are unchanged.
 
 - **`written_complexity()`, the written price.** `complexity(e, mode=m)` prices the canonical
   state a mode reads `e` into; `written_complexity(e)` applies the same code book to `e` exactly
@@ -3673,6 +3673,32 @@ written.
   stating the distributive law), and `inverse-of-earlier-rule` and `twin-inverse` are gone,
   their rows dropped as `not-ordered-below`, the reason they always also had. Served rules do
   not change.
+
+## 0.14.8 (2026-11-27)
+
+- **Security.** Operator realizations are now checked against the trusted modules at the
+  callable they resolve to. Previously an engine file from an untrusted source could make
+  `as_callable` call functions outside them. The realizations of the shipped engines are
+  unchanged. Advisory: GHSA-9wrh-8xx4-gmh5.
+
+## 0.14.7.post1 (2026-11-14, documentation only)
+
+The package's code is unchanged; the documentation and the docstrings it renders change.
+
+- **A guide to the description length.** `docs/guides/description-length.md` explains what
+  `complexity()` measures and how each part of a formula is priced, with one formula for the
+  price and worked examples. A test checks every price on the page against `complexity()`.
+- **Corrected statements.**
+  - The home page said a rewrite applies only when the description length strictly drops. A
+    rewrite also applies at equal length when it moves the expression down a fixed order on
+    expressions.
+  - The `complexity()` docstring said signs are free and every symbol costs one unit. A number's
+    sign costs one bit, and each symbol costs its entry in the symbol table.
+  - The simplification guide said `simplify('rootn(x0^2, 2)')` returns the expression unchanged.
+    It returns `'abs(x0)'`.
+  - `prune_covered_rules` no longer documents an `effort` parameter it does not take.
+- The documentation's code examples now also have the outputs written at the end of a line
+  checked.
 
 ## 0.14.7 (2026-10-01)
 

@@ -996,6 +996,9 @@ so it is not a rule, whose acceptance is local to its node.
 
 ## 5. The reduction ordering
 
+The [description-length guide](guides/description-length.md) explains the measure $\mu$ for a
+first-time reader, with worked examples; this section states it and the ordering formally.
+
 $$ a <_o b \iff \big(\mu(a), \sigma(a), a\big) <_{\mathrm{lex}} \big(\mu(b), \sigma(b), b\big) $$
 
 where $\mu$ is the **unified simplicity measure** (`ac::expr::complexity` — description

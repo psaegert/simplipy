@@ -6,8 +6,8 @@ pipelines, where per-expression cost is multiplied by the size of the dataset.
 
 One rule drives the engine. Expressions are canonicalized into flat AC bags
 with exact rational arithmetic, and a rewrite is applied only when it moves the
-expression strictly down one fixed order: first by its description length μ,
-then, between two forms of equal μ, by a canonical order. Termination,
+expression strictly down one fixed order: first by its
+[description length](guides/description-length.md) μ, then, between two forms of equal μ, by a canonical order. Termination,
 loop-freedom and never-worse-than-input (in μ) follow from that rule, and
 idempotence wherever a call runs to its fixpoint (see the
 [formal specification](formal.md#5-the-reduction-ordering)).
@@ -34,7 +34,8 @@ engine.simplify('x3 * sin(<constant> + 1) / (x3 * x3)')
 - **Coming from 0.14?** — [Upgrading to 0.15](upgrading.md): what changes in
   answers, prices, rule files and names, and what to do about it.
 - **Use it** — [Getting started](getting-started.md), then the guides:
-  [simplifying](guides/simplify.md), [artifacts](guides/artifacts.md),
+  [simplifying](guides/simplify.md),
+  [description length](guides/description-length.md), [artifacts](guides/artifacts.md),
   [masking](guides/masking.md), [trust](guides/trust.md),
   [mining](rules.md), [verifying](guides/verify.md).
 - **Look it up** — the [API reference](api.md), the

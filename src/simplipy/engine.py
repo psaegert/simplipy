@@ -1115,6 +1115,9 @@ class SimpliPyEngine(_Evaluation):
             mode: Mode | str = Mode.strict) -> int:
         """The SEMANTIC COMPLEXITY of an expression in a mode: its price as that mode reads it.
 
+        The description-length guide explains the prices with worked examples:
+        https://simplipy.readthedocs.io/en/stable/guides/description-length/
+
         Each mode reads an expression into its own canonical form, because the modes accept
         different simplifications as true: ``strict`` follows the deployed float evaluator
         wherever no operation overflows or underflows (``atanh(tanh(x))`` is not ``x``: in

@@ -157,7 +157,8 @@ engine.complexity('x0 + 0')           # -> 6000
 ```
 
 Both return milli-bits. The [written price](guides/simplify.md#the-written-price) section
-explains the difference.
+explains the difference, and the [description-length guide](guides/description-length.md) how
+each part of a formula is priced.
 
 ## 6. What the engine reads
 
