@@ -434,11 +434,12 @@ class TestProvenanceRecordsTheMeasure:
     def test_the_registry_is_what_the_core_reads(self) -> None:
         """The core declares the artifact-affecting switches and reads each through that
         declaration; every other `SIMPLIPY_*` variable it reads by name is a diagnostic
-        trace, the test-asset switch or the kernel thread count (which splits a long map
-        over threads and changes no bit: `test_operator_realizations`). A new switch read as
-        a bare literal fails here until it is declared. Since 0.15 there is none: the
-        interval node budget is a recorded `find_rules` argument and the tagged fraction
-        bound a constant."""
+        trace, the test-asset switch, the kernel thread count (which splits a long map
+        over threads and changes no bit: `test_operator_realizations`) or a measurement
+        switch of the `search-counters` build, which the shipped core does not compile. A new
+        switch read as a bare literal fails here until it is declared. Since 0.15 there is
+        none: the interval node budget is a recorded `find_rules` argument and the tagged
+        fraction bound a constant."""
         import os
         import re
         from simplipy.engine import ARTIFACT_ENV_SWITCHES
@@ -448,7 +449,10 @@ class TestProvenanceRecordsTheMeasure:
         literal = {m for src in sources for m in re.findall(r'env::var(?:_os)?\(\s*"(SIMPLIPY_\w+)"', src)}
         assert literal == {'SIMPLIPY_AC_TRACE', 'SIMPLIPY_AC_MEMO_TRACE', 'SIMPLIPY_GATE_TRACE',
                            'SIMPLIPY_BATTERY_TRACE', 'SIMPLIPY_TEST_REQUIRE_ASSETS',
-                           'SIMPLIPY_KERNEL_THREADS'}
+                           'SIMPLIPY_KERNEL_THREADS',
+                           # the search-counters build's measurement switches
+                           'SIMPLIPY_SPEEDUPS_OFF', 'SIMPLIPY_SEARCH_DUMP',
+                           'SIMPLIPY_WITNESS_CLASSIFY', 'SIMPLIPY_MIN_SUMMARIZED'}
         assert ARTIFACT_ENV_SWITCHES == ()
         declared = {m for src in sources
                     for m in re.findall(r'env::var\(\s*crate::env_switches::(\w+)\)', src)}
