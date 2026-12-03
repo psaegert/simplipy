@@ -912,7 +912,7 @@ pub(super) fn term_join(c: Coef, key: Ex, cx: &Cx) -> Ex {
             // must land in the canonical placement, or this join mints the spelling
             // the orientation machinery prices away -- negate_term/scale_term/
             // divide_terms all build through here, and a priced-vs-built gap here is
-            // construction-history dependence one level down (corpus row 120). The
+            // construction-history dependence one level down. The
             // route is the FULL `mul()` assembly, not `sign_place` alone: the Const and
             // negation absorption arms outrank the trade owner, and a join that skips
             // them rests the sign beside an absorbing sum that `mul()`-built states

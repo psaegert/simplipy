@@ -493,7 +493,7 @@ mod tests {
     /// `-inf` is the symbol, a divisor `y^k` is `y^-k` only for a literal `k`, a variadic
     /// `max`/`min` is one call; and a fraction `p/q` costs its division.
     #[test]
-    fn the_decisions_m1_s1_k_l_f() {
+    fn the_written_price_identifications() {
         let e = engine();
         for (infix, price, before) in [
             ("-1/x0", 10_000, 15_000),
@@ -559,7 +559,7 @@ mod tests {
     /// The written price's consistency: each spelling costs what the
     /// same writing costs in its other spellings; (tokens, price, the spelling it equals).
     #[test]
-    fn one_writing_one_price_w1_to_w5() {
+    fn one_writing_one_price() {
         let e = engine();
         let w = |s: &str| e.written_complexity(&tokens(s));
         for (spelling, price, other) in [

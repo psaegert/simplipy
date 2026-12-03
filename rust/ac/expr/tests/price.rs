@@ -228,8 +228,8 @@ fn c_free_prime_derivation() {
 /// The astronomic knee, both halves. (1) PRICING: the linear schedule `|scale| * log2(10)` exhausts
 /// u64 at |scale| ~ 5.553e15, and saturating there collided every larger scale --
 /// and every beyond-i64 exponent -- on the single price `u64::MAX`, so mu could not
-/// tell `1e5553000000000000` from `1e10^30`. The plan's acceptance line is asserted
-/// verbatim, then a strict ladder across the whole astronomic range in both
+/// tell `1e5553000000000000` from `1e10^30`. That literal's price below `u64::MAX` is asserted first,
+/// then a strict ladder across the whole astronomic range in both
 /// exponent signs. (2) ACCUMULATION: a `u64::MAX`-priced leaf made the tree sums in
 /// `complexity()` overflow -- a debug-build panic and a release-build WRAP, and a
 /// wrapped sum prices a composite below its own parts, which is the direction that
@@ -237,7 +237,7 @@ fn c_free_prime_derivation() {
 /// directly.
 #[test]
 fn astronomic_literals_stay_ordered_and_sums_never_wrap() {
-    // (1) the plan's acceptance, verbatim
+    // (1) the literal that sat on the old ceiling prices below it
     assert_ne!(mu_numeric_str("1e5553000000000000"), u64::MAX);
 
     // strictly ordered across the old ceiling, the i64 boundary, and into

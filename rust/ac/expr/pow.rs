@@ -220,8 +220,8 @@ fn rejoin_reciprocals(settled: Ex, signed: bool, cx: &Cx) -> Ex {
             // A NEGATIVE reciprocated coefficient
             // beside a sign-trade site is no longer funnel-stable -- pow()'s
             // odd-negative pre-fold now folds that sign into the site on re-parse
-            // (the row-310 pole-orientation cure), so the joined spelling cannot
-            // re-derive verbatim (measured: corpus row 33 lossy idempotence). The
+            // (the pole-orientation fix), so the joined spelling cannot
+            // re-derive verbatim (measured: a corpus expression lost permissive idempotence). The
             // completion skips exactly the pre-fold's firing condition.
             let funnel_stable = !cinv.is_negative()
                 || !matches!(&inner2, Ex::Mul(v)
@@ -517,7 +517,7 @@ fn distributed_bag(v: &[Ex], e: &Rat, cx: &Cx) -> Vec<Ex> {
     // sits under a REFUSED odd-negative carrier -- (S)^-n and -((-S))^-n
     // are a.e.-equal but POLE-DIFFERENT, so no owner may reconcile them
     // later; whether the sign had already met the bag decided which
-    // rendering the a.e. licence produced (corpus row 310: chain held
+    // rendering the a.e. licence produced (on a corpus expression the chain held
     // (1-x4)^-1 while parse of its own serialization built
     // -(x4-1)^-1). The pre-fold is UNCONDITIONAL (not mu-judged):
     // post-distribute there is no legal trade, so entry-independence

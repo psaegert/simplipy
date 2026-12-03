@@ -150,7 +150,7 @@ fn odd_literal_sign_is_route_independent() {
 /// tokens by raw id and flipped the mirror decision with the interning (two
 /// extreme-lane fuzz cases, the two regressions at 1M rows).
 #[test]
-fn f72_tiebreak_is_interning_independent() {
+fn tiebreak_is_interning_independent() {
     fn build(intern_first: &[&str], swap_factors: bool) -> String {
         with_view(|view| {
             for s in intern_first {
@@ -182,7 +182,7 @@ fn f72_tiebreak_is_interning_independent() {
 /// the negation of `N * P` hosted it on the coefficient slot: two stable states
 /// for one value (the extreme lane's idempotence family, 88 -> 30 rows).
 #[test]
-fn f72_partition_sign_host_is_route_invariant() {
+fn partition_sign_host_is_route_invariant() {
     with_view(|view| {
         let cx = Cx::bare(view);
         // 0.9999999999999999 and 1e-300: the product's denominator 10^316 exceeds the

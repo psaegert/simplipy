@@ -2294,7 +2294,7 @@ type SortedBar = (bool, usize, Option<Vec<f64>>, Vec<Vec<f64>>, Vec<Vec<f64>>);
 /// over its slot sort's values (`sorts[i]` one of `?!$_`), and the probes that differ where an
 /// operation overflowed or underflowed returned for the judge to read by the true value. With
 /// `kinds`, a probe's two sides are read in kind (`battery::Agreement::Kind`, strict's (b)), else
-/// within 8 units in the last place (`battery::Agreement::F6`).
+/// within 8 units in the last place (`battery::Agreement::Float64`).
 #[pyfunction]
 #[pyo3(signature = (lhs, rhs, var_names, sorts, arity, *, kinds = false))]
 fn f64_bar_sorted(
@@ -2311,7 +2311,7 @@ fn f64_bar_sorted(
     let agreement = if kinds {
         crate::battery::Agreement::Kind
     } else {
-        crate::battery::Agreement::F6
+        crate::battery::Agreement::Float64
     };
     py.detach(|| {
         crate::interval::with_default_budget(|| {

@@ -726,7 +726,7 @@ impl Engine {
         #[cfg(feature = "search-counters")]
         crate::counters::bump_distinct("cert_zsn_calls", "cert_zsn_distinct", &flat);
         let reading = usize::from(f64);
-        let per_call = !crate::fx85_off!("c2");
+        let per_call = !crate::speedup_off!("call_memos");
         if per_call {
             if let Some(&b) = ctx.zsn_scratch[reading].borrow().get(&flat) {
                 return b;
@@ -738,7 +738,7 @@ impl Engine {
             return false;
         }
         let cacheable = !crate::meter::armed()
-            && !crate::fx85_off!("c3")
+            && !crate::speedup_off!("zsn_cache")
             && flat.iter().all(|&t| self.tokens.is_table_id(t))
             && crate::interval::current_nodes_budget() == crate::interval::DEFAULT_NODES_BUDGET;
         if cacheable {
@@ -2492,7 +2492,7 @@ impl Engine {
                         let reconverge = canon(p.clone(), cxx) == canon(e.clone(), cxx);
                         eprintln!(
                             "STABLE-DIFF (state)  mu: {me} vs {mp} ({})  reconverges: {reconverge}\n                               T : {}\n  T': {}\n  e : {e:?}\n  p : {p:?}",
-                            if me == mp { "mu-equal: D7 route-invariance trigger" } else { "mu-UNEQUAL: value-suspect" },
+                            if me == mp { "mu-equal: route-invariance trigger" } else { "mu-UNEQUAL: value-suspect" },
                             s(&t),
                             s(&to_prefix(&p, &spell))
                         );
@@ -3230,7 +3230,7 @@ mod tests {
     /// once the table grows past the overlay id, a later legitimate key collides with
     /// it and reads a wrong cached certificate.
     #[test]
-    fn c111_table_keyed_certificates_round_trip() {
+    fn table_keyed_certificates_round_trip() {
         let Some(e) = engine() else { return };
         let ctx = crate::engine::memo_ctx_for_tests(&e);
         let key = crate::engine::intern_for_tests(&e, &t(&["+", "x0", "x1"]), &ctx);
@@ -3242,7 +3242,7 @@ mod tests {
 
     #[test]
     #[cfg(not(debug_assertions))]
-    fn c111_overlay_keyed_insert_is_dropped() {
+    fn overlay_keyed_insert_is_dropped() {
         let Some(e) = engine() else { return };
         let ctx = crate::engine::memo_ctx_for_tests(&e);
         // A literal no table pre-interns: it lands in the per-call overlay.
@@ -3259,7 +3259,7 @@ mod tests {
     #[test]
     #[cfg(debug_assertions)]
     #[should_panic(expected = "overlay id in a per-Engine certificate cache key")]
-    fn c111_overlay_keyed_insert_asserts_in_debug() {
+    fn overlay_keyed_insert_asserts_in_debug() {
         let Some(e) = engine() else {
             // Asset-gated environments skip the body (as the release twin returns
             // early); satisfy the harness with the expected message.
@@ -3574,9 +3574,7 @@ mod tests {
     /// far the engine has advanced past the artifact's mint-era canon: the mine refuses to
     /// mint what the engine derives natively, so a matched pair translates mint-pristine
     /// and an artifact mined by an OLDER engine carries exactly the rules the constructors
-    /// have since absorbed. (The dev-era claim -- "exact arithmetic subsumes the
-    /// coefficient-rule family" -- retired with the dev_7-3 asset; the census numbers are
-    /// pinned in the artifact gate REFS, this in-crate twin pins the PROPERTY.)
+    /// have since absorbed. (This test pins the PROPERTY, not the drop census's numbers.)
     ///
     /// The fixture is the PUBLISHED asset in `~/.cache/simplipy`; engine and asset are
     /// matched, so both counts sit at their pristine 0.
@@ -4005,7 +4003,7 @@ mod tests {
     /// co-factors, so re-parse associates the sign with the sum alone), regenerated
     /// verbatim; each pinned fixpoint is engine-verified.
     #[test]
-    fn h030_inf_product_sign_orientation_confluence() {
+    fn inf_product_sign_orientation_confluence() {
         let Some(e) = engine() else { return };
         let cases: [(&[&str], &[&str]); 3] = [
             (
@@ -4220,14 +4218,14 @@ mod tests {
             let exp2 = e
                 .ac_simplify_proj(&exp, 48, RuleMode::Strict, super::AcForm::Explicit)
                 .unwrap();
-            assert_eq!(exp2, exp, "P7-explicit round-trip unstable: {toks:?}");
+            assert_eq!(exp2, exp, "explicit-form round-trip unstable: {toks:?}");
         }
     }
 
     /// The lossy OUTPUT projection rejoins reciprocal
     /// products where the joined spelling prices strictly smaller AND sound's
     /// distribution licence would refuse to re-split it (`ac::expr::rejoin_projection`).
-    /// Pins the three regimes: the registered row-1414 shape joins (mu 56 -> 53 under
+    /// Pins the three regimes: the reciprocal product `1/(acos(inf*x4)*atan(asinh(x0)))` joins (mu 56 -> 53 under
     /// the symbol table, 80 -> 72 under the flat unit it replaced -- and now
     /// IDENTICAL to sound's licence-refusal output); a cancellation partner still
     /// cancels through the distributed working canon; a certified pair stays
@@ -4236,7 +4234,7 @@ mod tests {
     #[test]
     fn lossy_reciprocal_rejoin_projection() {
         let Some(e) = engine() else { return };
-        let row1414 = t(&[
+        let reciprocal_product = t(&[
             "inv",
             "*",
             "acos",
@@ -4247,8 +4245,12 @@ mod tests {
             "asinh",
             "x0",
         ]);
-        let sound = e.ac_simplify(&row1414, 48, RuleMode::Strict).unwrap();
-        let lossy = e.ac_simplify(&row1414, 48, RuleMode::Permissive).unwrap();
+        let sound = e
+            .ac_simplify(&reciprocal_product, 48, RuleMode::Strict)
+            .unwrap();
+        let lossy = e
+            .ac_simplify(&reciprocal_product, 48, RuleMode::Permissive)
+            .unwrap();
         assert_eq!(
             lossy, sound,
             "joined output must equal sound's refusal form"
@@ -4294,7 +4296,7 @@ mod tests {
             "literal-inf member must not be joined: {il:?}"
         );
 
-        for toks in [&row1414, &partner, &certified, &infbag] {
+        for toks in [&reciprocal_product, &partner, &certified, &infbag] {
             let once = e.ac_simplify(toks, 48, RuleMode::Permissive).unwrap();
             let twice = e.ac_simplify(&once, 48, RuleMode::Permissive).unwrap();
             assert_eq!(
@@ -4322,7 +4324,7 @@ mod tests {
         // minimal repro: -x0 / (x1 * (C - x2))
         let minimal = t(&["/", "neg", "x0", "*", "x1", "-", "<constant>", "x2"]);
         // a fuzz case: ((-x0)/asinh(x4)) / (C - rootn(x2^x4, x2))
-        let row115616 = t(&[
+        let fuzz_case = t(&[
             "/",
             "/",
             "neg",
@@ -4339,7 +4341,7 @@ mod tests {
         ]);
         // positive-coefficient completion class stays live and stable
         let positive = t(&["*", "0.5", "inv", "*", "x4", "-", "x3", "np.pi"]);
-        for toks in [&minimal, &row115616, &positive] {
+        for toks in [&minimal, &fuzz_case, &positive] {
             let once = e.ac_simplify(toks, 48, RuleMode::Permissive).unwrap();
             let twice = e.ac_simplify(&once, 48, RuleMode::Permissive).unwrap();
             assert_eq!(twice, once, "lossy not idempotent: {toks:?}");

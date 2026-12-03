@@ -5797,7 +5797,7 @@ fn replace_subtree(t: &[String], site: &[String], c: f64, ops: &Operators) -> Ve
     out
 }
 
-/// `e2`: the denominator-clearing fallback (`cleared_witness`) fires only from the
+/// `clear`: the denominator-clearing fallback (`cleared_witness`) fires only from the
 /// `zero_set_null_generic_const` entry -- the odd-negative distribution licence's scoped
 /// certificate, mirroring the generic-parameter scoping. The plain `zero_set_null` (and through it
 /// `finite_nonzero_ae`, the `$`-cancel) keeps its current strength, pinned by test; widening it is
@@ -5806,7 +5806,7 @@ fn replace_subtree(t: &[String], site: &[String], c: f64, ops: &Operators) -> Ve
 /// are scoped the same way: they serve the zero-set certificate the core reads
 /// (`engine::ac::ac_zsn`: the reading of two-signed poles, the distribution licences,
 /// orientation).
-fn zsn(t: &[String], ops: &Operators, d: u32, e2: bool) -> bool {
+fn zsn(t: &[String], ops: &Operators, d: u32, clear: bool) -> bool {
     if d > CERT_RECURSION_MAX || t.is_empty() {
         return false;
     }
@@ -5815,11 +5815,11 @@ fn zsn(t: &[String], ops: &Operators, d: u32, e2: bool) -> bool {
     if crate::meter::charge_and_check(crate::meter::ZSN_TOKEN * t.len() as u64) {
         return false;
     }
-    let key = (t.to_vec(), e2);
+    let key = (t.to_vec(), clear);
     if let Some(hit) = ZSN_MEMO.with(|m| m.borrow().as_ref().and_then(|m| m.get(&key).copied())) {
         return hit;
     }
-    let r = zsn_read(t, ops, d, e2);
+    let r = zsn_read(t, ops, d, clear);
     // a verdict the spent meter cut short is not kept
     if !crate::meter::spent_out() {
         ZSN_MEMO.with(|m| {
@@ -5864,7 +5864,7 @@ impl Drop for ZsnScope {
     }
 }
 
-fn zsn_read(t: &[String], ops: &Operators, d: u32, e2: bool) -> bool {
+fn zsn_read(t: &[String], ops: &Operators, d: u32, clear: bool) -> bool {
     let tok = t[0].as_str();
     if !ops.is_operator(tok) {
         if var_index(tok).is_some() {
@@ -5883,38 +5883,38 @@ fn zsn_read(t: &[String], ops: &Operators, d: u32, e2: bool) -> bool {
             | "pow1_5" | "mult2" | "mult3" | "mult4" | "mult5" | "div2" | "div3" | "div4" | "div5"
             | "sinh" | "tanh" | "asinh" | "atan" | "asin" | "atanh" | "erf",
             Some(1),
-        ) => zsn(&t[1..], ops, d + 1, e2),
+        ) => zsn(&t[1..], ops, d + 1, clear),
         // never zero on their real range: `cosh` at every argument, `exp` at every finite one --
         // `exp(-inf)` is 0, so `exp(g)` vanishes where `g` is `-inf`, a whole region where `g`
         // inverts a zero that holds one (`exp(1/ceil(x1))` is 0 on (-1, 0) in float64, and
         // `exp(-1/(x1 - |x1|))` on x1 >= 0 in any reading): Z(exp g) ⊆ {g = ±inf}.
         ("cosh", Some(1)) => true,
-        ("exp", Some(1)) => isn_e(&t[1..], ops, d + 1, e2),
+        ("exp", Some(1)) => isn_e(&t[1..], ops, d + 1, clear),
         // h(y) = 0 iff y = 1: shift and recurse
         ("log" | "acos" | "acosh", Some(1)) => {
             let mut shifted: Vec<String> = Vec::with_capacity(t.len() + 1);
             shifted.push("-".into());
             shifted.extend_from_slice(&t[1..]);
             shifted.push("1".into());
-            zsn(&shifted, ops, d + 1, e2)
+            zsn(&shifted, ops, d + 1, clear)
         }
         // tan(g) = 0 iff sin(g) = 0
         ("tan", Some(1)) => {
             let mut s: Vec<String> = Vec::with_capacity(t.len());
             s.push("sin".into());
             s.extend_from_slice(&t[1..]);
-            zsn(&s, ops, d + 1, e2)
+            zsn(&s, ops, d + 1, clear)
         }
         // Z(1/g) = {g = ±inf} EXACTLY (`1/0 = +inf`, `1/nan = nan`: neither is 0) --
         // the INFINITE-set certificate; a fat NaN domain of `g` is harmless here.
         // (Sharpened from `nfn`, which conflated NaN with ±inf and refused
         // every acosh/log-bearing denominator.)
-        ("inv", Some(1)) => isn_e(&t[1..], ops, d + 1, e2) || (e2 && cleared_witness(t, ops)),
+        ("inv", Some(1)) => isn_e(&t[1..], ops, d + 1, clear) || (clear && cleared_witness(t, ops)),
         ("*", Some(2)) => {
             let Some(ja) = subtree_end(t, 1, ops) else {
                 return false;
             };
-            zsn(&t[1..ja], ops, d + 1, e2) && zsn(&t[ja..], ops, d + 1, e2)
+            zsn(&t[1..ja], ops, d + 1, clear) && zsn(&t[ja..], ops, d + 1, clear)
         }
         // (a/b) = 0 only where a = 0 (b finite nonzero) or b = ±inf (a finite):
         // Z(a/b) ⊆ Z(a) ∪ {b = ±inf} -- the denominator claim is the INFINITE-set
@@ -5923,8 +5923,8 @@ fn zsn_read(t: &[String], ops: &Operators, d: u32, e2: bool) -> bool {
             let Some(ja) = subtree_end(t, 1, ops) else {
                 return false;
             };
-            (zsn(&t[1..ja], ops, d + 1, e2) && isn_e(&t[ja..], ops, d + 1, e2))
-                || (e2 && cleared_witness(t, ops))
+            (zsn(&t[1..ja], ops, d + 1, clear) && isn_e(&t[ja..], ops, d + 1, clear))
+                || (clear && cleared_witness(t, ops))
         }
         // Literal integer exponents have EXACT zero sets:
         //   q > 0: Z(b^q) = Z(b)      (±inf^q = ±inf; nan^q = nan; neither is 0)
@@ -5938,15 +5938,15 @@ fn zsn_read(t: &[String], ops: &Operators, d: u32, e2: bool) -> bool {
                 return false;
             };
             match int_literal(&t[ja..]) {
-                Some(q) if q > 0 => zsn(&t[1..ja], ops, d + 1, e2),
+                Some(q) if q > 0 => zsn(&t[1..ja], ops, d + 1, clear),
                 Some(q) if q < 0 => {
-                    isn_e(&t[1..ja], ops, d + 1, e2) || (e2 && cleared_witness(t, ops))
+                    isn_e(&t[1..ja], ops, d + 1, clear) || (clear && cleared_witness(t, ops))
                 }
                 Some(_) => true,
                 None => {
-                    zsn(&t[1..ja], ops, d + 1, e2)
-                        && isn_e(&t[1..ja], ops, d + 1, e2)
-                        && isn_e(&t[ja..], ops, d + 1, e2)
+                    zsn(&t[1..ja], ops, d + 1, clear)
+                        && isn_e(&t[1..ja], ops, d + 1, clear)
+                        && isn_e(&t[ja..], ops, d + 1, clear)
                 }
             }
         }
@@ -5958,7 +5958,7 @@ fn zsn_read(t: &[String], ops: &Operators, d: u32, e2: bool) -> bool {
                 return false;
             };
             match int_literal(&t[ja..]) {
-                Some(n) if n >= 2 => zsn(&t[1..ja], ops, d + 1, e2),
+                Some(n) if n >= 2 => zsn(&t[1..ja], ops, d + 1, clear),
                 _ => false,
             }
         }
@@ -5977,14 +5977,14 @@ fn zsn_read(t: &[String], ops: &Operators, d: u32, e2: bool) -> bool {
                 || v.hi < 0.0
                 || (v.hi == 0.0 && v.hi_open)
                 || v.lo >= 1.0
-                || (v.hi <= 0.0 && zsn(&t[1..], ops, d + 1, e2))
+                || (v.hi <= 0.0 && zsn(&t[1..], ops, d + 1, clear))
         }),
         ("ceil", Some(1)) => whole_range(&t[1..], ops).is_some_and(|v| {
             !v.has_fin
                 || v.lo > 0.0
                 || (v.lo == 0.0 && v.lo_open)
                 || v.hi <= -1.0
-                || (v.lo >= 0.0 && zsn(&t[1..], ops, d + 1, e2))
+                || (v.lo >= 0.0 && zsn(&t[1..], ops, d + 1, clear))
         }),
         // `max(a, b)` and `min(a, b)` are one of their members or NaN at every point (IEEE
         // 754-2019 `maximum`/`minimum`; at the zero tie a zero), so Z(max(a, b)) ⊆ Z(a) ∪ Z(b).
@@ -5992,7 +5992,7 @@ fn zsn_read(t: &[String], ops: &Operators, d: u32, e2: bool) -> bool {
             let Some(ja) = subtree_end(t, 1, ops) else {
                 return false;
             };
-            zsn(&t[1..ja], ops, d + 1, e2) && zsn(&t[ja..], ops, d + 1, e2)
+            zsn(&t[1..ja], ops, d + 1, clear) && zsn(&t[ja..], ops, d + 1, clear)
         }
         // `mod(a, b)` is 0 exactly where `a` is an integer multiple of a finite nonzero `b`
         // (`fmod` is exact), or at `a = 0` under an infinite `b`: countably many level sets
@@ -6012,7 +6012,7 @@ fn zsn_read(t: &[String], ops: &Operators, d: u32, e2: bool) -> bool {
             };
             let (a, b) = (&t[1..ja], &t[ja..]);
             let lone_var = |s: &[String], other: &[String]| matches!(s, [x] if var_index(x).is_some() && !other.contains(x));
-            (lone_var(a, b) && levels_null(b, ops)) || (lone_var(b, a) && zsn(a, ops, d + 1, e2))
+            (lone_var(a, b) && levels_null(b, ops)) || (lone_var(b, a) && zsn(a, ops, d + 1, clear))
         }
         // `harmonic(g)` = digamma(g + 1) + gamma vanishes at g = 0, increasing on (-1, inf),
         // and once more between each two of its poles -n-1 and -n (it runs from -inf to +inf
@@ -6023,7 +6023,7 @@ fn zsn_read(t: &[String], ops: &Operators, d: u32, e2: bool) -> bool {
         ("harmonic", Some(1)) => {
             let g = &t[1..];
             if whole_range(g, ops).is_some_and(|v| v.has_fin && v.lo >= -1.0) {
-                zsn(g, ops, d + 1, e2)
+                zsn(g, ops, d + 1, clear)
             } else {
                 levels_null(g, ops)
             }
@@ -6046,15 +6046,15 @@ fn zsn_read(t: &[String], ops: &Operators, d: u32, e2: bool) -> bool {
             let Some(ja) = subtree_end(t, 1, ops) else {
                 return false;
             };
-            zsn(&t[1..ja], ops, d + 1, e2) && isn_e(&t[ja..], ops, d + 1, e2)
+            zsn(&t[1..ja], ops, d + 1, clear) && isn_e(&t[ja..], ops, d + 1, clear)
         }
         // sums, sin, cos, and any other analytic composition: identity theorem + witness; on
         // refusal, a factor every term of a sum shares (`common_factor_witness`), a slope in one
         // variable (`slice_witness`), the identity theorem on the expression's domain
         // (`domain_witness`) and the denominator-clearing fallback, each scoped as that one is (see the fn doc).
         _ => {
-            analytic_nonzero_witness_in(t, ops, e2)
-                || (e2
+            analytic_nonzero_witness_in(t, ops, clear)
+                || (clear
                     && (common_factor_witness(t, ops, d)
                         || slice_witness(t, ops, d)
                         || domain_witness(t, ops)
@@ -6403,7 +6403,7 @@ impl Drop for WitnessScope {
 
 /// `search()`'s verdict on `t`, from the call's memo where a [`WitnessScope`] is open.
 fn witness_memoized(kind: u8, t: &[String], far: bool, search: impl FnOnce() -> bool) -> bool {
-    if crate::fx85_off!("c2") || WITNESS_MEMO.with(|m| m.borrow().is_none()) {
+    if crate::speedup_off!("call_memos") || WITNESS_MEMO.with(|m| m.borrow().is_none()) {
         return search();
     }
     let key = (kind, t.to_vec(), far, real_reading());
@@ -6427,7 +6427,7 @@ fn witness_memoized(kind: u8, t: &[String], far: bool, search: impl FnOnce() -> 
 /// `analytic_nonzero_witness`, where `far` searches the largest box (`horizon`'s `R_MAX`) when the
 /// expression's literals put its horizon past it, instead of refusing: one cell anywhere on which
 /// an entire function is certainly nonzero proves its zero set null (the identity theorem on the
-/// connected R^n), so the horizon only says where to look. `zsn` takes it in `e2`'s scope:
+/// connected R^n), so the horizon only says where to look. `zsn` takes it in `clear`'s scope:
 /// `0.41*x1^5 + 182*x1^4 + ... + 1.9e9` is read, its literals past `R_MAX / 2`. Memoized within a
 /// simplify call ([`witness_memoized`]).
 fn analytic_nonzero_witness_in(t: &[String], ops: &Operators, far: bool) -> bool {
@@ -6481,15 +6481,15 @@ fn analytic_nonzero_witness_searched(t: &[String], ops: &Operators, far: bool) -
     searched.is_some_and(|(found, _)| found)
 }
 
-/// MEASUREMENT (feature `search-counters`, under `FX85_CLASSIFY`): a witness search that ran
+/// MEASUREMENT (feature `search-counters`, under `SIMPLIPY_WITNESS_CLASSIFY`): a witness search that ran
 /// its budget out, classified -- (a) a witness exists: the bisection at ten times the budget finds
 /// it (`a_10x`; the probe cells, horizon, near and origin, are read by every search before it
 /// bisects, so none is left to them); (b) not (`b`). Counted with the time the exhausted
-/// search spent (`exh_ns_*`); `FX85_DUMP` prints the first examples, `FX85_DUMP=all` every one
+/// search spent (`exh_ns_*`); `SIMPLIPY_SEARCH_DUMP` prints the first examples, `SIMPLIPY_SEARCH_DUMP=all` every one
 /// with its time (tab-separated).
 #[cfg(feature = "search-counters")]
 fn classify_exhausted_witness(t: &[String], ops: &Operators, far: bool, spent: u64) {
-    if std::env::var_os("FX85_CLASSIFY").is_none() {
+    if std::env::var_os("SIMPLIPY_WITNESS_CLASSIFY").is_none() {
         return;
     }
     let classifying = crate::counters::thread_cpu_ns();
@@ -6514,7 +6514,7 @@ fn classify_exhausted_witness(t: &[String], ops: &Operators, far: bool, spent: u
     };
     crate::counters::bump(n, 1);
     crate::counters::bump(ns, spent);
-    if crate::counters::armed() && std::env::var_os("FX85_DUMP").is_some() {
+    if crate::counters::armed() && std::env::var_os("SIMPLIPY_SEARCH_DUMP").is_some() {
         static SHOWN: [std::sync::atomic::AtomicUsize; 3] = [
             std::sync::atomic::AtomicUsize::new(0),
             std::sync::atomic::AtomicUsize::new(0),
@@ -6944,11 +6944,13 @@ fn analytic_witness_bisection(
     // The cell-free subtrees (the literals, read exactly) are read once for all the cells.
     let mut memo = PointMemo::default();
     #[cfg(feature = "search-counters")]
-    let probe_on = !ground && !crate::fx85_off!("c1") && !crate::counters::probe_suppressed();
+    let probe_on =
+        !ground && !crate::speedup_off!("probe_cells") && !crate::counters::probe_suppressed();
     #[cfg(not(feature = "search-counters"))]
     let probe_on = !ground;
     #[cfg(feature = "search-counters")]
-    let near_on = !ground && !crate::fx85_off!("d2") && !crate::counters::probe_suppressed();
+    let near_on =
+        !ground && !crate::speedup_off!("near_probe_cells") && !crate::counters::probe_suppressed();
     #[cfg(not(feature = "search-counters"))]
     let near_on = !ground;
     if probe_on && witness_probe(t, ops, r, &used, width, &mut memo, Probe::Horizon) {
@@ -7433,12 +7435,12 @@ fn domain_witness_bisection(
     // at the depth where it splits no further, on a budget of their own. A cell inside a piece on
     // which the function is certainly nonzero is that piece's witness, as a bisected cell is.
     #[cfg(feature = "search-counters")]
-    let d1_on = !crate::fx85_off!("d1");
+    let domain_probe_on = !crate::speedup_off!("domain_probe_cells");
     #[cfg(not(feature = "search-counters"))]
-    let d1_on = true;
+    let domain_probe_on = true;
     #[cfg(feature = "search-counters")]
     let before = found.clone();
-    if d1_on {
+    if domain_probe_on {
         for set in [Probe::Horizon, Probe::Near] {
             for mut cell in probe_cells(r, n, set) {
                 let mut cells = u32::MAX;
@@ -7477,7 +7479,7 @@ fn domain_witness_bisection(
                 "domain_witness_exhausted_distinct",
                 t,
             );
-            if std::env::var_os("FX85_CLASSIFY").is_some() {
+            if std::env::var_os("SIMPLIPY_WITNESS_CLASSIFY").is_some() {
                 let spent = crate::counters::frame_exclusive(frame);
                 let classifying = crate::counters::thread_cpu_ns();
                 let was = crate::counters::set_classifying(true);
@@ -7493,7 +7495,7 @@ fn domain_witness_bisection(
                 );
                 crate::counters::bump(n, 1);
                 crate::counters::bump(ns, spent);
-                if crate::counters::armed() && std::env::var_os("FX85_DUMP").is_some() {
+                if crate::counters::armed() && std::env::var_os("SIMPLIPY_SEARCH_DUMP").is_some() {
                     static SHOWN: [std::sync::atomic::AtomicUsize; 2] = [
                         std::sync::atomic::AtomicUsize::new(0),
                         std::sync::atomic::AtomicUsize::new(0),
@@ -8262,10 +8264,10 @@ fn isn(t: &[String], ops: &Operators, d: u32) -> bool {
     isn_e(t, ops, d, false)
 }
 
-/// `isn` in the scope of `zsn`'s `e2`: its zero-set sub-claims read as `zsn` does in that scope,
+/// `isn` in the scope of `zsn`'s `clear`: its zero-set sub-claims read as `zsn` does in that scope,
 /// and a power of a ground exponent that is not an integer is read (`x^p` is infinite only where
 /// `x` is, for `p > 0`, and where `x` is zero, for `p < 0`; NaN where `x < 0`).
-fn isn_e(t: &[String], ops: &Operators, d: u32, e2: bool) -> bool {
+fn isn_e(t: &[String], ops: &Operators, d: u32, clear: bool) -> bool {
     if d > CERT_RECURSION_MAX || t.is_empty() {
         return false;
     }
@@ -8289,13 +8291,13 @@ fn isn_e(t: &[String], ops: &Operators, d: u32, e2: bool) -> bool {
         // fat-NaN domain-restricted ops whose only infinities are inherited
         // (`pow1_2(+inf) = +inf` but `pow1_2(finite)` is finite or NaN, etc.).
         (op, Some(1)) if op_total_finite(op) || matches!(op, "pow1_2" | "pow1_4" | "acosh") => {
-            isn_e(&t[1..], ops, d + 1, e2)
+            isn_e(&t[1..], ops, d + 1, clear)
         }
         // {log u = ±inf} = {u = 0} ∪ {u = +inf} (one-zero: log 0 = -inf).
         ("log", Some(1)) => {
-            isn_e(&t[1..], ops, d + 1, e2)
+            isn_e(&t[1..], ops, d + 1, clear)
                 && !t[1..].iter().any(|s| s == "<constant>")
-                && zsn(&t[1..], ops, d + 1, e2)
+                && zsn(&t[1..], ops, d + 1, clear)
         }
         // {atanh u = ±inf} = {u = ±1}: both level sets must be null (shift trick).
         ("atanh", Some(1)) => {
@@ -8310,7 +8312,7 @@ fn isn_e(t: &[String], ops: &Operators, d: u32, e2: bool) -> bool {
             p.push("+".into());
             p.extend_from_slice(&t[1..]);
             p.push("1".into());
-            zsn(&m, ops, d + 1, e2) && zsn(&p, ops, d + 1, e2)
+            zsn(&m, ops, d + 1, clear) && zsn(&p, ops, d + 1, clear)
         }
         // tan's poles sit on {cos(g) = 0}.
         ("tan", Some(1)) => {
@@ -8320,11 +8322,11 @@ fn isn_e(t: &[String], ops: &Operators, d: u32, e2: bool) -> bool {
             let mut c: Vec<String> = Vec::with_capacity(t.len());
             c.push("cos".into());
             c.extend_from_slice(&t[1..]);
-            zsn(&c, ops, d + 1, e2)
+            zsn(&c, ops, d + 1, clear)
         }
         // {1/g = ±inf} = {g = 0} (1/±inf = 0, 1/nan = nan).
         ("inv", Some(1)) => {
-            !t[1..].iter().any(|s| s == "<constant>") && zsn(&t[1..], ops, d + 1, e2)
+            !t[1..].iter().any(|s| s == "<constant>") && zsn(&t[1..], ops, d + 1, clear)
         }
         // An infinite sum/product needs an infinite operand (finite ∘ finite is
         // finite; overflow is representation; NaN propagates).
@@ -8332,16 +8334,16 @@ fn isn_e(t: &[String], ops: &Operators, d: u32, e2: bool) -> bool {
             let Some(ja) = subtree_end(t, 1, ops) else {
                 return false;
             };
-            isn_e(&t[1..ja], ops, d + 1, e2) && isn_e(&t[ja..], ops, d + 1, e2)
+            isn_e(&t[1..ja], ops, d + 1, clear) && isn_e(&t[ja..], ops, d + 1, clear)
         }
         // {a/b = ±inf} ⊆ {a = ±inf} ∪ {b = 0} (a/±inf = 0; NaN propagates).
         ("/", Some(2)) => {
             let Some(ja) = subtree_end(t, 1, ops) else {
                 return false;
             };
-            isn_e(&t[1..ja], ops, d + 1, e2)
+            isn_e(&t[1..ja], ops, d + 1, clear)
                 && !t[ja..].iter().any(|s| s == "<constant>")
-                && zsn(&t[ja..], ops, d + 1, e2)
+                && zsn(&t[ja..], ops, d + 1, clear)
         }
         // pow with a literal integer exponent: k > 0 → {b = ±inf}; k < 0 → {b = 0}
         // (0^-k = +inf one-zero; ±inf^-k = 0); k = 0 → b^0 = 1, never infinite.
@@ -8350,17 +8352,17 @@ fn isn_e(t: &[String], ops: &Operators, d: u32, e2: bool) -> bool {
                 return false;
             };
             match int_literal(&t[ja..]) {
-                Some(k) if k > 0 => isn_e(&t[1..ja], ops, d + 1, e2),
+                Some(k) if k > 0 => isn_e(&t[1..ja], ops, d + 1, clear),
                 Some(k) if k < 0 => {
-                    !t[1..ja].iter().any(|s| s == "<constant>") && zsn(&t[1..ja], ops, d + 1, e2)
+                    !t[1..ja].iter().any(|s| s == "<constant>") && zsn(&t[1..ja], ops, d + 1, clear)
                 }
                 Some(_) => true,
-                None if e2 && ground_leaf(t, ja, ops).is_some() => {
+                None if clear && ground_leaf(t, ja, ops).is_some() => {
                     match crate::numeric::evaluate_constant_value(&t[ja..], ops) {
-                        Some(p) if p.is_finite() && p > 0.0 => isn_e(&t[1..ja], ops, d + 1, e2),
+                        Some(p) if p.is_finite() && p > 0.0 => isn_e(&t[1..ja], ops, d + 1, clear),
                         Some(p) if p.is_finite() && p < 0.0 => {
                             !t[1..ja].iter().any(|s| s == "<constant>")
-                                && zsn(&t[1..ja], ops, d + 1, e2)
+                                && zsn(&t[1..ja], ops, d + 1, clear)
                         }
                         Some(p) => p == 0.0,
                         None => false,
@@ -8376,7 +8378,7 @@ fn isn_e(t: &[String], ops: &Operators, d: u32, e2: bool) -> bool {
                 return false;
             };
             match int_literal(&t[ja..]) {
-                Some(n) if n >= 2 => isn_e(&t[1..ja], ops, d + 1, e2),
+                Some(n) if n >= 2 => isn_e(&t[1..ja], ops, d + 1, clear),
                 _ => false,
             }
         }
@@ -8385,7 +8387,7 @@ fn isn_e(t: &[String], ops: &Operators, d: u32, e2: bool) -> bool {
             let Some(ja) = subtree_end(t, 1, ops) else {
                 return false;
             };
-            isn_e(&t[1..ja], ops, d + 1, e2) && isn_e(&t[ja..], ops, d + 1, e2)
+            isn_e(&t[1..ja], ops, d + 1, clear) && isn_e(&t[ja..], ops, d + 1, clear)
         }
         // `mod(a, b)` lies between 0 and a finite `b`; it is infinite only under an infinite `b`
         // (`mod(-3, inf) = inf`); an infinite `a` is NaN.
@@ -8393,13 +8395,13 @@ fn isn_e(t: &[String], ops: &Operators, d: u32, e2: bool) -> bool {
             let Some(ja) = subtree_end(t, 1, ops) else {
                 return false;
             };
-            isn_e(&t[ja..], ops, d + 1, e2)
+            isn_e(&t[ja..], ops, d + 1, clear)
         }
         // `harmonic(g)` is +inf at g = +inf and finite or NaN elsewhere (its poles are NaN); the
         // poles' level sets are asked to be null as well, as the real function's infinities.
         ("harmonic", Some(1)) => {
             let g = &t[1..];
-            isn_e(g, ops, d + 1, e2)
+            isn_e(g, ops, d + 1, clear)
                 && (whole_range(g, ops).is_some_and(|v| v.has_fin && v.lo >= -1.0)
                     || levels_null(g, ops))
         }
@@ -8414,7 +8416,7 @@ fn isn_e(t: &[String], ops: &Operators, d: u32, e2: bool) -> bool {
             match besselj_order(&t[1..ja], ops) {
                 Some(BesseljOrder::Integer | BesseljOrder::PositiveFraction) => true,
                 Some(BesseljOrder::NegativeFraction) => {
-                    !x.iter().any(|s| s == "<constant>") && zsn(x, ops, d + 1, e2)
+                    !x.iter().any(|s| s == "<constant>") && zsn(x, ops, d + 1, clear)
                 }
                 None => false,
             }
@@ -8761,7 +8763,7 @@ pub fn defined_measure_p_at(
 /// until its budget ran out (`rootn(C, C)`, 60-116 ms, undecided).
 pub fn evidence(tokens: &[String], ops: &Operators, f64: bool) -> Option<bool> {
     let spelled = constants_as_variables(tokens);
-    let read_as_nan = if crate::fx85_off!("rootn") {
+    let read_as_nan = if crate::speedup_off!("rootn") {
         None
     } else {
         roots_of_varying_index_as_nan(&spelled, ops)
@@ -9300,7 +9302,7 @@ mod tests {
     }
 
     /// A scipy Bessel kernel's point reading in the real reading holds the true value at the
-    /// function's zeros, its margin taken of the function's scale (K15r), and reads nothing past
+    /// function's zeros, its margin taken of the function's scale, and reads nothing past
     /// the arms' order bound.
     #[test]
     fn a_bessel_point_holds_the_true_value_at_a_zero() {
@@ -9750,7 +9752,7 @@ mod tests {
     /// `finite_nonzero_ae`) keeps the blanket refusal: the SELFCANCEL asymmetry protects the c = 0
     /// atom.
     #[test]
-    fn e1_const_as_generic_parameter() {
+    fn const_as_generic_parameter() {
         let Some(e) = crate::test_engine() else {
             return;
         };
@@ -9797,7 +9799,7 @@ mod tests {
     /// Unlock pins, sound-refusal pins, the boundary, the tier-0 ground-literal gate rider, and the
     /// scoping asymmetry (plain zsn / $-cancel untouched).
     #[test]
-    fn e2_cleared_numerator_witness() {
+    fn cleared_numerator_witness() {
         let Some(e) = crate::test_engine() else {
             return;
         };
@@ -9893,11 +9895,11 @@ mod tests {
         // --- SCOPING ASYMMETRY (ac_zsn-scoped only) ---
         assert!(
             !zero_set_null(&s(&["-", "inv", "x7", "x7"]), ops, false),
-            "the PLAIN certificate keeps its pre-E2 strength (scoped wiring)"
+            "the PLAIN certificate takes no denominator-clearing fallback (scoped wiring)"
         );
         assert!(
             !finite_nonzero_ae(&s(&["-", "inv", "x7", "x7"]), ops, false),
-            "the $-cancel licence is untouched by E2 (widening is its own ruling)"
+            "the $-cancel licence takes no denominator-clearing fallback (widening it is a separate change)"
         );
     }
 
@@ -10321,7 +10323,7 @@ mod tests {
     /// are reachability claims and Vs is an over-approximation for every fold/witness consumer:
     /// dropping a true flag fabricates a definite class.
     #[test]
-    fn f82_mixed_infinity_survives_multiplication() {
+    fn mixed_infinity_survives_multiplication() {
         let Some(e) = crate::test_engine() else {
             return;
         };
@@ -11150,7 +11152,7 @@ mod tests {
             vec!["pow", "x0", "-2"],              // pole only on {x0 = 0}
             vec!["/", "pow", "x0", "2", "x1"],    // pole on {x1 = 0}
             vec!["rootn", "pow", "x0", "2", "2"], // even root of a square
-            // the row-481 argument: pole only on the null {x1 = 0}
+            // a corpus expression's argument: pole only on the null {x1 = 0}
             vec![
                 "sinh", "/", "*", "pow", "x0", "2", "+", "x2", "cos", "x2", "x1",
             ],

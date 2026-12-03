@@ -261,7 +261,7 @@ mod tests {
     use super::{factorize_to_at_most, is_numeric_string, reserved_numeric_spelling};
 
     #[test]
-    fn reserved_spellings_h007() {
+    fn reserved_spellings() {
         // Family 1: textual non-finites, any case, optional sign.
         for t in [
             "inf", "Inf", "INF", "infinity", "Infinity", "+inf", "-inf", "nan", "NaN", "+nan",

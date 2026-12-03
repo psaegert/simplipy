@@ -1341,15 +1341,16 @@ fn orientation_coeff(t: &Ex, view: &TokenView) -> Coef {
 
 /// A SPEED MEASUREMENT (feature `search-counters`): one rebuild of the canonical sum `old` with its
 /// member `i` replaced by `new`, whose full construction gave `out`, classified against the
-/// planned incremental replacement. `local`: `out` is `old` with exactly that member
-/// replaced (every other member kept, in order) -- what a replacement that costs only its change
-/// could return. The reasons are the conditions on which the planned fast path would hand the
-/// rebuild to the full constructor, the first that holds. Counted: `b1_fast` (local, no reason),
-/// `b1_flagged_local` (a reason, though local: conservative), `b1_flagged_nonlocal` (a reason,
-/// rightly), `b1_missed_*` (not local and no reason: a condition the plan lacks), each with its
-/// members processed, and `b1_reason_*`.
+/// incremental replacement. `local`: `out` is `old` with exactly that member replaced (every other
+/// member kept, in order) -- what a replacement that costs only its change could return. The
+/// reasons are the conditions on which the incremental fast path hands the rebuild to the full
+/// constructor, the first that holds. Counted: `sum_rebuild_fast` (local, no reason),
+/// `sum_rebuild_flagged_local` (a reason, though local: conservative),
+/// `sum_rebuild_flagged_nonlocal` (a reason, rightly), `sum_rebuild_missed_*` (not local and no
+/// reason: a condition the fast path lacks), each with its members processed, and
+/// `sum_rebuild_reason_*`.
 #[cfg(feature = "search-counters")]
-pub(crate) fn b1_classify(old: &[Ex], i: usize, new: &Ex, out: &Ex, cx: &Cx) {
+pub(crate) fn sum_rebuild_classify(old: &[Ex], i: usize, new: &Ex, out: &Ex, cx: &Cx) {
     fn holds_sum(e: &Ex) -> bool {
         match e {
             Ex::Add(_) => true,
@@ -1393,7 +1394,7 @@ pub(crate) fn b1_classify(old: &[Ex], i: usize, new: &Ex, out: &Ex, cx: &Cx) {
     after[i] = new.clone();
     let settled_after = settled(&after);
     if settled(old) != settled_after {
-        flag("b1_reason_settled_by_others");
+        flag("sum_rebuild_reason_settled_by_others");
     }
     // The members the replacement inserts, as the flatten spreads them: a sum's terms, a factored
     // sum's terms scaled where it unfactors (as `add`'s flatten decides it), else itself.
@@ -1405,7 +1406,7 @@ pub(crate) fn b1_classify(old: &[Ex], i: usize, new: &Ex, out: &Ex, cx: &Cx) {
                 match scaled {
                     Some(s) => s,
                     None => {
-                        flag("b1_reason_new_unscalable");
+                        flag("sum_rebuild_reason_new_unscalable");
                         vec![new.clone()]
                     }
                 }
@@ -1415,13 +1416,13 @@ pub(crate) fn b1_classify(old: &[Ex], i: usize, new: &Ex, out: &Ex, cx: &Cx) {
         _ => vec![new.clone()],
     };
     if inserted.iter().any(special) {
-        flag("b1_reason_new_special");
+        flag("sum_rebuild_reason_new_special");
     }
     if special(&old[i]) {
-        flag("b1_reason_old_special");
+        flag("sum_rebuild_reason_old_special");
     }
     if old.iter().enumerate().any(|(j, t)| j != i && special(t)) {
-        flag("b1_reason_bag_special");
+        flag("sum_rebuild_reason_bag_special");
     }
     // Literals: one entering a bag without one stands as the bag's literal; two meet in the
     // literal partition (and a zero literal is the zero-sign logic's).
@@ -1433,16 +1434,16 @@ pub(crate) fn b1_classify(old: &[Ex], i: usize, new: &Ex, out: &Ex, cx: &Cx) {
         .count();
     let new_lits = inserted.iter().filter(|t| lit(t)).count();
     if new_lits > 0 && kept_lits + new_lits >= 2 {
-        flag("b1_reason_literal_merge");
+        flag("sum_rebuild_reason_literal_merge");
     }
     if inserted
         .iter()
         .any(|t| matches!(t, Ex::Num(r) if r.is_zero()))
     {
-        flag("b1_reason_zero_literal");
+        flag("sum_rebuild_reason_zero_literal");
     }
     if lit(&old[i]) {
-        flag("b1_reason_old_literal");
+        flag("sum_rebuild_reason_old_literal");
     }
     let mut items: Vec<Ex> = old
         .iter()
@@ -1452,12 +1453,12 @@ pub(crate) fn b1_classify(old: &[Ex], i: usize, new: &Ex, out: &Ex, cx: &Cx) {
         .collect();
     items.extend(inserted.iter().cloned());
     if in_ground(&items, cx) {
-        flag("b1_reason_ground");
+        flag("sum_rebuild_reason_ground");
     }
     // ... and over the flattened items, as the re-run a spliced literal triggers reads it
     // (`push_term`): a literal the replacement lands beside the kept members can turn it.
     if settled(old) != settled(&items) {
-        flag("b1_reason_settled_by_others_flat");
+        flag("sum_rebuild_reason_settled_by_others_flat");
     }
     let others: Vec<(Coef, Ex)> = old
         .iter()
@@ -1472,7 +1473,7 @@ pub(crate) fn b1_classify(old: &[Ex], i: usize, new: &Ex, out: &Ex, cx: &Cx) {
     // What the inserted members do among themselves is a small sum the fast path builds on its
     // own; what they do WITH the kept members is the bag's, and hands the rebuild back.
     if ins.iter().any(|(_, k)| others.iter().any(|(_, o)| o == k)) {
-        flag("b1_reason_like_term");
+        flag("sum_rebuild_reason_like_term");
     }
     let qualifies = |k: &Ex| {
         !k.contains_const() && matches!(k, Ex::Mul(_) | Ex::Pow(..) | Ex::Fun(..)) && holds_sum(k)
@@ -1484,7 +1485,7 @@ pub(crate) fn b1_classify(old: &[Ex], i: usize, new: &Ex, out: &Ex, cx: &Cx) {
         }
     });
     if sig_hit {
-        flag("b1_reason_sign_blind");
+        flag("sum_rebuild_reason_sign_blind");
     }
     let mags: Vec<Coef> = others
         .iter()
@@ -1493,7 +1494,7 @@ pub(crate) fn b1_classify(old: &[Ex], i: usize, new: &Ex, out: &Ex, cx: &Cx) {
         .collect();
     // A unanimous magnitude other than 1 is a content the sum extracts (`whole_primitive_sum`).
     if mags.len() >= 2 && mags.windows(2).all(|w| w[0] == w[1]) && !mags[0].is_one() {
-        flag("b1_reason_content");
+        flag("sum_rebuild_reason_content");
     }
     // A shared number (`group_shared_numbers`): an inserted member's magnitude meeting a kept one's.
     let magnitude = |t: &Ex, c: &Coef| -> Option<Coef> {
@@ -1519,7 +1520,7 @@ pub(crate) fn b1_classify(old: &[Ex], i: usize, new: &Ex, out: &Ex, cx: &Cx) {
         .filter_map(|(t, (c, _))| magnitude(t, c))
         .any(|m| kept_mags.contains(&m))
     {
-        flag("b1_reason_shared_numbers");
+        flag("sum_rebuild_reason_shared_numbers");
     }
     // The orientation a content-1 sum takes: flipped where negating every term pays more than the
     // wrapper's sign (`orientation_decided`, `Wrapper::Flipped`); a tie goes to the tie-breaks.
@@ -1533,8 +1534,8 @@ pub(crate) fn b1_classify(old: &[Ex], i: usize, new: &Ex, out: &Ex, cx: &Cx) {
         };
     }
     match delta {
-        Some(d) if d < 0 => flag("b1_reason_orientation_flip"),
-        Some(0) => flag("b1_reason_orientation_tie"),
+        Some(d) if d < 0 => flag("sum_rebuild_reason_orientation_flip"),
+        Some(0) => flag("sum_rebuild_reason_orientation_tie"),
         _ => {}
     }
     let kept: Vec<&Ex> = old
@@ -1567,7 +1568,10 @@ pub(crate) fn b1_classify(old: &[Ex], i: usize, new: &Ex, out: &Ex, cx: &Cx) {
         Ex::Add(_) => "nonlocal",
         _ => "wrapped",
     };
-    if locality == "nonlocal" && reason.is_none() && std::env::var_os("FX85_DUMP").is_some() {
+    if locality == "nonlocal"
+        && reason.is_none()
+        && std::env::var_os("SIMPLIPY_SEARCH_DUMP").is_some()
+    {
         static DUMPED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         if DUMPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 12 {
             let w: &[Ex] = match out {
@@ -1577,30 +1581,51 @@ pub(crate) fn b1_classify(old: &[Ex], i: usize, new: &Ex, out: &Ex, cx: &Cx) {
             let missing: Vec<&&Ex> = kept.iter().filter(|t| !w.contains(t)).collect();
             let fresh: Vec<&Ex> = w.iter().filter(|x| !kept.contains(x)).collect();
             eprintln!(
-                "B1 MISSED i={i} kept={} out={}\n  missing kept={missing:?}\n  new in out={fresh:?}\n  inserted={inserted:?}",
+                "SUM REBUILD MISSED i={i} kept={} out={}\n  missing kept={missing:?}\n  new in out={fresh:?}\n  inserted={inserted:?}",
                 kept.len(),
                 w.len()
             );
         }
     }
     if inserted.len() > 1 {
-        crate::counters::bump("b1_splices", 1);
-        crate::counters::bump("b1_splice_inserted", inserted.len() as u64);
+        crate::counters::bump("sum_rebuild_splices", 1);
+        crate::counters::bump("sum_rebuild_splice_inserted", inserted.len() as u64);
     }
     // (locality, whether a planned condition flagged it): the counters and their members.
     let (class, members) = match (locality, reason.is_some()) {
-        ("exact", false) => ("b1_exact_clear", "b1_exact_clear_members"),
-        ("exact", true) => ("b1_exact_flagged", "b1_exact_flagged_members"),
-        ("literal", false) => ("b1_literal_clear", "b1_literal_clear_members"),
-        ("literal", true) => ("b1_literal_flagged", "b1_literal_flagged_members"),
-        ("nonlocal", false) => ("b1_nonlocal_clear", "b1_nonlocal_clear_members"),
-        ("nonlocal", true) => ("b1_nonlocal_flagged", "b1_nonlocal_flagged_members"),
-        (_, false) => ("b1_wrapped_clear", "b1_wrapped_clear_members"),
-        (_, true) => ("b1_wrapped_flagged", "b1_wrapped_flagged_members"),
+        ("exact", false) => ("sum_rebuild_exact_clear", "sum_rebuild_exact_clear_members"),
+        ("exact", true) => (
+            "sum_rebuild_exact_flagged",
+            "sum_rebuild_exact_flagged_members",
+        ),
+        ("literal", false) => (
+            "sum_rebuild_literal_clear",
+            "sum_rebuild_literal_clear_members",
+        ),
+        ("literal", true) => (
+            "sum_rebuild_literal_flagged",
+            "sum_rebuild_literal_flagged_members",
+        ),
+        ("nonlocal", false) => (
+            "sum_rebuild_nonlocal_clear",
+            "sum_rebuild_nonlocal_clear_members",
+        ),
+        ("nonlocal", true) => (
+            "sum_rebuild_nonlocal_flagged",
+            "sum_rebuild_nonlocal_flagged_members",
+        ),
+        (_, false) => (
+            "sum_rebuild_wrapped_clear",
+            "sum_rebuild_wrapped_clear_members",
+        ),
+        (_, true) => (
+            "sum_rebuild_wrapped_flagged",
+            "sum_rebuild_wrapped_flagged_members",
+        ),
     };
     crate::counters::bump(class, 1);
     crate::counters::bump(members, old.len() as u64);
-    crate::counters::bump("b1_inserted_members", inserted.len() as u64);
+    crate::counters::bump("sum_rebuild_inserted_members", inserted.len() as u64);
     if let Some(r) = reason {
         crate::counters::bump(r, 1);
     }

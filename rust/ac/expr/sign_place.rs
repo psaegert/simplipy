@@ -10,7 +10,7 @@ type ClassGroup = (Option<Ex>, Vec<(usize, bool)>);
 /// Assemble a product from `(coefficient, factor bag)` in its CANONICAL sign
 /// placement -- the shared owner behind `mul()`'s final assembly and `term_join`'s
 /// negative-coefficient joins, so every site that mints a product builds the SAME
-/// spelling the orientation machinery prices (the row-120 law). With no trade site
+/// spelling the orientation machinery prices. With no trade site
 /// (or a negation overflow, or no configuration that keeps the product's values at its zeros)
 /// this is exactly the plain assembly: push the non-unit coefficient, sort, wrap.
 pub(super) fn sign_place(coeff: Rat, out: Vec<Ex>, cx: &Cx) -> Ex {
@@ -807,7 +807,7 @@ pub(crate) fn remember_sign_trade_flip(f: Ex, r: Option<Ex>, cx: &Cx) {
 
 /// [`sign_trade_flip`] decided afresh, past the memos of the flip itself (the incremental rebuild's
 /// differential gate).
-#[cfg(feature = "b1-differential")]
+#[cfg(feature = "sum-rebuild-differential")]
 pub(crate) fn sign_trade_flip_fresh(f: &Ex, cx: &Cx) -> Option<Ex> {
     let outer = FLIP_MEMO.with(|m| {
         let mut m = m.borrow_mut();

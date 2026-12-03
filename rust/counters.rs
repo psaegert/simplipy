@@ -143,10 +143,10 @@ mod imp {
         ARMED.load(std::sync::atomic::Ordering::Relaxed)
     }
 
-    /// Is every exhausted search printed (`FX85_DUMP=all`), not only the first examples?
+    /// Is every exhausted search printed (`SIMPLIPY_SEARCH_DUMP=all`), not only the first examples?
     pub fn dump_all() -> bool {
         static ALL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        *ALL.get_or_init(|| std::env::var("FX85_DUMP").is_ok_and(|v| v == "all"))
+        *ALL.get_or_init(|| std::env::var("SIMPLIPY_SEARCH_DUMP").is_ok_and(|v| v == "all"))
     }
 
     /// The counters since the last read, and reset.
@@ -200,15 +200,19 @@ macro_rules! count {
     };
 }
 
-/// Is the speed-up `name` switched off for measurement (`FX85_OFF=rootn,c1,c2,c3`)? The names are
-/// the pieces that make canonicalizing high-dimensional sums of products fast (the search's
-/// incremental sums, the certificates' probe cells, memos and caches). Read once per process;
-/// feature `search-counters` only.
+/// Is the speed-up `name` switched off for measurement (`SIMPLIPY_SPEEDUPS_OFF=rootn,probe_cells`)?
+/// The names are the pieces that make canonicalizing high-dimensional sums of products fast:
+/// `sum_rebuild`, `sum_rebuild_trade` and `summary_values` (the search's incremental sums, their
+/// trade flips and the values read from their summaries), `probe_cells`, `near_probe_cells` and
+/// `domain_probe_cells` (the certificates' probe cells), `call_memos` and `zsn_cache` (the
+/// per-call memos and the cross-call zero-set cache), `rootn` (a root of varying index read as
+/// NaN) and `sumchain` (a sum chain read at once). Read once per process; feature
+/// `search-counters` only.
 #[cfg(feature = "search-counters")]
 pub fn off(name: &str) -> bool {
     static OFF: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     OFF.get_or_init(|| {
-        std::env::var("FX85_OFF")
+        std::env::var("SIMPLIPY_SPEEDUPS_OFF")
             .map(|v| v.split(',').map(str::to_string).collect())
             .unwrap_or_default()
     })
@@ -216,21 +220,21 @@ pub fn off(name: &str) -> bool {
     .any(|s| s == name)
 }
 
-/// `fx85_off!(name)`: is the speed-up `name` switched off for measurement (`counters::off`)?
+/// `speedup_off!(name)`: is the speed-up `name` switched off for measurement (`counters::off`)?
 /// Always `false` without the feature `search-counters`.
 #[cfg(feature = "search-counters")]
 #[macro_export]
-macro_rules! fx85_off {
+macro_rules! speedup_off {
     ($name:expr) => {
         $crate::counters::off($name)
     };
 }
 
-/// `fx85_off!(name)`: is the speed-up `name` switched off for measurement? Always `false`
+/// `speedup_off!(name)`: is the speed-up `name` switched off for measurement? Always `false`
 /// without the feature `search-counters`.
 #[cfg(not(feature = "search-counters"))]
 #[macro_export]
-macro_rules! fx85_off {
+macro_rules! speedup_off {
     ($name:expr) => {
         false
     };

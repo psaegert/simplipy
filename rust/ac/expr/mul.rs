@@ -197,7 +197,7 @@ pub(crate) fn mul_keeping_sums(items: Vec<Ex>, cx: &Cx) -> Ex {
 
 /// How many products of `e`, at any depth, nest a quantity's own powers ([`nests_own_powers`]).
 /// (The search reads it as `expr::Vals`; walked whole by the differential gate.)
-#[cfg_attr(not(feature = "b1-differential"), allow(dead_code))]
+#[cfg_attr(not(feature = "sum-rebuild-differential"), allow(dead_code))]
 pub(crate) fn own_power_nestings(e: &Ex, cx: &Cx) -> usize {
     let own = usize::from(matches!(e, Ex::Mul(_)) && nests_own_powers(e, cx));
     own + match e {
@@ -563,7 +563,7 @@ fn mul_assembled(items: Vec<Ex>, cx: &Cx, decide: bool) -> Ex {
         }
         // Assemble through the sign-placement owner, not raw: the orbit files ONE orientation
         // for every trade-site factor where the raw assembly froze whichever mirror arrived
-        // (direct build vs parse-of-own-rendering shipped two states; row-120 law), the zero
+        // (direct build vs parse-of-own-rendering shipped two states for one value), the zero
         // taking the sign a flip moves (in `f64`) or eating it.
         let kept = sign_place_zero(zero_sign, v, cx);
         // The licensed factors drop before the collection too: a collection can merge one into

@@ -26,7 +26,7 @@
 //! terms strict's constructors read once per round ([`StrictSide`]). Every other case is handed
 //! to [`add`] ([`Fallback`]), as is a decision the summary cannot make alone: a content other than
 //! one, a flip of the orientation (its premise reads the whole sum), a tie in the order. The
-//! differential gate (feature `b1-differential`) runs [`add`] beside every incremental result,
+//! differential gate (feature `sum-rebuild-differential`) runs [`add`] beside every incremental result,
 //! `strict_price` beside every strict price, and compares.
 
 use super::*;
@@ -82,29 +82,29 @@ impl Fallback {
     #[cfg(feature = "search-counters")]
     pub(crate) fn counter(self) -> &'static str {
         match self {
-            Fallback::KeptSpecial => "b1_fb_kept_special",
-            Fallback::Ground => "b1_fb_ground",
-            Fallback::NegZero => "b1_fb_neg_zero",
-            Fallback::InfiniteParts => "b1_fb_infinite_parts",
-            Fallback::Settled => "b1_fb_settled",
-            Fallback::NaN => "b1_fb_nan",
-            Fallback::Infinity => "b1_fb_infinity",
-            Fallback::Const => "b1_fb_const",
-            Fallback::Opaque => "b1_fb_opaque",
-            Fallback::ZeroLiteral => "b1_fb_zero_literal",
-            Fallback::ZeroProduct => "b1_fb_zero_product",
-            Fallback::TermSplice => "b1_fb_term_splice",
-            Fallback::Resettle => "b1_fb_resettle",
-            Fallback::InfCarrying => "b1_fb_inf_carrying",
-            Fallback::Literals => "b1_fb_literals",
-            Fallback::LikeTerm => "b1_fb_like_term",
-            Fallback::SignBlind => "b1_fb_sign_blind",
-            Fallback::Small => "b1_fb_small",
-            Fallback::WholeGroup => "b1_fb_whole_group",
-            Fallback::Tie => "b1_fb_tie",
-            Fallback::Content => "b1_fb_content",
-            Fallback::Flip => "b1_fb_flip",
-            Fallback::StrictFlip => "b1_fb_strict_flip",
+            Fallback::KeptSpecial => "sum_rebuild_fb_kept_special",
+            Fallback::Ground => "sum_rebuild_fb_ground",
+            Fallback::NegZero => "sum_rebuild_fb_neg_zero",
+            Fallback::InfiniteParts => "sum_rebuild_fb_infinite_parts",
+            Fallback::Settled => "sum_rebuild_fb_settled",
+            Fallback::NaN => "sum_rebuild_fb_nan",
+            Fallback::Infinity => "sum_rebuild_fb_infinity",
+            Fallback::Const => "sum_rebuild_fb_const",
+            Fallback::Opaque => "sum_rebuild_fb_opaque",
+            Fallback::ZeroLiteral => "sum_rebuild_fb_zero_literal",
+            Fallback::ZeroProduct => "sum_rebuild_fb_zero_product",
+            Fallback::TermSplice => "sum_rebuild_fb_term_splice",
+            Fallback::Resettle => "sum_rebuild_fb_resettle",
+            Fallback::InfCarrying => "sum_rebuild_fb_inf_carrying",
+            Fallback::Literals => "sum_rebuild_fb_literals",
+            Fallback::LikeTerm => "sum_rebuild_fb_like_term",
+            Fallback::SignBlind => "sum_rebuild_fb_sign_blind",
+            Fallback::Small => "sum_rebuild_fb_small",
+            Fallback::WholeGroup => "sum_rebuild_fb_whole_group",
+            Fallback::Tie => "sum_rebuild_fb_tie",
+            Fallback::Content => "sum_rebuild_fb_content",
+            Fallback::Flip => "sum_rebuild_fb_flip",
+            Fallback::StrictFlip => "sum_rebuild_fb_strict_flip",
         }
     }
 }
@@ -1064,21 +1064,26 @@ impl BagSummary {
             .collect();
         let order = self.candidate_order(removed, placed);
         let sum = |s: &BagSummary, base: &[Ex], new: Vec<Ex>| {
-            crate::count!("b1_strict_sums", 1);
+            crate::count!("sum_rebuild_strict_sums", 1);
             match s.replace_many(base, &gone, &new, &bare) {
                 // the sum is a factor of `-1 * (sum)` next, whose sign placement asks its trade
                 // flip: decided here too, from the strict summary
                 Ok(r) => {
                     if let Some(flip) = s.trade_flip(&r, &bare) {
-                        #[cfg(feature = "b1-differential")]
+                        #[cfg(feature = "sum-rebuild-differential")]
                         {
                             let full = sign_trade_flip_fresh(&r.sum, &bare);
-                            crate::counters::bump("b1_diff_trade_checked", 1);
+                            crate::counters::bump("sum_rebuild_diff_trade_checked", 1);
                             if full != flip {
-                                crate::counters::bump("b1_diff_trade_mismatch", 1);
-                                eprintln!("B1 DIFFERENTIAL STRICT TRADE FLIP MISMATCH {:?}", r.sum);
+                                crate::counters::bump("sum_rebuild_diff_trade_mismatch", 1);
+                                eprintln!(
+                                    "SUM REBUILD DIFFERENTIAL STRICT TRADE FLIP MISMATCH {:?}",
+                                    r.sum
+                                );
                                 if cfg!(test) {
-                                    panic!("B1 differential mismatch: a strict trade flip");
+                                    panic!(
+                                        "sum rebuild differential mismatch: a strict trade flip"
+                                    );
                                 }
                             }
                         }
@@ -1087,7 +1092,7 @@ impl BagSummary {
                     r.sum
                 }
                 Err(_) => {
-                    crate::count!("b1_strict_sums_full", 1);
+                    crate::count!("sum_rebuild_strict_sums_full", 1);
                     // in the candidate's order, as the whole sum is read
                     let items: Vec<Ex> = order
                         .iter()
@@ -1129,7 +1134,7 @@ impl BagSummary {
         let a = complexity(&one, view);
         let b = complexity(&mul(vec![Ex::Num(Rat::NEG_ONE), other], &bare), view);
         // The incremental rebuild's differential gate: the two prices against `strict_price`'s own
-        #[cfg(feature = "b1-differential")]
+        #[cfg(feature = "sum-rebuild-differential")]
         {
             let order = self.candidate_order(removed, placed);
             let term = |&(p, k): &(bool, usize)| {
@@ -1155,15 +1160,15 @@ impl BagSummary {
                     strict_price(&negs, true, cx),
                 )
             };
-            crate::counters::bump("b1_diff_strict_checked", 1);
+            crate::counters::bump("sum_rebuild_diff_strict_checked", 1);
             if full != (a, b) {
-                crate::counters::bump("b1_diff_strict_mismatch", 1);
+                crate::counters::bump("sum_rebuild_diff_strict_mismatch", 1);
                 eprintln!(
-                    "B1 DIFFERENTIAL STRICT PRICE MISMATCH (flipped {flipped}) {:?} vs {full:?}",
+                    "SUM REBUILD DIFFERENTIAL STRICT PRICE MISMATCH (flipped {flipped}) {:?} vs {full:?}",
                     (a, b)
                 );
                 if cfg!(test) {
-                    panic!("B1 differential mismatch: the strict prices are not strict_price's");
+                    panic!("sum rebuild differential mismatch: the strict prices are not strict_price's");
                 }
             }
         }
@@ -1315,7 +1320,7 @@ impl BagSummary {
         if let Some(s) = self.strict.borrow().as_ref() {
             return s.clone();
         }
-        crate::count!("b1_strict_sides", 1);
+        crate::count!("sum_rebuild_strict_sides", 1);
         let read = |e: &Ex| canon(e.clone(), bare);
         let plain: Vec<Ex> = self
             .fin

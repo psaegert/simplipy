@@ -819,7 +819,7 @@ mod aligned_pow_tests {
     }
 
     #[test]
-    fn ratified_cells_unchanged() {
+    fn pow_keeps_the_c_standard_cells() {
         let p = binary_fn("pow").unwrap();
         assert_eq!(p(f64::NEG_INFINITY, 2.0), f64::INFINITY);
         assert_eq!(p(f64::NEG_INFINITY, 3.0), f64::NEG_INFINITY);

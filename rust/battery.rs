@@ -893,7 +893,7 @@ pub fn holds_new_head(tokens: &[String], ops: &Operators) -> bool {
 }
 
 /// How the deployed bar reads float64's two sides at a probe: strict's two readings
-/// (`verify._contract.strict_reading`). `F6`: they agree (`table::f64_agree`). `Kind`: they agree
+/// (`verify._contract.strict_reading`). `Float64`: they agree (`table::f64_agree`). `Kind`: they agree
 /// in kind -- both finite, the same infinity, or both undefined -- which strict's (b) asks of a
 /// rule true in the reals: there their float64 difference is rounding, however far a jump or a
 /// pole between float64's argument and the real one magnifies it (`floor(x + 1) -> floor(x) + 1`
@@ -902,7 +902,7 @@ pub fn holds_new_head(tokens: &[String], ops: &Operators) -> bool {
 /// (`table::f64_same`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Agreement {
-    F6,
+    Float64,
     Kind,
     /// `Kind` as the mint's pre-filter reads it: the reals' agreement at a probe is the judge's to
     /// read (its own bar reads `Kind`), so a pre-filter refuses only where the judge refuses too and
@@ -1070,7 +1070,7 @@ pub fn answer_range_bar(
 /// `strict`, which permissive does not include): does float64 as permissive includes it refuse the
 /// rule there? It does where float64's two sides agree (within 8 units in the last place, the two
 /// zeros one value) and no operation of either side overflowed or underflowed, a side divides by an
-/// exact zero (`table::Expr::eval_f64_r11`), and read so, with that division no value (a division
+/// exact zero (`table::Expr::eval_f64_permissive`), and read so, with that division no value (a division
 /// by zero has no value), the left side has a value and the right side does not agree with it:
 /// `exp(-inf/x) -> 0^(1/x)` at x = -1 (+inf against no value), `-0.1*log(x) -> log(rootn(x, -10))`
 /// at x = 0. Where only the left side divides, it has no value so read and permissive owes nothing
@@ -1088,12 +1088,12 @@ pub fn division_refuses(
         // a range event is the range standard's to read, float64's own disagreement strict's
         return Some(false);
     }
-    let (a11, l_div) = le.eval_f64_r11(row)?;
-    let (b11, r_div) = re.eval_f64_r11(row)?;
+    let (a_perm, l_div) = le.eval_f64_permissive(row)?;
+    let (b_perm, r_div) = re.eval_f64_permissive(row)?;
     Some(
         (l_div || r_div)
-            && !a11.is_nan()
-            && crate::table::f64_agree(a11, b11) != crate::table::Cmp::Eq,
+            && !a_perm.is_nan()
+            && crate::table::f64_agree(a_perm, b_perm) != crate::table::Cmp::Eq,
     )
 }
 
@@ -1201,7 +1201,7 @@ pub fn f64_bar(
     var_names: &[String],
     ops: &Operators,
 ) -> Option<DeployedExact> {
-    f64_bar_sorted(lhs, rhs, var_names, &[], false, Agreement::F6, ops)
+    f64_bar_sorted(lhs, rhs, var_names, &[], false, Agreement::Float64, ops)
 }
 
 /// `f64_bar` over each variable's SORT, the contract judge's reading of it: `sorts[i]` is the
@@ -1777,7 +1777,7 @@ fn deployed_exact_over(
     // reading in kind is the same real value with float64's kinds kept
     let ground = used.is_empty();
     let ground_kind = ground
-        && agreement != Agreement::F6
+        && agreement != Agreement::Float64
         && crate::ground::rule_verdict(lhs, rhs, ops).is_some_and(|v| v.same_real_in_kind);
     // do the reals give both sides a value at a probe's doubles, and agree there (`kind_holds`)?
     // The bar's probes are read in the reals nowhere else, so a disagreement of the reals is no
@@ -1796,7 +1796,7 @@ fn deployed_exact_over(
     // strict's second reading at a probe (`kind_holds`): `Some(true)` where it holds, `None` where
     // the reals' reading at float resolution reads nothing there (a kind row, the caller's)
     let kind_reading = |a: f64, b: f64, row: &[f64]| -> Option<bool> {
-        if ground || agreement == Agreement::F6 {
+        if ground || agreement == Agreement::Float64 {
             return Some(false);
         }
         if agreement == Agreement::KindPrefilter {
@@ -2104,7 +2104,7 @@ mod deployed_bar_tests {
             ("acosh tanh floor x0", "acosh tanh x0"),
         ] {
             assert!(
-                !deployed_exact_over(&s(l), &s(r), &v, 0, &[], false, Agreement::F6, ops).ok,
+                !deployed_exact_over(&s(l), &s(r), &v, 0, &[], false, Agreement::Float64, ops).ok,
                 "{l} -> {r}"
             );
         }
@@ -2121,7 +2121,7 @@ mod deployed_bar_tests {
             ("floor + floor x0 0.5", "floor x0"),
             ("erf * 0.1 x0", "erf / x0 10"),
         ] {
-            let d = deployed_exact_over(&s(l), &s(r), &v, 0, &[], false, Agreement::F6, ops);
+            let d = deployed_exact_over(&s(l), &s(r), &v, 0, &[], false, Agreement::Float64, ops);
             assert!(d.ok, "{l} -> {r} at {:?}", d.first);
             assert!(d.probes > 300);
         }
@@ -2134,7 +2134,7 @@ mod deployed_bar_tests {
                 0,
                 &[],
                 false,
-                Agreement::F6,
+                Agreement::Float64,
                 ops,
             )
         };
@@ -2154,7 +2154,7 @@ mod deployed_bar_tests {
         let ops = e.operators_ref();
         let v = s("x0");
         let bar = |l: &str, r: &str, sort: char| {
-            deployed_exact_over(&s(l), &s(r), &v, 0, &[sort], false, Agreement::F6, ops).ok
+            deployed_exact_over(&s(l), &s(r), &v, 0, &[sort], false, Agreement::Float64, ops).ok
         };
         assert!(bar("ceil / atan x0 x0", "1", '?'));
         assert!(!bar("ceil / atan x0 x0", "1", '_'));
@@ -2180,11 +2180,11 @@ mod deployed_bar_tests {
         };
         assert!(bar("tan atan x0", "x0", '?', Agreement::Kind));
         assert!(!bar("tan atan x0", "x0", '!', Agreement::Kind));
-        assert!(!bar("floor exp neg abs x0", "0", '$', Agreement::F6));
+        assert!(!bar("floor exp neg abs x0", "0", '$', Agreement::Float64));
         for sort in ['!', '$'] {
-            assert!(bar("- x0 x0", "0", sort, Agreement::F6), "{sort}");
+            assert!(bar("- x0 x0", "0", sort, Agreement::Float64), "{sort}");
         }
-        assert!(bar("/ x0 x0", "1", '$', Agreement::F6));
+        assert!(bar("/ x0 x0", "1", '$', Agreement::Float64));
         assert!(isolated_value('!', f64::INFINITY) && !isolated_value('!', 0.0));
         assert!(isolated_value('$', -0.0) && isolated_value('$', f64::NEG_INFINITY));
         assert!(!isolated_value('?', f64::INFINITY) && !isolated_value('_', f64::NAN));
@@ -2203,7 +2203,7 @@ mod deployed_bar_tests {
         let ops = e.operators_ref();
         let v = s("x0 x1");
         let (l, r) = (s("/ atan2 x0 x1 atan2 neg x0 x1"), s("-1"));
-        for agreement in [Agreement::F6, Agreement::Kind] {
+        for agreement in [Agreement::Float64, Agreement::Kind] {
             let d = deployed_exact_over(&l, &r, &v, 0, &['?', '?'], false, agreement, ops);
             assert!(d.ok, "{agreement:?} at {:?}", d.first);
         }
@@ -2231,7 +2231,7 @@ mod deployed_bar_tests {
             ("floor mod x0 1", "0"),
         ] {
             assert!(
-                !bar(l, r, Agreement::F6) && bar(l, r, Agreement::Kind),
+                !bar(l, r, Agreement::Float64) && bar(l, r, Agreement::Kind),
                 "{l} -> {r}"
             );
         }
@@ -2528,7 +2528,7 @@ mod deployed_bar_tests {
                 &v,
                 &[sort],
                 false,
-                Agreement::F6,
+                Agreement::Float64,
                 ops,
             )
             .map(|d| d.ok)

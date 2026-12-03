@@ -35,8 +35,8 @@ use num_traits::{One, Zero};
 /// (arity underflow / trailing tokens).
 pub fn from_prefix(tokens: &[Tok], cx: &Cx) -> Option<Ex> {
     let e = prefix_read(tokens, cx);
-    // the differential gate (feature `b1-differential`): the sum chains read binary, against
-    #[cfg(feature = "b1-differential")]
+    // the differential gate (feature `sum-rebuild-differential`): the sum chains read binary, against
+    #[cfg(feature = "sum-rebuild-differential")]
     if SUM_CHAINS.with(std::cell::Cell::get) {
         SUM_CHAINS.with(|c| c.set(false));
         let binary = prefix_read(tokens, cx);
@@ -363,7 +363,7 @@ fn read_as_part(tokens: &[Tok], idx: usize, at: usize, e: Ex, member: bool, cx: 
 
 thread_local! {
     /// Does the reader build a sum chain from all its addends at once (`parse_sum`)? Off only for
-    /// the differential gate's second reading (feature `b1-differential`).
+    /// the differential gate's second reading (feature `sum-rebuild-differential`).
     static SUM_CHAINS: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
 }
 
@@ -389,7 +389,7 @@ fn parse_sum(tokens: &[Tok], idx: usize, cx: &Cx) -> Option<(Ex, usize)> {
     let mut addends: Vec<Ex> = Vec::new();
     let (shape, at) = sum_chain(tokens, idx, true, cx, &mut addends)?;
     if SUM_CHAINS.with(std::cell::Cell::get)
-        && !crate::fx85_off!("sumchain")
+        && !crate::speedup_off!("sumchain")
         && super::expr::addends_apart(&addends, cx)
     {
         crate::count!("sum_chains_at_once", 1);
@@ -2651,10 +2651,10 @@ mod tests {
     /// value, a different partition per dialect; 884 of the extreme lane's 900
     /// hard rows). Partition members now render self-contained.
     ///
-    /// Phase 2c: partitions no longer come from i128 overflow but from a product the f64
+    /// Partitions come not from i128 overflow but from a product the f64
     /// domain refuses (`10^400/9` is beyond DBL_MAX), so the probe pair is `10^200/3`.
     #[test]
-    fn f73_partition_atoms_survive_every_dialect() {
+    fn partition_atoms_survive_every_dialect() {
         with_view(|view| {
             let cx = Cx::bare(view);
             let a = format!("1{}", "0".repeat(200));

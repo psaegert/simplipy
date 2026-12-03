@@ -2285,21 +2285,21 @@ impl Expr {
     /// in float64 already. `exp(-inf/x)` is +inf at x = -1 and `0^(1/x)` NaN there (float64: +inf);
     /// `log(rootn(x, -10))` is NaN at x = 0 (float64: +inf), where `-0.1*log(x)` is +inf. `None`
     /// where an operator has no f64 kernel.
-    pub fn eval_f64_r11(&self, env: &[f64]) -> Option<(f64, bool)> {
+    pub fn eval_f64_permissive(&self, env: &[f64]) -> Option<(f64, bool)> {
         let mut divided = false;
-        let v = self.node_r11(self.root, env, &mut divided)?;
+        let v = self.node_f64_permissive(self.root, env, &mut divided)?;
         Some((v, divided))
     }
 
-    /// `node_f64` with a division by an exact zero read as NaN (`eval_f64_r11`).
-    fn node_r11(&self, i: usize, env: &[f64], divided: &mut bool) -> Option<f64> {
+    /// `node_f64` with a division by an exact zero read as NaN (`eval_f64_permissive`).
+    fn node_f64_permissive(&self, i: usize, env: &[f64], divided: &mut bool) -> Option<f64> {
         match &self.nodes[i] {
             Node::Var(k) => env.get(*k).copied(),
             Node::Lit(_, tok) => literal_f64(tok),
             Node::Op(name, kids) => {
                 let mut args = Vec::with_capacity(kids.len());
                 for &k in kids {
-                    args.push(self.node_r11(k, env, divided)?);
+                    args.push(self.node_f64_permissive(k, env, divided)?);
                 }
                 if pole_operand(name, &args).is_some() {
                     *divided = true;
@@ -2411,7 +2411,7 @@ impl Expr {
 /// divides by an exact zero -- `/`'s divisor, `inv`'s argument, the base of `pow` and `rootn` at a
 /// negative exponent or index, where float64 gives the zero an infinity of its sign (`1/(-0)` is
 /// -inf, `pow(0, -1)` +inf) -- or `None`. The pole-sign reading (`pole_flipped_f64`), the poles'
-/// places (`poles_near`) and float64 as permissive includes it (`eval_f64_r11`) read it here.
+/// places (`poles_near`) and float64 as permissive includes it (`eval_f64_permissive`) read it here.
 fn pole_operand(name: &str, args: &[f64]) -> Option<usize> {
     match (name, args) {
         ("/", [_, d]) => (*d == 0.0).then_some(1),
@@ -3153,7 +3153,7 @@ mod tests {
     }
 
     /// A rule whose float64 truth rests on a division by an exact zero is tier `strict`: float64 as
-    /// permissive includes it reads a division by an exact zero as no value (`eval_f64_r11`), at
+    /// permissive includes it reads a division by an exact zero as no value (`eval_f64_permissive`), at
     /// each operation that reads a zero as a pole and nowhere else, and the inclusion refuses a
     /// rule where float64 agrees through such a division and the left side keeps a value the right
     /// side loses (`battery::division_refuses`).
@@ -3181,7 +3181,7 @@ mod tests {
                 v == ieee || (v.is_nan() && ieee.is_nan()),
                 "{expr} at {x}: {v}"
             );
-            let (r, d) = e.eval_f64_r11(&[x]).unwrap();
+            let (r, d) = e.eval_f64_permissive(&[x]).unwrap();
             assert_eq!(d, divided, "{expr} at {x}");
             if divided {
                 assert!(r.is_nan(), "{expr} at {x}: {r}");

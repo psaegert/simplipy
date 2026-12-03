@@ -265,8 +265,8 @@ fn search(
                     Some(v) => v,
                     None => crate::timed!("t_vals", crate::ac::expr::vals(&rebuilt, pass.cx)),
                 };
-                #[cfg(feature = "b1-differential")]
-                b2_differential(&rebuilt, &vals, pass.cx);
+                #[cfg(feature = "sum-rebuild-differential")]
+                summary_values_differential(&rebuilt, &vals, pass.cx);
                 if (vals.hash != best_vals.hash || rebuilt != best)
                     && vals.nest <= nested
                     && seen_first(&mut seen, vals.hash, &rebuilt)
@@ -474,7 +474,10 @@ fn rebuild_root(
     let (Ex::Add(v), Some((&i, rest))) = (best, path.split_first()) else {
         return (rebuild(best, path, moved, cx, Some(bags), false), None);
     };
-    if v.len() < b1_min_members() || crate::fx85_off!("b1") || crate::fx85_off!("b2") {
+    if v.len() < min_summarized()
+        || crate::speedup_off!("sum_rebuild")
+        || crate::speedup_off!("summary_values")
+    {
         return (rebuild(best, path, moved, cx, Some(bags), false), None);
     }
     let new = crate::timed!(
@@ -487,17 +490,17 @@ fn rebuild_root(
     let summary = crate::timed!("t_summary", bags.summary(best, v, cx));
     match crate::timed!("t_replace", summary.replace(v, i, &new, cx)) {
         Ok(r) => {
-            crate::count!("b1_fast", 1);
-            crate::count!("b1_fast_members", v.len());
-            #[cfg(feature = "b1-differential")]
-            b1_differential(v, i, &new, &r.sum, cx);
+            crate::count!("sum_rebuild_fast", 1);
+            crate::count!("sum_rebuild_fast_members", v.len());
+            #[cfg(feature = "sum-rebuild-differential")]
+            sum_rebuild_differential(v, i, &new, &r.sum, cx);
             let vals = crate::timed!("t_summary_vals", summary.vals(&r, cx));
             (r.sum, Some(vals))
         }
         Err(_why) => {
             crate::count!(_why.counter(), 1);
-            crate::count!("b1_fallback", 1);
-            crate::count!("b1_fallback_members", v.len());
+            crate::count!("sum_rebuild_fallback", 1);
+            crate::count!("sum_rebuild_fallback_members", v.len());
             let mut items = v.clone();
             items[i] = new;
             (crate::timed!("t_add", add(items, cx)), None)
@@ -505,48 +508,52 @@ fn rebuild_root(
     }
 }
 
-/// THE CANDIDATE VALUES' DIFFERENTIAL GATE (feature `b1-differential`): what the search read of a
+/// THE CANDIDATE VALUES' DIFFERENTIAL GATE (feature `sum-rebuild-differential`): what the search read of a
 /// candidate (`vals`) against its walk: `complexity`, `own_power_nestings` and the shape's hash
 /// walked whole.
-#[cfg(feature = "b1-differential")]
-fn b2_differential(rebuilt: &Ex, vals: &crate::ac::expr::Vals, cx: &Cx) {
+#[cfg(feature = "sum-rebuild-differential")]
+fn summary_values_differential(rebuilt: &Ex, vals: &crate::ac::expr::Vals, cx: &Cx) {
     let full = crate::ac::expr::vals(rebuilt, cx);
     let walked = (
         crate::ac::expr::complexity(rebuilt, cx.view),
         crate::ac::expr::own_power_nestings(rebuilt, cx),
         full.hash,
     );
-    crate::counters::bump("b2_diff_checked", 1);
+    crate::counters::bump("summary_values_diff_checked", 1);
     if walked != (vals.price, vals.nest, vals.hash) || full != *vals {
-        crate::counters::bump("b2_diff_mismatch", 1);
-        eprintln!("B2 DIFFERENTIAL MISMATCH {vals:?} vs {walked:?} {full:?}\n  {rebuilt:?}");
+        crate::counters::bump("summary_values_diff_mismatch", 1);
+        eprintln!(
+            "SUMMARY VALUES DIFFERENTIAL MISMATCH {vals:?} vs {walked:?} {full:?}\n  {rebuilt:?}"
+        );
         if cfg!(test) {
-            panic!("B2 differential mismatch: the candidate's values are not its walk's");
+            panic!(
+                "summary values differential mismatch: the candidate's values are not its walk's"
+            );
         }
     }
 }
 
 /// The smallest sum a round summarizes: a smaller one is rebuilt by [`add`] alone, which costs
 /// about what a summary does.
-const B1_MIN_MEMBERS: usize = 6;
+const MIN_SUMMARIZED: usize = 6;
 
-/// [`B1_MIN_MEMBERS`]; in measurement builds (`search-counters`) `FX85_B1_MIN` sets it, so the
+/// [`MIN_SUMMARIZED`]; in measurement builds (`search-counters`) `SIMPLIPY_MIN_SUMMARIZED` sets it, so the
 /// differential gate's coverage runs can summarize every sum.
 #[cfg(feature = "search-counters")]
-fn b1_min_members() -> usize {
+fn min_summarized() -> usize {
     static MIN: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
     *MIN.get_or_init(|| {
-        std::env::var("FX85_B1_MIN")
+        std::env::var("SIMPLIPY_MIN_SUMMARIZED")
             .ok()
             .and_then(|v| v.parse().ok())
-            .unwrap_or(B1_MIN_MEMBERS)
+            .unwrap_or(MIN_SUMMARIZED)
     })
 }
 
-/// [`B1_MIN_MEMBERS`].
+/// [`MIN_SUMMARIZED`].
 #[cfg(not(feature = "search-counters"))]
-fn b1_min_members() -> usize {
-    B1_MIN_MEMBERS
+fn min_summarized() -> usize {
+    MIN_SUMMARIZED
 }
 
 /// THE ROUND'S SUMS: the summary of each sum of the best state a candidate rebuilds
@@ -565,8 +572,8 @@ impl RoundBags {
         if let Some(s) = self.map.borrow().get(&at) {
             return s.clone();
         }
-        crate::count!("b1_summaries", 1);
-        crate::count!("b1_summary_members", v.len());
+        crate::count!("sum_rebuild_summaries", 1);
+        crate::count!("sum_rebuild_summary_members", v.len());
         let s = std::rc::Rc::new(BagSummary::build(v, cx));
         self.map.borrow_mut().insert(at, s.clone());
         s
@@ -597,28 +604,28 @@ fn rebuild(
             crate::count!("rebuild_add_members", v.len());
             crate::count!("work_rebuild", v.len());
             if let Some(bags) =
-                bags.filter(|_| v.len() >= b1_min_members() && !crate::fx85_off!("b1"))
+                bags.filter(|_| v.len() >= min_summarized() && !crate::speedup_off!("sum_rebuild"))
             {
                 let summary = bags.summary(e, v, cx);
                 match summary.replace(v, i, &new, cx) {
                     Ok(r) => {
-                        crate::count!("b1_fast", 1);
-                        crate::count!("b1_fast_members", v.len());
-                        #[cfg(feature = "b1-differential")]
-                        b1_differential(v, i, &new, &r.sum, cx);
-                        if factor && !crate::fx85_off!("b1trade") {
+                        crate::count!("sum_rebuild_fast", 1);
+                        crate::count!("sum_rebuild_fast_members", v.len());
+                        #[cfg(feature = "sum-rebuild-differential")]
+                        sum_rebuild_differential(v, i, &new, &r.sum, cx);
+                        if factor && !crate::speedup_off!("sum_rebuild_trade") {
                             let decided = summary.trade_flip(&r, cx);
                             crate::count!(
                                 if decided.is_some() {
-                                    "b1_trade_decided"
+                                    "sum_rebuild_trade_decided"
                                 } else {
-                                    "b1_trade_undecided"
+                                    "sum_rebuild_trade_undecided"
                                 },
                                 1
                             );
                             if let Some(flip) = decided {
-                                #[cfg(feature = "b1-differential")]
-                                b1_trade_differential(&r.sum, &flip, cx);
+                                #[cfg(feature = "sum-rebuild-differential")]
+                                sum_rebuild_trade_differential(&r.sum, &flip, cx);
                                 remember_sign_trade_flip(r.sum.clone(), flip, cx);
                             }
                         }
@@ -626,8 +633,8 @@ fn rebuild(
                     }
                     Err(_why) => {
                         crate::count!(_why.counter(), 1);
-                        crate::count!("b1_fallback", 1);
-                        crate::count!("b1_fallback_members", v.len());
+                        crate::count!("sum_rebuild_fallback", 1);
+                        crate::count!("sum_rebuild_fallback_members", v.len());
                     }
                 }
             }
@@ -637,7 +644,7 @@ fn rebuild(
             let new = items[i].clone();
             let out = crate::timed!("t_rebuild_add", add(items, cx));
             #[cfg(feature = "search-counters")]
-            crate::ac::expr::b1_classify(v, i, &new, &out, cx);
+            crate::ac::expr::sum_rebuild_classify(v, i, &new, &out, cx);
             out
         }
         Ex::Mul(v) => {
@@ -678,41 +685,41 @@ fn rebuild(
     }
 }
 
-/// THE INCREMENTAL REBUILD'S DIFFERENTIAL GATE (feature `b1-differential`): the incremental
+/// THE INCREMENTAL REBUILD'S DIFFERENTIAL GATE (feature `sum-rebuild-differential`): the incremental
 /// rebuild `out` of the sum `v` with member `i` replaced by `new` against [`add`]'s. A mismatch
-/// panics in tests and is counted (`b1_diff_mismatch`) in measurement runs, the first ones printed.
-#[cfg(feature = "b1-differential")]
-fn b1_differential(v: &[Ex], i: usize, new: &Ex, out: &Ex, cx: &Cx) {
+/// panics in tests and is counted (`sum_rebuild_diff_mismatch`) in measurement runs, the first ones printed.
+#[cfg(feature = "sum-rebuild-differential")]
+fn sum_rebuild_differential(v: &[Ex], i: usize, new: &Ex, out: &Ex, cx: &Cx) {
     let mut items = v.to_vec();
     items[i] = new.clone();
     let full = add(items, cx);
-    crate::counters::bump("b1_diff_checked", 1);
+    crate::counters::bump("sum_rebuild_diff_checked", 1);
     if full != *out {
-        crate::counters::bump("b1_diff_mismatch", 1);
+        crate::counters::bump("sum_rebuild_diff_mismatch", 1);
         static SHOWN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         if cfg!(test) || SHOWN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 8 {
             eprintln!(
-                "B1 DIFFERENTIAL MISMATCH i={i}\n  bag={v:?}\n  new={new:?}\n  incremental={out:?}\n  add={full:?}"
+                "SUM REBUILD DIFFERENTIAL MISMATCH i={i}\n  bag={v:?}\n  new={new:?}\n  incremental={out:?}\n  add={full:?}"
             );
         }
         if cfg!(test) {
-            panic!("B1 differential mismatch: the incremental rebuild is not add's");
+            panic!("sum rebuild differential mismatch: the incremental rebuild is not add's");
         }
     }
 }
 
-/// THE INCREMENTAL REBUILD'S DIFFERENTIAL GATE for the trade flips (feature `b1-differential`): the
+/// THE INCREMENTAL REBUILD'S DIFFERENTIAL GATE for the trade flips (feature `sum-rebuild-differential`): the
 /// summary's trade flip `flip` of the sum `sum` against `sign_trade_flip`'s own, computed afresh. A
-/// mismatch panics in tests and is counted (`b1_diff_trade_mismatch`) in measurement runs.
-#[cfg(feature = "b1-differential")]
-fn b1_trade_differential(sum: &Ex, flip: &Option<Ex>, cx: &Cx) {
+/// mismatch panics in tests and is counted (`sum_rebuild_diff_trade_mismatch`) in measurement runs.
+#[cfg(feature = "sum-rebuild-differential")]
+fn sum_rebuild_trade_differential(sum: &Ex, flip: &Option<Ex>, cx: &Cx) {
     let full = crate::ac::expr::sign_trade_flip_fresh(sum, cx);
-    crate::counters::bump("b1_diff_trade_checked", 1);
+    crate::counters::bump("sum_rebuild_diff_trade_checked", 1);
     if full != *flip {
-        crate::counters::bump("b1_diff_trade_mismatch", 1);
-        eprintln!("B1 DIFFERENTIAL TRADE FLIP MISMATCH\n  sum={sum:?}\n  summary={flip:?}\n  fresh={full:?}");
+        crate::counters::bump("sum_rebuild_diff_trade_mismatch", 1);
+        eprintln!("SUM REBUILD DIFFERENTIAL TRADE FLIP MISMATCH\n  sum={sum:?}\n  summary={flip:?}\n  fresh={full:?}");
         if cfg!(test) {
-            panic!("B1 differential mismatch: the summary's trade flip is not sign_trade_flip's");
+            panic!("sum rebuild differential mismatch: the summary's trade flip is not sign_trade_flip's");
         }
     }
 }
@@ -734,7 +741,7 @@ fn local_moves(
         return;
     }
     match e {
-        // DISTRIBUTE (the row-156 move): fully distribute a Mul bag over its Add
+        // DISTRIBUTE (the move that crosses a hill): fully distribute a Mul bag over its Add
         // children; and on a sub-multiset, the reverse of FACTOR on some of a sum's terms: one
         // factor into one sum factor, the other factors left outside
         // (`x2*sqrt(x1)*(sqrt(x1) - x3)` is `x2*(x1 - x3*sqrt(x1))`), and the other factors over
@@ -1805,11 +1812,11 @@ mod tests {
     /// Budget 0 is the no-phase case: byte-identical to the plain chain, both modes,
     /// both projections (the effort=0 semantics at the engine boundary).
     #[test]
-    fn d39_budget_zero_is_byte_identical() {
+    fn exploration_budget_zero_is_byte_identical() {
         let Some(e) = engine() else { return };
-        let row156 = t(&["*", "x2", "+", "x2", "/", "+", "x1", "1", "x2"]);
+        let hill = t(&["*", "x2", "+", "x2", "/", "+", "x1", "1", "x2"]);
         let plain = t(&["+", "x1", "x2"]);
-        for toks in [&row156, &plain] {
+        for toks in [&hill, &plain] {
             for mode in [RuleMode::Strict, RuleMode::Permissive] {
                 for form in [
                     crate::engine::AcForm::Tagged,
@@ -1824,20 +1831,20 @@ mod tests {
         }
     }
 
-    /// Row 156 (the falsifier row): `x2*(x2 + (x1 + 1)/x2)` nests x2's own powers, which the
+    /// The hill `x2*(x2 + (x1 + 1)/x2)` nests x2's own powers, which the
     /// product constructor multiplies out, so the greedy chain lands in the valley itself, and
     /// exploration lands there too.
     #[test]
-    fn d39_row156_reaches_the_valley() {
+    fn exploration_reaches_the_valley() {
         let Some(e) = engine() else { return };
-        let row156 = t(&["*", "x2", "+", "x2", "/", "+", "x1", "1", "x2"]);
+        let hill = t(&["*", "x2", "+", "x2", "/", "+", "x1", "1", "x2"]);
         let valley = t(&["+", "1", "+", "x1", "pow", "x2", "2"]);
-        let hill_fix = e.ac_simplify(&row156, 48, RuleMode::Strict).unwrap();
+        let hill_fix = e.ac_simplify(&hill, 48, RuleMode::Strict).unwrap();
         let valley_fix = e.ac_simplify(&valley, 48, RuleMode::Strict).unwrap();
         assert_eq!(hill_fix, valley_fix);
         let out = e
             .ac_explore_proj(
-                &row156,
+                &hill,
                 48,
                 RuleMode::Strict,
                 crate::engine::AcForm::Tagged,
@@ -1850,15 +1857,15 @@ mod tests {
     /// A reached valley re-explores to nothing, and two runs are identical
     /// (idempotence + determinism).
     #[test]
-    fn d39_idempotent_and_deterministic() {
+    fn exploration_is_idempotent_and_deterministic() {
         let Some(e) = engine() else { return };
-        let row156 = t(&["*", "x2", "+", "x2", "/", "+", "x1", "1", "x2"]);
+        let hill = t(&["*", "x2", "+", "x2", "/", "+", "x1", "1", "x2"]);
         let form = crate::engine::AcForm::Tagged;
         let out = e
-            .ac_explore_proj(&row156, 48, RuleMode::Strict, form, 32)
+            .ac_explore_proj(&hill, 48, RuleMode::Strict, form, 32)
             .unwrap();
         assert_eq!(
-            e.ac_explore_proj(&row156, 48, RuleMode::Strict, form, 32)
+            e.ac_explore_proj(&hill, 48, RuleMode::Strict, form, 32)
                 .unwrap(),
             out
         );

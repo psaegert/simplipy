@@ -594,7 +594,7 @@ mod tests {
         assert_eq!(
             pole_refusal(&s(&["/", "x0", "x0"]), &s(&["1"]), &e.operators, &vars),
             None,
-            "w/w -> 1 is Ext at w=0 (nan hole filled): R3-licensed, never refused"
+            "w/w -> 1 is Ext at w=0 (nan hole filled): licensed as an extension, never refused"
         );
         // No solvable exceptional point at all -> immediate None (the pre-screen arm).
         assert_eq!(
