@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.15.1 (2026-12-03)
+
+Answers, prices and rule files are the same as in 0.15.0.
+
+- **`masking.literal_sites` and `masking.mask` read a defined function.** In 0.15.0 both refused
+  any formula that writes one of the config's defined functions (`sqrt`, `cot`, `acot`, `sec`,
+  `csc`, `asec`, `acsc`, `logn`), such as `['*', '3', 'sqrt', 'x1']`, with "malformed prefix
+  expression: trailing tokens". `engine.mask` was not affected. Both now read a defined function
+  as written, each argument in the role its definition reads it in, so a literal has the role it
+  has in the definition written out: the `3` of `sqrt(3)` is a value, as in `rootn(3, 2)`, and in
+  `pow(x0, sqrt(3))` it is an exponent. A literal in an argument that a definition reads in more
+  than one role, such as `x^x` defined as `pow(_0, _0)`, has no single role and is refused with a
+  `ValueError`. None of the shipped definitions reads an argument in more than one role.
+
 ## 0.15.0 (2026-12-03)
 
 0.15.0 changes what `simplify` returns and what `complexity` charges, in every mode, and a rule

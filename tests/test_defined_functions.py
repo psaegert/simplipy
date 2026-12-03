@@ -21,7 +21,8 @@ import numpy as np
 import pytest
 import yaml
 
-from simplipy import SimpliPyEngine
+from simplipy import SimpliPyEngine, masking
+from simplipy.masking import Role
 from conftest import acj_config_path, legacy_from_config
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -177,6 +178,79 @@ class TestTheCanonicalEntriesReadTheDefinition:
                                   ('acsc(1/x0)', 'asin(x0)')]:
             for mode in ('strict', 'permissive'):
                 assert engine.simplify(written, mode=mode) == engine.simplify(expanded, mode=mode)
+
+
+# Around a head: the tokens before and after it, one context per role a literal can be read in
+_CONTEXTS = {'top': ([], []), 'value': (['sin'], []), 'coefficient': (['*', 'x2'], []),
+             'addend': (['+', 'x2'], []), 'exponent': (['pow', 'x2'], []),
+             'root_index': (['rootn', 'x2'], []), 'bag': (['<mul>', 'x2'], ['</mul>'])}
+_SMALL_OPERATORS = {
+    '+': {'realization': '+', 'alias': [], 'arity': 2, 'precedence': 1, 'commutative': True},
+    '*': {'realization': '*', 'alias': [], 'arity': 2, 'precedence': 2, 'commutative': True},
+    'tan': {'realization': 'simplipy.operators.tan', 'alias': [], 'arity': 1, 'precedence': 5,
+            'commutative': False}}
+
+
+def _value_roles(sites: list) -> list[tuple[str, str]]:
+    return sorted((value, role.value) for _, value, role in sites)
+
+
+class TestLiteralSitesReadsTheHeadAsWritten:
+    """``masking.literal_sites`` (and ``masking.mask``, which calls it) reads a formula as written,
+    a defined head included: each argument in the role its definition reads it in, so a literal
+    has the role it has in the expansion. 0.15.0 read the head as a leaf and refused the formula."""
+
+    @pytest.mark.parametrize('name', _NAMES)
+    @pytest.mark.parametrize('context', list(_CONTEXTS))
+    def test_a_literal_has_the_role_it_has_in_the_expansion(self, engine: SimpliPyEngine, name: str,
+                                                            context: str) -> None:
+        before, after = _CONTEXTS[context]
+        args = ['7', '11'][:_DEFINED[name]['arity']]  # numbers no definition writes
+        written = before + [name, *args] + after
+        sites = masking.literal_sites(written, engine)
+        assert [written[i] for i, _, _ in sites] == [v for _, v, _ in sites]
+        expansion = engine._expand_defined(written)
+        assert _value_roles(sites) == _value_roles(
+            [s for s in masking.literal_sites(expansion, engine) if s[1] in args])
+
+    @pytest.mark.parametrize('written', [w for w, _ in _PAIRS])
+    def test_every_written_literal_is_a_site(self, engine: SimpliPyEngine, written: str) -> None:
+        prefix = engine.to_prefix(written)
+        for tokens in (prefix, engine.to_tagged(['*', 'x5'] + prefix)):
+            sites = masking.literal_sites(tokens, engine)
+            assert [i for i, _, _ in sites] == [i for i, t in enumerate(tokens) if t[0].isdigit()]
+
+    def test_the_formulas_that_were_refused(self, engine: SimpliPyEngine) -> None:
+        assert masking.literal_sites(['sqrt', 'x1'], engine) == []
+        assert masking.literal_sites(['*', '<constant>', 'sqrt', 'x1'], engine) == []
+        assert masking.literal_sites(['*', '3', 'sqrt', 'x1'], engine) == [(1, '3', Role.COEFFICIENT)]
+        assert masking.literal_sites(['logn', '2', 'x1'], engine) == [(1, '2', Role.VALUE)]
+        assert masking.literal_sites(['pow', 'x1', 'sqrt', '3'], engine) == [(3, '3', Role.EXPONENT)]
+        assert masking.mask(['*', '3', 'sqrt', 'x1'], engine, masking.mask_fittable, collect=False) == \
+            ['*', '<constant>', 'sqrt', 'x1']
+
+    def test_the_definition_decides_the_roles(self) -> None:
+        # not "a defined head's arguments are values": what its definition reads them as
+        e = SimpliPyEngine(_SMALL_OPERATORS, [], defined_functions={
+            'recip': {'arity': 1, 'definition': 'inv(_0)'},
+            'expo': {'arity': 1, 'definition': 'pow(2, _0)'},
+            'shift': {'arity': 2, 'definition': 'tan(_0) + _1'}})
+        assert masking.literal_sites(['*', 'x1', 'recip', '7'], e) == [(3, '7', Role.COEFFICIENT)]
+        assert masking.literal_sites(['+', 'x1', 'recip', '7'], e) == [(3, '7', Role.ADDEND)]
+        assert masking.literal_sites(['*', 'x1', 'expo', '7'], e) == [(3, '7', Role.EXPONENT)]
+        assert masking.literal_sites(['shift', '7', '11'], e) == [(1, '7', Role.VALUE), (2, '11', Role.ADDEND)]
+
+    def test_a_literal_in_an_argument_read_in_two_roles_is_refused(self) -> None:
+        # x^x: its argument is a base and an exponent
+        e = SimpliPyEngine(_SMALL_OPERATORS, [], defined_functions={
+            'selfpow': {'arity': 1, 'definition': 'pow(_0, _0)'}})
+        assert masking.literal_sites(['selfpow', 'x1'], e) == []
+        assert masking.literal_sites(['*', '3', 'selfpow', 'x1'], e) == [(1, '3', Role.COEFFICIENT)]
+        assert masking.literal_sites(['pow', 'x1', 'selfpow', '7'], e) == [(3, '7', Role.EXPONENT)]
+        for tokens in (['selfpow', '7'], ['selfpow', '*', '7', 'x1'],
+                       ['<mul>', '3', 'selfpow', '<add>', 'x1', '7', '</add>', '</mul>']):
+            with pytest.raises(ValueError, match="argument 0 in more than one role"):
+                masking.literal_sites(tokens, e)
 
 
 # x values over the regions each definition branches on: signed zeros, the poles of cot,

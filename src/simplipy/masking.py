@@ -132,11 +132,19 @@ def literal_sites(tokens: list[str], engine: "SimpliPyEngine") -> list[tuple[int
     with its index and structural :class:`Role`.
 
     Accepts both the tagged and the explicit projection (and any mix the shared parser
-    accepts). ``engine`` supplies the config's function arities; the tag delimiters and
-    the core serialization language (``pow``/``rootn``/``*``/``/``/``+``/``-``/``neg``/
-    ``inv``) are understood natively. Raises ``ValueError`` on a malformed sequence.
+    accepts). ``engine`` supplies the config's function arities and its DEFINED FUNCTIONS;
+    the tag delimiters and the core serialization language (``pow``/``rootn``/``*``/``/``/
+    ``+``/``-``/``neg``/``inv``) are understood natively. Raises ``ValueError`` on a
+    malformed sequence.
+
+    A DEFINED FUNCTION is read as written, each argument in the role its definition reads
+    that argument in, so the sites are the ones its expansion has: ``sqrt(3)``'s ``3`` is a
+    VALUE, as in ``rootn(3, 2)``, and ``pow(x0, sqrt(3))``'s is an EXPONENT. A literal
+    written in an argument its definition reads in more than one role (``x^x`` defined as
+    ``pow(_0, _0)``: a base and an exponent) has no single role: ``ValueError``. The same
+    head with no literal in that argument reads as usual.
     """
-    # Read the table DIRECTLY: a wrong `engine` must fail here at the boundary, never
+    # Read the tables DIRECTLY: a wrong `engine` must fail here at the boundary, never
     # degrade the walk to an empty arity map -- function tokens would read as leaves,
     # giving misleading "malformed" errors on explicit input and silently wrong roles
     # on tagged input (the argument literal takes the enclosing bag's role).
@@ -149,72 +157,138 @@ def literal_sites(tokens: list[str], engine: "SimpliPyEngine") -> list[tuple[int
                 f"malformed numeral, but not a simplipy numeric literal; use the "
                 f"canonical spelling "
                 f"('5', '0.5', '1e-05', '1/3', float(\"inf\"), float(\"-inf\"), float(\"nan\"))")
-    arity = dict(engine.operator_arity)
     sites: list[tuple[int, str, Role]] = []
-
-    # The walk is ITERATIVE, so every depth the core reads (up to its 4,096-token cap) reads
-    # here too; a recursive walk raised RecursionError from depth 1,000 on. `work` holds what
-    # is still to read, top last: a Role is one subtree read in that role, a tuple an open bag
-    # `(opener, closer, section, member_role)` reading members until its closer (a lattice bag
-    # has no section: None).
-    work: list[Role | tuple[str, str, str | None, Role]] = [Role.VALUE]
-    i = 0
-    while work:
-        item = work.pop()
-        if isinstance(item, tuple):
-            opener, closer, section, member_role = item
-            if i >= len(tokens):
-                raise ValueError(f"malformed tagged expression: unclosed {opener}")
-            if tokens[i] == closer:
-                i += 1
-            elif tokens[i] == section:
-                i += 1
-                work.append(item)
-            else:
-                work.extend((item, member_role))
-            continue
-        role = item
-        if i >= len(tokens):
-            raise ValueError("malformed prefix expression: ran out of tokens")
-        t = tokens[i]
-        i += 1
-        # A TYPED position types its whole subtree: the exponent ``3/2`` is spelled
-        # structurally (``<mul> 3 <div> 2 </mul>``, or ``/ 3 2`` explicitly), and each of
-        # those literals controls the DOMAIN exactly as a bare exponent does -- so every
-        # operator inside an exponent / root index / order passes the typed role down: the
-        # openers and the arithmetic instead of their COEFFICIENT / ADDEND roles, and a
-        # function, a power, a root and a Bessel function instead of their own operands'
-        # roles (``pow(x, abs(2))``'s ``2`` is an exponent).
-        typed = role in _TYPED
-        children: tuple[Role, ...]
-        if t in _OPENERS:
-            closer, section, member_role = _OPENERS[t]
-            work.append((t, closer, section, role if typed else member_role))
-            continue
-        if t == "pow":
-            children = (Role.VALUE, Role.EXPONENT)
-        elif t == "rootn":
-            children = (Role.VALUE, Role.ROOT_INDEX)
-        elif t in ("besselj", "besseli") and arity.get(t) == 2:
-            children = (Role.ORDER, Role.VALUE)
-        elif t in ("*", "/"):
-            children = (Role.COEFFICIENT, Role.COEFFICIENT)
-        elif t in ("+", "-"):
-            children = (Role.ADDEND, Role.ADDEND)
-        elif t in _TRANSPARENT:
-            children = (role,)
-        elif arity.get(t):
-            children = (Role.VALUE,) * int(arity[t])
-        else:
-            if t != "<constant>" and (t in _SPECIAL_CONSTANTS or is_numeric_string(t)):
-                sites.append((i - 1, t, role))
-            continue
-        # the children are read first to last: pushed last to first
-        work.extend(reversed((role,) * len(children) if typed else children))
-
-    if i != len(tokens):
-        raise ValueError("malformed prefix expression: trailing tokens")
+    for i, t, role in _RoleWalk(engine).leaves(tokens, Role.VALUE, _is_literal):
+        if isinstance(role, _NoSingleRole):
+            raise ValueError(f"literal {t!r} at index {i}: {role.reason}")
+        sites.append((i, t, role))
     return sites
+
+
+def _is_literal(token: str) -> bool:
+    """A leaf :func:`literal_sites` reports: a number or a special constant, never ``<constant>``."""
+    return token != "<constant>" and (token in _SPECIAL_CONSTANTS or is_numeric_string(token))
+
+
+class _NoSingleRole:
+    """What a walk reads inside an argument its defined function's definition reads in more
+    than one role (or in none): every leaf of that argument, whatever it nests in, has no
+    single role. Harmless for a variable; a literal there is refused."""
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+
+
+class _RoleWalk:
+    """The role walk over one engine's tables: every leaf of an expression with the
+    :class:`Role` it is read in."""
+
+    def __init__(self, engine: "SimpliPyEngine") -> None:
+        self.engine = engine
+        self.arity = dict(engine.operator_arity)
+        self.defined = {name: int(spec['arity']) for name, spec in engine.defined_functions.items()}
+        self._argument_roles: dict[tuple[str, Role], tuple[Role | _NoSingleRole, ...]] = {}
+
+    def argument_roles(self, name: str, role: Role) -> tuple[Role | _NoSingleRole, ...]:
+        """The role of each argument of the DEFINED FUNCTION ``name`` read in ``role``: the role
+        in which the walk reads that argument in the expansion (``name`` applied to fresh
+        variables, expanded by the engine), the reading every canonical entry gives it."""
+        key = (name, role)
+        if key not in self._argument_roles:
+            params = [f"x{k}" for k in range(self.defined[name])]
+            read: dict[str, set[Role | _NoSingleRole]] = {p: set() for p in params}
+            for _, t, r in self.leaves(self.engine._expand_defined([name, *params]), role,
+                                       read.__contains__):
+                read[t].add(r)
+            roles: list[Role | _NoSingleRole] = []
+            for k, p in enumerate(params):
+                (single,) = read[p] if len(read[p]) == 1 else (None,)
+                if isinstance(single, Role):
+                    roles.append(single)
+                else:
+                    how = ("in no role" if not read[p] else "in more than one role ("
+                           + ", ".join(sorted(r.value if isinstance(r, Role) else "none"
+                                              for r in read[p])) + ")")
+                    roles.append(_NoSingleRole(
+                        f"the definition of {name!r} reads its argument {k} {how}, so a "
+                        f"literal written there has no single role"))
+            self._argument_roles[key] = tuple(roles)
+        return self._argument_roles[key]
+
+    def leaves(self, tokens: list[str], start: Role,
+               keep: Callable[[str], bool]) -> list[tuple[int, str, Role | _NoSingleRole]]:
+        """Every leaf of ``tokens`` (a literal, a constant, a variable) that ``keep`` accepts,
+        with its index and the role it is read in, the whole expression read in ``start``."""
+        arity, defined = self.arity, self.defined
+        sites: list[tuple[int, str, Role | _NoSingleRole]] = []
+
+        # The walk is ITERATIVE, so every depth the core reads (up to its 4,096-token cap) reads
+        # here too; a recursive walk raised RecursionError from depth 1,000 on. `work` holds
+        # what is still to read, top last: a Role is one subtree read in that role, a tuple an
+        # open bag `(opener, closer, section, member_role)` reading members until its closer (a
+        # lattice bag has no section: None).
+        work: list[Role | _NoSingleRole | tuple[str, str, str | None, Role | _NoSingleRole]] = [start]
+        i = 0
+        while work:
+            item = work.pop()
+            if isinstance(item, tuple):
+                opener, closer, section, member_role = item
+                if i >= len(tokens):
+                    raise ValueError(f"malformed tagged expression: unclosed {opener}")
+                if tokens[i] == closer:
+                    i += 1
+                elif tokens[i] == section:
+                    i += 1
+                    work.append(item)
+                else:
+                    work.extend((item, member_role))
+                continue
+            role = item
+            if i >= len(tokens):
+                raise ValueError("malformed prefix expression: ran out of tokens")
+            t = tokens[i]
+            i += 1
+            # A TYPED position types its whole subtree: the exponent ``3/2`` is spelled
+            # structurally (``<mul> 3 <div> 2 </mul>``, or ``/ 3 2`` explicitly), and each of
+            # those literals controls the DOMAIN exactly as a bare exponent does -- so every
+            # operator inside an exponent / root index / order passes the typed role down: the
+            # openers and the arithmetic instead of their COEFFICIENT / ADDEND roles, and a
+            # function, a power, a root and a Bessel function instead of their own operands'
+            # roles (``pow(x, abs(2))``'s ``2`` is an exponent).
+            # An argument with no single role passes that down the same way.
+            typed = role in _TYPED or role.__class__ is _NoSingleRole
+            children: tuple[Role | _NoSingleRole, ...]
+            if t in _OPENERS:
+                closer, section, member_role = _OPENERS[t]
+                work.append((t, closer, section, role if typed else member_role))
+                continue
+            if t == "pow":
+                children = (Role.VALUE, Role.EXPONENT)
+            elif t == "rootn":
+                children = (Role.VALUE, Role.ROOT_INDEX)
+            elif t in ("besselj", "besseli") and arity.get(t) == 2:
+                children = (Role.ORDER, Role.VALUE)
+            elif t in ("*", "/"):
+                children = (Role.COEFFICIENT, Role.COEFFICIENT)
+            elif t in ("+", "-"):
+                children = (Role.ADDEND, Role.ADDEND)
+            elif t in _TRANSPARENT:
+                children = (role,)
+            elif t in defined:
+                children = ((role,) * defined[t] if typed
+                            else self.argument_roles(t, cast(Role, role)))
+            elif arity.get(t):
+                children = (Role.VALUE,) * int(arity[t])
+            else:
+                if keep(t):
+                    sites.append((i - 1, t, role))
+                continue
+            # the children are read first to last: pushed last to first
+            work.extend(reversed((role,) * len(children) if typed else children))
+
+        if i != len(tokens):
+            raise ValueError("malformed prefix expression: trailing tokens")
+        return sites
 
 
 def mask(tokens: list[str], engine: "SimpliPyEngine",
