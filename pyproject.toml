@@ -35,12 +35,11 @@ classifiers = [
 # changed scalar promotion, and the deployed evaluation path's f64 semantics are what the
 # equivalence contract is stated against -- below 2.0 the promotion rules differ.
 #
-# PYTHON >= 3.12 (D35, owner-resolved 2026-08-16): numpy 2.5.2 and scipy 1.18.0 both
-# declare >=3.12, so a 3.11 environment silently resolved an OLDER numeric stack than
-# every developer and every other CI job -- a real difference in the f64 algebra the
-# equivalence contract is stated against. The floor now matches the dependency
-# reality. Standing policy (owner, same ruling): prefer NEW BUT STABLE versions;
-# floors stay reasoned floors, no unmeasured ceilings.
+# PYTHON >= 3.12: numpy 2.5.2 and scipy 1.18.0 both declare >=3.12, so a 3.11
+# environment silently resolves an OLDER numeric stack than every supported one -- a
+# real difference in the f64 algebra the equivalence contract is stated against. The
+# floor matches the dependencies. The policy: prefer new but stable versions; floors
+# stay reasoned floors, no unmeasured ceilings.
 dependencies = [
     "filelock>=3.12",
     "huggingface_hub>=0.30",
@@ -93,35 +92,24 @@ build-backend = "maturin"
 # placed at simplipy/_core. The Rust crate lives under rust/ (Cargo.toml [lib] path = "rust/lib.rs").
 python-source = "src"
 module-name = "simplipy._core"
-# mimalloc-allocator: measured on the v25 generation workload (task #92 S2,
-# 2026-08-31): -8.6% per simplify call on real draw inputs, and it is the standard
-# answer to the miner's glibc RSS growth (see Cargo.toml). Wheels ship it; source
-# builds still choose.
+# mimalloc-allocator: measured on a workload of real generated inputs at -8.6% per
+# simplify call, and it is the standard answer to the miner's glibc RSS growth (see
+# Cargo.toml). Wheels ship it; source builds still choose.
 features = ["pyo3/extension-module", "mimalloc-allocator"]
-# The sdist ships what building and testing the package needs. Of the tracked mining
-# workspace (remine/) that is exactly the acj artifact family the test suites load
-# (config.yaml, mine.yaml, rules.json and its provenance sidecar); the harness scripts,
-# their result records, the campaign documents, the specification, the mine logs and
-# every superseded interim artifact stay out. A PyPI upload is irrevocable and mirrored,
-# so this list is a disclosure boundary, not a packaging preference.
+# The sdist ships what building and testing the package needs; the development
+# workspaces design/ and remine/ stay out. A PyPI upload is irrevocable and mirrored, so
+# this list is a disclosure boundary, not a packaging preference.
 #
-# THE BOUNDARY IS ASSERTED BY A TEST, NOT BY THESE GLOBS (audit R4/B15). The old list
-# denied by extension at a single level (`remine/*.py`, `remine/*.json`) while allowing
-# recursion elsewhere, so every other extension and every deeper directory fell through:
-# measured 2026-08-15, the sdist carried 491 remine/ entries at 19.2 MB (439 of them the
-# private pre-release audit corpus). A deny-everything/allow-twelve list cannot regress
-# that way -- a new file under remine/ is out by default, forever.
+# THE BOUNDARY IS ASSERTED BY A TEST, NOT BY THESE GLOBS. A list that denied by
+# extension at a single level (`remine/*.py`, `remine/*.json`) while allowing recursion
+# elsewhere let every other extension and every deeper directory through: such an sdist
+# carried 491 remine/ entries at 19.2 MB. A deny-everything list cannot regress that
+# way -- a new file under remine/ is out by default.
 #
-# The shippable artifact files (one acj cell x {config, mine spec, rules, provenance
-# sidecar}; it was three cells and twelve files until the superseded `acj-2-1` and
-# `acj-3-2` were retired from the tree on 2026-08-22 -- they remain on the Hugging Face
-# assets repository, so nothing published is withdrawn) live at their PUBLIC home
-# `assets/engines/` since 0.13.0 -- the
-# curated public tree must build the same sdist as the private tree, so nothing the
-# sdist needs may live under a private-tier path (found at the 0.13.0 cut: the boundary
-# guard refused the public-built sdist for exactly this). The sdist guard asserts BOTH
-# halves on every build: no remine/design path ships, and no shippable artifact file is
-# missing.
+# The shippable artifact files (the engine configs and mine specs the test suites load)
+# live at `assets/engines/`. The sdist guard (.github/check_sdist_boundary.py) asserts
+# both halves on every build: no remine/ or design/ path ships, and no shippable artifact
+# file is missing.
 exclude = [
     "design/**",
     "remine/**",
@@ -141,7 +129,7 @@ exclude = [
 	"env",
 	".env",
 ]
-# The promotion subpackage is a faithful, logic-exact port of an external ratified
+# The promotion subpackage is a faithful, logic-exact port of an external
 # soundness certifier; its numeric style (short names, inline statements) is preserved
 # verbatim so the port cannot drift from the reference. Only style codes are relaxed.
 per-file-ignores = [
@@ -156,12 +144,12 @@ disallow_untyped_defs = true
 disallow_incomplete_defs = true
 explicit_package_bases = true
 # The promotion subpackage is a verbatim port of external numeric code; annotating its
-# ~80 helper functions would edit ratified logic, so it is excluded from strict typing.
+# ~80 helper functions would edit ported logic, so it is excluded from strict typing.
 exclude = "(.venv|tests/|dev/|src/simplipy/promotion/)"
 ignore_missing_imports = true
 
 # The promotion subpackage is a verbatim port of external numeric code; annotating its
-# ~80 helper functions would edit ratified logic, so its errors are ignored even when
+# ~80 helper functions would edit ported logic, so its errors are ignored even when
 # reached via an import from the typed engine.
 [[tool.mypy.overrides]]
 module = "simplipy.promotion.*"
