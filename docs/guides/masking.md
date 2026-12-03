@@ -52,6 +52,12 @@ A custom `(value, role) -> str | None` policy remains the primitive
 literal positions with their roles), so any other rule — mask only floats,
 keep a given vocabulary — is a one-line function.
 
+`literal_sites` reads a formula as written. A defined function such as `sqrt`
+stays a head, and each of its arguments has the role the definition reads it
+in, so a literal has the role it has in the definition written out: the `3`
+of `sqrt(3)` is a value, as in `rootn(3, 2)`, and in `pow(x0, sqrt(3))` it is
+an exponent.
+
 ## Redundant constants
 
 Masking runs **two** stages: (a) the positional substitution the policy

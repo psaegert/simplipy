@@ -124,9 +124,10 @@ defined_functions:
 ```
 
 The config is a floor for what the engine supports, not a ceiling: a defined function is
-supported without being mined. `read_infix`, the conversions and `is_valid` read its head and keep
-it as written (`to_infix(['sqrt', 'x0'])` is `sqrt(x0)`); `simplify`, `complexity`, `prettify`,
-`mask` and every evaluation read its definition, so `simplify('cot(x0)')` answers `1/tan(x0)`,
+supported without being mined. `read_infix`, the conversions, `is_valid` and
+`masking.literal_sites` read its head and keep it as written (`to_infix(['sqrt', 'x0'])` is
+`sqrt(x0)`, and `literal_sites` reads each argument in the role the definition reads it in);
+`simplify`, `complexity`, `prettify`, `mask` and every evaluation read its definition, so `simplify('cot(x0)')` answers `1/tan(x0)`,
 `simplify('sqrt(x0)')` answers what `simplify('rootn(x0, 2)')` answers, the mined rules of the
 operators a definition applies (`rootn`, `tan`, `cos`, `sin`, `atan`, `acos`, `asin`, `log`) apply, and a value is the definition's, bit for bit. `written_complexity` prices
 the head as written. A defined function is not an operator: it is in neither `operator_arity`
