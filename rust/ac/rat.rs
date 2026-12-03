@@ -1,13 +1,13 @@
 //! Exact rational arithmetic for the AC core.
 //!
-//! Contract D1: "number literals denote their exact rational values" -- so the core's numeric
+//! The contract: "number literals denote their exact rational values" -- so the core's numeric
 //! type is an exact rational, not an f64. Coefficient and exponent arithmetic thereby becomes
 //! COMPUTATION that cannot be wrong (replacing the mined-and-sampled coefficient rule family).
 //!
 //! Representation: `p/q` with `q > 0` and `gcd(|p|, q) == 1`, in one of two forms. The SMALL
 //! form holds both components in `i128` (never `i128::MIN`) and is the fast path every common
 //! number takes. The BIG form holds them as big integers, up to a size cap of `CAP_BITS` bits
-//! each (number plan phase 2: exact numbers without a fixed width). A value that fits the small
+//! each (exact numbers without a fixed width). A value that fits the small
 //! form is ALWAYS small, so the derived `Eq` and `Hash` are value equality (the ground-rule
 //! index, the normal-form memo, bucket keys and the matcher rely on that).
 //!
@@ -17,9 +17,9 @@
 //!
 //! An operation whose result leaves the small form computes it in the big form, and the result
 //! stands if it is REPRESENTABLE in the current number domain (`number_domain`): within the cap in
-//! the exact domain (`real` mode), and in the f64 domain (every other mode) only when the deployed
-//! float64 evaluator reads it within one rounding and every printed spelling of it reads back as
-//! itself. Every refusal keeps the symbolic form.
+//! the exact domain (the table's and the prices' readings), and in the f64 domain (every mode)
+//! only when the deployed float64 evaluator reads it within one rounding and every printed
+//! spelling of it reads back as itself. Every refusal keeps the symbolic form.
 
 use std::cell::Cell;
 use std::cmp::Ordering;
@@ -32,12 +32,12 @@ use num_traits::{One, Signed, ToPrimitive, Zero};
 
 /// The size cap of the big form: numerator and denominator have at most this many bits. Every
 /// float64 is an exact fraction within it (the largest double is below 2^1024, the smallest
-/// subnormal is 2^-1074), and srbf's largest number needs 375 bits (plan §2).
+/// subnormal is 2^-1074), and srbf's largest number needs 375 bits.
 pub const CAP_BITS: u64 = 1100;
 
 thread_local! {
-    /// The current thread's number domain: f64 (`true`, the default and every mode but `real`)
-    /// or exact (`false`, `real`). The constructors enter it from their context's mode.
+    /// The current thread's number domain: f64 (`true`, the default and every mode) or exact
+    /// (`false`: the table's and the prices' readings of a literal).
     static F64_NUMBERS: Cell<bool> = const { Cell::new(true) };
 }
 
@@ -53,7 +53,7 @@ impl Drop for DomainGuard {
 /// Enter a number domain on this thread until the returned guard drops.
 ///
 /// In the f64 domain (`true`) a number is ADMISSIBLE when it is zero or its numerator and its
-/// denominator are both at most 2^1022 in magnitude (design 2c; reviews H1, H2 and #65's M1).
+/// denominator are both at most 2^1022 in magnitude.
 /// Such a number is normal and so is its reciprocal, so every printed spelling -- one token,
 /// `/ p q`, a divisor-side reciprocal -- reads back within one rounding as the same number,
 /// where a subnormal reads far from its exact value (`5e-324` is 4.94e-324) and a number beyond
@@ -131,6 +131,38 @@ fn gcd(mut a: i128, mut b: i128) -> i128 {
 /// `x` as a small-form component (`i128`, never `i128::MIN`).
 fn small_of(x: &BigInt) -> Option<i128> {
     x.to_i128().filter(|&v| v != i128::MIN)
+}
+
+/// [`Rat::partition_with`] over members of any kind, sorted by the total order `cmp`: a like
+/// term's coefficients, each of which can be a refused product, fold by the same rule.
+pub(crate) fn partition_by<T>(
+    mut members: Vec<T>,
+    cmp: impl Fn(&T, &T) -> Ordering,
+    fold: impl Fn(&T, &T) -> Option<T>,
+    neutral: impl Fn(&T) -> bool,
+) -> Vec<T> {
+    members.sort_unstable_by(&cmp);
+    let mut queue: std::collections::VecDeque<T> = members.into();
+    let mut kept: Vec<T> = Vec::new();
+    while let Some(m) = queue.pop_front() {
+        match kept
+            .iter()
+            .enumerate()
+            .find_map(|(i, k)| fold(k, &m).map(|x| (i, x)))
+        {
+            Some((i, x)) => {
+                kept.remove(i);
+                if !neutral(&x) {
+                    queue.push_front(x);
+                }
+            }
+            None => {
+                let at = kept.partition_point(|k| cmp(k, &m) == Ordering::Less);
+                kept.insert(at, m);
+            }
+        }
+    }
+    kept
 }
 
 /// Exact 128x128 -> 256-bit unsigned multiplication by the schoolbook double-word method:
@@ -322,7 +354,7 @@ impl Rat {
 
     /// The parity of an integer: `Some(true)` odd, `Some(false)` even. `None` for a non-integer
     /// and, in the f64 domain, for an integer beyond 2^53: the float64 evaluator reads such an
-    /// integer as an even float, so its parity is not known there (design 2c, review H3) and
+    /// integer as an even float, so its parity is not known there and
     /// every parity-dependent rewrite refuses. The exact domain has the exact parity.
     pub fn parity(&self) -> Option<bool> {
         match &self.0 {
@@ -349,7 +381,7 @@ impl Rat {
     /// The integer value if this is an integer in the small form. For counts, indices and
     /// loop bounds only: a big integer gives `None`, so a caller asking "is this an integer?",
     /// "is it odd?" or "is it negative?" must use `is_integer`, `is_odd_integer`,
-    /// `is_even_integer` or `signum` instead (map §2.4: reading `None` as "not an integer"
+    /// `is_even_integer` or `signum` instead (reading `None` as "not an integer"
     /// is unsound at four sites once integers exceed 128 bits).
     #[inline]
     pub fn small_int(&self) -> Option<i128> {
@@ -375,14 +407,6 @@ impl Rat {
             return None;
         }
         p.checked_add(q - 1).map(|n| n / q)
-    }
-
-    /// `floor(|p/q|)`, saturated at `i128::MAX` (still a valid lower bound on `|self|`).
-    pub(crate) fn floor_abs_saturating(&self) -> i128 {
-        match &self.0 {
-            Repr::Small { p, q } => (p.unsigned_abs() / (*q as u128)) as i128,
-            Repr::Big(b) => (b.p.abs() / &b.q).to_i128().unwrap_or(i128::MAX),
-        }
     }
 
     /// The canonical members of a product bag (units dropped; `[]` is the product 1), by
@@ -413,39 +437,18 @@ impl Rat {
     /// first), so every subset of the members is canonicalised on its own on the way. A bag
     /// in which no two members fold is the partition of each of its subsets, so it re-reads
     /// to itself in any order. Weaker rules failed: the greedy fold of main stopped after one
-    /// pass (three rows of the phase-1 review), all-or-nothing folding broke on a prefix that
+    /// pass, all-or-nothing folding broke on a prefix that
     /// folds where the whole bag does not (`x1*1e300*1e10*1e-100`), and folding sorted
     /// neighbours only left two members apart that the printed order brought together
-    /// (`x1 + 912.../295... - 4e28 - 1e-325`, real mode). Each member is tried against at most
-    /// the kept members and every fold removes one, so the cost is quadratic in the bag, and
+    /// (`x1 + 912.../295... - 4e28 - 1e-325`, the exact domain). Each member is tried against at
+    /// most the kept members and every fold removes one, so the cost is quadratic in the bag, and
     /// a refusal that the magnitudes decide costs no big-integer arithmetic (`log2_window`).
     pub fn partition_with(
-        mut members: Vec<Rat>,
+        members: Vec<Rat>,
         fold: impl Fn(&Rat, &Rat) -> Option<Rat>,
         neutral: impl Fn(&Rat) -> bool,
     ) -> Vec<Rat> {
-        members.sort_unstable_by(|a, b| a.cmp_exact(b));
-        let mut queue: std::collections::VecDeque<Rat> = members.into();
-        let mut kept: Vec<Rat> = Vec::new();
-        while let Some(m) = queue.pop_front() {
-            match kept
-                .iter()
-                .enumerate()
-                .find_map(|(i, k)| fold(k, &m).map(|x| (i, x)))
-            {
-                Some((i, x)) => {
-                    kept.remove(i);
-                    if !neutral(&x) {
-                        queue.push_front(x);
-                    }
-                }
-                None => {
-                    let at = kept.partition_point(|k| k.cmp_exact(&m) == Ordering::Less);
-                    kept.insert(at, m);
-                }
-            }
-        }
-        kept
+        partition_by(members, Rat::cmp_exact, fold, neutral)
     }
 
     pub fn checked_add(&self, o: &Rat) -> Option<Rat> {
@@ -701,7 +704,7 @@ impl Rat {
     /// wide path computes both cross-products exactly in 256 bits (the former f64 fallback
     /// broke totality -- Equal on 6.6% and inverted 0.35% of adjacent sub-1e-18 literal
     /// pairs -- and the canonical sort's totality is load-bearing even though ordering is
-    /// a CANONICALIZATION concern, not a soundness one; see `expr.rs` on why order never
+    /// a CANONICALIZATION concern, not a soundness one; see `expr/order.rs` on why order never
     /// changes denotation). A big operand compares by big cross-products.
     pub fn cmp_exact(&self, o: &Rat) -> Ordering {
         let (Some((p1, q1)), Some((p2, q2))) = (self.small_parts(), o.small_parts()) else {
@@ -736,13 +739,41 @@ impl Rat {
     ///
     /// This used to be `#[cfg(test)]`, carrying the note "f64 has authority nowhere in
     /// the engine". That was true of a single-mode engine and is exactly the sentence the
-    /// mode split overturns: in `Mode.f64` the deployed f64 evaluator IS the authority,
-    /// so the constructor must be able to ask it. `Mode.real` still never calls this --
-    /// there, f64 has authority nowhere, as before. A big number reads as its nearest f64.
+    /// mode split overturns: in `Mode.strict` the deployed f64 evaluator IS the authority,
+    /// so the constructor must be able to ask it. A big number reads as its nearest f64.
     pub fn to_f64(&self) -> f64 {
         match &self.0 {
             Repr::Small { p, q } => *p as f64 / *q as f64,
             Repr::Big(b) => big_ratio_to_f64(&b.p, &b.q),
+        }
+    }
+
+    /// The EXACT value of a finite float64 (every one is a dyadic fraction within the cap);
+    /// `None` for a non-finite one, or one the thread's number domain does not admit (a
+    /// subnormal in the f64 domain).
+    pub fn from_f64_exact(x: f64) -> Option<Rat> {
+        if !x.is_finite() {
+            return None;
+        }
+        if x == 0.0 {
+            return Some(Rat::ZERO);
+        }
+        let bits = x.to_bits();
+        let biased = ((bits >> 52) & 0x7ff) as i64;
+        let fraction = bits & ((1u64 << 52) - 1);
+        let (mantissa, exponent) = if biased == 0 {
+            (fraction, -1074)
+        } else {
+            (fraction | (1u64 << 52), biased - 1075)
+        };
+        let mut p = BigInt::from(mantissa);
+        if x < 0.0 {
+            p = -p;
+        }
+        if exponent >= 0 {
+            Rat::from_big(p << exponent as usize, BigInt::from(1))
+        } else {
+            Rat::from_big(p, BigInt::from(1) << (-exponent) as usize)
         }
     }
 
@@ -796,47 +827,62 @@ impl Rat {
         (y, false)
     }
 
-    /// The shortest exact decimal string, if one exists (`q == 2^a * 5^b`): `1/2 -> "0.5"`,
-    /// `-7/4 -> "-1.75"`, `3 -> "3"`. `None` for e.g. `1/3` (the serializer then spells the
-    /// division structurally). Exactness is by construction: multiply p by 2s and 5s until the
-    /// denominator is a power of ten, then place the decimal point.
+    /// The value as `±mantissa × 10^exp` if it has a finite decimal expansion (`q == 2^a * 5^b`,
+    /// every integer included), `None` for e.g. `1/3`. See [`DecimalParts`].
+    pub fn decimal_parts(&self) -> Option<DecimalParts> {
+        if let Some((p, q)) = self.small_parts() {
+            if let Ok(parts) = decimal_parts_small(p, q) {
+                return parts;
+            }
+        }
+        let (p, q) = self.big_parts();
+        decimal_parts_big(&p, &q)
+    }
+
+    /// The exact decimal string, if one exists ([`DecimalParts::spelling`]): `1/2 -> "0.5"`,
+    /// `-7/4 -> "-1.75"`, `3 -> "3"`, `10^-300 -> "1e-300"`. `None` for e.g. `1/3` (the
+    /// serializer then spells the division structurally).
     pub fn exact_decimal(&self) -> Option<String> {
-        let Some((p, q)) = self.small_parts() else {
-            let (p, q) = self.big_parts();
-            return big_exact_decimal(&p, &q);
-        };
-        if q == 1 {
-            return Some(p.to_string());
-        }
-        let (mut a, mut b) = (0u32, 0u32);
-        let mut rest = q;
-        while rest % 2 == 0 {
-            rest /= 2;
-            a += 1;
-        }
-        while rest % 5 == 0 {
-            rest /= 5;
-            b += 1;
-        }
-        if rest != 1 {
+        Some(self.decimal_parts()?.spelling())
+    }
+
+    /// The numerator as a standalone integer token, spelled like every decimal (`1e300`).
+    pub fn numer_token(&self) -> String {
+        self.numer()
+            .exact_decimal()
+            .expect("an integer has a decimal expansion")
+    }
+
+    /// The denominator as a standalone integer token, spelled like every decimal.
+    pub fn denom_token(&self) -> String {
+        self.denom()
+            .exact_decimal()
+            .expect("an integer has a decimal expansion")
+    }
+
+    /// The two floats BRACKETING this value: the nearest one, and the float on the value's other
+    /// side of it, or `None` when the value is that float exactly. `None` for a value whose
+    /// nearest float is not finite. Decided by exact comparison with the nearest float.
+    pub fn float_bracket(&self) -> Option<(f64, Option<f64>)> {
+        let y = self.to_f64_nearest();
+        if !y.is_finite() {
             return None;
         }
-        // Scale numerator so denominator becomes 10^k with k = max(a, b).
-        let k = a.max(b);
-        let scaled = (|| {
-            let mut scaled = p.checked_abs()?;
-            for _ in 0..(k - a) {
-                scaled = scaled.checked_mul(2)?;
-            }
-            for _ in 0..(k - b) {
-                scaled = scaled.checked_mul(5)?;
-            }
-            Some(scaled)
-        })();
-        let Some(scaled) = scaled else {
-            return big_exact_decimal(&BigInt::from(p), &BigInt::from(q));
+        let _exact = number_domain(false);
+        let (m, e) = f64_parts(y);
+        let two = BigInt::from(2u8);
+        let (num, den) = if e >= 0 {
+            (BigInt::from(m) * two.pow(e as u32), BigInt::from(1u8))
+        } else {
+            (BigInt::from(m), two.pow(e.unsigned_abs()))
         };
-        Some(place_point(p < 0, scaled.to_string(), k as usize))
+        let exact = Rat::from_big(num, den)?;
+        let other = match self.cmp_exact(&exact) {
+            Ordering::Greater => Some(next_up(y)),
+            Ordering::Less => Some(next_down(y)),
+            Ordering::Equal => None,
+        };
+        Some((y, other.filter(|o| o.is_finite())))
     }
 
     /// The shortest decimal that reads as `y` (Rust's `{:?}` for f64 is the shortest string
@@ -854,7 +900,7 @@ impl Rat {
     /// `"1e-3" -> 1/1000`, `"1." -> 1`. This is a DECIMAL parse, not a float parse -- `"0.2"`
     /// means one fifth, exactly, even though the f64 nearest to it does not.
     pub fn parse_decimal(s: &str) -> Option<Rat> {
-        // Only the numeral grammar (B2): the parse below used to accept `-+5` as -5.
+        // Only the numeral grammar: the parse below used to accept `-+5` as -5.
         if !crate::utils::is_decimal_numeral(s) {
             return None;
         }
@@ -973,34 +1019,150 @@ fn parse_decimal_big(negative: bool, int_part: &str, frac_part: &str, shift: i64
     }
 }
 
-/// `digits` (an unsigned integer string) divided by 10^k, as a positional decimal.
-fn place_point(negative: bool, digits: String, k: usize) -> String {
-    let (int_part, frac_part) = if digits.len() > k {
-        (
-            digits[..digits.len() - k].to_string(),
-            digits[digits.len() - k..].to_string(),
-        )
-    } else {
-        ("0".to_string(), format!("{:0>width$}", digits, width = k))
-    };
-    // A normalized fraction with q != 1 has a nonzero fractional part, and 10^k is the
-    // MINIMAL power (k = max(a,b)), so the last digit is nonzero: no trailing-zero trim.
-    let sign = if negative { "-" } else { "" };
-    if k == 0 {
-        format!("{sign}{int_part}")
-    } else {
-        format!("{sign}{int_part}.{frac_part}")
+/// The mantissa of a [`DecimalParts`]: in 128 bits where it fits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Mantissa {
+    Small(u128),
+    Big(BigUint),
+}
+
+impl Mantissa {
+    /// The mantissa's decimal digits.
+    pub fn digits(&self) -> String {
+        match self {
+            Mantissa::Small(m) => m.to_string(),
+            Mantissa::Big(m) => m.to_string(),
+        }
     }
 }
 
-/// `exact_decimal` for big components.
-fn big_exact_decimal(p: &BigInt, q: &BigInt) -> Option<String> {
-    if q.is_one() {
-        return Some(p.to_string());
+/// THE DECIMAL DECOMPOSITION of a value with a finite decimal expansion (`q = 2^a * 5^b`, every
+/// integer included): `±mantissa × 10^exp`, the mantissa free of the factor ten (zero is
+/// `0 × 10^0`). For a reduced non-integer `exp = -max(a, b)`; for an integer `exp` counts its
+/// trailing zeros. It is the one decomposition both sides of a literal read: the measure prices
+/// the pair as the decimal codeword (`expr::decimal_code`) and the printer spells it
+/// ([`DecimalParts::spelling`]), so a decimal literal prints the codeword it is priced by.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DecimalParts {
+    pub negative: bool,
+    pub mantissa: Mantissa,
+    pub exp: i64,
+}
+
+impl DecimalParts {
+    /// The spelling of the value: positional (`0.00012`, `1200`, `-7.5`), or scientific
+    /// (`1.2e-21`, `1e300`) where [`scientific_wins`] says so. Exact either way, and read back
+    /// exactly by [`Rat::parse_decimal`].
+    pub fn spelling(&self) -> String {
+        let digits = self.mantissa.digits();
+        let len = digits.len() as i64;
+        // the decimal exponent of the leading digit: the value is `d.ddd × 10^lead`
+        let lead = self.exp + len - 1;
+        let sign = usize::from(self.negative);
+        let positional_len = sign as i64
+            + if self.exp >= 0 {
+                len + self.exp
+            } else if len > -self.exp {
+                len + 1
+            } else {
+                2 - self.exp
+            };
+        let scientific_len =
+            sign as i64 + len + i64::from(len > 1) + 1 + lead.to_string().len() as i64;
+        let sign = if self.negative { "-" } else { "" };
+        if scientific_wins(lead, positional_len, scientific_len) {
+            let (head, tail) = digits.split_at(1);
+            let point = if tail.is_empty() { "" } else { "." };
+            return format!("{sign}{head}{point}{tail}e{lead}");
+        }
+        if self.exp >= 0 {
+            return format!("{sign}{digits}{}", "0".repeat(self.exp as usize));
+        }
+        let k = (-self.exp) as usize;
+        if digits.len() > k {
+            let (int_part, frac_part) = digits.split_at(digits.len() - k);
+            format!("{sign}{int_part}.{frac_part}")
+        } else {
+            format!("{sign}0.{digits:0>k$}")
+        }
     }
+}
+
+/// THE NOTATION RULE: whether a decimal prints `<mantissa>e<exponent>` rather than positionally,
+/// from the decimal exponent of its leading digit (`lead`) and the two spellings' lengths.
+/// Python's float `repr` convention extended to exact values -- scientific where `lead < -4` or
+/// `lead >= 16` -- and only where that is strictly shorter, so an exact integer with few trailing
+/// zeros keeps its digits (`12345678901234567890`) and every number between `0.0001` and `10^16`
+/// is positional.
+fn scientific_wins(lead: i64, positional_len: i64, scientific_len: i64) -> bool {
+    !(-4..16).contains(&lead) && scientific_len < positional_len
+}
+
+/// [`Rat::decimal_parts`] in 128 bits: `Err` where the scaled mantissa leaves `u128`.
+fn decimal_parts_small(p: i128, q: i128) -> Result<Option<DecimalParts>, ()> {
+    let negative = p < 0;
+    let mut m = p.unsigned_abs();
+    if q == 1 {
+        let mut exp = 0i64;
+        while m != 0 && m % 10 == 0 {
+            m /= 10;
+            exp += 1;
+        }
+        return Ok(Some(DecimalParts {
+            negative,
+            mantissa: Mantissa::Small(m),
+            exp,
+        }));
+    }
+    let (mut a, mut b) = (0u32, 0u32);
+    let mut rest = q;
+    while rest % 2 == 0 {
+        rest /= 2;
+        a += 1;
+    }
+    while rest % 5 == 0 {
+        rest /= 5;
+        b += 1;
+    }
+    if rest != 1 {
+        return Ok(None);
+    }
+    // Scale the numerator so the denominator becomes 10^k, k = max(a, b): for a reduced fraction
+    // the result has no factor ten.
+    let k = a.max(b);
+    for _ in 0..(k - a) {
+        m = m.checked_mul(2).ok_or(())?;
+    }
+    for _ in 0..(k - b) {
+        m = m.checked_mul(5).ok_or(())?;
+    }
+    Ok(Some(DecimalParts {
+        negative,
+        mantissa: Mantissa::Small(m),
+        exp: -i64::from(k),
+    }))
+}
+
+/// [`Rat::decimal_parts`] for big components.
+fn decimal_parts_big(p: &BigInt, q: &BigInt) -> Option<DecimalParts> {
+    let negative = p.is_negative();
+    let mut m = p.magnitude().clone();
+    let (ten, five) = (BigUint::from(10u32), BigUint::from(5u32));
+    if q.is_one() {
+        let mut exp = 0i64;
+        while !m.is_zero() && (&m % &ten).is_zero() {
+            m /= &ten;
+            exp += 1;
+        }
+        return Some(DecimalParts {
+            negative,
+            mantissa: Mantissa::Big(m),
+            exp,
+        });
+    }
+    let q = q.magnitude();
     let a = q.trailing_zeros().unwrap_or(0);
-    let mut rest: BigInt = q >> a;
-    let five = BigInt::from(5);
+    let mut rest = q >> a;
     let mut b = 0u64;
     while (&rest % &five).is_zero() {
         rest /= &five;
@@ -1010,14 +1172,17 @@ fn big_exact_decimal(p: &BigInt, q: &BigInt) -> Option<String> {
         return None;
     }
     let k = a.max(b);
-    let scaled = p.abs()
-        * num_traits::pow(BigInt::from(2), (k - a) as usize)
-        * num_traits::pow(five, (k - b) as usize);
-    Some(place_point(p.is_negative(), scaled.to_string(), k as usize))
+    m <<= k - a;
+    m *= num_traits::pow(five, (k - b) as usize);
+    Some(DecimalParts {
+        negative,
+        mantissa: Mantissa::Big(m),
+        exp: -(k as i64),
+    })
 }
 
 /// The digit limit of the exact token readers, CPython's integer-string limit: a longer
-/// component keeps the old floating reading rather than spend time building it.
+/// component keeps the floating reading rather than spend time building it.
 pub const READER_DIGITS: usize = 4300;
 
 /// The exact rational a numeral token spells -- a decimal or a `p/q` fraction, the grammar of
@@ -1089,6 +1254,79 @@ pub fn token_denotes_integer(t: &str, v: f64) -> bool {
         vi >>= (-e) as u64;
     }
     p == vi * q
+}
+
+/// FLOAT64'S DOUBLES COMBINED EXACTLY AND ROUNDED ONCE: the product (`'*'`) or the sum (any other
+/// `op`) of the finite doubles `ds`, computed exactly and rounded to the nearest double (ties to
+/// even), as float64 rounds one operation: the nearest double to the exact value of operands
+/// float64 reads at their doubles. A sum that cancels is `+0`. `None` where a double is not
+/// finite.
+pub(crate) fn rounded_once(op: char, ds: &[f64]) -> Option<f64> {
+    let parts: Vec<(BigInt, i64)> = ds.iter().map(|&d| double_parts(d)).collect::<Option<_>>()?;
+    let (m, e) = if op == '*' {
+        parts
+            .iter()
+            .fold((BigInt::one(), 0i64), |(m, e), (mi, ei)| (m * mi, e + ei))
+    } else {
+        let low = parts.iter().map(|(_, e)| *e).min().unwrap_or(0);
+        let m = parts.iter().fold(BigInt::zero(), |acc, (mi, ei)| {
+            acc + (mi << (ei - low) as u64)
+        });
+        (m, low)
+    };
+    let (p, q) = if e >= 0 {
+        (m << e as u64, BigInt::one())
+    } else {
+        (m, BigInt::one() << (-e) as u64)
+    };
+    Some(big_ratio_to_f64(&p, &q))
+}
+
+/// A finite double as `m * 2^e` exactly, `m` a signed integer of at most 53 bits; `None` for a
+/// double that is not finite.
+fn double_parts(d: f64) -> Option<(BigInt, i64)> {
+    if !d.is_finite() {
+        return None;
+    }
+    let bits = d.to_bits();
+    let exp = ((bits >> 52) & 0x7ff) as i64;
+    let frac = bits & ((1u64 << 52) - 1);
+    let (m, e) = if exp == 0 {
+        (frac, -1074)
+    } else {
+        (frac | (1u64 << 52), exp - 1075)
+    };
+    let m = BigInt::from(m);
+    Some((if bits >> 63 == 1 { -m } else { m }, e))
+}
+
+/// FLOAT64'S DOUBLES MULTIPLIED AND DIVIDED EXACTLY AND ROUNDED ONCE: the product of the finite
+/// doubles `nums` over the product of the finite doubles `dens`, computed exactly and rounded to
+/// the nearest double (ties to even), as float64 rounds one operation: for two doubles float64's
+/// own product or quotient. `None` where a double is not finite or a divisor is zero.
+pub(crate) fn rounded_quotient(nums: &[f64], dens: &[f64]) -> Option<f64> {
+    let product = |ds: &[f64]| {
+        ds.iter().try_fold((BigInt::one(), 0i64), |(m, e), &d| {
+            let (mi, ei) = double_parts(d)?;
+            Some((m * mi, e + ei))
+        })
+    };
+    let (mn, en) = product(nums)?;
+    let (md, ed) = product(dens)?;
+    if md.is_zero() {
+        return None;
+    }
+    let e = en - ed;
+    let (p, q) = if e >= 0 {
+        (mn << e as u64, md)
+    } else {
+        (mn, md << (-e) as u64)
+    };
+    Some(if q.is_negative() {
+        big_ratio_to_f64(&-p, &-q)
+    } else {
+        big_ratio_to_f64(&p, &q)
+    })
 }
 
 /// `p/q` (`q > 0`) correctly rounded to f64 (ties to even), with subnormals and overflow to
@@ -1230,7 +1468,7 @@ fn shl_256((hi, lo): (u128, u128), k: u32) -> Option<(u128, u128)> {
 
 /// Integer k-th root, exact or nothing: the r >= 0 with `r^k == n` (n >= 0), else `None`.
 /// The next f64 toward +inf (`f64::next_up`, which is stable only from Rust 1.86; the MSRV is 1.83).
-fn next_up(x: f64) -> f64 {
+pub(crate) fn next_up(x: f64) -> f64 {
     if x.is_nan() || x == f64::INFINITY {
         return x;
     }
@@ -1242,7 +1480,7 @@ fn next_up(x: f64) -> f64 {
 }
 
 /// The next f64 toward -inf (`f64::next_down`, likewise).
-fn next_down(x: f64) -> f64 {
+pub(crate) fn next_down(x: f64) -> f64 {
     if x.is_nan() || x == f64::NEG_INFINITY {
         return x;
     }
@@ -1452,7 +1690,7 @@ mod tests {
                 "3-cycle: {a:?} {b:?} {c:?}"
             );
         }
-        // The audit's concrete failure class: ADJACENT sub-1e-18 decimal literals must be
+        // A concrete failure class: ADJACENT sub-1e-18 decimal literals must be
         // DISTINCT and consistently ordered (the f64 fallback said Equal for 6.6% and
         // inverted 0.35%).
         let lo = Rat::parse_decimal("6.4495375319922606e-18").unwrap();
@@ -1461,7 +1699,7 @@ mod tests {
         assert_eq!(hi.cmp_exact(&lo), Ordering::Greater);
     }
 
-    /// COST measurement (owner request): the fast path is byte-identical to the historical
+    /// COST measurement: the fast path is byte-identical to the historical
     /// exact path; the wide path replaces an f64 fallback with the 256-bit multiply.
     /// Prints ns/op for all three under --nocapture.
     #[test]
@@ -1560,7 +1798,7 @@ mod tests {
     /// every k where roots can exist and requires the round-trip.
     #[test]
     fn exact_roots_above_the_old_floor_bound() {
-        // The three audit reproductions, at the Rat level.
+        // Three reproductions, at the Rat level.
         let n5000_10 = Rat::int(5000).checked_pow_int(10).unwrap(); // 9.765625e36; old k=10 bound 2^12 = 4096
         assert_eq!(n5000_10.checked_root(10), Some(Rat::int(5000)));
         let n5e12_3 = Rat::int(5_000_000_000_000).checked_pow_int(3).unwrap(); // 1.25e38; old k=3 bound 2^42
@@ -1652,6 +1890,37 @@ mod tests {
         assert_eq!(Rat::parse_decimal("2.5e2"), Some(Rat::int(250)));
         assert_eq!(Rat::parse_decimal("abc"), None);
         assert_eq!(Rat::parse_decimal(""), None);
+    }
+
+    /// The notation rule: positional between `0.0001` and `10^16`, scientific outside it where that
+    /// is strictly shorter; every spelling reads back as the value it spells.
+    #[test]
+    fn decimals_spell_scientific_only_outside_the_ordinary_range_and_shorter() {
+        let _domain = number_domain(false);
+        for (s, want) in [
+            ("1e-300", "1e-300"),
+            ("5e-324", "5e-324"),
+            ("0.00001", "1e-5"),
+            ("0.0001", "0.0001"),
+            ("0.00012", "0.00012"),
+            ("-0.000012", "-1.2e-5"),
+            ("8.319306875315364e-35", "8.319306875315364e-35"),
+            ("3.14", "3.14"),
+            ("1000", "1000"),
+            ("1e15", "1000000000000000"),
+            ("1e16", "1e16"),
+            ("1.5e16", "1.5e16"),
+            ("-2e308", "-2e308"),
+            ("12345678901234567890", "12345678901234567890"),
+            ("12345678901234567.25", "12345678901234567.25"),
+            ("6.02214076e23", "6.02214076e23"),
+            ("0", "0"),
+        ] {
+            let r = Rat::parse_decimal(s).unwrap();
+            let spelled = r.exact_decimal().unwrap();
+            assert_eq!(spelled, want, "{s}");
+            assert_eq!(Rat::parse_decimal(&spelled), Some(r), "{s}");
+        }
     }
 
     #[test]
@@ -1796,9 +2065,12 @@ mod tests {
     fn big_decimals_print_and_parse_exactly() {
         let _domain = number_domain(false); // the exact domain: every number within the cap
         let r = big("1", "100000000000000000000000000000000000000000"); // 1e-41
-        let s = r.exact_decimal().unwrap();
-        assert_eq!(s, format!("0.{}1", "0".repeat(40)));
-        assert_eq!(parse_decimal_big(false, "0", &s[2..], -41), Some(r.clone()));
+        assert_eq!(r.exact_decimal().as_deref(), Some("1e-41"));
+        let positional = format!("{}1", "0".repeat(40));
+        assert_eq!(
+            parse_decimal_big(false, "0", &positional, -41),
+            Some(r.clone())
+        );
         assert_eq!(parse_decimal_big(false, "1", "", -41), Some(r.clone()));
         assert_eq!(big("-7", "1").exact_decimal().as_deref(), Some("-7"));
         assert_eq!(
@@ -1806,7 +2078,8 @@ mod tests {
             None
         );
         let e40 = parse_decimal_big(false, "1", "", 40).unwrap();
-        assert_eq!(e40.exact_decimal().unwrap(), format!("1{}", "0".repeat(40)));
+        assert_eq!(e40.exact_decimal().as_deref(), Some("1e40"));
+        assert_eq!(e40.numer_token(), "1e40");
         assert_eq!(parse_decimal_big(true, "25", "", -41).unwrap().signum(), -1);
         // size bounds: refused before building, at once
         let t0 = std::time::Instant::now();
@@ -1831,7 +2104,7 @@ mod tests {
         assert!(parse_decimal_big(false, "4", "9406564584124654", -340).is_none());
     }
 
-    /// The token readers outside the AC core read a numeral exactly at any size (phase 2b).
+    /// The token readers outside the AC core read a numeral exactly at any size.
     #[test]
     fn token_readers_are_exact_at_any_size() {
         assert_eq!(
@@ -1878,7 +2151,7 @@ mod tests {
     }
 
     /// The power size bound never overflows: with `b - 1 = 255` and `n = (2^64 - 1) / 255`,
-    /// `n * (b - 1)` is exactly `u64::MAX`, where `lo + 1` used to overflow (review of 2a).
+    /// `n * (b - 1)` is exactly `u64::MAX`, where `lo + 1` used to overflow.
     #[test]
     fn the_power_size_bound_does_not_overflow() {
         let base = Rat::from_big(num_traits::pow(BigInt::from(2), 255), BigInt::one()).unwrap();

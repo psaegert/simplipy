@@ -16,14 +16,14 @@ ARITY1 = {"abs", "acos", "acosh", "asin", "asinh", "atan", "atanh", "cos", "cosh
 ARITY2 = {"*", "+", "-", "/", "pow"}
 
 MULT = {f"mult{k}": [str(k)] for k in (2, 3, 4, 5)}
-# IN-VOCABULARY spellings (2026-08-06). These maps used to emit `0.5`, `1/3`, `0.25`, `0.2`
+# IN-VOCABULARY spellings. These maps used to emit `0.5`, `1/3`, `0.25`, `0.2`
 # and `pow t 0.5` / `pow t 0.25`, which are the ONLY reason this corpus carried literals
-# outside the v24.0 numeric vocabulary (-10..10 + e + pi): 38.90% of its literals, in 56.2%
+# outside the new vocabulary's numbers (-10..10 + e + pi): 38.90% of its literals, in 56.2%
 # of its rows, all four of them introduced HERE rather than present in the legacy data
 # (`0.25` x113, `0.5` x99, `0.2` x68, `1/3` x65 -- exactly this table).
 #
 # The replacements are token-level only and PARSE IDENTICALLY: `/ 1 2` and `0.5` are the same
-# `Ex::Num` leaf (complexity is spelling-independent, see contract Sec 10.10(1)), and an even
+# `Ex::Num` leaf (complexity is spelling-independent), and an even
 # `pow t 1/n` is normalized to `rootn t n` by the constructor anyway, so `rootn` is simply the
 # canonical spelling written down. Verified row by row: `simplify` output is unchanged on all
 # 400 expressions.
@@ -65,7 +65,9 @@ def main() -> None:
         r, j = respell(list(expr))
         assert j == len(expr), expr
         out.append(r)
-    json.dump(out, open(os.path.join(here, "raw_skeletons_nv.json"), "w"))
+    # the release gate's corpus ships with the package: simplipy.verify.default_corpus()
+    target = os.path.join(here, "..", "..", "src", "simplipy", "verify", "data", "raw_skeletons_nv.json")
+    json.dump(out, open(target, "w"))
     legacy = set(MULT) | set(DIV) | set(POWK) | set(EVEN_ROOT) | set(ODD_ROOT)
     assert not any(legacy & set(e) for e in out)
     print(f"{len(out)} expressions respelled; tokens {sum(map(len, corpus))} -> "

@@ -8,8 +8,8 @@ expression is spelled); these two name an ABSTRACTION LEVEL:
   canonicalised to ``x{n}`` and the constant placeholder folded to one spelling,
   numeric literals KEPT. Two expressions that are "the same" compare equal.
 * :func:`to_skeleton` -- the same, plus EVERY numeric literal replaced by
-  ``<constant>``. Every one: ``pow`` exponents and ``rootn`` indices included, which
-  is exactly what the old name ``normalize_skeleton`` hid. ``pow(x0, 3)`` becomes
+  ``<constant>``. Every one: ``pow`` exponents and ``rootn`` indices included.
+  ``pow(x0, 3)`` becomes
   ``pow(x0, <constant>)``, a family no constant optimizer can fit (a non-integer
   exponent is ``nan`` wherever the base is negative). If you want the fittable
   literals abstracted and the structural ones kept, that is
@@ -24,29 +24,25 @@ THE CONTENT IS DIALECT-INVARIANT, and that is not free
 -------------------------------------------------------
 Independent does not mean unrelated. Masking the caller's OWN spelling, one token
 at a time, gives a different number of ``<constant>`` slots for the same
-expression depending on which dialect it arrived in -- in BOTH directions, because
-the two token dialects disagree about how many literals an expression even has::
+expression depending on which dialect it arrived in, because the two token
+dialects disagree about how many literals an expression even has::
 
     -x0*x1   explicit `neg * x0 x1`           -> 0 <constant>   sign is STRUCTURE
              tagged   `<mul> -1 x0 x1 </mul>` -> 1 <constant>   bag folds it to -1
-    -1/x0    explicit `/ -1 x0`               -> 1 <constant>
-             tagged   `neg inv x0`            -> 0 <constant>   reciprocal is STRUCTURE
 
-Measured at 35/400 rows (8.8%) of the repo corpus for the pre-0.14 positional
-pass, and at the same 35/400 for a role-aware ``mask(mask_all)`` applied to each
-dialect separately -- role-awareness does not help, because the disagreement is
-about what the SITES ARE, not about their roles. A skeleton is what downstream
-holdout and decontamination KEY on, so a dialect-dependent answer is a
-research-integrity hazard: a tagged-era pipeline silently fails to match
-explicit-era keys and reports clean.
+A role-aware ``mask(mask_all)`` applied to each dialect separately does not help,
+because the disagreement is about what the SITES ARE, not about their roles. A
+skeleton is what downstream holdout and decontamination KEY on, so a
+dialect-dependent answer is a research-integrity hazard: a pipeline keyed on one
+dialect silently fails to match keys made from the other and reports clean.
 
 So every input is canonicalised into the ONE internal AC state first, abstracted
 THERE, and only then rendered back into the caller's dialect. The masking
 substrate is the canonical EXPLICIT binary prefix -- the dialect the rule
 artifacts, the miner's universe and every current caller are already defined on,
-and the one where a sign and a reciprocal stay structure instead of being folded
-into a literal that masking would mistake for a fitted parameter. That choice is
-load-bearing: it is what decides the constant count for the two shapes above.
+and the one where a sign stays structure instead of being folded into a literal
+that masking would mistake for a fitted parameter. That choice is load-bearing: it
+is what decides the constant count for the shape above.
 
 Requiring an ``engine`` is the cost of the guarantee. There is no engine-free
 path and deliberately no fall-back to the positional pass: silently returning a
@@ -55,10 +51,10 @@ dialect-dependent key is the failure this module exists to prevent.
 ONE MASKING PATH
 ----------------
 :func:`to_skeleton` is not a third masking implementation. It IS
-:func:`to_expression` followed by the ratified front door
+:func:`to_expression` followed by the masking front door
 ``engine.mask(..., policy='all')`` -- the same mechanism, the same role walk, the
-same one-``<constant>``-per-degree-of-freedom collect stage (``2*x0/3`` is ONE
-free value, not two). Two consequences worth knowing:
+same collect stage, which removes the redundant ``<constant>``s the engine
+recognises (``2*x0/3`` is ONE free value, not two). Two consequences worth knowing:
 
 * the collect stage re-runs the engine, so simplification RULES fire; a skeleton
   therefore depends on the engine ARTIFACT, not only on the expression;
@@ -68,10 +64,6 @@ free value, not two). Two consequences worth knowing:
 :func:`normalize_variable_token` keeps its name: it is a single-TOKEN helper that
 answers ``(token, is_variable)``. It produces no form, reads no dialect and needs
 no engine, so the ``to_*`` family naming would misdescribe it.
-
-These helpers were relocated here (0.3.1) from flash-ansr so the canonicalizer
-lives at the shared expression-engine leaf that symbolic-data, flash-ansr and
-srbf all depend on.
 """
 from __future__ import annotations
 
@@ -80,10 +72,7 @@ from typing import cast
 
 import numpy as np
 
-# The tag delimiters, from the ONE place they are defined (the engine names the
-# dialect with this set in its own diagnostics); a second copy of a doctrine
-# constant is a second thing to keep in sync.
-from .engine import SimpliPyEngine, _TAGGED_DIALECT_TOKENS
+from .engine import SimpliPyEngine
 
 __all__ = ["normalize_variable_token", "to_expression", "to_skeleton"]
 
@@ -128,7 +117,7 @@ def to_expression(expression: str | list[str] | tuple[str, ...] | np.ndarray | N
     expression : str, list[str], tuple[str, ...], 1-D ndarray or None
         An infix ``str``, an explicit binary-prefix token sequence, or a tagged
         token sequence; the form is detected the way the conversion API detects
-        it (design D2: type first, then a liberal read of the tokens). ``None``
+        it (type first, then a liberal read of the tokens). ``None``
         maps to ``None``.
     engine : SimpliPyEngine
         Supplies the canonical state. Required: there is no engine-free path.
@@ -145,13 +134,13 @@ def to_expression(expression: str | list[str] | tuple[str, ...] | np.ndarray | N
     ------
     ValueError
         On a malformed expression, undeclared vocabulary, or a reserved numeric
-        spelling (``inf``, ``1_000``) -- the core's own token grammar (H-007).
+        spelling (``inf``, ``1_000``) -- the core's own token grammar.
     TypeError
         On a non-str/list/tuple/1-D-ndarray expression.
     """
     if expression is None:
         return None
-    dialect = _input_dialect(expression)
+    dialect, _ = engine._read_input(expression)
     return _render(_canonical_expression(expression, engine), dialect, engine)
 
 
@@ -159,7 +148,7 @@ def to_skeleton(expression: str | list[str] | tuple[str, ...] | np.ndarray | Non
                 engine: SimpliPyEngine) -> str | list[str] | None:
     """The SKELETON form: the canonical expression with EVERY numeric masked.
 
-    Equivalent, exactly, to :func:`to_expression` followed by the ratified front
+    Equivalent, exactly, to :func:`to_expression` followed by the masking front
     door ``engine.mask(..., policy='all')`` -- it is not a third masking path.
     "Every numeric" means every one: coefficients, addends, function arguments,
     the special constants ``np.pi``/``np.e``, and ``pow`` EXPONENTS and ``rootn``
@@ -168,7 +157,7 @@ def to_skeleton(expression: str | list[str] | tuple[str, ...] | np.ndarray | Non
     that keeps the structural literals.
 
     Because the front door's collect stage re-runs the engine (that is what
-    enforces one ``<constant>`` per degree of freedom -- ``2*x0/3`` is ONE free
+    removes the redundant ``<constant>``s it recognises -- ``2*x0/3`` is ONE free
     value), simplification RULES fire, so a skeleton depends on the engine
     ARTIFACT and not only on the expression. For a rules-free, strictly positional
     abstraction of the canonical spelling, call
@@ -180,35 +169,11 @@ def to_skeleton(expression: str | list[str] | tuple[str, ...] | np.ndarray | Non
     """
     if expression is None:
         return None
-    dialect = _input_dialect(expression)
+    dialect, _ = engine._read_input(expression)
     canonical = _canonical_expression(expression, engine)
     # Nothing to mask, and the role walk refuses an empty sequence outright.
     masked = cast("list[str]", engine.mask(canonical, "all")) if canonical else canonical
     return _render(masked, dialect, engine)
-
-
-def _input_dialect(expression: str | list[str] | tuple[str, ...] | np.ndarray) -> str:
-    """Which external form ``expression`` is written in -- the conversion API's
-    own detection (design D2): a ``str`` is INFIX; a token sequence is TAGGED when
-    it carries a bag delimiter or an inverse-section marker, and the explicit
-    binary PREFIX otherwise.
-
-    ``neg``/``inv`` are legal in BOTH token dialects and carry no delimiter, so a
-    sequence spelled only with them reads as explicit. That is a call about the
-    OUTPUT SPELLING only: the content is decided in the canonical state, so it is
-    the same skeleton either way.
-    """
-    if isinstance(expression, str):
-        return "infix"
-    if isinstance(expression, np.ndarray):
-        tokens = [str(t) for t in expression.ravel().tolist()]
-    elif isinstance(expression, (list, tuple)):
-        tokens = [str(t) for t in expression]
-    else:
-        raise TypeError(
-            f"expected an infix str or a token sequence (list, tuple or 1-D "
-            f"ndarray), not {type(expression).__name__}")
-    return "tagged" if _TAGGED_DIALECT_TOKENS.intersection(tokens) else "explicit"
 
 
 def _canonical_expression(expression: str | list[str] | tuple[str, ...] | np.ndarray,
@@ -216,18 +181,17 @@ def _canonical_expression(expression: str | list[str] | tuple[str, ...] | np.nda
     """The ONE internal representation both forms are computed on: the canonical
     explicit binary prefix, with variables and the constant placeholder
     canonicalised."""
-    # to_prefix is a pure NOTATION conversion since the split (2026-08-18), so the
+    # to_prefix is a pure NOTATION conversion since the split, so the
     # CANONICALISATION has to be asked for explicitly -- `simplify` is what folds,
     # collects and sorts. Converting first and simplifying second is the exact
     # composition: it reaches the same canonical state from all three dialects,
     # which is the dialect-invariance this module promises.
-    canonical = cast("list[str]", engine.simplify(engine.to_prefix(expression)))
-    renamed = [_canonical_leaf(token) for token in canonical]
-    if renamed == canonical:
-        return canonical
-    # A rename can move a leaf out of canonical ORDER (`* v9 x1` renames to
-    # `* x9 x1`, which no longer sorts), so the state is rebuilt from the renamed
-    # spelling rather than patched in place.
+    #
+    # The leaves are named BEFORE any algebra: `v1` and `x1` are one variable and `<c>`
+    # and `<constant>` one placeholder, so `(v1 - x1)/(v1 - x1)` is `0/0` at every
+    # binding and `x0*(<c> - <c>)` keeps two independent constants. Simplifying first
+    # would cancel what only the names tell apart, or keep apart what they join.
+    renamed = [_canonical_leaf(token) for token in engine.to_prefix(expression)]
     return cast("list[str]", engine.simplify(renamed))
 
 

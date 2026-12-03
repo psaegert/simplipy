@@ -8,8 +8,9 @@ contract, and most of the process below exists to protect it.
 - Python ≥ 3.12 and a Rust toolchain (stable) with `cargo`.
 - `pip install -e .[dev]` builds the required compiled core
   (`simplipy._core`) via maturin; there is no pure-Python fallback.
-- Run the suite with `pytest tests` (all tests must pass; there are no
-  known-failing tests).
+- Run the suite with `pytest -n auto --dist loadfile tests` (one process per
+  core, each test file whole in one process) or `pytest tests` (one process);
+  all tests must pass, and there are no known-failing tests.
 
 ## The rules of the road
 

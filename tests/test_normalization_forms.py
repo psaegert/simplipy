@@ -1,17 +1,17 @@
 """Acceptance tests for the normalization rename + all-forms intake.
 
-Owner ruling 2026-08-18: `normalize_skeleton` -> `to_skeleton`,
+Renamed: `normalize_skeleton` -> `to_skeleton`,
 `normalize_expression` -> `to_expression`. The name must state the OUTPUT form,
 matching the engine's `to_infix`/`to_prefix`/`to_tagged`; the old names hid a
 load-bearing behaviour (a skeleton masks EVERY numeric literal, `pow` exponents
 and `rootn` indices included). `normalize_variable_token` keeps its name: it is a
 single-TOKEN helper returning `(token, is_variable)`, not a form producer.
 
-Follow-up ruling, same day: both take all three external forms (infix `str`,
-explicit binary prefix, tagged) and RETURN THE CALLER'S DIALECT -- masking names
-an abstraction level, not an output dialect, so it must not silently re-spell.
+Both take all three external forms (infix `str`, explicit binary prefix, tagged) and
+RETURN THE CALLER'S DIALECT -- masking names an abstraction level, not an output
+dialect, so it must not silently re-spell.
 
-And the correction that decides the mechanism (audit the research harness):
+And the correction that decides the mechanism:
 skeleton-ness is NOT a free axis over dialect. Positional masking of the caller's
 own spelling gives a DIFFERENT NUMBER of `<constant>` slots depending on which
 dialect the same expression arrived in, in both directions --
@@ -29,23 +29,23 @@ silently fails to match explicit-era keys. So the CONTENT must be
 dialect-invariant: every input is canonicalised into the ONE internal AC state,
 masked there, and only then rendered back into the caller's dialect.
 """
-import json
 import os
 
 import numpy as np
 import pytest
 
 from simplipy import SimpliPyEngine
+from simplipy.verify import default_corpus
 from simplipy.normalization import to_expression, to_skeleton
 from conftest import acj_config_path
+from conftest import legacy_from_config  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CORPUS = os.path.join(REPO, 'benchmarks', 'corpus', 'raw_skeletons_nv.json')
 
 
 @pytest.fixture(scope="module")
 def engine() -> SimpliPyEngine:
-    return SimpliPyEngine.from_config(acj_config_path())
+    return legacy_from_config(acj_config_path())
 
 
 # One value, spelled in each of the three external forms (the conversion API's
@@ -54,8 +54,8 @@ INFIX = '2*atan(x0)/3'
 PREFIX = ['/', '*', '2', 'atan', 'x0', '3']
 TAGGED = ['<mul>', '2', 'atan', 'x0', '<div>', '3', '</mul>']
 
-# The shapes the audit measured: the sign/reciprocal families where the two token
-# dialects disagree about how many literals the expression even HAS.
+# The sign/reciprocal families where the two token dialects disagree about how many
+# literals the expression even HAS.
 DIVERGENT_SHAPES = ['-x0*x1', '-1/x0']
 
 BATTERY = DIVERGENT_SHAPES + [
@@ -71,7 +71,7 @@ BATTERY = DIVERGENT_SHAPES + [
 
 class TestAllThreeInputForms:
     """Three forms in; the SAME dialect out (str->str, prefix->prefix,
-    tagged->tagged). Detection is the conversion API's (design D2): type first,
+    tagged->tagged). Detection is the conversion API's: type first,
     then a liberal read of the token sequence."""
 
     @pytest.mark.parametrize("fn", [to_skeleton, to_expression])
@@ -112,13 +112,25 @@ class TestAllThreeInputForms:
         assert to_expression('sin(v2)', engine) == to_expression('sin(x2)', engine)
 
     def test_a_rename_that_moves_the_canonical_order_is_re_sorted(self, engine: SimpliPyEngine) -> None:
-        """`* v9 x1` renames to `* x9 x1`, which is no longer canonically
-        ordered; the state is rebuilt from the renamed spelling."""
+        """`* v9 x1` renames to `* x9 x1`, which the state orders as `* x1 x9`: the
+        names are read first and the state is built from them."""
         assert to_expression(['*', 'v9', 'x1'], engine) == ['*', 'x1', 'x9']
+
+    def test_names_are_resolved_before_any_algebra(self, engine: SimpliPyEngine) -> None:
+        """`v1` and `x1` are one variable, so `(v1 - x1)/(v1 - x1)` is `0/0` at every binding,
+        as `(x1 - x1)/(x1 - x1)` is; and every `<c>` is a constant of its own, so
+        `x0*(<c> - <c>)` is a constant times `x0`, as with `<constant>`, never 0."""
+        same = ['/', '-', 'x1', 'x1', '-', 'x1', 'x1']
+        assert to_expression(['/', '-', 'v1', 'x1', '-', 'v1', 'x1'], engine) == to_expression(same, engine)
+        assert to_expression(same, engine) == ['float("nan")']
+        spelled = ['*', 'x0', '-', '<constant>', '<constant>']
+        assert to_expression(['*', 'x0', '-', '<c>', '<c>'], engine) == to_expression(spelled, engine)
+        assert to_expression(spelled, engine) == ['*', '<constant>', 'x0']
+        assert to_skeleton(['*', 'x0', '-', '<c>', '<c>'], engine) == to_skeleton(spelled, engine)
 
 
 class TestDialectInvariance:
-    """THE ruling: the same expression yields the same skeleton no matter which
+    """THE rule: the same expression yields the same skeleton no matter which
     dialect it arrived in. Compared in one common dialect, because the three
     renderings of one state legitimately SPELL signs and reciprocals differently
     (`neg * x0 x1` and `<mul> -1 x0 x1 </mul>` are one state)."""
@@ -140,7 +152,7 @@ class TestDialectInvariance:
                 == engine.to_prefix(to_expression(prefix, engine))
                 == engine.to_prefix(to_expression(tagged, engine)))
 
-    #: The audit's ACTUAL divergent spellings, given literally.
+    #: The ACTUAL divergent spellings, given literally.
     #:
     #: They used to be produced by re-spelling a source string through
     #: `engine.to_tagged`, and since the pure-conversion split that no longer emits them
@@ -155,7 +167,7 @@ class TestDialectInvariance:
     @pytest.mark.parametrize("left,right", DIVERGENT_PAIRS)
     def test_the_constant_count_is_the_same_from_every_dialect(
             self, engine: SimpliPyEngine, left: list, right: list) -> None:
-        """The audit's failing shapes, stated as the quantity that actually
+        """The divergent shapes, stated as the quantity that actually
         breaks downstream: how many fitted parameters the skeleton claims."""
         counts = {tuple(engine.to_prefix(to_skeleton(form, engine))).count('<constant>')
                   for form in (left, right)}
@@ -170,11 +182,25 @@ class TestDialectInvariance:
         b = engine.simplify(engine.to_prefix(to_skeleton(right, engine)))
         assert list(a) == list(b), f'{left} -> {a} vs {right} -> {b}'
 
+    #: No corpus row (of the first 120) has skeletons that differ by dialect. The last one held a
+    #: negated sum beside a masked number, `-(A + B)/(4*x17)`, whose sum holds `<constant>`s of
+    #: its own (the masked exponent and root index): a bare `<constant>` absorbs every constant
+    #: factor of its product, a class's orientation sign -1 included, so both dialects give
+    #: `<constant> * (A + B)/x17`.
+    KNOWN_DIALECT_DEPENDENT: list = []
+
+    @pytest.mark.parametrize('route', ['-(x1 + x2^c)/c', 'c*-(x1 + x2^c)', 'c*(-x1 - x2^c)'])
+    def test_a_constant_absorbs_the_orientation_sign_of_a_sum(
+            self, engine: SimpliPyEngine, route: str) -> None:
+        """A sum holding a `<constant>` beside a bare `<constant>` takes the orientation with
+        the fewer signs, whatever route built the product: the constant absorbs the sign."""
+        tokens = engine.to_prefix(route.replace('c', '<constant>'))
+        assert engine.simplify(tokens) == engine.to_prefix('<constant>*(x1 + x2^<constant>)')
+        assert to_skeleton(tokens, engine) == to_skeleton(
+            engine.to_prefix('<constant>*(x1 + x2^<constant>)'), engine)
+
     def test_the_corpus_agrees_across_dialects(self, engine: SimpliPyEngine) -> None:
-        if not os.path.exists(CORPUS):
-            pytest.skip('corpus not present')
-        with open(CORPUS) as fh:
-            corpus = json.load(fh)
+        corpus = default_corpus()
         disagreeing = []
         for tokens in corpus[:120]:
             prefix, tagged = engine.to_prefix(tokens), engine.to_tagged(tokens)
@@ -185,7 +211,8 @@ class TestDialectInvariance:
             from_tagged = engine.simplify(engine.to_prefix(to_skeleton(tagged, engine)))
             if list(from_tagged) != to_skeleton(prefix, engine):
                 disagreeing.append(tokens)
-        assert not disagreeing, f'{len(disagreeing)} rows still dialect-dependent'
+        assert [list(t) for t in disagreeing] == self.KNOWN_DIALECT_DEPENDENT, \
+            f'{len(disagreeing)} rows dialect-dependent: {disagreeing}'
 
 
 class TestSkeletonMasksEveryNumeric:
@@ -208,7 +235,7 @@ class TestSkeletonMasksEveryNumeric:
 
 class TestComposition:
     """`to_skeleton` is NOT a third masking path: it is variable/placeholder
-    canonicalisation (`to_expression`) followed by the ratified front door
+    canonicalisation (`to_expression`) followed by the front door
     `engine.mask(..., policy='all')`."""
 
     @pytest.mark.parametrize("expr", BATTERY)

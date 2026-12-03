@@ -1,7 +1,8 @@
 # API reference
 
-This page renders the declared public surface: the names in each module's
-`__all__`. Names that are reachable but not declared carry no stability promise
+This page renders the declared public surface: the functions and classes in each
+module's `__all__` (its constants, such as `DEFAULT_EFFORT`, are described in the
+guides). Names that are reachable but not declared carry no stability promise
 and are not rendered here — see the
 [compatibility policy](compatibility.md) for what that means in practice.
 
@@ -14,13 +15,22 @@ and `simplipy.mining` are power-user surfaces with documented sharp edges.
     options:
       heading_level: 3
       show_root_toc_entry: false
+      inherited_members: true
 
 ## Asset Management
 
+<!-- Only the declared surface is rendered; the undeclared helpers in this
+module are omitted deliberately. -->
 ::: simplipy.asset_manager
     options:
       heading_level: 3
       show_root_toc_entry: false
+      members:
+        - get_path
+        - install_asset
+        - uninstall_asset
+        - list_assets
+        - AssetType
 
 ## Operators
 
@@ -87,10 +97,17 @@ module are omitted deliberately. -->
 
 ## Mining
 
+<!-- Only the declared surface is rendered; the undeclared helpers in this
+module are omitted deliberately. -->
 ::: simplipy.mining
     options:
       heading_level: 3
       show_root_toc_entry: false
+      members:
+        - CertifiedRule
+        - RuleMiner
+        - verify_mine
+        - cross_mode_complexity
 
 ## Verification
 

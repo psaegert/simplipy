@@ -38,7 +38,7 @@ pip install simplipy
 ```python
 import simplipy as sp
 
-engine = sp.SimpliPyEngine.load("acj-5-4-llm", install=True)   # a published ruleset artifact
+engine = sp.SimpliPyEngine.load("acj-4-llm_0.15", install=True)   # the published default rule set
 
 # Simplify infix expressions
 engine.simplify('x3 * sin(<constant> + 1) / (x3 * x3)')
@@ -64,6 +64,21 @@ engine.to_infix(engine.simplify(expr))       # simplify, then render
 engine.simplify(engine.to_tagged(expr))      # convert, then simplify: the tagged answer
 # > ['<mul>', '<constant>', '<div>', 'log', 'x3', '</mul>']
 ```
+
+`simplify(expr, mode=...)` takes `'strict'`, the default, for outputs evaluated in float64. Each
+step either keeps float64's value within rounding or is an identity over the reals that keeps
+each value's kind; the answer as a whole is not promised to evaluate like the input in float64
+(`log(exp(x0))` is `x0`, where float64 gives `inf` past x0 = 709.78, and `floor(1 - exp(-200))`
+is `0`, where float64 gives 1). Or it takes `'permissive'`, for training-corpus
+canonicalisation, which reads the reals' values and promises per rule. The `real` mode is
+retired: naming it raises.
+
+`strict`'s rules are certified against float64 as the libm of the host that mined them computes
+it; each rule file's provenance sidecar records that host and its libm (for `acj-4-llm_0.15`:
+solomon, glibc 2.39, and `environment.libm_fingerprint`). A host whose libm rounds a function
+differently can disagree with a rule at isolated points: glibc 2.43 gives `acosh(cosh(1.0))` =
+0.9999999999999999, so float64's `floor(acosh(cosh(1)))` is 0 there, while the rule
+`floor(acosh(cosh(x))) -> floor(abs(x))` gives 1. Comparing the fingerprint at load is coming soon.
 
 ## Normalization
 
@@ -94,16 +109,31 @@ sp.normalize_variable_token('sin')
 
 More examples can be found in the [documentation](https://simplipy.readthedocs.io/).
 
+Coming from 0.14? [Upgrading to 0.15](https://simplipy.readthedocs.io/en/latest/upgrading/) lists what changes
+(rule files, mode names, answers and prices) and what to do about each.
+
 # Performance
 
-On a 65,536-expression symbolic-regression benchmark, paired per-row against SymPy's `simplify` (serial single-core, 1 s cap):
+On a 65,536-expression symbolic-regression benchmark, paired per row against SymPy's `simplify` (under a 1 s cap), each row timed alone on one pinned core, SimpliPy's default engine and call (`acj-4-llm_0.15`, `strict`):
 
 | | SimpliPy | SymPy |
 |---|---:|---:|
-| Mean size ratio (lower is better) | **0.97** | 1.09 |
-| Expressions strictly simplified | 13.2% | 22.3% |
-| Expressions made bigger | **0.00%** | 45.1% |
-| Median per-row speedup | **≈260×** | 1× |
+| Mean size ratio (lower is better) | 0.969 | 1.110 |
+| Expressions strictly simplified | 31.2% | 18.1% |
+| Expressions made bigger | 0.0% | 45.4% |
+| Median time per expression | 320 µs | 63.2 ms |
+| Median per-row speedup | 208× | 1× |
+| Answers refused by SimpliPy's `strict` judge¹ | 6.7% | 19.2% |
+| Refused, and the value changes at a point the judge names² | 2.0% | 7.9% |
+| Answers the judge does not decide³ | 61.2% | 55.9% |
+
+SymPy's rows that hit the cap or answer outside SimpliPy's language (10.8%) score a ratio of 1 and are not judged; its median time covers the rows it finished.
+
+¹ The share of the answers (on a random sample drawn before the judgment (seed 20261202, the same rows for every arm): 2,048 of the 65,536 rows of the unmasked SR prior, 2,048 of the 65,536 rows of the masked SR prior, all 600 rows of the external set; an answer equal to its input is no rewrite and is not judged) that SimpliPy's rule judge refuses in its `strict` reading of the rewrite input → answer; SymPy's rewrite is judged from the input as SymPy received it (a root as the power `x**(1/n)`). It allows a rewrite where float64's values of the two sides agree within rounding, or where the identity holds over the reals and float64 gives both sides the same kind of value (both finite, the same infinity, or both undefined); each number is read as the exact value of its double. Where the judge reaches no decision, the answer is undecided, not refused. This is SimpliPy's float64 reading over the reals, not SymPy's own semantics, and it refuses some of SimpliPy's own answers too.
+
+² Refusals with a point the judge names where the input evaluates in float64 to a finite value, no operation leaving float64's range, and the answer there is infinite or undefined, or differs by more than the judge's agreement of 8 units in the last place at a point where the judge refutes the rewrite over the reals. Not counted: points where the input is undefined (an answer may take any value there), infinite or out of range, and the refusals of a computed number's spelling alone (allowed once each number the answer computed is written as the part of the input with the same double).
+
+³ The share of the answers neither allowed nor refused: the judgment ran past 60 s, reached no answer, or could not finish one of its checks. The [guide](https://simplipy.readthedocs.io/en/stable/guides/simplify/) counts the reasons.
 
 ![Compression on the SR benchmark](docs/assets/benchmarks/ecdf_readme.png)
 
@@ -152,7 +182,7 @@ pytest tests --cov src --cov-report html -m "not integration"
     title = {Efficient Simplification of Mathematical Expressions},
     year = 2026,
     publisher = {GitHub},
-    version = {0.14.0},
+    version = {0.15.0},
     url = {https://github.com/psaegert/simplipy}
 }
 ```

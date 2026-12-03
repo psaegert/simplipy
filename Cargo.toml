@@ -1,6 +1,6 @@
 [package]
 name = "simplipy-core"
-version = "0.15.0-dev.2"          # kept in lockstep with the Python package version (pyproject.toml)
+version = "0.15.0"          # kept in lockstep with the Python package version (pyproject.toml)
 edition = "2021"
 rust-version = "1.83"          # MSRV floor of the resolved tree (pyo3 0.29 requires Rust >= 1.83)
 description = "Rust inline-phase backend for the SimpliPy prefix-expression simplifier (PyO3, the simplipy._core extension)"
@@ -25,12 +25,11 @@ pyo3 = { version = "0.29", features = ["abi3-py312", "extension-module"] }
 
 # Asset loading: REUSE simplipy's HF-hub config.yaml + rules.json UNCHANGED (one source of
 # truth for both Python and Rust). serde_json parses the 23 MB rules.json; serde_yaml the
-# operator config. No forked on-disk format in v1 (the rkyv/mmap precompiled cache is a
-# documented LATER optimization, gated behind the `fast-assets` feature below).
+# operator config. No forked on-disk format.
 # ALLOCATOR. The mining workload is 28 rayon threads doing sustained small alloc/free of token
-# vectors, trees and hashmaps for hours. Under glibc malloc that grows RSS steadily (measured
-# 2026-07-27: a 100k-source length-5 tier goes 1.52 -> 3.62 GB peak, and the production 21M-source
-# tier projects past a 60 GB box). The glibc knobs do not fix it at this thread count:
+# vectors, trees and hashmaps for hours. Under glibc malloc that grows RSS steadily (measured: a
+# 100k-source length-5 tier goes 1.52 -> 3.62 GB peak, and the production 21M-source tier
+# projects past a 60 GB box). The glibc knobs do not fix it at this thread count:
 # MALLOC_ARENA_MAX=2 + MALLOC_TRIM_THRESHOLD_=0 cost 11.5x throughput (3,432 -> 298 sources/s)
 # because they serialise 28 threads onto 2 arenas and trim on every free. mimalloc is the
 # standard answer for this shape -- per-thread heaps with real decommit -- and it is opt-in so
@@ -69,11 +68,11 @@ rayon = "1"
 # 0 < x < 0.5 as LESS than zero when zero is the right operand (upstream #44, fixed by
 # `1a3f6018` "fix: compare finite values against zero"). Three guards keep the bug off our
 # results today and one of them is ACCIDENTAL, so a future `atol = 0` would turn it into silent
-# false ACCEPTs in the re-certifier. Measured before bumping (audit R2.8): rust suite 142/0 and
-# a full control mine byte-identical to the unbumped artifact.
+# false ACCEPTs in the re-certifier. Measured before bumping: the rust suite passed (142 tests,
+# no failure) and a full control mine was byte-identical to the unbumped artifact.
 astro-float = "0.9.6"
 
-# Exact numbers without a fixed width (number plan phase 2): a literal is an exact rational
+# Exact numbers without a fixed width: a literal is an exact rational
 # whose numerator and denominator may exceed 128 bits, up to a size cap. Pure Rust, MIT OR
 # Apache-2.0 (passes deny.toml); the copyleft GMP crates are out for the same reason as above.
 num-bigint = { version = "0.4", default-features = false, features = ["std"] }
@@ -82,25 +81,37 @@ num-traits = { version = "0.2", default-features = false, features = ["std"] }
 
 # mimalloc cannot build on the manylinux aarch64 CROSS toolchain (its gcc rejects
 # libmimalloc-sys's -Wdate-time probe: "cc1: error: -Werror=date-time: no option
-# -Wdate-time", publish run 2026-08-31), so the dependency is scoped away from that
+# -Wdate-time"), so the dependency is scoped away from that
 # one target -- linux-aarch64 wheels keep glibc malloc, every other platform gets the
 # allocator. The feature name stays valid everywhere; it just has no effect there.
+# `local_dynamic_tls`: the module is always loaded after startup (Python dlopens it), so its
+# thread-local storage must not use the initial-exec model. mimalloc's default build does, which
+# marks the module DF_STATIC_TLS: glibc must then place the module's whole thread-local block in
+# the small reserve it keeps for late loads, and a library loaded after it that needs the same
+# reserve (the OpenMP runtime of scikit-learn and torch) fails with "cannot allocate memory in
+# static TLS block". tests/test_extension_module.py checks the built module.
 [target.'cfg(not(all(target_os = "linux", target_arch = "aarch64")))'.dependencies]
-mimalloc = { version = "0.1", default-features = false, optional = true }
+mimalloc = { version = "0.1", default-features = false, optional = true, features = ["local_dynamic_tls"] }
 
 [features]
 default = []
-# LATER (NOT v1): precompile rules.json -> a Rust-native rkyv/mmap cache for ~instant load.
-# Ships behind a feature so v1 stays on the unchanged HF asset (single source of truth).
-fast-assets = []
 
 # Swap the global allocator to mimalloc. OFF by default for source builds; the WHEEL enables it
-# (pyproject [tool.maturin] features): measured 2026-08-31 on the v25 generation workload at
-# -8.6% per simplify call, and it changes no output, only the memory profile.
+# (pyproject [tool.maturin] features): measured on a generation workload at -8.6% per simplify
+# call, and it changes no output, only the memory profile.
 mimalloc-allocator = ["dep:mimalloc"]
-# (The `stats-counters`/`stats-timers`/`profiling` gates were removed in D3, 2026-08-05:
-# they gated the deleted binary kernel's hot-path counters, whose bump sites went with
-# the kernel -- every read was 0 under any build. See engine/stats.rs.)
+# Measurement counters (`rust/counters.rs`): what a simplify call spends in the search and
+# the certificates, read by `_core.search_counters()`. OFF in every default, test and wheel build;
+# without it every counting site expands to nothing.
+search-counters = []
+# The incremental sum rebuild's differential gate (`ac::search::rebuild`): every incremental
+# rebuild of a sum (`expr::BagSummary::replace`) is compared with the full constructor's, and the
+# values the search reads from a sum's summary with the candidate's own walk; a mismatch panics in
+# tests and is counted (`sum_rebuild_diff_mismatch`, `_core.search_counters()`) in measurement
+# runs. OFF in every default, test and wheel build.
+sum-rebuild-differential = ["search-counters"]
+# (There are no `stats-counters`, `stats-timers` or `profiling` features: they gated the
+# hot-path counters of a binary kernel the engine no longer has. See engine/stats.rs.)
 
 [profile.release]
 lto = "thin"
