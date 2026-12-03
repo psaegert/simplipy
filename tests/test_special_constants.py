@@ -3,7 +3,7 @@
 A special constant (``np.pi``, ``np.e``) denotes the SYMBOL -- pi itself, e itself --
 not its f64 image: one vocabulary token with zero degrees of freedom. Folding
 ``* 2 np.pi`` into ``6.283185307179586`` rounds an exact object into ~52 bits, which is
-LOSSY -- and simplify is lossless compression (design/UNIFIED_SIMPLICITY_MEASURE.md).
+LOSSY -- and simplify is lossless compression (docs/guides/description-length.md).
 Rounding belongs to the fitter and the planned post-fit quantization/rationalization
 stage, never to simplify.
 

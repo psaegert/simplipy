@@ -881,7 +881,7 @@ pub struct PassCtx<'a> {
 /// `translate` drops only rules whose canonical pattern sides climb in mu (gate G7,
 /// docs/formal.md).
 ///
-/// Stage 2 (design/UNIFIED_SIMPLICITY_MEASURE.md): the first component is the unified
+/// The order (docs/guides/description-length.md): the first component is the unified
 /// simplicity measure mu (`ac::expr::complexity`), whose literal component prices a literal
 /// as it is written, so the ordering needs no separate literal tier. The dense-literal chain
 /// (`Mul[3/2^k, x]`) ascends in k; it stays finite through the 1,100-bit cap (below).

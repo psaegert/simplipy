@@ -4,7 +4,7 @@
 use super::*;
 
 /// The COMPLEXITY functional IS the unified simplicity measure mu
-/// (design/UNIFIED_SIMPLICITY_MEASURE.md): description length under an exactness-respecting
+/// (docs/guides/description-length.md): description length under an exactness-respecting
 /// cost model, measured on the CANONICAL internal form and never on a serialization.
 /// "Simplify is lossless compression" -- pi is one symbol with zero degrees of freedom,
 /// `23.14069263277927` is a ~52-bit object, `<constant>` is a full real degree of freedom.
