@@ -1029,7 +1029,7 @@ symbol-vs-literal *ratio* — the sensitivity axis that matters — is independe
 laws a frequency count cannot see: a **named constant costs less than the cheapest
 expression denoting it** ($\mathrm{acos}(-1) = 11$ bits, $\exp(1) = 8$, so $4$ has
 room), and a **leaf must also name which variable it is** -- the class `Leaf` carries
-$1.66$ bits of the corpus census, a specific variable among seventeen carries $5.75$, and
+$1.66$ bits in the corpus's frequency count, a specific variable among seventeen carries $5.75$, and
 it is the second number the code has to charge for Kraft's inequality to hold and for
 collection ($x + x \to 2x$) to stay a descent. A numeric literal is priced **on its
 exact value**, spelling-free, by a

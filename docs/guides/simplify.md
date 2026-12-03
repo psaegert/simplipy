@@ -200,8 +200,8 @@ engine.complexity('x0*x1/(4*np.pi*x2*x3**2)')          # -> 47907
 
 On a canonical form written as its state is held — one run per bag, one divisor per reciprocal,
 each sign where the state holds it — the two prices agree, but that is measured, not promised:
-the canonical *serializations* write some states otherwise. Over the census's canonical answers
-from `acj-4-llm_0.15` (31,993 per mode: srbf's 6,531 ground truths and a tenth of flash-ansr's
+the canonical *serializations* write some states otherwise. Over the canonical answers of a
+measurement set from `acj-4-llm_0.15` (31,993 per mode: srbf's 6,531 ground truths and a tenth of flash-ansr's
 training inputs and of srbf's predictions), the written price of the answer equals `complexity`:
 
 | answer | `strict` | `permissive` |

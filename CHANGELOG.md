@@ -398,8 +398,10 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
   `x<k>`, renamed.
 - **`to_expression` and `to_skeleton` read the names first.** `v1` and `x1` are one variable,
   and `<c>` and `<constant>` one placeholder for a constant of its own, before any simplification:
-  `(v1 - x1)/(v1 - x1)` is NaN, as `(x1 - x1)/(x1 - x1)` is, and `x0*(<c> - <c>)` is
-  `<constant> * x0`, as `x0*(<constant> - <constant>)` is (`to_expression` gave `0`).
+  `(v1 - x1)/(v1 - x1)` is NaN, as `(x1 - x1)/(x1 - x1)` is, and `['*', 'x0', '-', '<c>', '<c>']`
+  is `['*', '<constant>', 'x0']` (`to_expression` gave `['0']`). The infix reader does not read
+  `<c>` yet (coming soon); in an infix string write `<constant>`: `x0*(<constant> - <constant>)`
+  is `<constant> * x0`.
 - **The search runs until a round finds nothing, within the call's allowance.**
   `simplipy.DEFAULT_EFFORT` is `None` (it was 4): a default call has a bounded amount of work, set
   by its input's size (the call's work, below), and searches until a round finds nothing or that
@@ -801,8 +803,9 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
   and one sign bit; `permissive` reads it as 0. A `strict` ground fold writes its float
   exactly, -0 included, and the floats of pi and e as `np.pi` and `np.e` (printed `pi` and `e`):
   `1/(-0.0)` is `-inf` (it was `inf`), `atan2(0, -0.0)` is `pi`, `x + -0.0` is `x`. A written
-  product or negation of numbers that is zero takes float64's sign: `-1*0`, `0*(-2)` and `-(0)`
-  are `-0.0` (they were `0`), `-1*-0.0` is `0`; a written difference subtracts by adding the
+  product or negation of numbers that is zero takes float64's sign: `-1*0`, `0*(-2)` and
+  `['neg', '0']` are `-0.0` (they were `0`), `-1*-0.0` is `0`; the infix reader still reads `-(0)`
+  and `-0` as the literal `0`, so they stay `0` (a fix is coming soon); a written difference subtracts by adding the
   negation, as float64 does, so `-0.0 - 0` and `0*(-2) - 0` are `-0.0` and `1/(0*(-2) - 0)` is
   `-inf` (it was `inf`), while `-0.0 + 0` is `0`. A written product of a zero with ground
   factors takes the sign of their float64 values (`0*sin(-1)` and `sinh(-0.0)*0` are `-0.0`,
@@ -811,8 +814,10 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
   expression the reciprocal of `-inf` is float64's -0 too: `1/float("-inf")`, `1/(-float("inf"))` and
   `(-inf)^-3` are `-0.0` (they were `0`), so `1/(1/float("-inf"))` is `-inf` (it was `inf`);
   `(-inf)^-2` is `0`. A zero beside a variable carries its sign too (above); as an answer it is
-  `0` (`x1*0` and `x1/float("-inf")` are `0`). A nonzero literal that underflows to -0 stays
-  the leaf it is written as.
+  `0` (`x1*0` and `x1/float("-inf")` are `0`). A nonzero literal that underflows to -0 is
+  answered as `-0.0`, its float64 value (`-1e-400` is `-0.0`; 0.14.7 kept the leaf), while one
+  that underflows to 0 stays the leaf it is written as (`1e-400`); keeping the negative leaf too
+  is coming soon.
 - **Known `strict` limit: a zero term at -0.** `x + 0` is `x`, and `x1 + sin(0)` is `x1`: at the
   single point `x = -0` the answer is -0 where float64's sum is +0 (`-0 + 0 = +0`). A point is
   a null set, whose zero sign `strict` does not keep. A term that is -0 on a whole region keeps the
@@ -3433,8 +3438,11 @@ written.
   - *The judge's constant witness.* The witness of a target `<constant>` is polished at the
     generic point the fit determined it at, and the measure and diagonal lanes re-round it at
     each rung as the battery lane does. `x + log(c) -> c_t + x`, a KILL in 0.14.7,
-    `max(x, acos(c)) -> max(c_t, x)`, `max(x, log(c)) -> max(c_t, x)` and
-    `atan2(x, acosh(c)) -> atan2(x, c_t)` are certified. The float64 fit keeps the witness it found: a snap to a round value (0, +-1, an
+    `max(x, acos(c)) -> max(c_t, x)`, `max(log(c), x) -> max(c_t, x)`,
+    `max(x, log(c)) -> max(x, c_t)` and `atan2(x, acosh(c)) -> atan2(x, c_t)` are certified.
+    `max(x, log(c)) -> max(c_t, x)` is still refused (no witness): the judge finds that constant
+    collapse only with the operands in the order they are written; matching it in either order
+    is coming soon. The float64 fit keeps the witness it found: a snap to a round value (0, +-1, an
     integer) is taken only where it reproduces the source at least as well, so
     `asinh(exp(c)) -> c_t` keeps 3.7e-44 at c = -100 and `erf(c) -> c_t` keeps
     0.9999999999984626 at c = 5, and both are realised (`core`; the first was `real` in 0.14.7).
