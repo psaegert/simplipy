@@ -4,7 +4,6 @@
 
 Only the latest released minor version receives security fixes.
 
-<!-- RELEASE: this table states the support after the 0.15.0 tag. -->
 | Version | Supported |
 |---|---|
 | 0.15.x (latest) | yes |

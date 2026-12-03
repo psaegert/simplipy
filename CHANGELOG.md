@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (0.15.0)
+## 0.15.0 (2026-12-03)
 
 0.15.0 changes what `simplify` returns and what `complexity` charges, in every mode, and a rule
 file is minimal and correctly ordered only under the canonical forms it was mined with, so the
