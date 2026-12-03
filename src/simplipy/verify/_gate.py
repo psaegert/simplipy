@@ -72,7 +72,8 @@ POISONS = [
 ]
 PHANTOMS = [
     ('neg inv neg !0'.split(), 'inv !0'.split(), 'CERTIFIED',
-     'both sides undefined at 0 (1/0, V4), equal elsewhere: must NOT be killed'),
+     'both sides undefined at 0 (1/0, whose two sides disagree), equal elsewhere: must NOT be '
+     'killed'),
     ('rootn exp ?0 (-1)'.split(), 'exp neg ?0'.split(), 'CERTIFIED',
      'sound rootn identity over data: must NOT be killed (a `_` slot is owed -inf, where '
      'the left side is 1/0)'),

@@ -163,7 +163,7 @@ what `strict` promises (float64's values agree wherever the left side has one), 
 `ceil(abs(cos(x0))) -> 1`,
 false at pi/2 in the reals and true at every double, hold in both modes; `ceil(x0) - floor(x0)
 -> 1` holds in neither. A verdict carries each mode's reading: `realised` for `strict` (from its two
-readings of float64, `realised_f6` and `realised_kinds`, and the reals' outcome) and `permissive`
+readings of float64, `realised_float64` and `realised_kinds`, and the reals' outcome) and `permissive`
 for `permissive`, which includes `strict`'s: `permissive_own` is its own criterion's reading alone
 (`ceil(abs(cos(x0))) -> 1` holds in `strict` and so in `permissive`, though its own criterion
 refuses it at pi/2; `2*tanh(x0)/(1 + tanh(x0)^2) -> 2/(tanh(x0) + 1/tanh(x0))` holds in `strict`,

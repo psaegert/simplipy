@@ -565,7 +565,7 @@ folder = os.path.dirname(sp.get_path('acj-4-llm_0.15'))
   `verify_artifact`'s `modes` are keyed `strict`, and the monitor and the licence read `strict`.
   The pre-0.15 names `'f64'` and `'default'`, passed as a mode or read as a key of those tables,
   select `strict` with a `DeprecationWarning` until 0.16. Names that describe float64's
-  arithmetic rather than the mode (`f64_bar`, `f64_measure`, `realised_f6`, the f64 lane) keep
+  arithmetic rather than the mode (`f64_bar`, `f64_measure`, `realised_float64`, the f64 lane) keep
   their names.
 - **A run of doubles around a zero of the reals is its point.** Where float64 rounds a part to an
   exact zero on consecutive doubles, the run counts as one point if the reals have an isolated
@@ -3058,7 +3058,7 @@ model predictions.
   against -1 on x0 > 0, where the reals give neither side a value), `pow(cos(C), inf) -> 0` (1
   against 0 at C = 0) and every rule false in the reals do not. The judge decides
   it in one place (`verify._contract.strict_reading`), which `verify_rule`, the mine's judge and
-  `verify-mine` read, and a verdict reports float64's two readings (`realised_f6`,
+  `verify-mine` read, and a verdict reports float64's two readings (`realised_float64`,
   `realised_kinds`). The strict mine reads its rows by one agreement at every row it reads, the
   rows where an operation overflowed aside: strict's, where a value is off by where it came
   from -- an evaluated side by rounding, within the mine's tolerances (`rtol`, `atol`), a fitted

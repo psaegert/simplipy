@@ -168,7 +168,7 @@ _REALS_UNDECIDED = ('NO-WITNESS', 'UNRESOLVED-COVERAGE', 'UNSUPPORTED-SHAPE', 'J
 #: reads; a zero's sign on a region under an operation that reads it is read apart
 #: (`_contract.answer_zero_sign`): `atan2(0*x0, -1) -> pi` stays refused. Not an infinity gained or
 #: lost elsewhere.
-_F8_KINDS = frozenset({'ROUNDING', 'SIGN', 'EXT', 'POLE-SIGN', 'ZERO-SIGN', 'LIMIT'})
+_ROUNDING_KINDS = frozenset({'ROUNDING', 'SIGN', 'EXT', 'POLE-SIGN', 'ZERO-SIGN', 'LIMIT'})
 
 
 def _trace(inp, mode, engine):
@@ -960,7 +960,7 @@ def _held(detail, name, engine, exact_steps, part=False, reals=None):
         # a fully numeric rewrite holds where the mode's own reading of its value holds
         return 'OK', f'{verdict} ({tier})', None
     if name == 'strict' and part and detail.get('zero_sign_refused'):
-        return 'VIOLATION', (f'F8: {verdict} ({tier}), a zero\'s sign on a region, which the '
+        return 'VIOLATION', (f'whole answer: {verdict} ({tier}), a zero\'s sign on a region, which the '
                              f'context may read: {str(detail.get("zero_sign"))[:160]}'), None
     if name == 'strict' and not part and not detail.get('ground') \
             and _contract.strict_at_the_root(detail) is True:
@@ -976,7 +976,7 @@ def _held(detail, name, engine, exact_steps, part=False, reals=None):
         if read_tier in MODE_TIERS[name] or _reading(reals, name) is True:
             return 'OK', f'{reals.get("verdict")} ({read_tier})', None
         if name == 'strict' and part and reals.get('zero_sign_refused'):
-            return 'VIOLATION', (f'F8: {reals.get("verdict")} ({read_tier}), a zero\'s sign on a '
+            return 'VIOLATION', (f'whole answer: {reals.get("verdict")} ({read_tier}), a zero\'s sign on a '
                                  f'region, which the context may read: '
                                  f'{str(reals.get("zero_sign"))[:160]}'), None
         if name == 'strict' and not part and not reals.get('ground') \
@@ -990,20 +990,20 @@ def _held(detail, name, engine, exact_steps, part=False, reals=None):
     if engine is not None and name == 'strict' and verdict in _REALS_UNDECIDED:
         # a whole answer may keep float64's rounding where the engine's algebra is exact in the
         # reals, and the reals reach no answer on it
-        return 'UNSCORED', (f'F8: the reals reach no answer ({verdict}): {str(said)[:200]}'), None
+        return 'UNSCORED', (f'whole answer: the reals reach no answer ({verdict}): {str(said)[:200]}'), None
     if engine is not None and verdict in _contract.HOLDS_IN_THE_REALS:
         # the rewrite holds in the reals; float64's own events must be kept
         kinds = set(detail.get('f64_kinds') or ())
-        if detail.get('realised' if reals is None else 'realised_f6') is None:
-            return 'UNSCORED', f'F8: {verdict} ({tier}), float64 read at no point', None
-        if reals is not None and not kinds <= _F8_KINDS:
+        if detail.get('realised' if reals is None else 'realised_float64') is None:
+            return 'UNSCORED', f'whole answer: {verdict} ({tier}), float64 read at no point', None
+        if reals is not None and not kinds <= _ROUNDING_KINDS:
             # float64's events are the answer's own; one the rewrite so read does not share is no
             # refusal: there the reals agree and the answer gives the true value at an input's
             # range event (whose excuse an input's range event keeps, which the judge reads beside
             # the reals' agreement at the point), or the last bits of a number a fold wrote alone
             # place it (the reading's double of the exact value misses it), the fold's rounding
             # magnified around it (strict's guarantee is per step)
-            kinds = (kinds & _F8_KINDS) | (kinds & set(reals.get('f64_kinds') or ())) \
+            kinds = (kinds & _ROUNDING_KINDS) | (kinds & set(reals.get('f64_kinds') or ())) \
                 or {'ROUNDING'}
         if not kinds:
             # float64 refused the answer with no event of its own to name: as it stands (fail
@@ -1014,21 +1014,21 @@ def _held(detail, name, engine, exact_steps, part=False, reals=None):
                       'no event named')
             if detail.get('f64_measure') is None:
                 reason += ", the measure of float64's extension undecided (fail closed)"
-            return 'VIOLATION', f'F8: {verdict} ({tier}), float64 {reason}', None
-        if not kinds <= _F8_KINDS:
+            return 'VIOLATION', f'whole answer: {verdict} ({tier}), float64 {reason}', None
+        if not kinds <= _ROUNDING_KINDS:
             alone = detail.get('f64_measure') is not None
-            return 'VIOLATION', (f'F8: {verdict} ({tier}), float64 {sorted(kinds - _F8_KINDS)}: '
+            return 'VIOLATION', (f'whole answer: {verdict} ({tier}), float64 {sorted(kinds - _ROUNDING_KINDS)}: '
                                  f'{str(detail.get("unrealised"))[:160]}'), \
                 sorted(kinds) if alone else None
         if name == 'strict' and _contract.answer_zero_sign(detail) is False:
             # rounding alone apart, but a value that turns on a zero's sign on a region:
             # `atan2(0*x0, -1) -> pi` is -pi against pi for x0 < 0
-            return 'VIOLATION', (f'F8: {verdict} ({tier}), a value that turns on a zero\'s sign: '
+            return 'VIOLATION', (f'whole answer: {verdict} ({tier}), a value that turns on a zero\'s sign: '
                                  f'{str(detail.get("zero_sign_answer") or detail.get("zero_sign"))[:160]}'), \
                 None
         if exact_steps:
-            return 'OK', f'F8: {verdict} ({tier}), float64 rounding alone', None
-        return 'UNSCORED', f'F8: {verdict} ({tier}) through a step that holds in {name} alone', None
+            return 'OK', f'whole answer: {verdict} ({tier}), float64 rounding alone', None
+        return 'UNSCORED', f'whole answer: {verdict} ({tier}) through a step that holds in {name} alone', None
     return 'VIOLATION', f'{verdict} ({tier}): {str(said)[:200]}', None
 
 
@@ -1077,10 +1077,10 @@ def judge_pair(inp, out, rng=None, *, mode='strict', engine=None):
                 if ruled is not None:
                     step = ruled
                 elif _reading(step, name) is None:
-                    return 'UNSCORED', f'F8: the step {said}: {name} reaches no answer ' \
+                    return 'UNSCORED', f'whole answer: the step {said}: {name} reaches no answer ' \
                                        f'({step.get("verdict")})'
                 else:
-                    return 'VIOLATION', f'F8: the step {said} is {step_tier}, not {name}\'s'
+                    return 'VIOLATION', f'whole answer: the step {said} is {step_tier}, not {name}\'s'
             exact_steps = exact_steps and step.get('verdict') in _contract.HOLDS_IN_THE_REALS
     verdict, why = _whole_answer(lhs, rhs, detail, name, engine, exact_steps)
     if verdict == 'OK' or name != 'strict' or not folds:
@@ -1204,11 +1204,11 @@ def _read_answer(read, lhs, rhs, detail, folds, name, engine, exact_steps, verdi
     read_verdict, read_why = _whole_answer(read.lhs, read.rhs, detail, name, engine, exact_steps,
                                            reals=reals, read=read)
     if read_verdict == 'OK':
-        return 'OK', f'F8: {len(used)} folds read as steps, each {name}' + "'s" + f'; so read, {read_why}'
+        return 'OK', f'whole answer: {len(used)} folds read as steps, each {name}' + "'s" + f'; so read, {read_why}'
     if read_verdict == 'UNSCORED':
         # the answer as written is refused by its folds' rounding alone, and so read it reaches no
         # answer
-        return 'UNSCORED', f'F8: {len(used)} folds read as steps, each {name}' + "'s" + \
+        return 'UNSCORED', f'whole answer: {len(used)} folds read as steps, each {name}' + "'s" + \
             f'; so read, {read_why[:200]}'
     return verdict, f'{why}; with its folds read as steps: {read_verdict}: {read_why[:200]}'
 
@@ -1285,15 +1285,15 @@ def _whole_answer(lhs, rhs, detail, name, engine, exact_steps, depth=0, part=Fal
         else:
             return verdict, first_why or why
     if name == 'strict' and _contract.answer_zero_sign(detail) is False:
-        return 'VIOLATION', (f'F8: a zero\'s sign under an operation that reads it, around '
+        return 'VIOLATION', (f'whole answer: a zero\'s sign under an operation that reads it, around '
                              f'{said}: '
                              f'{str(detail.get("zero_sign_answer") or detail.get("zero_sign"))[:160]}')
     if name == 'strict' and _contract.answer_keeps_poles(detail) is False:
         # around a held step a change of kind is float64's rounding of its input, but where the
         # left side has an infinity at a pole of the reals the answer keeps it
-        return 'VIOLATION', (f'F8: an infinity the left side has at a pole of the reals, lost '
+        return 'VIOLATION', (f'whole answer: an infinity the left side has at a pole of the reals, lost '
                              f'around {said}: {str(detail.get("pole_lost"))[:160]}')
-    return 'OK', f'F8: {said} holds ({part_why}); around it float64 {kinds} from rounding'
+    return 'OK', f'whole answer: {said} holds ({part_why}); around it float64 {kinds} from rounding'
 
 
 # ---------------------------------------------------------------------------------------

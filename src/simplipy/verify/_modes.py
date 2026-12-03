@@ -4,8 +4,8 @@ before 0.15, and the tables keyed by mode.
 The mode that preserves what the deployed float64 evaluator computes is ``strict``; it was named
 ``f64`` before 0.15, and its rule-file entries (``rule_mode=``) used ``'default'``. Both old names
 select it with a ``DeprecationWarning`` until 0.16, as the engine's ``Mode`` does. Names that
-describe float64's arithmetic rather than the mode (``f64_bar``, ``f64_measure``, ``realised_f6``,
-the f64 lane) keep their names."""
+describe float64's arithmetic rather than the mode (``f64_bar``, ``f64_measure``,
+``realised_float64``, the f64 lane) keep their names."""
 import warnings
 from typing import Any
 
