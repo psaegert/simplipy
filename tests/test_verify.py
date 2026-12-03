@@ -322,7 +322,7 @@ class TestShippingArtifact:
             assert r['verdict'] != 'KILL' or r['tier'] in v.MODE_TIERS['strict'], (lhs, rhs, r)
             census[r['verdict']] += 1
         # measured census of the shipped artifact. An artifact
-        # refresh re-pins this alongside the gate_acj REFS, with evidence. The 4330 ->
+        # refresh re-pins this, with evidence. The 4330 ->
         # 4325 step: `certainly_nonneg` gained its `rootn` arm, so the five
         # `abs rootn _0 {2,4,6,8,10}` rules moved into the constructors and the re-mine
         # no longer mints them. (A sixth rule dropped, `sin acos tanh _0`, carries
@@ -498,7 +498,7 @@ class TestRuleFilesAreDataNotCode:
             literal_value(token)
 
 
-class TestD15DiagonalBinding:
+class TestDiagonalBinding:
     """The opposite-polarity hole: `judge_rule` sampled wildcard slots
     INDEPENDENTLY, so the diagonal binding {_0 = _1} was a null event to it -- yet
     for a rewrite rule the diagonal is a real, engine-reachable instance family:
@@ -655,9 +655,9 @@ class TestTheRealisationBound:
         its two sides finite at every point, it holds in strict by the second reading."""
         from simplipy.verify._contract import judge_rule
         rounding = judge_rule(['/', '1', 'exp', '?0'], ['exp', 'neg', '?0'])
-        assert rounding['realised_f6'] is True and rounding['tier'] == 'core'
+        assert rounding['realised_float64'] is True and rounding['tier'] == 'core'
         divergent = judge_rule(['acos', 'cos', 'cos', '_0'], ['abs', 'cos', '_0'])
-        assert divergent['realised_f6'] is False and divergent['realised_kinds'] is True
+        assert divergent['realised_float64'] is False and divergent['realised_kinds'] is True
         assert divergent['realised'] is True and divergent['tier'] == 'core'
 
     def test_the_bound_is_the_tables_and_sits_in_an_empty_region(self) -> None:
@@ -689,7 +689,7 @@ class TestTheRealisationBound:
                   (['abs', 'sin', 'acos', '_0'], ['cos', 'asin', '_0'], False, 'core'),
                   (['pow', 'np.e', 'sinh', '(-5)'], ['0'], False, 'reject')]             # gross
         got = [C.judge_rule(a, b) for a, b, _, _ in probes]
-        assert [(d['realised_f6'], d['tier']) for d in got] == [(f, t) for _, _, f, t in probes]
+        assert [(d['realised_float64'], d['tier']) for d in got] == [(f, t) for _, _, f, t in probes]
 
 
 class TestTheF64MagnitudeLadder:
@@ -703,13 +703,13 @@ class TestTheF64MagnitudeLadder:
         # against +inf, a value read)
         ('tan atan asinh ?0', 'asinh ?0'),
     ])
-    def test_a_rounding_at_a_large_magnitude_is_past_f6_and_of_one_kind(self, lhs, rhs) -> None:
+    def test_a_rounding_at_a_large_magnitude_is_past_8_units_and_of_one_kind(self, lhs, rhs) -> None:
         """The bound of 8 units in the last place refuses the rounding the ladder finds; the two
         sides stay finite, so strict holds the rule by its second reading."""
         from simplipy.verify._contract import judge_rule
         got = judge_rule(lhs.split(), rhs.split())
         assert got['verdict'] in ('CERTIFIED', 'ENGINE-MISALIGN') and \
-            got['realised_f6'] is False and got['tier'] == 'core', got
+            got['realised_float64'] is False and got['tier'] == 'core', got
 
     def test_a_range_event_at_a_large_magnitude_takes_the_true_value(self) -> None:
         """`asinh(sinh(x)) -> x`: sinh overflows past 710.48, where the true value stands."""
@@ -789,7 +789,7 @@ class TestTheF64RangeStandard:
         from simplipy.verify import _contract as C
         got = judge_rule(['log', 'exp', '?0'], ['?0'])
         assert got['out_of_range'] > 0
-        assert (got['verdict'], got['realised_f6'], got['realised_kinds'], got['tier']) == \
+        assert (got['verdict'], got['realised_float64'], got['realised_kinds'], got['tier']) == \
             ('CERTIFIED', False, True, 'core')
         x = C.F(0.0137421)
         in_range = [True]
@@ -1459,7 +1459,7 @@ class TestABoundedFunctionNeverAttainsItsLimit:
         # standard): strict holds `log(exp(x) * exp(-x)) -> 0` by its second reading
         got = judge_rule(['log', '*', 'exp', '?0', 'exp', 'neg', '?0'], ['0'])
         assert got.get('verdict') != 'KILL', got
-        assert got.get('tier') == 'core' and got['realised_f6'] is False, got
+        assert got.get('tier') == 'core' and got['realised_float64'] is False, got
         # `cos(asin(tanh(x))) -> 1/cosh(x)` is true in the reals too, but from |x| = 710.5 cosh
         # overflows and float64 gives 6.1e-17 (cos of the double nearest pi/2) against 0. Where
         # no rung reads the true values (about 2e-4343 at 1e4: tanh's distance to 1 asks for
@@ -1473,7 +1473,7 @@ class TestABoundedFunctionNeverAttainsItsLimit:
         # 711). The rule keeps permissive's tier by permissive's own criterion
         got = judge_rule(['cos', 'asin', 'tanh', '_0'], ['inv', 'cosh', '_0'])
         assert got.get('verdict') != 'KILL' and got['reals_valued_holds'] is True, got
-        assert (got['realised_f6'], got['realised_one_zero'], got['realised'],
+        assert (got['realised_float64'], got['realised_one_zero'], got['realised'],
                 got['permissive_own'], got['tier']) == (False, None, False, True, 'permissive'), got
         assert got['answer_range_refused'] is True, got
 
@@ -2154,13 +2154,13 @@ def test_the_monitor_reads_a_number_written_again_with_what_was_added() -> None:
     assert judge_rule(lhs, first.spelled(first.rhs, 'reals'))['verdict'] == 'KILL'
 
 
-def test_the_monitor_reads_pred_20240s_addend(census_engine) -> None:
+def test_the_monitor_reads_a_folds_addend(legacy_engine) -> None:
     # The whole input that shape comes from: the legacy engine's log holds the sum that writes
     # 11615104667943704 again, and the answer, read with its addend, is no longer refuted in the
     # reals (they reach no answer on its measure)
     from simplipy.verify import _monitor
-    x, answer = _census_answer(
-        census_engine,
+    x, answer = _legacy_answer(
+        legacy_engine,
         '* + -23.59052996893887 / 0.7078580680102569 * - * 157775831.32180669 x_2 409936488.2187906 - + * '
         '969453.0204945107 x_1 * 8.428110441868457 cos + + * -14869558.39178192 x_1 * - 5.941247165238648 * '
         '3.0034560630147387 sin - * 0.8302389185495049 pow + 8.048788058299573 / 9.267940344982788 - * '
@@ -2176,40 +2176,40 @@ def test_the_monitor_reads_pred_20240s_addend(census_engine) -> None:
         '8.048788058299573 2 5.941247165238648 116346738.26040744 * 14869558.39178192 x_1 7585477.43010268 '
         '23.59052996893887 + / 1.33836399782927 - * 5.438572144480956 cos + / 0.04141254787254836 - '
         '320.3860580776841 * 71.05792233817903 x_0 1.3479698627325907 2.519358885276882 1.0639096547216733')
-    _, folds = _monitor._trace(x, 'strict', census_engine)
+    _, folds = _monitor._trace(x, 'strict', legacy_engine)
     assert ('+', (('-11615104667943704',), ('0.5229420101197773',)), ('-11615104667943704',)) in \
         [(op, tuple(map(tuple, ops)), tuple(w)) for op, ops, w in folds], folds
-    verdict, detail = judge_pair(x, answer, mode='strict', engine=census_engine)
+    verdict, detail = judge_pair(x, answer, mode='strict', engine=legacy_engine)
     assert verdict == 'UNSCORED' and 'KILL' not in detail, detail
 
 
 @pytest.fixture(scope='module')
-def census_engine():
+def legacy_engine():
     """The legacy engine (acj-5-4-llm), whose strict answers the tests below read."""
     from simplipy.asset_manager import get_path
     return legacy_from_config(get_path('acj-5-4-llm', install=True))
 
 
-def _census_answer(engine, x, expected):
+def _legacy_answer(engine, x, expected):
     x = x.split()
     answer = engine.simplify(list(x), mode='strict')
     assert answer == expected.split(), answer
     return x, answer
 
 
-def test_the_monitor_reads_a_number_an_input_literal_and_a_fold_both_wrote(census_engine) -> None:
+def test_the_monitor_reads_a_number_an_input_literal_and_a_fold_both_wrote(legacy_engine) -> None:
     # The fold 0.555392023459759*3.2419082809 writes 1.80053, which is also the input's literal. The
     # answer's inner 1.80053 is the fold's and its outer one the input's; each occurrence is read
     # either way, and the answer holds where one reading does. Read as the input's alone, the reals
     # refute it (its inner number is no input literal there).
-    x, answer = _census_answer(
-        census_engine,
+    x, answer = _legacy_answer(
+        legacy_engine,
         '/ + + / * 0.555392023459759 + * 1.80053 x1 3.2419082809 log x1 * 1.0 sin x1 1.80053 x1',
         '/ + sin x1 + / + * 0.9999999999999999 x1 1.80053 log x1 1.80053 x1')
-    assert judge_pair(x, answer, mode='strict', engine=census_engine)[0] == 'OK'
+    assert judge_pair(x, answer, mode='strict', engine=legacy_engine)[0] == 'OK'
 
 
-def test_the_monitor_reads_a_fraction_with_the_divisor_the_answer_merged(census_engine) -> None:
+def test_the_monitor_reads_a_fraction_with_the_divisor_the_answer_merged(legacy_engine) -> None:
     # The fold `pow 8.130606883358005e-16 -1` writes the fraction 2459840979513677/2, and the answer
     # merges its divisor 2 into a quotient around the product its numerator multiplies. The
     # numerator is read with that divisor, the exact reciprocal times 2: so read, the reals no
@@ -2218,55 +2218,55 @@ def test_the_monitor_reads_a_fraction_with_the_divisor_the_answer_merged(census_
     from fractions import Fraction
 
     from simplipy.verify import _contract, _monitor
-    x, answer = _census_answer(
-        census_engine,
+    x, answer = _legacy_answer(
+        legacy_engine,
         '* * 0.6461797148963758 neg rootn v2 4 pow log / / + v1 v2 pow * 9.333423834874512e-06 * v2 - v2 '
         '-267.08498843343745 3 / pow * v1 pow * atan v1 pow atan v2 2 2 3 + -0.17488667330247237 v2 4',
         '* -0.6461797148963758 * pow log / * 2459840979513677 * + v1 v2 * - v2 0.17488667330247237 * inv '
         'pow v1 3 * inv pow v2 3 * inv pow atan v1 6 * inv pow atan v2 12 inv pow + v2 267.08498843343745 3 '
         '2 4 rootn v2 4')
-    lhs, rhs = _monitor._as_rule(x, answer, census_engine)
-    _, folds = _monitor._trace(x, 'strict', census_engine)
+    lhs, rhs = _monitor._as_rule(x, answer, legacy_engine)
+    _, folds = _monitor._trace(x, 'strict', legacy_engine)
     [read] = _monitor._unfolded(lhs, rhs, folds)
     reciprocal = 1 / Fraction('9.333423834874512e-6') ** 3
     numerator = reciprocal * 2
     assert f'{numerator.numerator}/{numerator.denominator}' in read.spelled(read.rhs, 'reals')
     with _contract.limits_off():
         assert judge_rule(read.spelled(read.lhs, 'reals'), read.spelled(read.rhs, 'reals'))['verdict'] != 'KILL'
-    assert judge_pair(x, answer, mode='strict', engine=census_engine)[0] == 'UNSCORED'
+    assert judge_pair(x, answer, mode='strict', engine=legacy_engine)[0] == 'UNSCORED'
 
 
-def test_the_monitor_finds_an_answers_parts_whatever_its_folds_spell(census_engine) -> None:
+def test_the_monitor_finds_an_answers_parts_whatever_its_folds_spell(legacy_engine) -> None:
     # The coefficient 0.03040136944083501, logged by one engine as one long literal and by another
     # as the fold of two literals, is one number either way, so the changed part that holds as a
     # step is found alike: the answer is OK
-    x, answer = _census_answer(
-        census_engine,
+    x, answer = _legacy_answer(
+        legacy_engine,
         '- + * -1.1392491720785511 x_1 / * 0.00536693177087456 - * 15.314313688945921 x_0 5.6645716283963499 '
         '* - * 0.10863073424275958 x_1 3.355760915186863e-5 + + * -0.82403611173488419 x_1 * 0.8109348752801244 '
         'x_2 0.005141612049957872 0.56197287571477456',
         '- - * - 0.03040136944083501 * 0.08219087668634305 x_0 * inv - + * 0.8109348752801244 x_2 '
         '0.005141612049957872 * 0.8240361117348842 x_1 inv - 3.355760915186863e-5 * 0.10863073424275958 x_1 '
         '* 1.1392491720785511 x_1 0.5619728757147746')
-    verdict, detail = judge_pair(x, answer, mode='strict', engine=census_engine)
+    verdict, detail = judge_pair(x, answer, mode='strict', engine=legacy_engine)
     assert verdict == 'OK' and 'the changed part' in detail, detail
 
 
-def test_the_monitor_holds_a_steps_rule_where_its_instance_is_undecided(census_engine) -> None:
+def test_the_monitor_holds_a_steps_rule_where_its_instance_is_undecided(legacy_engine) -> None:
     # The step `inv exp A -> exp neg A` is refused as an instance (an undecided measure of float64's
     # extension inside A) and holds as `inv exp _0 -> exp neg _0`, so the answer is no longer
     # refused at the step: so read, the reals reach no answer on its measure
-    x, answer = _census_answer(
-        census_engine,
+    x, answer = _legacy_answer(
+        legacy_engine,
         '/ * 0.002232634402094967 * * 0.04396188036343081 v1 * neg v1 pow v2 2 - / v2 exp neg * '
         '-2.039584698817369 abs / + v1 / v2 pow * -4822.320738494476 pow v1 2 5 v2 v1',
         '/ * -9.815080648017881e-5 * pow v1 2 pow v2 2 - * v2 exp * -2.039584698817369 abs - / inv pow v1 '
         '10 2607837117150583000 / v1 v2 v1')
-    verdict, detail = judge_pair(x, answer, mode='strict', engine=census_engine)
+    verdict, detail = judge_pair(x, answer, mode='strict', engine=legacy_engine)
     assert verdict == 'UNSCORED' and 'the step' not in detail, detail
 
 
-def test_the_monitor_holds_pred_107910_under_ruling_24(census_engine) -> None:
+def test_the_monitor_holds_an_answer_by_the_per_step_guarantee(legacy_engine) -> None:
     # Held under strict's per-step guarantee. Where the input's float64 divisor is exactly 0, on the
     # run v1 = -8.564643120481014 ... -8.564643120481010, the input is +inf and the answer -inf:
     # strict does not promise an infinity's sign at an isolated pole. At the neighbouring double
@@ -2274,16 +2274,16 @@ def test_the_monitor_holds_pred_107910_under_ruling_24(census_engine) -> None:
     # 2.045988038522488 (1 + 1/0.956033877225357) moves the answer's pole by a double, a held step's
     # rounding that the operation around the changed part turns into a change of kind. That is the
     # answer's context, not a step's own points, so the changed part that holds as a step decides: OK
-    x, answer = _census_answer(
-        census_engine,
+    x, answer = _legacy_answer(
+        legacy_engine,
         '/ + v1 / sin pow v1 2 / - rootn rootn pow v1 2 3 2 / + v1 / v1 0.956033877225357 v1 * '
         '-0.013871801022398812 v1 v1',
         '+ / * sin pow v1 2 inv - 2.045988038522488 abs rootn v1 3 72.08869262075623 1')
-    verdict, detail = judge_pair(x, answer, mode='strict', engine=census_engine)
+    verdict, detail = judge_pair(x, answer, mode='strict', engine=legacy_engine)
     assert verdict == 'OK' and 'the changed part' in detail, detail
 
 
-def test_the_monitor_gives_pred_79450_one_verdict_whatever_the_log_spells(census_engine) -> None:
+def test_the_monitor_gives_one_verdict_whatever_the_log_spells(legacy_engine) -> None:
     # An engine that rounds the exact value once writes 0.8522999005978709^3 as its nearest double,
     # 0.619123535045346 (a `literal` fold of the 48-digit value), one that writes numpy's double as
     # float64's pow, 0.6191235350453459 (a `ground` fold). One double next to the answer's pole, v1
@@ -2296,29 +2296,29 @@ def test_the_monitor_gives_pred_79450_one_verdict_whatever_the_log_spells(census
          'pow * -0.8522999005978709 v1 3 v1 cos * 77.48648765872737 * 181.84933613736328 v1')
     shared = ('- * exp v1 + * 0.040201035658414604 * rootn * v1 + inv + v1 atan v1 1 4 * inv pow v1 2 inv - * '
               '{} pow v1 2 1 0.9999993313283403 cos * 14090.866340355566 v1')
-    x, tip = _census_answer(census_engine, x, shared.format('0.6191235350453459'))
-    assert judge_pair(x, tip, mode='strict', engine=census_engine)[0] == 'OK'
+    x, tip = _legacy_answer(legacy_engine, x, shared.format('0.6191235350453459'))
+    assert judge_pair(x, tip, mode='strict', engine=legacy_engine)[0] == 'OK'
     base = shared.format('0.619123535045346').split()
     product = ('*', [['77.48648765872737'], ['181.84933613736328']], ['14090.866340355566'])
     coefficient = ('*', [['0.040201062539725815'], ['0.9999993313283403']], ['0.040201035658414604'])
     base_folds = [('literal', [['-0.619123535045345953791942902756351290825905454829']], ['-0.619123535045346']),
                   product, coefficient,
                   ('literal', [['0.0402010356584146048580421010148445']], ['0.040201035658414604'])]
-    _, tip_folds = _monitor._trace(x, 'strict', census_engine)
+    _, tip_folds = _monitor._trace(x, 'strict', legacy_engine)
     assert ('ground', (('pow', '0.8522999005978709', '3'),), ('0.6191235350453459',)) in \
         [(op, tuple(map(tuple, ops)), tuple(w)) for op, ops, w in tip_folds], tip_folds
-    lhs, rhs_tip = _monitor._as_rule(x, tip, census_engine)
-    _, rhs_base = _monitor._as_rule(x, base, census_engine)
+    lhs, rhs_tip = _monitor._as_rule(x, tip, legacy_engine)
+    _, rhs_base = _monitor._as_rule(x, base, legacy_engine)
     [read_tip] = _monitor._unfolded(lhs, rhs_tip, tip_folds)
     [read_base] = _monitor._unfolded(lhs, rhs_base, base_folds)
     assert read_tip.spelled(read_tip.rhs, 'reals') == read_base.spelled(read_base.rhs, 'reals')
     with _contract.limits_off():
         written = _contract.judge_rule(lhs, rhs_base)
-    assert _monitor._with_folds(lhs, rhs_base, written, base_folds, 'strict', census_engine, True,
+    assert _monitor._with_folds(lhs, rhs_base, written, base_folds, 'strict', legacy_engine, True,
                                 'VIOLATION', '')[0] == 'OK'
 
 
-def test_the_monitor_refuses_a_rule_step_ruling_44_binds() -> None:
+def test_the_monitor_refuses_a_rule_step_whose_answer_alone_leaves_the_range() -> None:
     # The monitor can still fail: a step that is not arithmetic (not a rearrangement by the laws of
     # arithmetic and of exponents) and whose answer alone leaves float64's range is refused, since
     # an answer's own range event excuses nothing in strict. The poisoned rule `exp(-0.1*x0) ->
@@ -2344,7 +2344,7 @@ def test_the_monitor_refuses_a_rule_step_ruling_44_binds() -> None:
     assert verdict == 'VIOLATION' and 'the step' in detail, detail
 
 
-def test_the_monitor_refuses_a_pole_moved_across_a_domain_edge(census_engine) -> None:
+def test_the_monitor_refuses_a_pole_moved_across_a_domain_edge(legacy_engine) -> None:
     # A pole moved across a domain edge by the engine's algebra, refused by the input's limit. The
     # input divides by `rootn(D, 2)`; at v1 = 5.40471312213105 the reals give D = -2.3e-16, so the
     # divisor has no real value, float64 rounds D to 0 and the input is -inf. The answer expands D,
@@ -2352,34 +2352,34 @@ def test_the_monitor_refuses_a_pole_moved_across_a_domain_edge(census_engine) ->
     # arithmetic step (a divisor float64 rounds to 0 where the reals give it a nonzero value), and
     # where the reals give the input no value its real limit decides: the input's limit is -inf,
     # one-signed, and the answer loses it. Both readings of the answer lose it
-    x, answer = _census_answer(
-        census_engine,
+    x, answer = _legacy_answer(
+        legacy_engine,
         '/ -0.2170766603098499 rootn - * -1.744205141580129 v1 * 1.6190714543502345 + 4.2023486319922805 * '
         '-1.105191636082968 + v1 pow atan + v1 pow v1 2 3 2',
         '/ -0.2170766603098499 pow - + * 0.0451790879884372 v1 * 1.7893842295685662 pow atan + v1 pow v1 2 3 '
         '6.80390271128646 / 1 2')
-    verdict, detail = judge_pair(x, answer, mode='strict', engine=census_engine)
+    verdict, detail = judge_pair(x, answer, mode='strict', engine=legacy_engine)
     assert verdict == 'VIOLATION' and 'an infinity the left side has at a pole of the reals' in detail, detail
 
 
 @pytest.mark.xfail(strict=True, reason="an arithmetic step's range point, where strict promises nothing; "
                                        "the monitor reads it in 0.15.1")
-def test_the_monitor_admits_an_arithmetic_steps_range_point(census_engine) -> None:
+def test_the_monitor_admits_an_arithmetic_steps_range_point(legacy_engine) -> None:
     # An arithmetic step may move where float64 leaves its range: this answer distributes
     # (1.997942621985803e-05*(x3 + 1325.97...))^4 to 1.593426542119883e-19*(x3 + 1325.97...)^4,
     # which leaves float64's range past |x3| ~ 1.3e77 where the input stays finite to ~6.5e81: a
     # range point of an arithmetic step, where strict promises nothing of float64's value. The 0.15
     # monitor does not tell an arithmetic step apart and refuses it (stricter than the semantics);
     # this flips when the judge reads the arithmetic step (coming soon)
-    x, answer = _census_answer(
-        census_engine,
+    x, answer = _legacy_answer(
+        legacy_engine,
         '* pow * 1.997942621985803e-05 - v3 -1325.9736634037247 4 * + -124.60935842111694 abs + '
         '124.8139876254717 * -0.07875218061002014 - * -0.8202373048044367 v1 cos v1 - * v2 * v3 - - v1 '
         '-6015.702601322397 v2 + 24514626310.076347 v3',
         '* 1.593426542119883e-19 * pow + v3 1325.9736634037247 4 * - 124.60935842111694 abs + * '
         '0.06459547637103513 v1 + * 0.07875218061002014 cos v1 124.8139876254717 + * v3 - + pow v2 2 1 * '
         'v2 + v1 6015.702601322397 24514626310.076347')
-    assert judge_pair(x, answer, mode='strict', engine=census_engine)[0] == 'OK'
+    assert judge_pair(x, answer, mode='strict', engine=legacy_engine)[0] == 'OK'
 
 
 def test_a_step_is_held_as_the_rule_it_instantiates() -> None:

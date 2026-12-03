@@ -172,7 +172,7 @@ def judge(pairs) -> dict:
             parts = pool.map(_watched_judgments, tasks, chunksize=1)
         for pair, d in zip(todo, [d for part in parts for d in part]):
             _JUDGED[pair] = {'verdict': d.get('verdict'), 'tier': effective_tier(d),
-                             'basis': d.get('basis') or {}, 'f6': d.get('realised_f6'),
+                             'basis': d.get('basis') or {}, 'realised_float64': d.get('realised_float64'),
                              'kinds': d.get('realised_kinds')}
     return {p: _JUDGED[p] for p in pairs}
 
@@ -289,7 +289,7 @@ PREFILTER_GAPS = {
 
 
 def _by_tolerance(v: str, record: dict, mode: str) -> bool:
-    return mode == 'strict' and v.split(' (')[0] in TOLERANCES and record['f6'] is not True \
+    return mode == 'strict' and v.split(' (')[0] in TOLERANCES and record['realised_float64'] is not True \
         and record['kinds'] is True
 
 
@@ -642,22 +642,22 @@ def probe_table() -> tuple:
 #: show it (`_defect_of`). A test of an open one (`OPEN`) is marked and fails today; the fix
 #: removes it from `OPEN`, and the test keeps the defect from coming back.
 DEFECTS = {
-    'D1': "the engine's f64 fold of a numeric expression is not float64's value in written order: "
-          "`0.1 + 0.2` folds to 0.3, `0 * (-1)` to +0, `0.5/1.8e308` to 0, "
-          "`besselj(inf, 3)` to 0",
-    'I1': "the interval layer's f64 reading of a point zero's reciprocal must take the zero's "
-          "sign: `1/(-0.0)` is -inf in float64",
-    'I2': "the interval layer's f64 reading must read every double past 2^53 as an even "
-          "integer exponent: `(-2)^1.8e308` is +inf in float64",
-    'I3': "the interval layer's f64 reading of `besselj` at an infinite order must hold the "
-          "kernel's nan: `besselj(inf, 3)`",
-    'I4': "the interval layer's real enclosure of a value past the largest double must be open "
-          "towards infinity, with no nan bound: `5e-324 + 1.8e308`",
-    'I5': "the interval layer's f64 enclosure of an overflow must hold float64's infinity and the "
-          "true value: `2 * 1.8e308`, `exp(710)`",
+    'f64-fold-not-in-written-order': "the engine's f64 fold of a numeric expression is not float64's value in written order: "
+                                     "`0.1 + 0.2` folds to 0.3, `0 * (-1)` to +0, `0.5/1.8e308` to 0, "
+                                     "`besselj(inf, 3)` to 0",
+    'enclosure-of-a-zeros-reciprocal': "the interval layer's f64 reading of a point zero's reciprocal must take the zero's "
+                                       "sign: `1/(-0.0)` is -inf in float64",
+    'enclosure-of-a-power-past-2-53': "the interval layer's f64 reading must read every double past 2^53 as an even "
+                                      "integer exponent: `(-2)^1.8e308` is +inf in float64",
+    'enclosure-of-besselj-at-infinite-order': "the interval layer's f64 reading of `besselj` at an infinite order must hold the "
+                                              "kernel's nan: `besselj(inf, 3)`",
+    'real-enclosure-past-the-largest-double': "the interval layer's real enclosure of a value past the largest double must be open "
+                                              "towards infinity, with no nan bound: `5e-324 + 1.8e308`",
+    'enclosure-of-an-overflow': "the interval layer's f64 enclosure of an overflow must hold float64's infinity and the "
+                                "true value: `2 * 1.8e308`, `exp(710)`",
 }
 #: The defects still open.
-OPEN = {'D1'}
+OPEN = {'f64-fold-not-in-written-order'}
 
 
 def known(defect: str):
@@ -670,19 +670,19 @@ def _defect_of(consumer: str, tokens, got) -> str | None:
     shows, or None."""
     big = '1.7976931348623157e308'
     if consumer == 'f64 fold':
-        return 'D1'
+        return 'f64-fold-not-in-written-order'
     if consumer == 'f64 enclosure':
         if '-0.0' in tokens:
-            return 'I1'
+            return 'enclosure-of-a-zeros-reciprocal'
         if got is not None and got[0] and (got[4] == math.inf or got[5] == -math.inf):
-            return 'I5'
+            return 'enclosure-of-an-overflow'
         if tokens[0] == 'pow' and tokens[-1] == big and tokens[1] in ('-2', 'float("-inf")'):
-            return 'I2'
+            return 'enclosure-of-a-power-past-2-53'
         if tokens[0] == 'besselj' and tokens[1] in ('float("inf")', 'float("-inf")'):
-            return 'I3'
+            return 'enclosure-of-besselj-at-infinite-order'
     if consumer == 'real enclosure' and tokens[0] in ('+', '-') and '5e-324' in tokens \
             and big in tokens:
-        return 'I4'
+        return 'real-enclosure-past-the-largest-double'
     return None
 
 
@@ -814,7 +814,7 @@ def test_a_negative_power_of_a_hulls_zero_reads_its_parity(expr, infinities) -> 
 # Assertion 5: the stated examples of each mode's values, each with the value the semantics gives
 # it (`test_differential` holds those of the sorts, the criterion and the policies).
 # ------------------------------------------------------------------------------------------
-SECTION_1 = [
+VALUE_EXAMPLES = [
     # the reals' values, which are permissive's
     ('neg 0', 'real', '0.0'), ('+ 0.1 0.2', 'real', '0.3'),
     ('pow -8 / 1 3', 'real', 'nan'), ('rootn -8 3', 'real', '-2.0'), ('log -1', 'real', 'nan'),
@@ -848,10 +848,11 @@ SECTION_1 = [
 ]
 
 
-@pytest.mark.parametrize('expr, mode, expected', SECTION_1)
-def test_the_table_gives_section_1_its_values(expr, mode, expected) -> None:
+@pytest.mark.parametrize('expr, mode, expected', VALUE_EXAMPLES)
+def test_the_table_gives_each_example_its_value(expr, mode, expected) -> None:
     """The table's value in the mode; in the reals, permissive's fold too where it folds to a
-    literal, as the double nearest to the value. (The f64 fold is `D1`'s.)"""
+    literal, as the double nearest to the value. (The f64 fold is the defect
+    `f64-fold-not-in-written-order`'s.)"""
     from simplipy import _core
     expr_ = _core.TableExpr(expr.split(), [], dict(_contract.ARITY))
     if mode == 'real':
@@ -883,7 +884,7 @@ def test_f64_agreement_is_eight_units(a, b, agree) -> None:
     # an extension: `mod(0, _0)` has no value only at 0 and +-inf, where permissive may give one
     ('mod 0 _0', '0', 'permissive', True),
 ])
-def test_section_1s_rules(lhs, rhs, mode, expected) -> None:
+def test_the_range_standard_and_an_extension_hold(lhs, rhs, mode, expected) -> None:
     record = judge([(tuple(lhs.split()), tuple(rhs.split()))])
     assert holds(record[(tuple(lhs.split()), tuple(rhs.split()))], mode) is expected, record
 
@@ -894,7 +895,7 @@ def test_f64_keeps_the_zero_term_a_negative_zero_needs() -> None:
     assert engine().simplify('+ ceil x0 0'.split(), mode='strict') == '+ ceil x0 0'.split()
 
 
-@known('D1')
+@known('f64-fold-not-in-written-order')
 def test_f64_folds_a_numeric_expression_in_written_order() -> None:
     """`0.1 + 0.2` becomes 0.30000000000000004, never 0.3."""
     assert engine().simplify('+ 0.1 0.2'.split(), mode='strict') == ['0.30000000000000004']

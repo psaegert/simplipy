@@ -1,6 +1,6 @@
 """The public ``effort=`` API: the search budget on ``simplify()``.
 
-The falsifier row is SOOSE row-156: ``x2*(x2 + (x1+1)/x2)`` is a mu-hill -- the
+The falsifier: ``x2*(x2 + (x1+1)/x2)`` is a mu-hill -- the
 valley ``1 + x1 + x2**2`` is strictly below it in the serve ordering, but every
 step toward it ascends at its node (distribute first, recollect after), so the
 strict-descent chain can never reach it. With a budget the engine must land in
@@ -158,10 +158,10 @@ class TestTheCallSaysWhenACapStoppedIt:
 # call returned at 79c50f2). The uncapped search now ends at the first landed state it has already
 # searched from.
 RELEASED = {
-    'gt2229': ('+ - * -2 rootn x1 2 / * 2 x1 log x1 exp rootn x1 2',
-               '- exp rootn x1 2 * 2 + rootn x1 2 / x1 log x1'),
-    'gt5334': ('/ + + + * * -1.17035 x1 + log x3 / + + x2 x3 / x3 x2 x2 x2 x3 / x3 x2 x1',
-               '- / + x2 * x3 + inv x2 1 x1 * 1.17035 + log x3 + / * x3 + inv x2 1 x2 1'),
+    'exp-of-a-root': ('+ - * -2 rootn x1 2 / * 2 x1 log x1 exp rootn x1 2',
+                      '- exp rootn x1 2 * 2 + rootn x1 2 / x1 log x1'),
+    'quotient-of-nested-sums': ('/ + + + * * -1.17035 x1 + log x3 / + + x2 x3 / x3 x2 x2 x2 x3 / x3 x2 x1',
+                                '- / + x2 * x3 + inv x2 1 x1 * 1.17035 + log x3 + / * x3 + inv x2 1 x2 1'),
 }
 
 
@@ -194,7 +194,7 @@ class TestTheUncappedSearchEndsWhereItRepeats:
 
 def _friedman():
     import os
-    with open(os.path.join(os.path.dirname(__file__), 'fixtures', 'fx85_friedman_100d_1pct.json')) as f:
+    with open(os.path.join(os.path.dirname(__file__), 'fixtures', 'friedman_100d_1pct.json')) as f:
         return json.load(f)
 
 

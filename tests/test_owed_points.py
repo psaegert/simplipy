@@ -162,7 +162,7 @@ def test_the_f64_bar_keeps_a_reading_without_an_answer(monkeypatch) -> None:
     lhs, rhs = 'erfc _0'.split(), 'erfc _0'.split()
 
     def judged(before) -> dict:
-        return {'realised_f6': before, 'realised_kinds': before, 'verdict': 'CERTIFIED',
+        return {'realised_float64': before, 'realised_kinds': before, 'verdict': 'CERTIFIED',
                 'permissive_own': True}
 
     for before, after in ((None, None), (True, True), (False, False)):

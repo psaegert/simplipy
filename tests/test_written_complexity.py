@@ -97,7 +97,7 @@ class TestTheIdentificationsInfixForces:
         assert w('0.12345678901234568*x0') == 67625  # its double's shortest spelling
         assert w('6.674000000000001e-11') > w('6.674e-11')
         assert w('2.5') == w('2.50')  # the literal code is the value's: no digit is free or dear
-        # a fraction costs its division, a decimal its value (see TestTheDecisions)
+        # a fraction costs its division, a decimal its value (see TestTheNotationalReadings)
         assert w('5/2') == w('2.5') + 5000
 
     def test_named_constants_and_symbols(self, engine: SimpliPyEngine) -> None:
@@ -150,28 +150,30 @@ class TestTheVocabulary:
             engine.written_complexity([])
 
 
-class TestTheDecisions:
+class TestTheNotationalReadings:
     """Where infix notation leaves a choice, the reading is the one complexity()'s code book
     prices. Each row: the expression, its written price, and the price it had under the other
     reading (milli-bits)."""
 
     @pytest.mark.parametrize('expression, price, before', [
-        # M1: `-1/y` is the SIGN of the reciprocal, -(1/y), not (-1)/y: a numerator -1 is a sign
+        # a numerator -1: `-1/y` is the SIGN of the reciprocal, -(1/y), not (-1)/y
         ('-1/x0', 10000, 15000), ('(-1)/x0', 10000, 15000), ('-1.0/x0', 10000, 15000),
         ('x0*(-1/x1)', 19000, 21000), ('-1/x0/x1', 22000, 24000), ('-1/3', 5000, 10000),
-        # S1: a written `-inf`, and `inf` as a subtrahend, is the symbol float("-inf")
+        # a negative infinity: a written `-inf`, and `inf` as a subtrahend, is the symbol
+        # float("-inf")
         ('-inf', 8000, 9000), ('x0 - inf', 17000, 18000), ('x0 + -inf', 17000, 18000),
         ('2*(-inf)', 13585, 14585),
-        # K: a divisor y^k is y^-k only for a literal k, the sign merging into it; otherwise
-        # the reciprocal of the power
+        # a power as a divisor: a divisor y^k is y^-k only for a literal k, the sign merging into
+        # it; otherwise the reciprocal of the power
         ('x0/x1**x2', 27000, 25000), ('x0/exp(x1)**x2', 33000, 31000), ('x0/x1**(-2)', 20585, 22585),
         ('x0/x1**2', 21585, 21585), ('1/x0**2', 12585, 12585),
-        # L: max/min written with more than two arguments is ONE call
+        # a variadic max/min: max/min written with more than two arguments is ONE call
         ('max(x0, x1, x2)', 26000, 34000), ('min(x0, x1, x2, x3)', 32000, 48000),
         ('max(x0, max(x1, x2))', 26000, 34000),  # the same tokens as max(x0, x1, x2)
         ('max(max(x0, x1), x2)', 34000, 34000),  # two calls written
     ])
-    def test_m1_s1_k_l(self, engine: SimpliPyEngine, expression: str, price: int, before: int) -> None:
+    def test_each_reading_has_its_price(self, engine: SimpliPyEngine, expression: str, price: int,
+                                        before: int) -> None:
         assert engine.written_complexity(expression) == price
         assert engine.written_complexity(engine.read_infix(expression)) == price
 
@@ -180,7 +182,7 @@ class TestTheDecisions:
         assert w(['/', 'neg', '1', 'x0']) == w(['/', '-1', 'x0']) == w('-(1/x0)') == 10000
         assert w(['neg', 'float("inf")']) == w(['float("-inf")']) == 8000
         assert w(['-', 'x0', 'float("-inf")']) == 18000  # x0 - (-inf): a sign on the symbol
-        assert w('-1*x0') == 12000  # a factor -1 is a literal: M1 reads only a numerator
+        assert w('-1*x0') == 12000  # a factor -1 is a literal: only a numerator -1 is a sign
 
     # As written, a fraction costs its division and a number its value. A quotient of numbers `p/q`
     # is `p` and the literal `1/q`, as any number divided by a number; `1/q` and `-1/q` stay the
@@ -237,7 +239,7 @@ class TestTheProperty:
         'x0*exp(-x1/x2)', '(x0 + x1)**2', 'x0**(1/3)', '1/x0**(1/2)', 'x1/0.225147640565301',
         'x0**2 + x1**2 + 2*x0*x1', 'x0*(x1 + 1)**2', 'x0*x1/4/np.pi/x2/x3**2', 'x0/2/x1',
         'x0*abs(1/x1)', 'rootn(x0, 2)', 'x0 + x2 - x1', 'log(abs(x0))', 'atan(1/x0)', '1/tan(x0)',
-        # the readings M1, S1, K, L (TestTheDecisions)
+        # the notational readings (TestTheNotationalReadings)
         '-1/x0', '-1/x0/x1', '-1/3', '-x0/x1', '-inf', 'x0/x1**x2', 'x0/exp(x1)**x2', 'max(x0, x1, x2)',
         'min(x0, x1, x2, x3)',
     ])

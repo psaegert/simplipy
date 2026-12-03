@@ -92,7 +92,7 @@ TABLE = [
 
 
 @pytest.mark.parametrize('text,expected', TABLE, ids=[t for t, _ in TABLE])
-def test_the_plans_table(eng, text, expected):
+def test_the_expected_output_table(eng, text, expected):
     assert show(eng, text) == expected
 
 
@@ -416,7 +416,7 @@ def test_pi_reads_back_as_the_literals_float64(eng, text):
     names = sorted({t for t in c + p if re.fullmatch(r'x\d+', t)})
     xs = np.random.default_rng(3).uniform(0.5, 2.0, size=(32, len(names)))
     assert np.array_equal(values(eng, p, names, xs), values(eng, literal, names, xs))
-    assert np.allclose(values(eng, c, names, xs), values(eng, p, names, xs), rtol=P2_RTOL, atol=0)
+    assert np.allclose(values(eng, c, names, xs), values(eng, p, names, xs), rtol=READ_BACK_RTOL, atol=0)
 
 
 # The literal is written where the symbol would read back as another structure: the canonical
@@ -540,7 +540,7 @@ def test_the_contract_holds_where_a_fold_or_a_size_would_break_it(eng, text, pre
         names = sorted({t for t in tokens if re.fullmatch(r'x\d+', t)})
         xs = np.random.default_rng(0).uniform(0.5, 2.0, size=(32, len(names)))
         assert np.allclose(values(eng, tokens, names, xs), values(eng, back, names, xs),
-                           rtol=P2_RTOL, atol=0)
+                           rtol=READ_BACK_RTOL, atol=0)
 
 
 @pytest.mark.parametrize('precision', [None, 3])
@@ -678,7 +678,7 @@ def structure(eng, expression, precision=None, keep_grouping=False):
 
 
 @pytest.mark.parametrize('form', ['infix', 'explicit', 'tagged'])
-def test_p1_displaying_a_display_gives_it_back_on_the_corpus(eng, form):
+def test_displaying_a_display_gives_it_back_on_the_corpus(eng, form):
     moved = displays_that_move(eng, corpus(), form)
     assert not moved, moved[:5]
 
@@ -736,7 +736,7 @@ def fuzz_states(eng):
 
 @pytest.mark.parametrize('form', ['infix', 'explicit', 'tagged'])
 @pytest.mark.parametrize('precision', [None, 3])
-def test_p1_displaying_a_display_gives_it_back_on_a_fold_fuzz(eng, fuzz_states, form, precision):
+def test_displaying_a_display_gives_it_back_on_a_fold_fuzz(eng, fuzz_states, form, precision):
     moved = []
     for c in fuzz_states:
         p = eng.prettify(in_form(eng, c, form), precision=precision)
@@ -746,7 +746,7 @@ def test_p1_displaying_a_display_gives_it_back_on_a_fold_fuzz(eng, fuzz_states, 
 
 
 @pytest.mark.parametrize('form', ['infix', 'explicit', 'tagged'])
-def test_p1_displaying_a_display_gives_it_back_at_a_precision_on_the_corpus(eng, form):
+def test_displaying_a_display_gives_it_back_at_a_precision_on_the_corpus(eng, form):
     moved = []
     for row in corpus():
         p = eng.prettify(in_form(eng, eng.simplify(row), form), precision=3)
@@ -755,7 +755,7 @@ def test_p1_displaying_a_display_gives_it_back_at_a_precision_on_the_corpus(eng,
     assert not moved, moved[:5]
 
 
-def test_p1_check_catches_a_display_that_moves(eng):
+def test_the_idempotence_check_catches_a_display_that_moves(eng):
     """The gate can fail. A display that wrote the short spelling alone would make the two sines
     alike, and reading it back collects them."""
     row = 'sin(1.00000000000000000001*x1) - sin(x1)'
@@ -799,7 +799,7 @@ JOINED = ['x1/(x2*(x3 + 1))', 'x1/(sin(x3)*(x2 + 1))', '2*x1/(4.2*x2*sin(x3))',
 
 @pytest.mark.parametrize('text,form', [(t, f) for t in GROUPS for f in ('infix', 'explicit', 'tagged')]
                          + [(t, f) for t in JOINED for f in ('infix', 'explicit')])
-def test_p1_the_display_does_not_depend_on_how_the_state_holds_its_reciprocals(eng, text, form):
+def test_the_display_does_not_depend_on_how_the_state_holds_its_reciprocals(eng, text, form):
     """The input reads as one joined reciprocal (`(x2*(x3 + 1))^-1`), the answer of `simplify`
     holds a reciprocal per factor (`x2^-1*(x3 + 1)^-1`): the two display alike."""
     joined = eng.prettify(in_form(eng, eng._core.parse(text, strict=True), form))
@@ -832,10 +832,10 @@ def values(eng, tokens, names, xs):
 # Measured on the corpus at these points: at most 9.1e-13 apart, where exp(sinh(...)) amplifies a
 # re-associated sum. The gate catches a number written short of its float64 to a few digits; the
 # one-ulp test below is the fine check that a float is written in full.
-P2_RTOL = 1e-9
+READ_BACK_RTOL = 1e-9
 
 
-def test_p2_the_display_evaluates_as_the_state_does_on_the_corpus(eng):
+def test_the_display_evaluates_as_the_state_does_on_the_corpus(eng):
     import numpy as np
     rng = np.random.default_rng(0)
     apart = []
@@ -845,25 +845,25 @@ def test_p2_the_display_evaluates_as_the_state_does_on_the_corpus(eng):
         names = sorted({t for t in c + p if re.fullmatch(r'x\d+', t)})
         xs = rng.uniform(0.5, 2.0, size=(64, max(len(names), 1)))
         a, b = values(eng, c, names or ['x0'], xs), values(eng, p, names or ['x0'], xs)
-        if not np.allclose(a, b, rtol=P2_RTOL, atol=0, equal_nan=True):
+        if not np.allclose(a, b, rtol=READ_BACK_RTOL, atol=0, equal_nan=True):
             apart.append((eng.to_infix(c), eng.to_infix(p)))
     assert not apart, apart[:5]
 
 
-def test_p2_holds_at_full_precision_only(eng):
+def test_the_read_back_holds_at_full_precision_only(eng):
     """With `precision=k` a number no longer reads back as its float64: the gate catches it."""
     import numpy as np
     c = list(eng.simplify(eng._core.parse('x1/3 + 7.123456789012345*x2', strict=True)))
     xs = np.random.default_rng(0).uniform(0.5, 2.0, size=(16, 2))
     a = values(eng, c, ['x1', 'x2'], xs)
-    assert np.allclose(a, values(eng, eng.prettify(c), ['x1', 'x2'], xs), rtol=P2_RTOL, atol=0)
+    assert np.allclose(a, values(eng, eng.prettify(c), ['x1', 'x2'], xs), rtol=READ_BACK_RTOL, atol=0)
     assert not np.allclose(a, values(eng, eng.prettify(c, precision=3), ['x1', 'x2'], xs),
-                           rtol=P2_RTOL, atol=0)
+                           rtol=READ_BACK_RTOL, atol=0)
 
 
 @pytest.mark.parametrize('text', ['x1/0.225147640565301', 'x1/3 + 7.123456789012345*x2',
                                   'x1^2*x2^2/(6*3.1415926535897*8.854e-12*(2.99792458e8)^3)'])
-def test_p2_catches_a_one_ulp_change(eng, text):
+def test_the_read_back_catches_a_one_ulp_change(eng, text):
     c = list(eng.simplify(eng._core.parse(text, strict=True)))
     p = eng.prettify(c)
     i = max(range(len(p)), key=lambda k: len(p[k]) if floats([p[k]]) else -1)
@@ -939,7 +939,7 @@ def test_the_grouped_display_evaluates_as_the_state(eng, text):
         return values(eng, eng._core.parse(display, True, False, True), names, xs)
 
     flat = eng.prettify(eng.to_infix(state))
-    assert not np.allclose(a, read(flat), rtol=P2_RTOL, atol=0)
+    assert not np.allclose(a, read(flat), rtol=READ_BACK_RTOL, atol=0)
     grouped = eng.prettify(eng.to_infix(state), keep_grouping=True)
     assert np.array_equal(a, read(grouped))
     assert np.array_equal(a, values(eng, eng.prettify(state, keep_grouping=True), names, xs))

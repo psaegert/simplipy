@@ -899,7 +899,7 @@ class TestBangSort:
         assert list(engine.simplify(["-", "inv", "x0", "inv", "x0"])) == ["0"]
 
 
-class TestB2TailArm:
+class TestTailArm:
     """`finite_ae`'s subdivision arm proved finiteness over
     `[-R, R]^n` only (R >= 64) and nothing looked outside, so a nan onset past the
     horizon was invisible: `- !0 !0 -> 0` cancelled `log(1-0.001*x1) - log(1-0.001*x1)`
@@ -923,7 +923,7 @@ class TestB2TailArm:
         assert eng.simplify('exp(x0) - exp(x0)') == '0'
 
 
-class TestB5B19OddSignFusion:
+class TestOddSignFusion:
     """One owner for the odd-function literal sign, on every route. Before
     the hoist, the Add-collector's rebuild fused `-5*sin(2)` to `5*sin(-2)` while
     `mul()`'s direct assembly did not -- two fixpoints for one value, distinguished
@@ -1043,7 +1043,7 @@ class TestMultSort:
         assert holds('/ 0 $0', '0', 'permissive')
 
 
-class TestB9MuGuarantee:
+class TestMuGuarantee:
     """The only length-shaped claim docs/index.md makes is the mu-guarantee --
     `complexity(simplify(e)) <= complexity(e)`, sound, idempotent -- because the
     token-count claims it replaced were FALSE: outputs can be longer in explicit

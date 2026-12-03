@@ -87,7 +87,7 @@ def old_rat_price(f: Fraction) -> int:
 
 
 def oracle_dec_price(f: Fraction):
-    """EXACT port of d38_muprime_rescore.dec_price on the reduced |value|, plus sign.
+    """EXACT port of the rescorer's dec_price on the reduced |value|, plus sign.
 
     None when the denominator has a prime factor other than 2 and 5 (no decimal
     codeword). For a REDUCED fraction the trailing-zero strip of the rescorer is
@@ -205,7 +205,7 @@ class TestDecimalCodewordOracle:
                 f'{tokens}: native {got} != oracle+selector {expected} '
                 f'(old {old_rat_price(value)}, dec {oracle_dec_price(value)})')
 
-    def test_the_d38_headline_specimen_moves(self, eng):
+    def test_a_long_decimal_takes_the_decimal_codeword(self, eng):
         # 2.177697277405848 priced 94,781 under mu (the rational codeword); under mu'
         # the decimal-scientific codeword (m = 2177697277405848, k = 15) takes over:
         # max(1, L(m)) + L(15) + selector = 50.952 + 4.000 + 1 bits.
@@ -214,7 +214,7 @@ class TestDecimalCodewordOracle:
         assert c(eng, ['2.177697277405848']) == SEL + oracle_dec_price(v)
         assert c(eng, ['2.177697277405848']) < 94_781
 
-    def test_h055_asymmetry_dissolves(self, eng):
+    def test_a_power_of_ten_and_its_reciprocal_cost_alike(self, eng):
         # The named wart -- mu(1000) = 9.967 against mu(0.001) = 10.967 under the
         # fraction-only code (and 9.967 vs 3.000 under an earlier min) -- lands at
         # the symmetric point: both are (m=1, k=3) codewords, 2 + 2 + selector bits.

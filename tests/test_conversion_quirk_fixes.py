@@ -115,21 +115,21 @@ def test_non_smooth_exponents_keep_binary_pow(engine):
 # and near-misses of <=5/<=5 fractions snapped to the wrong powN/pow1_N function under a
 # powN-declaring vocabulary. The exact decimal denotation now decides; every fold on an
 # EXACT spelling survives.
-def test_h047_near_one_exponent_keeps_pow(engine):
+def test_a_near_one_exponent_keeps_pow(engine):
     assert engine.read_infix("v1 ** (1.0000000000000002)", mask_numbers=False) == ["pow", "v1", "1.0000000000000002"]
     assert engine.read_infix("v1 ** (0.9999995)", mask_numbers=False) == ["pow", "v1", "0.9999995"]
     assert engine.read_infix("v1 ** (1e-9)", mask_numbers=False) == ["pow", "v1", "1e-9"]
     assert engine.read_infix("v1 ** (-1.0000000000000002)", mask_numbers=False) == ["pow", "v1", "-1.0000000000000002"]
 
 
-def test_h047_exact_spellings_still_fold(engine):
+def test_exact_exponent_spellings_still_fold(engine):
     assert engine.read_infix("v1 ** (1.0)", mask_numbers=False) == ["v1"]
     assert engine.read_infix("v1 ** (0.0)", mask_numbers=False) == ["1"]
     assert engine.read_infix("v1 ** (-1.0)", mask_numbers=False) == ["inv", "v1"]
     assert engine.read_infix("v1 ** (0.5)", mask_numbers=False) == ["pow1_2", "v1"]
 
 
-def test_h047_near_fraction_no_longer_snaps(engine):
+def test_a_near_fraction_exponent_no_longer_snaps(engine):
     # pre-fix: limit_denominator approximated to 1/2 and emitted pow1_2 = sqrt (value change)
     assert engine.read_infix("v1 ** (0.5000000000000001)", mask_numbers=False) == ["pow", "v1", "0.5000000000000001"]
 
@@ -137,13 +137,13 @@ def test_h047_near_fraction_no_longer_snaps(engine):
 # -- Beyond-i128 exponent spellings KEEP binary pow, never raise ----------
 # The legacy CPython int() was arbitrary-precision and never failed on a digit string; the
 # i128 parse error was port-minted and raised on the engine's OWN rendered infix.
-def test_h049_beyond_i128_integer_exponent_keeps_pow(engine):
+def test_a_beyond_i128_integer_exponent_keeps_pow(engine):
     huge = "170141183460469231731687303715884105728"  # 2^127
     assert engine.read_infix(f"v1 ** {huge}", mask_numbers=False) == ["pow", "v1", huge]
     assert engine.read_infix(f"v1 ** ({huge}/3)", mask_numbers=False) == ["pow", "v1", "/", huge, "3"]
 
 
-def test_h049_float_division_exponent_keeps_pow(engine):
+def test_a_float_division_exponent_keeps_pow(engine):
     # the legacy dead branch RAISED here (int('2.0') failure-parity); the engine's own
     # divisor-side infix can render this shape, and its own output must always re-parse
     assert engine.read_infix("v1 ** (2.0/4.0)", mask_numbers=False) == ["pow", "v1", "/", "2.0", "4.0"]

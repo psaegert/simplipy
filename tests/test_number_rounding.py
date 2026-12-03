@@ -193,7 +193,7 @@ def _power(k):
 # (path, input, [(operand slots, the readings of the part: [(float64's value, exact value)], a last number)]); each
 # step writes float64's value of its operation on its operands as written, or its exact value where cheaper, so a
 # number the engine builds in two steps has a reading for each way it may write its first step, and no other
-_R3_PATHS = [
+_BUILD_PATHS = [
     ('a group spread, a literal', '{a}*(x1 + {b})', [('ab', _mul, True)]),
     ('a group spread, a coefficient', '{a}*({b}*x1 + x2)', [('ab', _mul, True)]),
     ('a group spread, a negative coefficient', 'x1 - {a}*(x2 - {b})', [('ab', _mul, True)]),
@@ -308,7 +308,7 @@ def _admitted(engine, part, readings) -> bool:
     return False
 
 
-def _r3_violations(engine, path, template, parts, rng):
+def _build_violations(engine, path, template, parts, rng):
     """The strict answer to one drawn input of `template`, checked both ways: each of the answer's own numeric parts
     that is no input literal is admitted for some part of the input, and each final part of the input whose operands
     the answer no longer all holds is admitted by some numeric part of the answer. The answer is its own fixpoint."""
@@ -338,10 +338,10 @@ class TestStrictBuildsEveryNumberAtFloat64sValue:
     """Strict's numbers on every path strict builds a number outside the ground evaluator, both ways: input
     parts to the answer's numbers and the answer's own numeric parts to the input's."""
 
-    @pytest.mark.parametrize('path, template, parts', _R3_PATHS, ids=[p[0] for p in _R3_PATHS])
+    @pytest.mark.parametrize('path, template, parts', _BUILD_PATHS, ids=[p[0] for p in _BUILD_PATHS])
     def test_every_number_is_float64s_value_or_the_exact_value(self, bare, path, template, parts) -> None:
         rng = random.Random(f'r3a:{path}')
-        problems = [m for _ in range(40) for m in _r3_violations(bare, path, template, parts, rng)]
+        problems = [m for _ in range(40) for m in _build_violations(bare, path, template, parts, rng)]
         assert not problems, '\n'.join(problems[:10])
 
     @pytest.mark.parametrize('expression, answer, never', [

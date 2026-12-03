@@ -82,7 +82,7 @@ MU_INF = 8 * MILLI                 # float("inf"), float("-inf"), float("nan")
 # (64.649 bits, at 8.9002954340287245e-308) plus the sign bit and the selector bit,
 # rounded up. Under the fraction-only code the same construction gave 1133 --
 # driven by the 10^324-scale denominators the decimal-scientific codeword now spells as
-# a ~8.3-bit exponent. TestB10CfreeDerivation below re-earns the number from a sweep.
+# a ~8.3-bit exponent. TestCfreeDerivation below re-earns the number from a sweep.
 MU_FREE = 67 * MILLI
 
 
@@ -195,7 +195,7 @@ class TestMuValues:
         assert 50 * MILLI < expected < 60 * MILLI
         assert c(eng, [tok]) == expected
 
-    def test_t1_coefficient_preservation(self, eng):
+    def test_coefficient_preservation(self, eng):
         # mu(Mul[E, x]) = 24 strictly below mu(Mul[fl(e), x]): materializing a special
         # coefficient is a steep ascent -- the 6-rule fork is dead by arithmetic.
         sym = c(eng, ['*', 'np.e', 'x0'])
@@ -204,18 +204,18 @@ class TestMuValues:
         assert mat == MU_MUL + mu_lit('2718281828459045/1000000000000000') + MU_LEAF
         assert sym < mat
 
-    def test_t2_exp_pi_x_over_pow(self, eng):
+    def test_exp_pi_x_over_pow(self, eng):
         # The preferred spelling, exp(pi*x0), is the measure's theorem: 32 < ~121.
         assert c(eng, ['exp', '*', 'np.pi', 'x0']) == (
             MU_FUN_ELEMENTARY + MU_MUL + MU_PI + MU_LEAF)
         assert c(eng, ['exp', '*', 'np.pi', 'x0']) < c(
             eng, ['pow', '23.140692632779267', 'x0'])
 
-    def test_t3_exact_collapse_is_a_descent(self, eng):
+    def test_exact_collapse_is_a_descent(self, eng):
         assert c(eng, ['sin', 'np.pi']) == MU_FUN_ELEMENTARY + MU_PI
         assert c(eng, ['sin', 'np.pi']) > c(eng, ['0'])
 
-    def test_t4_collection_still_descends(self, eng):
+    def test_collection_still_descends(self, eng):
         # x + x -> 2x and x*x -> x^2. Small integers are genuinely cheap (< a variable).
         assert c(eng, ['*', '2', 'x0']) == MU_MUL + mu_lit(2) + MU_LEAF
         assert c(eng, ['pow', 'x0', '2']) == MU_POW + MU_LEAF + mu_lit(2)
@@ -232,12 +232,12 @@ class TestMuValues:
         assert MU_MUL + mu_lit(2) + MU_LEAF < MU_ADD + 2 * MU_LEAF
         assert MU_POW + MU_LEAF + mu_lit(2) < MU_MUL + 2 * MU_LEAF
 
-    def test_t5_rational_special_boundary(self, eng):
+    def test_rational_special_boundary(self, eng):
         # 2.5*pi (20 units) sits far below its materialization (~105): stays symbolic.
         assert c(eng, ['*', '2.5', 'np.pi']) == MU_MUL + mu_lit('5/2') + MU_PI
         assert c(eng, ['*', '2.5', 'np.pi']) < c(eng, ['7.853981633974483'])
 
-    def test_t6_const_is_the_priciest_atom(self, eng):
+    def test_const_is_the_priciest_atom(self, eng):
         assert c(eng, ['<constant>']) == MU_FREE
         assert MU_FREE > max(MU_LEAF, MU_ADD, MU_MUL, MU_POW, MU_PI, MU_E,
                              MU_FUN_ELEMENTARY, MU_FUN_TRANSCENDENTAL, MU_INF)
@@ -268,7 +268,7 @@ class TestMuValues:
         assert c(eng, ['inv', 'x0']) == c(eng, ['x0']) + MU_POW
 
 
-class TestB22AstronomicSaturation:
+class TestAstronomicSaturation:
     """The astronomic knee at the public surface: the ceiling is not a price, and no sum wraps.
 
     The exact linear schedule |scale| * log2(10) exhausts u64 at |scale| ~ 5.553e15.
@@ -283,8 +283,8 @@ class TestB22AstronomicSaturation:
     actually price with.
     """
 
-    def test_the_plan_acceptance_line(self, eng):
-        # the acceptance criterion, verbatim
+    def test_the_ceiling_is_not_a_price(self, eng):
+        # the scale where the exact linear price exhausts u64 does not price at the ceiling
         assert c(eng, ['1e5553000000000000']) != 2**64 - 1
 
     def test_astronomic_scales_stay_strictly_ordered(self, eng):
@@ -301,7 +301,7 @@ class TestB22AstronomicSaturation:
         assert comp >= c(eng, ['x0'])
 
 
-class TestT7Termination:
+class TestDenseLiteralChainTermination:
     """The dense-literal chain Mul[3/2^k, x] (a former hang class). It ascends in mu
     while 3/2^k's exact spelling is no longer than its float's shortest decimal; from there
     the float cap holds its price at that decimal's. The chain stays finite (the
@@ -380,7 +380,7 @@ class TestMuGovernedFold:
         out = eng.simplify(['cos', 'np.e'])
         assert 'np.e' in out
 
-    def test_policy_keeps_beating_mu_where_ratified(self, eng):
+    def test_constant_absorption_follows_mu(self, eng):
         # The amended const-absorption licence RETIRED the one bag-site policy that beat the
         # measure: C*pi -> C now follows mu's gradient like every ground absorption.
         assert eng.simplify(['*', '<constant>', 'np.pi']) == ['<constant>']
@@ -388,7 +388,7 @@ class TestMuGovernedFold:
         assert eng.simplify(['pow', 'np.pi', '<constant>']) == ['<constant>']
 
 
-class TestB10CfreeDerivation:
+class TestCfreeDerivation:
     """C_free is DERIVED, not asserted — derived under the mu' codebook
     (1133 under the fraction-only code). This pin recomputes the
     derivation from first principles: the supremum over f64 round-trip spellings of

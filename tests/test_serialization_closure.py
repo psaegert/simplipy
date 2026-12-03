@@ -385,7 +385,7 @@ class TestSignedNumericLeafSplit:
         big = "1.7976931348623157e308"
         assert engine.simplify([f"-{big}"]) == engine.simplify(["neg", big])
 
-    def test_row61_shape_infix_roundtrip_closes(self) -> None:
+    def test_a_difference_of_huge_literals_closes_its_infix_roundtrip(self) -> None:
         engine = make_engine(list(OPS_FULL))
         expr = "- / - 2 1.7976931348623157e308 10000000000000000001 pow x2 3.402823669209385e38".split()
         out = engine.simplify(list(expr))

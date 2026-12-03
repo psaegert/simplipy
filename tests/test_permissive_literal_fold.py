@@ -188,19 +188,19 @@ def test_fold_follows_the_mu_gate_and_lands_on_a_float_around_the_value(engine, 
         assert out == strict, (out, strict, engine.complexity(as_float), engine.complexity(strict))
 
 
-# A constant-only draw from a training stream: the argument of the cosine is a product of
-# ten 16-digit constants whose exact value leaves i128, where the strict tier once kept the whole
+# A constant-only expression, as training-data generators draw them: the argument of the
+# cosine is a product of ten 16-digit constants whose exact value leaves i128, where the strict tier once kept the whole
 # subtree, and the first fold cut left a 20-digit exact decimal behind (the
 # emitter folded two literals at print time that the constructor had kept apart). The permissive
 # endpoint must be ONE float literal and its own fixpoint.
-STREAM_DRAW = ['-', '14.811588267158381', 'cos', '-', '5.442771642222319', '-', '0.04900091656348083', '-', '9.162716173529507', '*', '/', '*', '*', '*', '*', '-6.845112239925015', '-5.594387656783201', '/', '1.580838523296102', '-4.8070930465509525', '-9.834539098616455', '77.18352008764161', '4.611109313508952', '/', '*', '-1.1927945911146152', '-0.7126036273393542', '/', '-4.282923090520727', '-22.20645482072392']
+CONSTANT_ONLY_DRAW = ['-', '14.811588267158381', 'cos', '-', '5.442771642222319', '-', '0.04900091656348083', '-', '9.162716173529507', '*', '/', '*', '*', '*', '*', '-6.845112239925015', '-5.594387656783201', '/', '1.580838523296102', '-4.8070930465509525', '-9.834539098616455', '77.18352008764161', '4.611109313508952', '/', '*', '-1.1927945911146152', '-0.7126036273393542', '/', '-4.282923090520727', '-22.20645482072392']
 
 
-def test_stream_constant_draw_folds_to_one_literal_and_is_idempotent(engine):
-    once = list(engine.simplify(STREAM_DRAW, mode=Mode.permissive))
+def test_a_constant_only_draw_folds_to_one_literal_and_is_idempotent(engine):
+    once = list(engine.simplify(CONSTANT_ONLY_DRAW, mode=Mode.permissive))
     assert len(once) == 1 and "/" not in once[0] and len(once[0].replace("-", "").replace(".", "").lstrip("0")) <= 17, once
     assert list(engine.simplify(once, mode=Mode.permissive)) == once
-    strict = list(engine.simplify(STREAM_DRAW, mode=Mode.strict))
+    strict = list(engine.simplify(CONSTANT_ONLY_DRAW, mode=Mode.strict))
     # The draw is one fully numeric part, valued whole. The two modes' floats differ: permissive
     # values it by the table and rounds once, the double nearest the true value
     # 14.817389436549068...; strict writes float64's double of the part in the written order,

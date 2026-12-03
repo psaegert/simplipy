@@ -1,4 +1,4 @@
-"""The row-156 falsifier and the post-fixpoint exploration scaffolding.
+"""The mu-hill falsifier and the post-fixpoint exploration scaffolding.
 
 The deterministic chain runs
 UNCHANGED to its fixpoint (termination theorem intact), then an explicit,
@@ -8,7 +8,7 @@ reduction ordering. This suite is the acceptance: it is measure-agnostic --
 no measure number appears anywhere below; every comparison goes through
 ``ac_ordered_below``, the one serve-time ordering (rust/ac/rules.rs).
 
-Row 156 (a corpus row): ``x2*(x2 + (x1+1)/x2)`` is a mu-hill. The valley
+``x2*(x2 + (x1+1)/x2)`` is a mu-hill. The valley
 ``1 + x1 + x2**2`` is strictly ordered below it, but every step toward it
 ASCENDS at its node (distribute first, recollect after), so greedy strict
 descent can never reach it -- the exact class the exploration phase
@@ -27,7 +27,7 @@ budget 0 the default. Tests observe from OUTSIDE through that entry point;
 no switch exists inside the production chain.
 
 Red first: every test in the falsifier classes below was RED before the entry
-point existed. The premise pins in ``TestRow156Hill`` must STAY green -- they
+point existed. The premise pins in ``TestTheHill`` must STAY green -- they
 assert the default chain does not move.
 """
 
@@ -39,16 +39,16 @@ from conftest import legacy_from_config  # noqa: E402
 from simplipy.asset_manager import get_path  # noqa: E402
 
 # The named falsifier row and its source spelling -- one hill.
-ROW156 = "x2*(x2+(x1+1)/x2)"
-ROW156_SOOSE = "x2*(x2-(-x1-1)/x2)"
-ROW156_VALLEY = "1+x1+x2**2"
+MU_HILL = "x2*(x2+(x1+1)/x2)"
+MU_HILL_SOURCE = "x2*(x2-(-x1-1)/x2)"
+MU_HILL_VALLEY = "1+x1+x2**2"
 
 # The pow-expand sibling of the same mu-hill class (expand the integer power
 # of a sum, recollect across the subtraction).
 POWSPLIT = "(x1+1)**2 - x1**2"
 POWSPLIT_VALLEY = "2*x1+1"
 
-# Row-156 with the variable replaced by a FAT-domain subterm: log(x1) is not
+# The hill with the variable replaced by a FAT-domain subterm: log(x1) is not
 # finite a.e. (NaN on the whole negative half-line), so in SOUND mode both the
 # distribute step and the exponent-cancelling recollection lose their
 # licences. The same certified machinery that gates the chain must gate the
@@ -60,8 +60,8 @@ GATED_VALLEY = "log(x1)**2+x2+1"
 # Nothing-to-find battery for never-worse and byte-stability: fixpoints the
 # exploration must return unchanged, plus the hills themselves.
 BATTERY = [
-    ROW156,
-    ROW156_SOOSE,
+    MU_HILL,
+    MU_HILL_SOURCE,
     POWSPLIT,
     GATED,
     "x1+x2",
@@ -94,16 +94,16 @@ def explore(engine: SimpliPyEngine, tokens: list[str], budget: int,
     return engine._core.ac_simplify_explore(tokens, 48, form, budget, rule_mode=('permissive' if lossy else 'default'))
 
 
-class TestRow156Hill:
+class TestTheHill:
     """Premise pins -- they must stay green: the DEFAULT
     chain does not move (opt-in exploration, effort=0 default)."""
 
-    def test_the_constructors_multiply_row_156_out(self, engine: SimpliPyEngine) -> None:
+    def test_the_constructors_multiply_the_hill_out(self, engine: SimpliPyEngine) -> None:
         # x2*(x2 + (x1 + 1)/x2) nests x2's own powers, which the product constructor multiplies
         # out: the greedy chain stands in the valley itself, from both spellings.
-        valley = fix(engine, ROW156_VALLEY)
-        assert fix(engine, ROW156) == valley
-        assert fix(engine, ROW156_SOOSE) == valley
+        valley = fix(engine, MU_HILL_VALLEY)
+        assert fix(engine, MU_HILL) == valley
+        assert fix(engine, MU_HILL_SOURCE) == valley
 
     def test_powsplit_hill(self, engine: SimpliPyEngine) -> None:
         hill = fix(engine, POWSPLIT)
@@ -119,12 +119,12 @@ class TestRow156Hill:
             assert engine._core.ac_ordered_below_in(valley, hill, rule_mode='default') is True
 
 
-class TestRow156Falsifier:
-    """RED at HEAD: the exploration entry point does not exist yet."""
+class TestTheExplorationReachesTheValley:
+    """With a budget the exploration reaches the valley the chain alone cannot."""
 
     def test_exploration_reaches_the_valley(self, engine: SimpliPyEngine) -> None:
-        valley = fix(engine, ROW156_VALLEY)
-        for spelling in (ROW156, ROW156_SOOSE):
+        valley = fix(engine, MU_HILL_VALLEY)
+        for spelling in (MU_HILL, MU_HILL_SOURCE):
             assert explore(engine, tok(engine, spelling), BUDGET) == valley
 
     def test_powsplit_reaches_the_valley(self, engine: SimpliPyEngine) -> None:
@@ -147,7 +147,7 @@ class TestRow156Falsifier:
 
     def test_endpoint_is_idempotent(self, engine: SimpliPyEngine) -> None:
         # A reached valley re-explores to nothing (idempotence).
-        valley = explore(engine, tok(engine, ROW156), BUDGET)
+        valley = explore(engine, tok(engine, MU_HILL), BUDGET)
         assert explore(engine, valley, BUDGET) == valley
         # And the valley is a fixpoint of the plain chain (the endpoint is a
         # chain state, not a new kind of state).
@@ -181,7 +181,7 @@ class TestRow156Falsifier:
                         == engine._core.ac_simplify_in_mode(t, 48, form, 0, rule_mode=('permissive' if lossy else 'default'))
 
     def test_budget_zero_is_the_default(self, engine: SimpliPyEngine) -> None:
-        t = tok(engine, ROW156)
+        t = tok(engine, MU_HILL)
         assert engine._core.ac_simplify_explore(t, rule_mode='default') \
             == engine._core.ac_simplify_in_mode(t, 48, 'tagged', 0, rule_mode='default')
 

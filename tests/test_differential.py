@@ -15,9 +15,7 @@ inputs:
 5. the judge's verdict on the semantics' examples (the sorts and the criterion);
 6. the judge decides every pair: none is left unjudged.
 
-A test marked `expected_failure` fails today on a known defect, named by its id (`DEFECTS`). The
-marks are strict: when a fix lands, its tests pass, the mark makes them fail, and the fix removes
-the mark.
+`DEFECTS` names the known defects the checks below were written against, each by a short name.
 
 "Admits" is the judge's word for "this mode's file may hold the rule by its truth": `f64`
 admits what holds in f64 and `permissive` what holds in permissive (agreement with the reals'
@@ -45,30 +43,24 @@ RULE_MODE = {'strict': 'default', 'permissive': 'permissive'}
 #: The reference column: the judge's verdict in real's values, which permissive is defined against.
 REALS = 'reals'
 
-#: The known defects, by id.
+#: The known defects, by name.
 DEFECTS = {
-    'X1': "promotion's sort bars check +-inf for `?` data and ignore the mode",
-    'X2': "a point the table decides is left undecided, or read off float64's value",
-    'X3': "a policy (ground composite, evidence) applied in the mint only, not in the overlap gate",
-    'X4': 'the judge tolerates extension on a ground rule, whose one point is its whole domain',
-    'X5': 'rules with several constants on the left are not judged',
-    'X6': 'constant collapse: two licences in the engine, the mint stricter than the judge',
-    'N1': 'positive measure read as more than 5% of a sample grid',
-    'N2': 'the f64 check of the 0.15 operators probes data variables at +-inf',
-    'N3': '`_` excused at +-inf',
-    'N6': 'the table reads 1/0 and its kin as +inf, against the limit rule',
-    'N7': 'the table reads 1^inf, inf^0 and NaN^0 as 1, against the limit rule and undefined propagating',
-    'N8': "the judge's f64 reading of a written -0.0 is +0 (a literal is its nearest double)",
-    'N9': 'the interval enclosure of a two-sided pole omits the undefined value',
-    'N10': "the mint's f64 rows agree to a relative 1e-11, looser than f64's 8 units",
-    'R1': "permissive's criterion is clause (a) alone, not real's",
+    'sort-bars-ignore-the-mode': "promotion's sort bars check +-inf for `?` data and ignore the mode",
+    'table-point-left-undecided': "a point the table decides is left undecided, or read off float64's value",
+    'policy-in-the-mint-only': "a policy (ground composite, evidence) applied in the mint only, not in the overlap gate",
+    'ground-rule-extension-tolerated': 'the judge tolerates extension on a ground rule, whose one point is its whole domain',
+    'several-constants-unjudged': 'rules with several constants on the left are not judged',
+    'two-constant-collapse-licences': 'constant collapse: two licences in the engine, the mint stricter than the judge',
+    'measure-read-off-a-grid': 'positive measure read as more than 5% of a sample grid',
+    'data-variables-probed-at-infinity': 'the f64 check of the 0.15 operators probes data variables at +-inf',
+    'any-slot-excused-at-infinity': '`_` excused at +-inf',
+    'division-by-zero-read-as-infinity': 'the table reads 1/0 and its kin as +inf, against the limit rule',
+    'indeterminate-powers-read-as-one': 'the table reads 1^inf, inf^0 and NaN^0 as 1, against the limit rule and undefined propagating',
+    'written-negative-zero-read-as-positive': "the judge's f64 reading of a written -0.0 is +0 (a literal is its nearest double)",
+    'two-sided-pole-enclosure-omits-undefined': 'the interval enclosure of a two-sided pole omits the undefined value',
+    'mint-rows-looser-than-8-units': "the mint's f64 rows agree to a relative 1e-11, looser than f64's 8 units",
+    'permissive-criterion-clause-a-alone': "permissive's criterion is clause (a) alone, not real's",
 }
-
-
-def expected_failure(defect: str, phase: str):
-    assert defect in DEFECTS, defect
-    return pytest.mark.xfail(strict=True,
-                             reason=f'{defect}: {DEFECTS[defect]} (fixed in phase {phase})')
 
 
 def case(lhs: str, rhs: str, mode: str, expected, *marks):
@@ -132,7 +124,7 @@ def mint_accepts(lhs: str, rhs: str, mode: str) -> bool:
 # ------------------------------------------------------------------------------------------
 # Assertion 5: the judge gives every example the semantics' verdict.
 # ------------------------------------------------------------------------------------------
-SPEC_EXAMPLES = [
+SEMANTICS_EXAMPLES = [
     # rules with variables
     case('/ x0 x0', '1', REALS, True), case('/ x0 x0', '1', 'strict', True),
     case('/ x0 x0', '1', 'permissive', True),
@@ -257,8 +249,8 @@ SPEC_EXAMPLES = [
 ]
 
 
-@pytest.mark.parametrize('lhs, rhs, mode, expected', SPEC_EXAMPLES)
-def test_the_judge_gives_the_specifications_verdict(lhs, rhs, mode, expected) -> None:
+@pytest.mark.parametrize('lhs, rhs, mode, expected', SEMANTICS_EXAMPLES)
+def test_the_judge_gives_the_semantics_verdict(lhs, rhs, mode, expected) -> None:
     assert admits(lhs, rhs, mode) is expected, judged(lhs, rhs)
 
 
@@ -355,7 +347,9 @@ def literal_reading(tokens: list[str]) -> str | None:
 
 
 REAL_TABLE = [
-    ('inv 0', 'nan', 'N6'), ('pow 0 -1', 'nan', 'N6'), ('rootn 0 -3', 'nan', 'N6'),
+    ('inv 0', 'nan', 'division-by-zero-read-as-infinity'),
+    ('pow 0 -1', 'nan', 'division-by-zero-read-as-infinity'),
+    ('rootn 0 -3', 'nan', 'division-by-zero-read-as-infinity'),
     ('pow 0 -2', 'nan', None), ('pow 0 -0.5', 'nan', None), ('rootn 0 -2', 'nan', None),
     ('inv pow 0 2', 'nan', None), ('mod 1 0', 'nan', None), ('mod 0 float("inf")', 'nan', None),
     ('mod 0 float("-inf")', 'nan', None), ('rootn 2 float("inf")', 'nan', None),
@@ -364,9 +358,10 @@ REAL_TABLE = [
     ('tan asin 1', 'nan', None), ('exp float("-inf")', '0.0', None),
     ('tanh float("inf")', '1.0', None), ('atan float("inf")', repr(np.pi / 2), None),
     ('sin float("inf")', 'nan', None), ('- float("inf") float("inf")', 'nan', None),
-    ('* 0 float("inf")', 'nan', None), ('pow 1 float("inf")', 'nan', 'N7'),
-    ('pow float("inf") 0', 'nan', 'N7'), ('pow float("nan") 0', 'nan', 'N7'),
-    ('pow 1 float("nan")', 'nan', 'N7'), ('pow 0 0', '1.0', None),
+    ('* 0 float("inf")', 'nan', None), ('pow 1 float("inf")', 'nan', 'indeterminate-powers-read-as-one'),
+    ('pow float("inf") 0', 'nan', 'indeterminate-powers-read-as-one'),
+    ('pow float("nan") 0', 'nan', 'indeterminate-powers-read-as-one'),
+    ('pow 1 float("nan")', 'nan', 'indeterminate-powers-read-as-one'), ('pow 0 0', '1.0', None),
     ('pow -8 / 1 3', 'nan', None), ('rootn -8 3', '-2.0', None), ('neg 0', '0.0', None),
     ('asin 2', 'nan', None), ('log -1', 'nan', None), ('acosh 1', '0.0', None),
     ('sin np.pi', '0.0', None), ('cos np.pi', '-1.0', None),
@@ -581,7 +576,7 @@ def test_the_f64_mints_tolerances_may_refuse_stricts_second_reading(lhs, rhs) ->
     reals, float64's two sides of one kind, not within 8 units in the last place) may be refused
     by them, a loss of the scan's recall and not of its soundness."""
     d = judged(lhs, rhs)
-    assert admits(lhs, rhs, 'strict') and d['realised_f6'] is False, d
+    assert admits(lhs, rhs, 'strict') and d['realised_float64'] is False, d
     assert d['realised_kinds'] is True, d
     assert not mint_accepts(lhs, rhs, 'strict')
 

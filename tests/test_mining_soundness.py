@@ -1221,7 +1221,7 @@ class TestProposalChannel:
         assert [e["source"] for e in trail] == [p["source"] for p in proposals], "file order"
         assert [(e["verdict"], e["stage"]) for e in trail] == [
             # exp*exp collects to pow(exp,2) -- the same state respelled, no serve-
-            # ordering reduction, and nothing expressible at L3 beats it: search-
+            # ordering reduction, and nothing expressible at length 3 beats it: search-
             # rejected, never a coverage claim (state coverage)
             ("rejected", "search"),
             ("already_covered", "covered"),   # + x0 0 IS x0: atomic state, genuine coverage
@@ -1629,7 +1629,7 @@ class TestMeasureFingerprintAtLoad:
         assert len(warned) == 1 and "'asin x0'" in warned[0], warned
 
 
-class TestMissed003SingleFlightPreservesRules:
+class TestSingleFlightPreservesRules:
     """`find_rules` cleared the ruleset BEFORE acquiring the single-flight
     lock, so a call REJECTED by single-flight had already destroyed the caller's rules
     (measured: 6,671 -> RuntimeError -> 0, with `simplify` silently
@@ -1652,7 +1652,7 @@ class TestMissed003SingleFlightPreservesRules:
             'a rejected mine destroyed the caller rules'
 
 
-class TestD28CertifyLock:
+class TestCertifyLock:
     """One-miner-per-process is doctrine, and `certify_rules` was found
     UNGUARDED -- it runs the same certification machinery (and mutates the same
     process-global interval counters the sidecar records) as a mine, so it must

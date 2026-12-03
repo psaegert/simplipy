@@ -872,7 +872,7 @@ class TestZeroPoles:
             ['float("nan")']
         assert engine.simplify(['/', 'x1', '/', '0', 'x2'], mode=mode) == ['float("nan")']
 
-    def test_fuzz_row_188677_family(self, engine: SimpliPyEngine) -> None:
+    def test_the_inverse_of_a_product_holding_a_zero(self, engine: SimpliPyEngine) -> None:
         # x2 / ((0*x1/tanh(-2)) / inf): the inverse of a product holding a zero, which takes the
         # sign of x1 and of tanh(-2): -inf*x2/x1 in f64; no value in permissive (1/0, one zero).
         import numpy as np
@@ -984,7 +984,7 @@ class TestTranscendentalAtomEnclosures:
                 values = np.asarray(engine.as_callable(answer, variables=['x1'])(x), dtype=float)
             assert np.all(np.isfinite(values)), (tokens, answer, values)
 
-    def test_fuzz_row_172346(self, engine: SimpliPyEngine) -> None:
+    def test_a_split_pole_under_a_rational_cofactor_has_no_value(self, engine: SimpliPyEngine) -> None:
         # inv( abs(sin(np.pi)) / inv(x4 - x1 + 2*x2) ): the reciprocal cofactor
         # canonicalizes with a rational -1, which turned the split pole visibly negative.
         # `sin(np.pi) = 0` is exactly true, and f64 computes 1.2246467991473532e-16, so the
@@ -1027,7 +1027,7 @@ class TestSignDistributionCanonicalUniqueness:
     The `mul` constructor now canonicalizes the conflated class to the distributed
     spelling, restoring serialization injectivity on canonical states."""
 
-    def test_fuzz_row_17001_idempotent(self, engine: SimpliPyEngine) -> None:
+    def test_acos_of_an_infinite_sum_is_an_idempotent_nan(self, engine: SimpliPyEngine) -> None:
         x = ['acos', '-', 'tanh', 'acos', '-', '<constant>', '-3',
              'sinh', '-', 'x2', 'exp', 'float("inf")']
         out = engine.simplify(engine.to_tagged(list(x)))
@@ -1036,7 +1036,7 @@ class TestSignDistributionCanonicalUniqueness:
         # is NaN: `acos(tanh(acos(c)) + inf)` is the acos of +inf at every constant.
         assert out == ['float("nan")'], out
 
-    def test_fuzz_row_7333_explicit_fixpoint(self, engine: SimpliPyEngine) -> None:
+    def test_a_quotient_of_an_infinite_difference_is_a_fixpoint(self, engine: SimpliPyEngine) -> None:
         x = ['/', '-', 'float("-inf")', 'acosh', '*', '1.111', 'atanh', 'x2', 'inv', '-2']
         exp_out = engine.simplify(list(x))
         assert engine.simplify(list(exp_out)) == exp_out, exp_out
@@ -1059,7 +1059,7 @@ class TestLossyReciprocalRejoinProjection:
     sound's licence would refuse to re-split it; the rewrite chain itself still runs
     in the distributed working canon (200k battery: mode-ordering rows 822 -> 780, 0 added)."""
 
-    def test_row_1414_joins_to_sound_form(self, engine: SimpliPyEngine) -> None:
+    def test_the_reciprocal_of_an_acos_atan_product_joins_to_sound_form(self, engine: SimpliPyEngine) -> None:
         x = engine.to_tagged(['inv', '*', 'acos', '*', 'float("inf")', 'x4',
                               'atan', 'asinh', 'x0'])
         sound = engine.simplify(list(x))
@@ -1095,7 +1095,7 @@ class TestLossyReciprocalRejoinProjection:
             assert engine.simplify(list(once), mode=Mode.permissive) == once, x
 
 
-class TestF68ConstructionRouteConfluence:
+class TestConstructionRouteConfluence:
     """Two sign-placement regressions visible only above the 200k fuzz horizon
     (most fuzz ladders run 200k rows).
 
@@ -1117,14 +1117,14 @@ class TestF68ConstructionRouteConfluence:
 
     # minimal reproducers, delta-debugged from the frozen fuzz stream
     SOUND_ROWS = [
-        ('392777', '* - 0.5 acos x4 * pow x1 x0 0'),
-        ('647852', '* * log x3 0 - 2 - + x3 pow x1 x4 x0'),
+        ('zero-times-a-power-and-a-difference', '* - 0.5 acos x4 * pow x1 x0 0'),
+        ('zero-times-a-log-and-a-nested-difference', '* * log x3 0 - 2 - + x3 pow x1 x4 x0'),
     ]
     LOSSY_ROWS = [
-        ('303116', '/ / x0 - 1 x2 - log x4 x1'),
-        ('472156', '/ / x3 - -1 x4 + pow x3 np.e neg x3'),
-        ('603382', '/ / x2 - asin x2 x3 + - x2 x3 x2'),
-        ('59022-joined', 'inv * asinh - * x1 x4 x4 + rootn x2 3 pow x2 <constant>'),
+        ('a-quotient-over-two-differences', '/ / x0 - 1 x2 - log x4 x1'),
+        ('a-quotient-over-a-difference-and-a-power-sum', '/ / x3 - -1 x4 + pow x3 np.e neg x3'),
+        ('a-quotient-over-an-asin-difference', '/ / x2 - asin x2 x3 + - x2 x3 x2'),
+        ('the-reciprocal-of-a-joined-product', 'inv * asinh - * x1 x4 x4 + rootn x2 3 pow x2 <constant>'),
     ]
 
     @pytest.mark.parametrize('row,src', SOUND_ROWS, ids=[r for r, _ in SOUND_ROWS])
@@ -1176,7 +1176,7 @@ class TestF68ConstructionRouteConfluence:
             assert engine.simplify(list(once), mode=Mode.permissive) == once, spelling
 
 
-class TestF72ArrivalInvariantSignDecisions:
+class TestArrivalInvariantSignDecisions:
     """Two arrival-order leaks in the sign machinery, exposed by fuzzing
     the extreme lane.
 
@@ -1205,21 +1205,21 @@ class TestF72ArrivalInvariantSignDecisions:
         b = engine.simplify(f'* -1 * {self.C} {self.B}'.split())
         assert a == b, (a, b)
 
-    P2_ROWS = [
-        ('829655',
+    PERMUTED_ROWS = [
+        ('a-root-of-a-product-of-differences',
          'rootn - 92233720368547758/7 * - 1e40 5e-324'
          ' - 1.7976931348623157e308 np.pi -2',
          'rootn - 92233720368547758/7 * - 1.7976931348623157e308 np.pi'
          ' - 1e40 5e-324 -2'),
-        ('866090',
+        ('a-product-with-an-infinite-quotient',
          '* / - x1 170141183460469231731687303715884105728 np.pi'
          ' * -1 * - x3 3.402823669209385e38 / float("inf") 1e19',
          '* * * / float("inf") 1e19 - x3 3.402823669209385e38 -1'
          ' / - x1 170141183460469231731687303715884105728 np.pi'),
     ]
 
-    @pytest.mark.parametrize('row,src,swapped', P2_ROWS, ids=[r for r, _, _ in P2_ROWS])
-    def test_p2_rows_are_permutation_invariant(
+    @pytest.mark.parametrize('row,src,swapped', PERMUTED_ROWS, ids=[r for r, _, _ in PERMUTED_ROWS])
+    def test_a_permuted_row_gives_one_answer(
             self, engine: SimpliPyEngine, row: str, src: str, swapped: str) -> None:
         assert engine.simplify(src.split()) == engine.simplify(swapped.split())
         assert (engine.simplify(src.split(), mode=Mode.permissive)
@@ -1238,30 +1238,30 @@ class TestF72ArrivalInvariantSignDecisions:
         once = engine.simplify(src.split())
         assert engine.simplify(list(once)) == once, once
 
-    P1_ROWS = [
-        ('10783',
+    ONE_PASS_ROWS = [
+        ('nested-roots-of-a-partition',
          'rootn rootn atanh * x3 np.e 2.552117751907039e38 pow'
          ' + * -0.9999999999999999 1/170141183460469231731687303715884105727'
          ' pow 6.80564733841877e38 5.104235503814077e38'
          ' + rootn (-92233720368547758/7) 1e19 x2'),
-        ('27599',
+        ('a-log-beside-a-partition-quotient',
          '+ log 5.104235503814077e38'
          ' - / -0.9999999999999999 170141183460469231731687303715884105727 atan 2'),
-        ('33168', '* / -1e40 1.0000000000000002 neg 170141183460469231731687303715884105727'),
-        ('40331',
+        ('a-huge-quotient-times-a-negation', '* / -1e40 1.0000000000000002 neg 170141183460469231731687303715884105727'),
+        ('a-quotient-beside-a-root-and-a-power',
          '- + / -0.9999999999999999 1.2379400392853803e27'
          ' rootn 1/170141183460469231731687303715884105727 9007199254740991'
          ' pow / x3 x0 (-92233720368547758/7)'),
     ]
 
-    @pytest.mark.parametrize('row,src', P1_ROWS, ids=[r for r, _ in P1_ROWS])
-    def test_p1_rows_settle_at_pass_one(
+    @pytest.mark.parametrize('row,src', ONE_PASS_ROWS, ids=[r for r, _ in ONE_PASS_ROWS])
+    def test_each_row_settles_at_pass_one(
             self, engine: SimpliPyEngine, row: str, src: str) -> None:
         once = engine.simplify(src.split())
         assert engine.simplify(list(once)) == once, once
 
 
-class TestF73PartitionAtomRendering:
+class TestPartitionAtomRendering:
     """An i128-overflow PARTITION's atoms
     survive every dialect's round-trip.
 
@@ -1303,11 +1303,11 @@ class TestF73PartitionAtomRendering:
         assert engine.simplify(engine.to_infix(['*', '1/3', 'x0'])) == 'x0/3'
 
     HEALED_ROWS = [
-        ('5215',
+        ('a-root-of-a-squared-partition-atom',
          'rootn - * 170141183460469231731687303715884105727/3'
          ' 170141183460469231731687303715884105727/3'
          ' pow rootn + -1e19 2.2250738585072014e-308 1/3 5e-324 5e-324'),
-        ('50380',
+        ('a-partition-reciprocal-times-a-power',
          '* / 1/170141183460469231731687303715884105727 pow -2 x3'
          ' * - 9007199254740993 np.e rootn 3 -1'),
     ]
@@ -1330,7 +1330,7 @@ class TestConstSumSignAbsorption:
     (`pow neg <add> C*x4 .. </add> 1/3` printed `(...)^(1/3)`), because `-<constant>`
     is not a spellable token."""
 
-    def test_fuzz_row_166766_shape_folds_and_roundtrips(self, engine: SimpliPyEngine) -> None:
+    def test_a_negated_constant_sum_under_a_root_folds_and_roundtrips(self, engine: SimpliPyEngine) -> None:
         x = ['pow', 'neg', '+', '*', '<constant>', 'x4', '*', '<constant>',
              'acos', '<constant>', '/', '1', '3']
         out = engine.simplify(list(x))
@@ -1417,7 +1417,7 @@ class TestLossyReciprocalOfInfinityAndCoefficientCompletion:
         assert engine.simplify(list(out), mode=Mode.permissive) == out
 
 
-class TestC36DropCensus:
+class TestRuleDropCensus:
     """Six rule-drop reasons collapsed into one counter with no accessor -- a
     user could not find out what was dropped from their own mine. The census names
     every non-kept disposition."""

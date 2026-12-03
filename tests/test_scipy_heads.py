@@ -215,7 +215,7 @@ def test_the_judge_decides_rules_over_them() -> None:
     # strict holds it by its second reading
     r = j('erfc neg _0'.split(), '- 2 erfc _0'.split())
     assert r['verdict'] == 'CERTIFIED' and r['tier'] == 'core', r
-    assert r['realised_f6'] is False and r['realised_kinds'] is True, r
+    assert r['realised_float64'] is False and r['realised_kinds'] is True, r
     # false
     r = j('bessely 0.5 _0'.split(), ['_0'])
     assert r['verdict'] == 'KILL' and r['tier'] == 'reject', r

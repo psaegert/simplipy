@@ -16,8 +16,8 @@ from simplipy.verify import _contract, licensed, verify_rule
 
 REPO = os.path.join(os.path.dirname(__file__), '..')
 
-#: The nine rules (h1b 176-180, 2208, 2211, 4026, 4481 of the judge's final re-judge), each with
-#: the point where float64 agrees through a division by an exact zero and permissive reads none.
+#: The nine rules, each with the point where float64 agrees through a division by an exact zero
+#: and permissive reads none.
 NINE = [
     ('* -0.1 log ?0', 'log rootn ?0 (-10)'),
     ('/ neg log ?0 2', 'log rootn ?0 (-2)'),
@@ -76,7 +76,7 @@ def test_the_bar_names_the_point() -> None:
     ('pow 0 inv ?0', '0', 'permissive'),
     ('pow 0 log ?0', 'floor inv ?0', 'permissive'),
 ])
-def test_the_other_side_of_the_ruling(lhs, rhs, tier) -> None:
+def test_rules_not_resting_on_a_division_by_zero_keep_their_tier(lhs, rhs, tier) -> None:
     d = verify_rule(lhs.split(), rhs.split())
     assert d['tier'] == tier, d
 

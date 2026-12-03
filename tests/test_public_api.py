@@ -128,7 +128,7 @@ class TestRunningDeprecations:
         assert out == ['+', '3.14', 'x0']
 
 
-class TestD30ImportIsLight:
+class TestImportIsLight:
     """The import-cost acceptance is structural —
     `huggingface_hub` must be absent from sys.modules after `import simplipy`.
     Measured motivation: the hf import chain was 122 ms of a 282 ms

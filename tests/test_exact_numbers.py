@@ -148,7 +148,7 @@ class TestFixedPoint:
         assert list(engine.simplify(once, mode=mode)) == once
 
     @pytest.mark.parametrize('prefix', IDEMPOTENCE_ROWS[:3])
-    def test_the_phase1_rows_keep_their_values(self, engine: SimpliPyEngine, prefix: str) -> None:
+    def test_the_three_quotient_rows_keep_their_values(self, engine: SimpliPyEngine, prefix: str) -> None:
         names = [t for t in prefix.split() if t.startswith('x')]
         x = np.linspace(0.5, 2.0, 9)
         before = engine.as_callable(prefix.split(), names)(x)

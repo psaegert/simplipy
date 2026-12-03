@@ -76,7 +76,7 @@ def test_the_judge_reads_the_new_heads_on_both_axes():
         assert r['verdict'] in ('CERTIFIED', 'TOLERATED', 'ENGINE-MISALIGN') \
             and r['tier'] == 'core', (lhs, rhs, r)
         assert r['f64_bar']['ok'] is False and r['f64_bar']['kinds_ok'] is True
-        assert r['realised_f6'] is False and r['realised'] is True
+        assert r['realised_float64'] is False and r['realised'] is True
     # false over the reals at a jump, and in float64: no tier
     for lhs, rhs in (('+ floor _0 1', 'ceil _0'), ('mod _0 1', '_0'), ('harmonic _0', 'log _0')):
         r = j(lhs.split(), rhs.split())

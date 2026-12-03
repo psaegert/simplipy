@@ -233,7 +233,7 @@ def test_install_different_asset_types(tmp_path: Path):
     assert expected_test_data_dir.is_file()
 
 
-class TestR6ArtifactIdentity:
+class TestArtifactIdentity:
     """Artifact identity: the manifest carries `revision` + per-file `sha256`,
     and both are ENFORCED -- the shared cache once changed mid-pytest-run
     and an artifact can be republished under the same name; that is the one defect
@@ -331,7 +331,7 @@ class TestRmtreeBoundary:
             am.uninstall_asset('acj-4-3', local_dir=tmp_path)
 
 
-class TestC51OfflineResolution:
+class TestOfflineResolution:
     """Named-asset load ALWAYS round-tripped to the Hub -- a user on a plane
     with the asset FULLY INSTALLED got 23.5 s of retries and a raw
     `LocalEntryNotFoundError` naming no file. The manifest fetch now falls back to

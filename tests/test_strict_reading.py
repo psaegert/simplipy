@@ -106,7 +106,7 @@ def test_the_reals_read_the_slots_magnitude_ladder(lhs, rhs) -> None:
 @pytest.mark.parametrize('lhs, rhs', FALSE_AT_AN_UNREAD_RANGE_EVENT)
 def test_an_unread_range_event_is_read_at_float_resolution(lhs, rhs) -> None:
     r = verify_rule(lhs.split(), rhs.split())
-    assert r['realised_f6'] is False and r['realised'] is not True, r
+    assert r['realised_float64'] is False and r['realised'] is not True, r
     assert r['permissive'] is not True and r['tier'] == 'reject', r
 
 
@@ -206,7 +206,7 @@ def test_the_range_standard_reads_overflowed_terms_through_their_true_value() ->
 def test_the_second_reading_reads_kind_only_where_the_reals_give_both_sides_a_value() -> None:
     r = verify_rule('tanh / 1 - abs x0 x0'.split(), 'tanh neg / 1 - x0 abs x0'.split())
     assert r['verdict'] in _contract.HOLDS_IN_THE_REALS, r
-    assert (r['realised_f6'], r['realised_kinds'], r['tier']) == (False, False, 'permissive'), r
+    assert (r['realised_float64'], r['realised_kinds'], r['tier']) == (False, False, 'permissive'), r
     assert _contract.kind_holds('REAL-CHANGE', lambda: True) is True
     assert _contract.kind_holds('REAL-CHANGE', lambda: False) is False
     assert _contract.kind_holds('REAL-CHANGE', lambda: None) is None

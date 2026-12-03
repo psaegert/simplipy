@@ -202,7 +202,7 @@ class TestDeliberateBoundaries:
         assert get_path('4-3').endswith('config.yaml')
 
 
-class TestD12CleanCut:
+class TestTheCleanCut:
     """The clean cut: `pow1`/`pow_1` join
     RETIRED_OPERATOR_TOKENS (a config declaring them was accepted while the parser
     unconditionally rewrote their tokens away -- one engine, two answers for one

@@ -149,7 +149,7 @@ def walk(eng, X):
     r = {'n': len(corpus), 'errors': [], 'idem_rows': [], 'perm_rows': [],
          'complexity_in': 0, 'complexity_out': 0, 'screened': 0, 'flagged': []}
     # the step cap's count is process-wide, and another suite binds it on purpose (the binding
-    # step cap's test in test_audit_reproductions_015.py): the walk reads what it adds itself
+    # step cap's test in test_defect_reproductions.py): the walk reads what it adds itself
     cap_binds_before = eng._core.step_cap_binds()
     for i, sk in enumerate(corpus):
         sk = list(sk)
@@ -202,24 +202,23 @@ class TestCorpusGate:
         # the self-describing bound: outputs never total above inputs
         assert walk['complexity_out'] <= walk['complexity_in'], (
             walk['complexity_in'], walk['complexity_out'])
-        # EXACT pin, tied to the instrument: this is the SAME
-        # number as the artifact gate REFS['acj-4-3']['complexity'] -- measured in
-        # both the native and the explicit projection (complexity is computed on the
+        # EXACT pin, tied to the instrument: the walk's total complexity,
+        # measured in both the native and the explicit projection (complexity is computed on the
         # canonical state, form-independent). The old `<= 97911` ratchet had accumulated
         # two pin generations of slack (97911 mu-ship -> 97623 -> 96443), a silent
-        # 1468-point regression window; drift in EITHER direction now fails, exactly as
-        # in the gate. Re-pin BOTH constants together, with the evidence recorded.
+        # 1468-point regression window; drift in EITHER direction now fails. Re-pin with
+        # the evidence recorded.
         # 96443 -> 96683: the sign-fold into
         # Const-bearing sums moved 48 corpus rows (family-equal re-spellings) and the
         # divisor-side sign amendment re-spelled 2 more; every moved row checked
-        # against the pre-fold walk (see gate_acj REFS comment). 96,687,890 ->
+        # against the pre-fold walk. 96,687,890 ->
         # 295,677,890: `mu_free` derived from the worst case
         # (the sup-construction), which is exactly the 198 `<constant>` tokens in
         # the walk times the 1005-bit rise -- no expression re-spelled, idem/perm/
         # translation/twins all unmoved.
-        # 295,646,776 -> 295,599,928: the parity arm. FIRST canon
-        # change in this arc to move a corpus, and it moves DOWN (-46,848). Every moved row
-        # in the 64k/1M corpora checked; see the gate_acj REFS comment.
+        # 295,646,776 -> 295,599,928: the parity arm. The first canon
+        # change to move a corpus, and it moves DOWN (-46,848). Every moved row
+        # in the 64k/1M corpora checked.
         # 295,599,928 -> 295,148,608: the mu-argmin orientation
         # ('mirrors equal; bigger scores bigger'); -451,320 milli-bits over 400 rows.
         # 295,148,608 -> 294,961,873 (FULL sign-owner
@@ -497,7 +496,7 @@ class TestScreenSensitivity:
         assert v == 'VIOLATION'
 
 
-class TestB4IntervalParityAtRuntime:
+class TestIntervalParityAtRuntime:
     """The interval layer's truncating-remainder parity test, seen from `simplify()`.
 
     `interval.rs` dropped the `-INF` pole candidate for every odd NEGATIVE exponent
@@ -533,7 +532,7 @@ class TestB4IntervalParityAtRuntime:
         assert engine.simplify(['-'] + b + b) == ['0']
 
 
-class TestB1NanFabrication:
+class TestNanFabrication:
     """SOUND `simplify` fabricated `nan` -- and in one family
     a definite `inf` -- for grounds whose contract value is finite, and the fabrication
     escaped into enclosing variable-bearing expressions. Two mechanisms, both fixed:
