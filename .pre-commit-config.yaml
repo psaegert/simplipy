@@ -23,3 +23,13 @@ repos:
             types-tqdm==4.67.0.20250516 ,
             types-PyYAML==6.0.12.20250516]
         exclude: ^(tests/|experimental/|benchmarks/|remine/|src/simplipy/promotion/|src/simplipy/verify/)
+  # Every name and message in the tree must be one a reader can look up or understand as it
+  # stands: no ticket numbers, numbered rulings, data-row ids or letter-and-number codes of the
+  # development process (the shapes are in the script).
+  - repo: local
+    hooks:
+      - id: internal-labels
+        name: no internal labels
+        entry: python .github/check_internal_labels.py
+        language: python
+        types: [text]
