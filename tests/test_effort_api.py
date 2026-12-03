@@ -300,7 +300,7 @@ def shipped():
     from conftest import legacy_from_config
     from simplipy.asset_manager import get_path
     try:
-        return legacy_from_config(get_path('acj-5-4-llm'))
+        return legacy_from_config(get_path('acj-5-4-llm', install=True))
     except Exception:
         import os
         if os.environ.get('SIMPLIPY_TEST_REQUIRE_ASSETS'):
