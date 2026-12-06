@@ -405,14 +405,16 @@ def _unfolded(lhs, rhs, folds):
     algebra then acts on that double: such a literal of `lhs` (up to its sign) is read as the
     double. Each number of `rhs` that the input so read does not hold (up to its sign) is read as
     the exact value of the operations that built it, one number: where a fold wrote it (as one
-    literal, or as a quotient of two, `/ 2459840979513677 2`), the exact value of the operation
-    (`*`, `+`) of the last fold that wrote it, on its operands, or of the one number it folded
-    (`literal`, `ground`), each operand read the same way by the folds before that one, the sign
-    the written number's; where it is the numerator of a
-    quotient a fold wrote whose divisor the answer merged into a quotient around it, that exact
-    value times the divisor; where no fold wrote it and it is no integer float64 holds exactly
-    (beyond 2^53 an integer is a built number like any other), the exact product or sum of two
-    numbers the engine held (the input's, a fold's, a term's unit coefficient: the engine holds
+    literal, a fraction's one token `2459840979513677/2` among them, or as a quotient of two,
+    `/ 2459840979513677 2`), the exact value of the operation (`*`, `+`) of the last fold that
+    wrote it, on its operands, or of the one number it folded (`literal`, `ground`), each operand
+    read the same way by the folds before that one, the sign the written number's; where it is the
+    numerator of a fraction a fold wrote whose divisor the engine's algebra cancelled (twice
+    `5798222391331173/2` is the integer `5798222391331173`) or the answer merged into a quotient
+    around it, that exact value times the divisor; where no fold wrote it and it is no integer
+    float64 holds exactly (beyond 2^53 an integer is a built number like any other), the exact
+    product or sum of two numbers the engine held (the input's, a fold's, a term's unit
+    coefficient: the engine holds
     `x - 0.05523072428633124*(2.0417762114714635*x)` as `0.88723122100982965*x`, which is
     `1 - 0.11276877899017035`, the fold of the two literals), else a signed sum or a product of
     three to six of the recorded fold outputs and input literals (an expansion's coefficient is
@@ -470,11 +472,11 @@ def _unfolded(lhs, rhs, folds):
         return d if v > 0 else -d
 
     # the folds that wrote each number, by its magnitude, in the log's order, and the numerators
-    # of those written as a quotient of two integers, each with its divisor. A number is read by
-    # the last fold that wrote it before the place it is read at: the answer's after every fold, a
-    # fold's operand before that fold. So a number written again (a sum that adds a constant below
-    # its last place) reads with what was added, and a reciprocal inverted twice reads back
-    # through its first power, never in a cycle
+    # of those written as a fraction of two integers (one token `p/q`, or the quotient `/ p q`),
+    # each with its divisor. A number is read by the last fold that wrote it before the place it
+    # is read at: the answer's after every fold, a fold's operand before that fold. So a number
+    # written again (a sum that adds a constant below its last place) reads with what was added,
+    # and a reciprocal inverted twice reads back through its first power, never in a cycle
     writers, numerators = {}, {}
     for i, fold in enumerate(folds):
         written = list(fold[2])
@@ -482,7 +484,11 @@ def _unfolded(lhs, rhs, folds):
         if v is None or v == 0:
             continue
         writers.setdefault(abs(v), []).append(i)
-        if len(written) == 3 and v.denominator != 1:
+        if v.denominator == 1:
+            continue
+        if len(written) == 1 and written[0].count('/') == 1:
+            written = ['/'] + written[0].split('/')
+        if len(written) == 3:
             p, q = value(written[1]), value(written[2])
             if p is not None and q is not None and p.denominator == 1 and q.denominator == 1 \
                     and abs(q) > 1:
