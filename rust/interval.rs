@@ -6720,9 +6720,10 @@ fn abs_on_piece(
 /// DOES `t` VANISH WHEREVER IT IS DEFINED, read as a polynomial? The expression is read as a
 /// polynomial with exact rational coefficients over its ATOMS: `+`, `-`, `*` and `neg` are the
 /// ring's, a division by a subtree that reads as a nonzero constant is a multiplication by its
-/// inverse, and `pow` to a literal natural (at most 64) a power; a decimal literal is the rational
-/// it denotes (a literal whose float64 parse is not finite, or 0 for a nonzero denotation, is an
-/// atom); every other subtree and every other leaf is an atom, one indeterminate per spelling.
+/// inverse, and `pow` to a literal natural (at most 64) a power; a numeral (a decimal, a fraction
+/// `p/q`, a reciprocal `1/c`) is the rational it denotes (one whose float64 reading is not finite,
+/// or 0 for a nonzero denotation, is an atom); every other subtree and every other leaf is an
+/// atom, one indeterminate per spelling.
 /// `true` only for the zero polynomial; `false` past the polynomial bounds (`ac::poly`), for an
 /// expression of more than `POLY_TOKENS` (256) tokens, or past `POLY_WORK` (1,000) units of work (a
 /// node read, an atom compared, a sum's terms, a product's term pairs), so the reading costs a
@@ -6836,10 +6837,12 @@ fn vanishes_read(t: &[String], ops: &Operators) -> bool {
             Some((Poly::atom(u16::try_from(a).ok()?, 1), end))
         };
         if !ops.is_operator(tok) {
-            let denoted = Rat::parse_decimal(tok).filter(|q| {
-                tok.parse::<f64>()
-                    .is_ok_and(|v| v.is_finite() && (v != 0.0 || q.is_zero()))
-            });
+            let denoted = crate::ac::rat::token_rational(tok)
+                .and_then(|(p, q)| Rat::from_big(p, q))
+                .filter(|q| {
+                    crate::numeric::leaf_value(tok)
+                        .is_some_and(|v| v.is_finite() && (v != 0.0 || q.is_zero()))
+                });
             return match denoted {
                 Some(q) => Some((Poly::constant(q), i + 1)),
                 None => atom(r),
@@ -10254,6 +10257,9 @@ mod tests {
             "+ log x1 neg log x1",
             "- 0.3 + 0.1 0.2",
             "- / * x1 x2 4 * 0.25 * x2 x1",
+            // a one-token fraction or reciprocal is the rational it denotes
+            "- * 3/2 x1 / * 3 x1 2",
+            "- * 1/1.01 x1 / x1 1.01",
             "- pow + x1 x2 2 + + pow x1 2 * 2 * x1 x2 pow x2 2",
             // a benchmark prediction's question in `strict`
             "* - * * * 16.939929723263276 + * * x2 pow 1 2 pow 1 2 * pow x2 2 pow x2 2 x1 * x2 \
@@ -10272,6 +10278,7 @@ mod tests {
             "sin x1",
             "- x1 / x1 x1",
             "- 1 / 1 3",
+            "- 1/3 0.3333333333333333",
             "- pow x1 2 * x1 x2",
         ] {
             assert!(!vanishes(t), "{t}");

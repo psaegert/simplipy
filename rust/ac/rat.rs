@@ -54,8 +54,8 @@ impl Drop for DomainGuard {
 ///
 /// In the f64 domain (`true`) a number is ADMISSIBLE when it is zero or its numerator and its
 /// denominator are both at most 2^1022 in magnitude.
-/// Such a number is normal and so is its reciprocal, so every printed spelling -- one token,
-/// `/ p q`, a divisor-side reciprocal -- reads back within one rounding as the same number,
+/// Such a number is normal and so is its reciprocal, so every printed spelling -- one token
+/// (`p/q`, `1/c`), a divisor-side reciprocal -- reads back within one rounding as the same number,
 /// where a subnormal reads far from its exact value (`5e-324` is 4.94e-324) and a number beyond
 /// DBL_MAX reads as inf. Literals outside the set (`5e307`, `1e400`, `5e-324`) stay leaves as
 /// written, as in main. Every 128-bit value is admissible, so only `from_big` checks. In the
@@ -79,7 +79,8 @@ fn le_two_1022(n: &BigUint) -> bool {
 /// The f64 domain's admissibility of a reduced nonzero `p/q` (see [`number_domain`]): both
 /// components at most 2^1022. The magnitude then lies in [2^-1022, 2^1022], inside the normal
 /// range, and the set is closed under negation and reciprocals, so every spelling the printer
-/// can choose (one token, `/ p q`, a divisor-side reciprocal) re-reads as the same number.
+/// can choose (one token, `p/q` or `1/c` included, a divisor-side reciprocal) re-reads as the
+/// same number.
 /// (With `|p| <= DBL_MAX` alone, `5e307` had no admissible reciprocal: `5e307/5e307` could not
 /// cancel, and a coefficient beside it re-read differently.)
 fn f64_admissible(p: &BigInt, q: &BigInt) -> bool {
@@ -1185,19 +1186,21 @@ fn decimal_parts_big(p: &BigInt, q: &BigInt) -> Option<DecimalParts> {
 /// component keeps the floating reading rather than spend time building it.
 pub const READER_DIGITS: usize = 4300;
 
-/// The exact rational a numeral token spells -- a decimal or a `p/q` fraction, the grammar of
-/// `utils::is_numeric_string` -- as unreduced `(p, q)` with `q > 0`, at any size up to
-/// `READER_DIGITS` digits and a decimal exponent of at most 4,000 in magnitude; `None` for
-/// anything else. The readers outside the AC core (offline evaluator, interval kernel) use it,
-/// so a token reads as its exact value however it was printed.
+/// The exact rational a numeral token spells -- a decimal or a fraction `p/q`, `q` an integer or
+/// a terminating decimal (`1/1.01` is 100/101), the grammar of `utils::is_numeric_string` -- as
+/// unreduced `(p, q)` with `q > 0`, at any size up to `READER_DIGITS` digits and a decimal
+/// exponent of at most 4,000 in magnitude; `None` for anything else. The readers outside the AC
+/// core (offline evaluator, interval kernel) use it, so a token reads as its exact value however
+/// it was printed.
 pub fn token_rational(t: &str) -> Option<(BigInt, BigInt)> {
     if let Some((p, q)) = crate::utils::split_fraction(t) {
         if p.trim_start_matches(['+', '-']).len() > READER_DIGITS || q.len() > READER_DIGITS {
             return None;
         }
         let p: BigInt = p.strip_prefix('+').unwrap_or(p).parse().ok()?;
-        let q: BigInt = q.parse().ok()?;
-        return (!q.is_zero()).then_some((p, q));
+        // the denominator is a decimal (an integer is one): p / (a/b) = (p*b) / a
+        let (a, b) = token_rational(q)?;
+        return (!a.is_zero()).then_some((p * b, a));
     }
     if !crate::utils::is_decimal_numeral(t) {
         return None;

@@ -148,8 +148,10 @@ pub(crate) fn leaf_value(tok: &str) -> Option<f64> {
             let integer = !digits.is_empty() && digits.bytes().all(|c| c.is_ascii_digit());
             return Some(if integer && v == 0.0 { 0.0 } else { v });
         }
-        // The AC core's exact-fraction literal `p/q` (`1/3`): the realized infix reads it as
-        // Python `int / int` true division, which rounds ONCE to the nearest f64.
+        // The AC core's exact-fraction literal `p/q` (`1/3`, `1/1.01`): the realized infix reads
+        // it at its nearest f64, rounded ONCE (Python's `int / int` true division, or the nearest
+        // double of the exact quotient where the divisor is a decimal,
+        // `simplipy.utils.evaluator_literal`).
         fraction_value(t).map(|(v, _)| v)
     }
     if let Some(v) = bare_value(tok) {
