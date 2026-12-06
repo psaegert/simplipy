@@ -1,5 +1,119 @@
 # Changelog
 
+## 0.15.2 (2026-12-06)
+
+Every number is one token, in both token forms. What changes is how the explicit prefix form and
+the tagged form write a number, and the readers, which now read every such spelling; the infix
+text is unchanged. An answer is the expression 0.15.1 gives, its numbers written one token each,
+and the rule files are those of 0.15.1. The exceptions, all in `strict`, and the float64 rounding
+a one-token fraction brings are listed at the end of this section.
+
+- **Every number is one token.** A token answer writes each number as one token in both token
+  forms: an integer, a decimal, a fraction `p/q` or the reciprocal `1/c` of a terminating decimal
+  `c`, exponents and root indices included. 0.15.1 wrote a fraction across literals, as a
+  division (`/ 4 9`), a bag (`<mul> 4 <div> 9 </mul>`) or spread over a product
+  (`/ * 4 x1 9`), and the tagged form wrote some decimals as bags too (`0.3` as
+  `<mul> 3 <div> 10 </mul>`). A reader of literal positions (`masking.literal_sites`,
+  `mask_fittable`, a refiner that fits one parameter per literal) now sees one literal per
+  number, and the explicit and the tagged answer of one expression hold the same literals, up to
+  the sign of a sum `strict` holds with every term subtracted: the explicit form writes it in the
+  first term's literal (`- * -2 x2 rootn sin x2 2`), the tagged form as the sum's section
+  (`<add> <sub> <mul> 2 x2 </mul> rootn sin x2 2 </add>`).
+
+  ```text
+  input           0.15.1 explicit    0.15.2 explicit   0.15.1 tagged                             0.15.2 tagged
+  4/9*x1          / * 4 x1 9         * 4/9 x1          <mul> 4 x1 <div> 9 </mul>                 <mul> 4/9 x1 </mul>
+  1.5*x1          / * 3 x1 2         * 3/2 x1          <mul> 3 x1 <div> 2 </mul>                 <mul> 3/2 x1 </mul>
+  -3/4*x1         / * -3 x1 4        * -3/4 x1         <mul> -3 x1 <div> 4 </mul>                <mul> -3/4 x1 </mul>
+  4/(9*x1)        / 4 * 9 x1         / 4/9 x1          <mul> 4 <div> 9 x1 </mul>                 <mul> 4/9 <div> x1 </mul>
+  4*pi/9          / * 4 np.pi 9      * 4/9 np.pi       <mul> 4 np.pi <div> 9 </mul>              <mul> 4/9 np.pi </mul>
+  x1 + 1/3        + x1 / 1 3         + x1 1/3          <add> x1 <mul> 1 <div> 3 </mul> </add>    <add> x1 1/3 </add>
+  x1 + 100/101    + x1 / 1 1.01      + x1 1/1.01       <add> x1 <mul> 1 <div> 1.01 </mul> </add> <add> x1 1/1.01 </add>
+  x1^(3/2)        pow x1 / 3 2       pow x1 3/2        pow x1 <mul> 3 <div> 2 </mul>             pow x1 3/2
+  0.3*x1          * 0.3 x1           * 0.3 x1          <mul> 3 x1 <div> 10 </mul>                <mul> 0.3 x1 </mul>
+  ```
+
+- **A product's coefficient is one literal or none.** A coefficient is one token with its sign
+  inside it (`* -3/4 x1`); where its codeword is a reciprocal, `1/q` of an integer or `1/c` of a
+  decimal, it is the divisor `q` or `c`, its sign written `neg`; a coefficient of 1 or -1 writes
+  no literal, its sign `neg`. The tagged form no longer writes the unit literal of 0.15.1.
+
+  ```text
+  input           0.15.1 explicit    0.15.2 explicit   0.15.1 tagged                             0.15.2 tagged
+  x1/6            / x1 6             / x1 6            <mul> x1 <div> 6 </mul>                   <mul> x1 <div> 6 </mul>
+  -x1/6           / neg x1 6         / neg x1 6        <mul> -1 x1 <div> 6 </mul>                neg <mul> x1 <div> 6 </mul>
+  1/(6*x1*x2)     inv * 6 * x1 x2    inv * 6 * x1 x2   <mul> 1 <div> 6 x1 x2 </mul>              <mul> <div> 6 x1 x2 </mul>
+  -1/(6*x1)       / -1 * 6 x1        neg inv * 6 x1    <mul> -1 <div> 6 x1 </mul>                neg <mul> <div> 6 x1 </mul>
+  -x1*x2          neg * x1 x2        neg * x1 x2       <mul> -1 x1 x2 </mul>                     neg <mul> x1 x2 </mul>
+  1/x1            inv x1             inv x1            <mul> 1 <div> x1 </mul>                   <mul> <div> x1 </mul>
+  -1/x1           / -1 x1            neg inv x1        <mul> -1 <div> x1 </mul>                  neg <mul> <div> x1 </mul>
+  100*x1/101      / x1 1.01          / x1 1.01         <mul> x1 <div> 1.01 </mul>                <mul> x1 <div> 1.01 </mul>
+  ```
+
+- **The tagged form: a product bag may hold its inverse section alone.** `<mul> <div> x1 </mul>`
+  is 1/x1, and `to_tagged` writes `inv x1` so (0.15.1's `<mul> 1 <div> x1 </mul>` still reads). A
+  sum bag holding only its `<sub>` section, `<add> <sub> x1 </add>`, is still refused.
+
+- **The reciprocal `1/c` is a numeral.** The token `1/c`, `c` a terminating decimal (`1/1.01`,
+  `-1/6.283185307179586`, `1/2.5e-3`), is a number to every reader: `is_valid`, `simplify`, the
+  masking functions, `utils.is_numeric_string`, the evaluators and the rule judge. 0.15.1 refused
+  it as a reserved numeric spelling. The exact readers read it as one exact number
+  (`['*', '101', '1/1.01']` simplifies to `['100']`), and every evaluator reads it, like every
+  one-token number, at the double nearest to its exact value, rounded once: `1/1.04` is
+  0.9615384615384616, the double nearest to 25/26, where float64's quotient of `1` and `1.04`
+  is 0.9615384615384615. The two tokens `/ 1 1.04` still read as float64's quotient.
+
+- **Readers.** `masking.literal_sites` and `masking.mask` report one site per number, the error
+  for a reserved numeric spelling names the reciprocal `1/1.01` among the canonical spellings, and
+  the verify monitor reads a fold of a one-token reciprocal as the engine computes it.
+
+- **`strict`: a reciprocal alone where its one token reads at another double.** A product writes
+  the reciprocal `1/c` as its divisor, `x1/c`, which float64 divides by, so `strict` reads a
+  reciprocal at float64's quotient `1/c`, as 0.15.1 did. Alone, the one token `1/c` reads at its
+  nearest double; where that is another double than the quotient, `strict` writes the number as
+  the quotient's decimal, so the answer evaluates as in 0.15.1:
+
+  ```text
+  input            0.15.1                     0.15.2
+  x1 + inv(c)      + x1 / 1 c                 + x1 0.031042608654679886
+  x1*inv(c)        / x1 c                     / x1 c
+  ```
+
+  with `c` = `32.21378754356854` (the one token `1/32.21378754356854` reads at
+  0.03104260865467989). Such an answer costs the digits of the decimal: 69.033 bits where
+  0.15.1's `/ 1 c` cost 66.424. Of 31,993 expressions checked in both token forms, 7 have a
+  `strict` answer of 0.15.1 that writes such a reciprocal alone; their 0.15.2 answers cost 0.544 to
+  4.084 bits more, 5 of them writing the quotient's decimal and 2 the reciprocal as the divisor of
+  a product (`(a*c + 1)/c` for `a + 1/c`), which costs less than that decimal there.
+
+- **`strict`: an orientation a certificate decides.** A sum whose zero `strict` reads (under an
+  inverse, say) takes its cheaper orientation only where an interval certificate shows its zero
+  set null, and the certificate reads the sum as written. Written with a one-token fraction, it
+  can decide where the division did not, and the other way round:
+
+  ```text
+  input     - x3 / x2 - * 1.5 * v1 atan * 1e10 v1 7
+  0.15.1    - x3 / x2 - / * 3 * v1 atan * 10000000000 v1 2 7      66.044 bits
+  0.15.2    + x3 / x2 - 7 * 3/2 * v1 atan * 10000000000 v1        65.044 bits
+  ```
+
+  `permissive` gives the 0.15.2 answer in both versions. Of the 31,993 expressions checked, one
+  `strict` answer costs 7.585 bits more for this reason.
+
+- **`strict`: a fully numeric part holding a fraction.** The fold of a fully numeric part reads it
+  as the answer writes it, so a fraction coefficient among its factors is read at its nearest
+  double, where 0.15.1 multiplied by its numerator and divided by its denominator. Such a fold can
+  land one or two doubles away from 0.15.1's: 4 of the 31,993 expressions checked, all in the
+  tagged form.
+
+- **Float64 values of an answer.** Every evaluator reads a one-token fraction at its nearest
+  double, where 0.15.1's two literals were divided in float64: `* 7/3 cos 1` evaluates to
+  1.260705380358993, float64's product of the double nearest to 7/3 and `cos(1)`, where 0.15.1's
+  answer `/ * 7 cos 1 3` evaluates to 1.2607053803589927. The answers are one expression, priced
+  alike; their float64 values can differ by the rounding of the fraction. Of the 31,993
+  expressions checked (explicit form, both modes), 25 changed answers evaluate differently at one
+  or more of three test points, by at most 5 ulps.
+
 ## 0.15.1 (2026-12-03)
 
 Answers, prices and rule files are the same as in 0.15.0.
