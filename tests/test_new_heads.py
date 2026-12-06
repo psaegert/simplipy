@@ -489,7 +489,7 @@ def test_besselj_reflection_and_parity_in_every_mode(bare, mode):
     assert s('besselj 3 neg x0') == 'neg besselj 3 x0'       # an odd order carries a sign out
     assert s('besselj 3 * -2 x0') == 'neg besselj 3 * 2 x0'
     assert s('besselj -1 neg x0') == 'besselj 1 x0'
-    assert s('besselj 0.5 neg x0') == 'besselj / 1 2 neg x0'  # a non-integer order has no parity
+    assert s('besselj 0.5 neg x0') == 'besselj 1/2 neg x0'  # a non-integer order has no parity
     assert s('besselj 1 - x1 x0') == 'besselj 1 - x1 x0'     # a sum alone keeps its orientation
     assert s('neg besselj 1 - x0 x1') == 'besselj 1 - x1 x0'  # ... and a sign trades into it
     assert s('besselj 2 - x1 x0') == s('besselj 2 - x0 x1')
@@ -729,7 +729,7 @@ def test_a_ground_lattice_bag_folds_to_its_cheapest_equal_member(bare, mode):
                 'max 0.8414709848078965 sin 1', 'max sin 1 + 1 neg 0.1585290151921035'):
         assert s(src) == 'sin 1', src
     assert s('max cosh 1 1.5430806348152437') == 'cosh 1'
-    assert s('max sin 1 0.5') == 'sin 1' and s('min sin 1 0.5') == '/ 1 2'
+    assert s('max sin 1 0.5') == 'sin 1' and s('min sin 1 0.5') == '1/2'
     assert s('min sin 1 tan 1') == 'sin 1'
     # f64 reads the literal at its float, pi's; permissive values the bag exactly, the literal
     # above pi, and writes its nearest double, pi's double, which the recognition list writes as

@@ -56,7 +56,7 @@ def test_the_expression_form_carries_exact_values(engine):
     re-spelled as the fraction it is: `2.5` is `5/2`. The skeleton is unaffected
     -- both halves of a rational are one degree of freedom, and the front door's
     collect stage is what enforces that."""
-    assert to_expression(["+", "x1", "2.5"], engine) == ["+", "x1", "/", "5", "2"]
+    assert to_expression(["+", "x1", "2.5"], engine) == ["+", "x1", "5/2"]
     assert to_skeleton(["+", "x1", "2.5"], engine) == ["+", "x1", "<constant>"]
 
 

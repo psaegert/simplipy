@@ -340,9 +340,8 @@ class TestMuGovernedFold:
         assert eng.simplify(['+', '2', '3']) == ['5']
         assert eng.simplify(['*', '2', '4']) == ['8']
         # The fold FIRES (the guard); the exact result 1/2 then takes its argmin
-        # spelling, which for a 2^a denominator is the fraction, not `0.5`.
-        assert eng.simplify(eng.to_tagged(['/', '1', '2'])) \
-            == ['<mul>', '1', '<div>', '2', '</mul>']
+        # spelling, which for a 2^a denominator is the fraction, not `0.5`: one token.
+        assert eng.simplify(eng.to_tagged(['/', '1', '2'])) == ['1/2']
 
     def test_exact_transcendental_hits_keep_folding(self, eng):
         # cos 0 -> 1 and log 1 -> 0: tiny results are cheap, mu licenses the fold.

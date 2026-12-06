@@ -50,21 +50,20 @@ class TestExplicitSignDoctrine:
         fold now refuses -- pinned below) to an EXACT rational fold, which keeps firing;
         the sign doctrine is unchanged where folds still happen."""
         engine = _engine()
-        # -3/2 spells as the fraction under argmin, so the fold lands as a signed
-        # NUMERATOR literal (`-3`) rather than a signed decimal (`-1.5`): still ONE
-        # signed token, never `neg` + magnitude, which is what this test guards.
+        # -3/2 spells as the fraction under argmin, so the fold lands as the signed
+        # fraction `-3/2` rather than a signed decimal (`-1.5`): ONE signed token, never
+        # `neg` + magnitude, which is what this test guards.
         assert engine.simplify(["*", "x0", "/", "(-3)", "2"]) == \
-            ["/", "*", "-3", "x0", "2"]
+            ["*", "-3/2", "x0"]
         # The old fixture's state stays symbolic under mu (rounding refused).
         out = engine.simplify(["*", "x0", "sin", "(-1)"])
         assert "sin" in out and not any("0.84" in t for t in out), out
 
-    def test_rational_split_signs_the_numerator_literal(self) -> None:
-        """A negative non-decimal rational routes through the division display with the
-        sign on the numerator's coefficient literal."""
+    def test_a_negative_fraction_coefficient_is_one_signed_token(self) -> None:
+        """A negative non-decimal rational coefficient is one token, the sign inside it."""
         engine = _engine()
         assert engine.simplify(["*", "(-2)", "/", "x0", "3"]) == \
-            ["/", "*", "-2", "x0", "3"]
+            ["*", "-2/3", "x0"]
 
     def test_pure_sign_keeps_neg(self) -> None:
         """No literal to carry the sign: `neg` stays -- the lone variable and the
@@ -89,8 +88,10 @@ class TestExplicitSignDoctrine:
         engine = _engine()
         for spelled in (["*", "-2", "x0"],
                         ["/", "neg", "x0", "2"],   # -1/2: the argmin spelling is the fixpoint
-                        ["/", "*", "-2", "x0", "3"]):
+                        ["*", "-2/3", "x0"]):
             assert engine.simplify(spelled) == spelled
+        # 0.15.1's spelling of -2/3*x0 reads back to the same state
+        assert engine.simplify(["/", "*", "-2", "x0", "3"]) == ["*", "-2/3", "x0"]
 
 
 class TestDialectCongruence:

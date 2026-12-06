@@ -251,10 +251,10 @@ class TestExponentSignBindsToTheExponent:
     shapes, pinned at parse and at canonical state."""
 
     SHAPES = [
-        ("2^-3", ["pow", "2", "-3"], ("/", "1", "8")),
-        ("2**-3", ["pow", "2", "-3"], ("/", "1", "8")),
+        ("2^-3", ["pow", "2", "-3"], ("1/8",)),
+        ("2**-3", ["pow", "2", "-3"], ("1/8",)),
         ("sin(x0)^-1", ["pow", "sin", "x0", "-1"], ("inv", "sin", "x0")),
-        ("2^-x0", ["pow", "2", "neg", "x0"], ("pow", "/", "1", "2", "x0")),
+        ("2^-x0", ["pow", "2", "neg", "x0"], ("pow", "1/2", "x0")),
         ("x0^-2", ["pow", "x0", "-2"], ("inv", "pow", "x0", "2")),
         ("x1 ** -x2", ["pow", "x1", "neg", "x2"], ("pow", "x1", "neg", "x2")),
     ]

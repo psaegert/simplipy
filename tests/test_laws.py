@@ -91,7 +91,7 @@ ROWS = [
     ('mul.cancel', '/ x0 x0', '1', '1'),
     ('mul.cancel', '/ pow x0 2 x0', 'x0', 'x0'),
     ('mul.cancel', '/ floor x0 floor x0', '/ floor x0 floor x0', '1'),
-    ('mul.cancel', '/ pow x0 0.5 pow x0 0.5', '/ rootn x0 2 pow x0 / 1 2', '1'),
+    ('mul.cancel', '/ pow x0 0.5 pow x0 0.5', '/ rootn x0 2 pow x0 1/2', '1'),
     ('mul.cancel', '/ exp tan asin 1 exp tan asin 1', NAN, NAN),
     # t^0 = 1, numpy's at every t, NaN and the infinities included
     ('pow.zero', 'pow x0 0', '1', '1'),
@@ -170,16 +170,16 @@ ROWS = [
     ('add.content', 'sin - neg ceil x0 floor x1', 'neg sin + ceil x0 floor x1',
      'neg sin + ceil x0 floor x1'),
     ('add.content', 'inv sin - neg ceil x0 floor x1', 'inv sin - neg ceil x0 floor x1',
-     '/ -1 sin + ceil x0 floor x1'),
+     'neg inv sin + ceil x0 floor x1'),
     ('add.content', 'atan2 - neg ceil x0 floor x1 -1', 'atan2 - neg ceil x0 floor x1 -1',
      'atan2 neg + ceil x0 floor x1 -1'),
     ('add.content', 'inv - neg ceil x0 floor x1', 'inv - neg ceil x0 floor x1',
-     '/ -1 + ceil x0 floor x1'),
+     'neg inv + ceil x0 floor x1'),
     ('add.content', 'inv + * -2 ceil x0 * -2 floor x1', '/ inv - neg ceil x0 floor x1 2',
      '/ neg inv + ceil x0 floor x1 2'),
     ('add.content', 'inv * 2 - neg ceil x0 floor x1', '/ inv - neg ceil x0 floor x1 2',
      '/ neg inv + ceil x0 floor x1 2'),
-    ('add.content', 'inv neg - floor x0 floor x1', '/ -1 - floor x0 floor x1',
+    ('add.content', 'inv neg - floor x0 floor x1', 'neg inv - floor x0 floor x1',
      'inv - floor x1 floor x0'),
     ('add.content', 'inv + ceil x2 neg - floor x0 floor x1', 'inv - ceil x2 - floor x0 floor x1',
      'inv - + ceil x2 floor x1 floor x0'),
@@ -200,7 +200,7 @@ ROWS = [
     # f64 keeps `log(x0)` beside the infinity (not finite almost everywhere)
     ('mul.infinity_sign', f'* -2 + log x0 {INF}', f'* 2 neg + log x0 {INF}', NINF),
     ('pow.exp_compose', 'pow np.e x0', 'exp x0', 'exp x0'),
-    ('pow.exp_compose', 'rootn exp 2 3', 'exp / 2 3', 'exp / 2 3'),
+    ('pow.exp_compose', 'rootn exp 2 3', 'exp 2/3', 'exp 2/3'),
     ('pow.refused_power', 'pow * x0 - x1 abs x1 -3', '* inv pow x0 3 inv pow - x1 abs x1 3',
      '* inv pow x0 3 inv pow - x1 abs x1 3'),
     ('fun.rootn_index', 'rootn x0 -3', 'inv rootn x0 3', 'inv rootn x0 3'),
@@ -299,8 +299,8 @@ FUNCTION_ROWS = [
     # exp(log(t)) = t; t >= 0, and in f64 not -0 on a region (numpy's sqrt keeps ceil's -0)
     ('fun.exp_log', 'exp log abs x0', 'abs x0', 'abs x0'),
     ('fun.exp_log', 'exp log x0', 'exp log x0', 'x0'),
-    ('fun.exp_log', 'inv exp log pow ceil x0 0.5', 'inv exp log pow ceil x0 / 1 2',
-     'inv pow ceil x0 / 1 2'),
+    ('fun.exp_log', 'inv exp log pow ceil x0 0.5', 'inv exp log pow ceil x0 1/2',
+     'inv pow ceil x0 1/2'),
     # log(1/t) = -log(t); f64: +0 against -0 at t = 1, so over a monomial t alone, which is 1 only
     # at points, whose zero's sign is no value kept, under every head (an inverse, an odd negative
     # power); the pair stays over a t float64 rounds to 1 on a region (exp(x0), ceil(x0), a sum).
@@ -311,15 +311,15 @@ FUNCTION_ROWS = [
     ('fun.log_inverse', 'sin log inv x0', 'neg sin log x0', 'neg sin log x0'),
     ('fun.log_inverse', 'exp log inv x0', 'exp neg log x0', 'inv x0'),
     ('fun.log_inverse', 'exp log inv abs x0', 'inv abs x0', 'inv abs x0'),
-    ('fun.log_inverse', 'inv log inv x0', '/ -1 log x0', '/ -1 log x0'),
-    ('fun.log_inverse', 'pow log inv x0 -3', '/ -1 pow log x0 3', '/ -1 pow log x0 3'),
-    ('fun.log_inverse', 'inv sin log inv x0', '/ -1 sin log x0', '/ -1 sin log x0'),
+    ('fun.log_inverse', 'inv log inv x0', 'neg inv log x0', 'neg inv log x0'),
+    ('fun.log_inverse', 'pow log inv x0 -3', 'neg inv pow log x0 3', 'neg inv pow log x0 3'),
+    ('fun.log_inverse', 'inv sin log inv x0', 'neg inv sin log x0', 'neg inv sin log x0'),
     ('fun.log_inverse', 'log abs inv x0', 'neg log abs x0', 'neg log abs x0'),
     ('fun.log_inverse', 'log inv abs x0', 'neg log abs x0', 'neg log abs x0'),
     ('fun.log_inverse', 'log inv exp x0', 'log inv exp x0', 'neg x0'),
     ('fun.log_inverse', 'log inv ceil x0', 'log inv ceil x0', 'neg log ceil x0'),
     ('fun.log_inverse', 'log inv + x0 x1', 'log inv + x0 x1', 'neg log + x0 x1'),
-    ('fun.log_inverse', 'inv log inv + x0 x1', 'inv log inv + x0 x1', '/ -1 log + x0 x1'),
+    ('fun.log_inverse', 'inv log inv + x0 x1', 'inv log inv + x0 x1', 'neg inv log + x0 x1'),
     ('fun.unit_inverses', 'cos acos sin x0', 'sin x0', 'sin x0'),
     ('fun.unit_inverses', 'tanh atanh cos x0', 'cos x0', 'cos x0'),
     ('fun.unit_inverses', 'cos acos x0', 'cos acos x0', 'x0'),
@@ -329,8 +329,8 @@ FUNCTION_ROWS = [
     # |t| = t; t >= 0, and in f64 not -0 on a region
     ('fun.abs_nonnegative', 'abs exp x0', 'exp x0', 'exp x0'),
     ('fun.abs_nonnegative', 'abs sin x0', 'abs sin x0', 'abs sin x0'),
-    ('fun.abs_nonnegative', 'inv abs pow ceil x0 0.5', 'inv abs pow ceil x0 / 1 2',
-     'inv pow ceil x0 / 1 2'),
+    ('fun.abs_nonnegative', 'inv abs pow ceil x0 0.5', 'inv abs pow ceil x0 1/2',
+     'inv pow ceil x0 1/2'),
     # a negative power of a base that is never negative is never -0
     ('fun.abs_nonnegative', 'abs * 2 abs / -3 abs + x0 tan / x0 cos log - 1 * x0 x0',
      '/ 6 abs + x0 tan / x0 cos log - 1 pow x0 2', '/ 6 abs + x0 tan / x0 cos log - 1 pow x0 2'),
@@ -365,7 +365,7 @@ POWER_ROWS = [
     # (t^r)^s = t^(r*s) where both sides agree on t < 0
     ('pow.compose', 'pow pow x0 2 3', 'pow x0 6', 'pow x0 6'),
     ('pow.compose', 'pow pow x0 2 0.5', 'rootn pow x0 2 2', 'x0'),
-    ('pow.compose', 'pow pow x0 3 0.5', 'pow x0 / 3 2', 'pow x0 / 3 2'),
+    ('pow.compose', 'pow pow x0 3 0.5', 'pow x0 3/2', 'pow x0 3/2'),
     ('pow.compose', 'pow pow abs x0 2 0.5', 'abs x0', 'abs x0'),
     # rootn(t, n)^(+-n) = t^(+-1), n odd or t >= 0
     ('pow.root_inverse', 'pow rootn x0 3 3', 'x0', 'x0'),
@@ -382,40 +382,40 @@ POWER_ROWS = [
     # beside a power of t, an integer s composes too: in f64 where a power of t with a
     # non-integer exponent (an even root is one) confines the product to t >= 0, in permissive
     # always; a root whose powers would merge to nothing keeps its spelling
-    ('pow.odd_root_compose', '/ pow x0 / 3 2 pow rootn x0 3 2', 'pow x0 / 5 6', 'pow x0 / 5 6'),
-    ('pow.odd_root_compose', '* pow rootn x0 3 2 rootn x0 2', 'pow x0 / 7 6', 'pow x0 / 7 6'),
-    ('pow.odd_root_compose', '* rootn x0 4 rootn x0 3', 'pow x0 / 7 12', 'pow x0 / 7 12'),
+    ('pow.odd_root_compose', '/ pow x0 / 3 2 pow rootn x0 3 2', 'pow x0 5/6', 'pow x0 5/6'),
+    ('pow.odd_root_compose', '* pow rootn x0 3 2 rootn x0 2', 'pow x0 7/6', 'pow x0 7/6'),
+    ('pow.odd_root_compose', '* rootn x0 4 rootn x0 3', 'pow x0 7/12', 'pow x0 7/12'),
     ('pow.odd_root_compose', '* <constant> / pow x0 / 3 2 pow rootn x0 3 2',
-     '* <constant> pow x0 / 5 6', '* <constant> pow x0 / 5 6'),
-    ('pow.odd_root_compose', '* x0 rootn x0 3', '* x0 rootn x0 3', 'pow x0 / 4 3'),
+     '* <constant> pow x0 5/6', '* <constant> pow x0 5/6'),
+    ('pow.odd_root_compose', '* x0 rootn x0 3', '* x0 rootn x0 3', 'pow x0 4/3'),
     ('pow.odd_root_compose', '* rootn x0 3 rootn x0 5', '* rootn x0 3 rootn x0 5',
-     'pow x0 / 8 15'),
-    ('pow.odd_root_compose', '* pow x0 / 2 3 rootn x0 3', '* pow x0 / 2 3 rootn x0 3', 'x0'),
+     'pow x0 8/15'),
+    ('pow.odd_root_compose', '* pow x0 / 2 3 rootn x0 3', '* pow x0 2/3 rootn x0 3', 'x0'),
     # an even unit fraction over an index of no known parity
     ('pow.unknown_parity_root', 'pow rootn x0 9007199254740993 -0.5',
      'inv rootn x0 18014398509481986', 'inv rootn x0 18014398509481986'),
     # a literal base absorbs the exponent's sign
-    ('pow.literal_base_sign', 'pow 2 neg x0', 'pow / 1 2 x0', 'pow / 1 2 x0'),
-    ('pow.literal_base_sign', 'inv pow 3 x0', 'pow / 1 3 x0', 'pow / 1 3 x0'),
+    ('pow.literal_base_sign', 'pow 2 neg x0', 'pow 1/2 x0', 'pow 1/2 x0'),
+    ('pow.literal_base_sign', 'inv pow 3 x0', 'pow 1/3 x0', 'pow 1/3 x0'),
     ('pow.literal_base_sign', 'pow inv x0 float("inf")', 'pow x0 float("-inf")',
      'pow x0 float("-inf")'),
     # t^(1/2) = rootn(t, 2); f64's spelled square root keeps a zero's sign of its own
     ('pow.half_root', 'pow x0 0.5', 'rootn x0 2', 'rootn x0 2'),
-    ('pow.half_root', 'pow ceil x0 0.5', 'pow ceil x0 / 1 2', 'rootn ceil x0 2'),
-    ('pow.half_root', 'pow ceil x0 -0.5', 'inv rootn ceil x0 2', 'inv pow ceil x0 / 1 2'),
+    ('pow.half_root', 'pow ceil x0 0.5', 'pow ceil x0 1/2', 'rootn ceil x0 2'),
+    ('pow.half_root', 'pow ceil x0 -0.5', 'inv rootn ceil x0 2', 'inv pow ceil x0 1/2'),
     # a power of a non-integer exponent is >= 0 wherever it has a value
-    ('fun.abs_nonnegative', 'abs pow x0 / 1 3', 'pow x0 / 1 3', 'pow x0 / 1 3'),
+    ('fun.abs_nonnegative', 'abs pow x0 / 1 3', 'pow x0 1/3', 'pow x0 1/3'),
     # t^a*t^b = t^(a+b) where the branch cut allows it
     ('mul.collect', '* pow x0 2 pow x0 3', 'pow x0 5', 'pow x0 5'),
     ('mul.collect', '* pow x0 0.5 pow x0 0.5', '* rootn x0 2 rootn x0 2', 'x0'),
-    ('mul.collect', '* rootn x0 2 x0', 'pow x0 / 3 2', 'pow x0 / 3 2'),
+    ('mul.collect', '* rootn x0 2 x0', 'pow x0 3/2', 'pow x0 3/2'),
     # three halves merge as a whole, where no two of them do in f64: x0^(3/2) has no value for
     # x0 < 0, as each half has none
-    ('mul.collect', '* pow x0 0.5 * pow x0 0.5 pow x0 0.5', 'pow x0 / 3 2', 'pow x0 / 3 2'),
-    ('mul.collect', '/ 1 * pow x0 0.5 * pow x0 0.5 pow x0 0.5', 'inv pow x0 / 3 2',
-     'inv pow x0 / 3 2'),
+    ('mul.collect', '* pow x0 0.5 * pow x0 0.5 pow x0 0.5', 'pow x0 3/2', 'pow x0 3/2'),
+    ('mul.collect', '/ 1 * pow x0 0.5 * pow x0 0.5 pow x0 0.5', 'inv pow x0 3/2',
+     'inv pow x0 3/2'),
     ('mul.collect', '* pow x0 0.5 * pow x0 0.5 * pow x0 0.5 pow x0 0.5',
-     '* pow x0 / 3 2 rootn x0 2', 'pow x0 2'),
+     '* pow x0 3/2 rootn x0 2', 'pow x0 2'),
     ('mul.collect', '* pow abs x0 0.5 pow abs x0 0.5', 'abs x0', 'abs x0'),
     # t^y*t^y = t^(2y): t >= 0 or y's level sets null, and in f64 t not -0 on a region
     ('mul.collect_symbolic', '* pow x0 x1 pow x0 x1', 'pow x0 * 2 x1', 'pow x0 * 2 x1'),
@@ -429,24 +429,24 @@ POWER_ROWS = [
     # hold that strict refuses for a sign-indefinite t (mul.collect, mul.collect_symbolic,
     # pow.compose, pow.root_inverse, pow.odd_root_compose in a product): x0^(5/2), an even root of
     # x0, log(x0) and acosh(x0) confine x0, through +, *, a unary head and max or atan2
-    ('confine.sibling', '* pow x0 1.5 + pow x0 1.5 x0', '+ pow x0 / 5 2 pow x0 3',
-     '+ pow x0 / 5 2 pow x0 3'),
-    ('confine.sibling', '* * x0 x0 + pow x0 0.5 x0', '+ pow x0 / 5 2 pow x0 3',
-     '+ pow x0 / 5 2 pow x0 3'),
-    ('confine.sibling', '+ pow x0 2.5 * pow x0 1.5 pow x0 1.5', '+ pow x0 / 5 2 pow x0 3',
-     '+ pow x0 / 5 2 pow x0 3'),
+    ('confine.sibling', '* pow x0 1.5 + pow x0 1.5 x0', '+ pow x0 5/2 pow x0 3',
+     '+ pow x0 5/2 pow x0 3'),
+    ('confine.sibling', '* * x0 x0 + pow x0 0.5 x0', '+ pow x0 5/2 pow x0 3',
+     '+ pow x0 5/2 pow x0 3'),
+    ('confine.sibling', '+ pow x0 2.5 * pow x0 1.5 pow x0 1.5', '+ pow x0 5/2 pow x0 3',
+     '+ pow x0 5/2 pow x0 3'),
     ('confine.sibling', '+ log x0 * pow x0 0.5 pow x0 0.5', '+ x0 log x0', '+ x0 log x0'),
     ('confine.sibling', '* log x0 * pow x0 1.5 pow x0 1.5', '* pow x0 3 log x0',
      '* pow x0 3 log x0'),
     ('confine.sibling', '* acosh x0 * pow x0 1.5 pow x0 1.5', '* pow x0 3 acosh x0',
      '* pow x0 3 acosh x0'),
-    ('confine.sibling', '+ pow x0 1.5 * x0 rootn x0 3', '+ pow x0 / 4 3 pow x0 / 3 2',
-     '+ pow x0 / 4 3 pow x0 / 3 2'),
-    ('confine.sibling', '* log x0 * rootn x0 3 rootn x0 5', '* pow x0 / 8 15 log x0',
-     '* pow x0 / 8 15 log x0'),
+    ('confine.sibling', '+ pow x0 1.5 * x0 rootn x0 3', '+ pow x0 4/3 pow x0 3/2',
+     '+ pow x0 4/3 pow x0 3/2'),
+    ('confine.sibling', '* log x0 * rootn x0 3 rootn x0 5', '* pow x0 8/15 log x0',
+     '* pow x0 8/15 log x0'),
     ('confine.sibling', '+ rootn x0 2 pow pow x0 1.5 2', '+ rootn x0 2 pow x0 3',
      '+ rootn x0 2 pow x0 3'),
-    ('confine.sibling', '+ pow x0 1.5 pow rootn x0 2 2', '+ x0 pow x0 / 3 2', '+ x0 pow x0 / 3 2'),
+    ('confine.sibling', '+ pow x0 1.5 pow rootn x0 2 2', '+ x0 pow x0 3/2', '+ x0 pow x0 3/2'),
     ('confine.sibling', '+ log x0 * pow x0 floor x1 pow x0 floor x1',
      '+ log x0 pow x0 * 2 floor x1', '+ log x0 pow x0 * 2 floor x1'),
     ('confine.sibling', '+ rootn x0 2 * pow x0 -0.5 pow x0 -0.5', '+ rootn x0 2 inv x0',
@@ -465,19 +465,19 @@ POWER_ROWS = [
     # nothing confines their base, where the confining part sits in an exponent (pow(1, NaN) is 1)
     # or where the base is -0 on a region (ceil(x0)^3 is -0 on (-1, 0), its halves' product +0),
     # and a law that folds a sign reads no confinement
-    ('confine.sibling', '* pow x0 1.5 pow x0 1.5', '* pow x0 / 3 2 pow x0 / 3 2', 'pow x0 3'),
+    ('confine.sibling', '* pow x0 1.5 pow x0 1.5', '* pow x0 3/2 pow x0 3/2', 'pow x0 3'),
     ('confine.sibling', '+ * pow x0 0.5 pow x0 0.5 * pow x0 1.5 pow x0 1.5',
-     '+ * rootn x0 2 rootn x0 2 * pow x0 / 3 2 pow x0 / 3 2', '+ x0 pow x0 3'),
+     '+ * rootn x0 2 rootn x0 2 * pow x0 3/2 pow x0 3/2', '+ x0 pow x0 3'),
     ('confine.sibling', '+ asin x0 * pow x0 0.5 pow x0 0.5', '+ asin x0 * rootn x0 2 rootn x0 2',
      '+ x0 asin x0'),
     ('confine.sibling', '+ rootn x1 2 * pow x0 0.5 pow x0 0.5',
      '+ rootn x1 2 * rootn x0 2 rootn x0 2', '+ x0 rootn x1 2'),
     ('confine.sibling', '+ pow x1 rootn x0 2 * pow x0 1.5 pow x0 1.5',
-     '+ pow x1 rootn x0 2 * pow x0 / 3 2 pow x0 / 3 2', '+ pow x0 3 pow x1 rootn x0 2'),
+     '+ pow x1 rootn x0 2 * pow x0 3/2 pow x0 3/2', '+ pow x0 3 pow x1 rootn x0 2'),
     ('confine.sibling', '+ log x0 rootn pow x0 2 2', '+ log x0 rootn pow x0 2 2', '+ x0 log x0'),
     ('confine.sibling', '+ log x0 abs x0', '+ abs x0 log x0', '+ abs x0 log x0'),
     ('confine.sibling', '+ pow ceil x0 0.5 * pow ceil x0 1.5 pow ceil x0 1.5',
-     '+ pow ceil x0 / 1 2 * pow ceil x0 / 3 2 pow ceil x0 / 3 2', '+ rootn ceil x0 2 pow ceil x0 3'),
+     '+ pow ceil x0 1/2 * pow ceil x0 3/2 pow ceil x0 3/2', '+ rootn ceil x0 2 pow ceil x0 3'),
 ]
 
 C = '<constant>'
@@ -540,7 +540,7 @@ SIGN_ROWS = [
     ('add.group', 'inv + + x2 * -2 ceil x0 * -2 floor x1', 'inv - x2 * 2 + ceil x0 floor x1',
      'inv - x2 * 2 + ceil x0 floor x1'),
     ('add.group', 'inv + + * -2 ceil x0 * -2 floor x1 * -3 ceil x2',
-     'inv - * 2 - neg ceil x0 floor x1 * 3 ceil x2', '/ -1 + * 3 ceil x2 * 2 + ceil x0 floor x1'),
+     'inv - * 2 - neg ceil x0 floor x1 * 3 ceil x2', 'neg inv + * 3 ceil x2 * 2 + ceil x0 floor x1'),
     # f(-S) = -f(S): the cheaper placement; under an inverse a sum that vanishes on a region holds
     # its sign
     ('class.sign_trade', 'neg sin - x0 x1', 'sin - x1 x0', 'sin - x1 x0'),
@@ -554,7 +554,7 @@ SIGN_ROWS = [
     ('class.pole_orientation', 'neg inv - -1 pow x0 2', 'inv + pow x0 2 1', 'inv + pow x0 2 1'),
     # S^a*(-S)^b = (-1)^b*S^(a+b); a negative total keeps a one-signed pole's limit
     ('class.opposite_sums', '* - x0 3 - 3 x0', 'neg pow - x0 3 2', 'neg pow - x0 3 2'),
-    ('class.opposite_sums', 'inv * - x0 3 - 3 x0', '/ -1 pow - x0 3 2', '/ -1 pow - x0 3 2'),
+    ('class.opposite_sums', 'inv * - x0 3 - 3 x0', 'neg inv pow - x0 3 2', 'neg inv pow - x0 3 2'),
     ('class.opposite_sums', '* pow - x0 3 -1 pow - 3 x0 -2', 'inv pow - x0 3 3',
      'inv pow - x0 3 3'),
     # like terms up to the orientation of their classes; a two-signed pole's infinity is an
@@ -565,8 +565,8 @@ SIGN_ROWS = [
     ('pow.even_orientation', 'pow sin * -2 x0 2', 'pow sin * 2 x0 2', 'pow sin * 2 x0 2'),
     # (-F)^s = flip(F)^s; f64: an odd negative s keeps a sign of a region's zero
     ('pow.negated_site', 'pow neg - x0 3 3', 'pow - 3 x0 3', 'pow - 3 x0 3'),
-    ('pow.negated_site', 'inv pow neg + ceil x0 floor x1 3', '/ -1 pow + ceil x0 floor x1 3',
-     '/ -1 pow + ceil x0 floor x1 3'),
+    ('pow.negated_site', 'inv pow neg + ceil x0 floor x1 3', 'neg inv pow + ceil x0 floor x1 3',
+     'neg inv pow + ceil x0 floor x1 3'),
     ('fun.even', 'cos neg x0', 'cos x0', 'cos x0'),
     ('fun.even', 'cos - x1 x0', 'cos - x0 x1', 'cos - x0 x1'),
     ('fun.odd_sign', 'sin neg x0', 'neg sin x0', 'neg sin x0'),
@@ -719,7 +719,7 @@ SEARCH_ROWS = [
     ('search.distribute', '/ + x1 x2 x0', '/ + x1 x2 x0', '/ + x1 x2 x0'),
     # -inf at x1 = 0 where x2 < 0, the limit from x1 > 0, where x2/x1 + 2/sqrt(x1) is NaN
     ('search.distribute', '/ + x2 * 2 rootn x1 2 x1', '/ + x2 * 2 rootn x1 2 x1',
-     '+ / 2 pow x1 / 1 2 / x2 x1'),
+     '+ / 2 pow x1 1/2 / x2 x1'),
     ('search.pow_expand', '- pow + x0 1 2 pow x0 2', '+ * 2 x0 1', '+ * 2 x0 1'),
     # +inf at x0 = 0, a one-signed pole, where the expansion is NaN for x1 < 0
     ('search.pow_expand', '- pow + inv x0 x1 2 pow x1 2', '- pow + x1 inv x0 2 pow x1 2',

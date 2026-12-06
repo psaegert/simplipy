@@ -38,11 +38,11 @@ def evaluate(eng, tokens, names, X):
 
 
 @pytest.mark.parametrize('expression, expected', [
-    ('inv neg - abs x1 x1', '/ -1 - abs x1 x1'),
-    ('inv neg pow - + x1 pow - x2 abs x2 2 abs x1 3', '/ -1 pow - + x1 pow - x2 abs x2 2 abs x1 3'),
+    ('inv neg - abs x1 x1', 'neg inv - abs x1 x1'),
+    ('inv neg pow - + x1 pow - x2 abs x2 2 abs x1 3', 'neg inv pow - + x1 pow - x2 abs x2 2 abs x1 3'),
     ('inv * x2 neg - abs x1 x1', '/ neg inv - abs x1 x1 x2'),
-    ('inv neg sin - abs x1 x1', '/ -1 sin - abs x1 x1'),
-    ('inv neg rootn - abs x1 x1 3', '/ -1 rootn - abs x1 x1 3'),
+    ('inv neg sin - abs x1 x1', 'neg inv sin - abs x1 x1'),
+    ('inv neg rootn - abs x1 x1 3', 'neg inv rootn - abs x1 x1 3'),
 ])
 def test_f64_keeps_the_infinity_of_an_inverted_region_zero(eng, expression, expected):
     tokens = expression.split()

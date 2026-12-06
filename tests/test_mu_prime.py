@@ -241,10 +241,10 @@ class TestNonDecimalFractions:
     def test_one_third_keeps_the_fraction_spelling(self, eng):
         # simplify is DIALECT-PRESERVING: prefix in, prefix out. The mu'
         # property under test -- the fraction spelling survives -- holds in both dialects,
-        # so both are pinned and `to_tagged` is the one explicit step between them.
-        assert eng.simplify(['/', '1', '3']) == ['/', '1', '3']
-        assert eng.to_tagged(eng.simplify(['/', '1', '3'])) \
-            == ['<mul>', '1', '<div>', '3', '</mul>']
+        # so both are pinned: the one token `1/3` in each.
+        assert eng.simplify(['/', '1', '3']) == ['1/3']
+        assert eng.simplify(eng.to_tagged(['/', '1', '3'])) == ['1/3']
+        assert eng.to_tagged(eng.simplify(['/', '1', '3'])) == ['1/3']
 
 
 class TestIntegerScientificCodeword:
@@ -385,18 +385,15 @@ class TestSerializerArgmin:
     the argmin codeword's spelling; mu'(state) equals the cost of the representation
     actually emitted; the serializer never changes values.
 
-    Dialect scope, stated: the argmin lives in the EXPLICIT and infix emitters
-    (`emit_num` / `num_token`). The TAGGED dialect keeps its model-facing
-    exception -- a fraction whose components fit the bounded integer vocabulary
-    (SIMPLIPY_TAGGED_FRACTION_MAX) spells structurally regardless of the argmin,
-    because the consumer's vocabulary carries no decimal tokens. That exception
-    predates mu' and is not mu''s to move."""
+    Dialect scope, stated: the argmin lives in every emitter; the explicit and the
+    tagged form write its spelling as one token (`num_token`)."""
 
     def test_argmin_spelling_is_emitted(self, eng):
-        # decimal codeword wins -> decimal token; rational wins -> structural fraction
+        # decimal codeword wins -> decimal token; rational wins -> fraction token
         assert eng.simplify(eng.to_prefix(['/', '1', '5'])) == ['0.2']
         assert eng.simplify(eng.to_prefix(['/', '6', '5'])) == ['1.2']
-        assert eng.simplify(eng.to_prefix(['0.5'])) == ['/', '1', '2']
+        assert eng.simplify(eng.to_prefix(['0.5'])) == ['1/2']
+        assert eng.simplify(eng.to_tagged(['0.5'])) == ['1/2']
         assert eng.simplify(eng.to_prefix(['2.177697277405848'])) == ['2.177697277405848']
 
     def test_near_tie_boundary_both_sides(self, eng):
@@ -417,7 +414,7 @@ class TestSerializerArgmin:
         v2 = Fraction(19, q_frac)
         assert oracle_dec_price(v2) == old_rat_price(v2) + 4
         out2 = eng.simplify(eng.to_prefix(['/', '19', str(q_frac)]))
-        assert out2 == ['/', '19', str(q_frac)], out2
+        assert out2 == [f'19/{q_frac}'], out2
 
     def test_mu_state_equals_emitted_cost(self, eng):
         # The invariant itself, on literal-bearing states: the emitted spelling
