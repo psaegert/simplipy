@@ -61,21 +61,22 @@ class TestOneStateTwoSpellings:
             text = eng.simplify(src)
             assert tokens(eng, text) == answer, (src, text, answer)
             assert eng.complexity(text) == eng.complexity(answer), (src, text, answer)
-            respelled += any(t.isdigit() and len(t) >= 10 for t in answer) and not long_integer.search(text)
+            respelled += any(long_integer.search(t) for t in answer) and not long_integer.search(text)
         assert respelled == 11, respelled
 
 
 class TestTheTokenSpellingDoesNotMove:
     # (input, token answer, infix answer)
-    # (1/(2*3141.592653) is written `/ 1 6283.185306` in every dialect: its reciprocal codeword,
-    # the divisor, is its price. A numerator other than 1 has no such codeword.)
+    # (1/(2*3141.592653) is written `1/6283.185306` in every dialect, one token in the token
+    # forms: its reciprocal codeword, the divisor, is its price. A numerator other than 1 has no
+    # such codeword.)
     CASES = [
-        (['/', '7', '*', '2', PI], ['/', '3500000', '3141592653'], '7/6283.185306'),
+        (['/', '7', '*', '2', PI], ['3500000/3141592653'], '7/6283.185306'),
         (['/', '*', '/', '7', '5', 'pow', 'x1', '2', '*', '*', '*', '4', PI, 'x2', 'x3'],
-         ['/', '*', '350000', 'pow', 'x1', '2', '*', '3141592653', '*', 'x2', 'x3'],
+         ['/', '*', '350000/3141592653', 'pow', 'x1', '2', '*', 'x2', 'x3'],
          '7*x1^2/62831.85306/x2/x3'),
         (['+', 'x1', '/', '7', '*', '2', PI],
-         ['+', 'x1', '/', '3500000', '3141592653'],
+         ['+', 'x1', '3500000/3141592653'],
          'x1 + 7/6283.185306'),
     ]
 
