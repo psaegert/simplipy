@@ -12,12 +12,12 @@
 //! `-` / `/` / `neg` / `inv`. No hyper-operator is ever emitted.
 //!
 //! Exactness at the boundary: numeric tokens parse as DECIMALS into exact rationals (`"0.2"`
-//! means one fifth, exactly). Serialization picks the ARGMIN of `mu_rat_exact`'s two codes -- the
-//! decimal token when the decimal code is cheaper (`1/5`, `6/5`, every power of ten), the
-//! fraction otherwise (`1/2`, `5/8`, and everything non-terminating) -- so the print follows
-//! the cost. The TAGGED form additionally spells an in-vocabulary fraction structurally
-//! (`<mul> p <div> q </mul>`), since it is the model-facing dialect and carries no atomic
-//! fraction or decimal token. String-level round-trip
+//! means one fifth, exactly). EVERY NUMBER IS ONE TOKEN, in both token forms: the codeword the
+//! measure prices it at (`mu_rat_exact`, the argmin of the fraction, decimal and reciprocal
+//! codewords), so the print follows the cost -- an integer, the decimal where its code is the
+//! cheaper (`1/5` is `0.2`, every power of ten), the reciprocal codeword `1/c` (`1/1.01`), else
+//! the fraction `p/q` (`1/2`, `4/9`). A product's coefficient is the one literal of its product
+//! (`literal_coefficient`). String-level round-trip
 //! `to_prefix . from_prefix . to_prefix == to_prefix` holds by construction.
 
 use crate::tokens::{Tok, TokenView};
@@ -272,13 +272,13 @@ fn recognised_literal(s: &str, cx: &Cx) -> Option<Ex> {
 }
 
 /// The list's entry float64 gives exactly the double `d`, checked by evaluation: the entry is
-/// built, spelled with every literal one token, and float64's value of that spelling must be `d`
-/// bit for bit (`ground::spelled_double`); else `None`.
+/// built, spelled as the answer writes it ([`to_prefix`], every literal one token), and float64's
+/// value of that spelling must be `d` bit for bit (`ground::spelled_double`); else `None`.
 pub(crate) fn recognised_double(d: f64, cx: &Cx) -> Option<Ex> {
     let (entry, negative) = crate::ground::recognise(d)?;
     let e = recognised_number(entry, negative, cx)?;
     let bare = Cx::bare(cx.view);
-    let toks: Vec<String> = to_prefix_literal_tokens(&e, &bare)
+    let toks: Vec<String> = to_prefix(&e, &bare)
         .iter()
         .map(|t| cx.view.resolve_owned(*t))
         .collect();
@@ -636,8 +636,8 @@ fn product_head(s: &str, arity: Option<u8>) -> bool {
 /// each divisor; a literal over a literal, in either notation, is one number. A divisor that is
 /// itself a product (and `inv` or a negative integer power of one) gives its members' inverses
 /// where `pow` would distribute the inverse (`powered_members`), else it is one member, built on
-/// its own. Every other spelling is one member. A `<mul>` bag still needs two children and its
-/// closer.
+/// its own. Every other spelling is one member. A `<mul>` bag needs its closer and two children,
+/// or one in its inverse section (`<mul> <div> x </mul>` is `1/x`).
 ///
 /// A maximal fully numeric part spelled here is a member, or the members, of the product around
 /// it: what it contributes stands where the ground evaluator reads it as the part, else the
@@ -731,6 +731,7 @@ fn parse_members_spelled(tokens: &[Tok], idx: usize, cx: &Cx, out: &mut Vec<Ex>)
         _ => {
             let mut at = idx + 1;
             let mut children = 0usize;
+            let mut numerator = 0usize; // the children before the <div> marker
             let mut inverted = false; // past the <div> INVERSE SECTION marker?
             let (mut num, mut den) = (Vec::new(), Vec::new());
             loop {
@@ -754,6 +755,7 @@ fn parse_members_spelled(tokens: &[Tok], idx: usize, cx: &Cx, out: &mut Vec<Ex>)
                     den.push(d);
                     next
                 } else {
+                    numerator += 1;
                     parse_members(tokens, at, cx, &mut num)?
                 };
             }
@@ -777,9 +779,10 @@ fn parse_members_spelled(tokens: &[Tok], idx: usize, cx: &Cx, out: &mut Vec<Ex>)
                     }
                 }
             }
-            // An empty numerator is allowed (`<mul> <div> x y </mul>` = 1/(x*y)); the bag still
-            // needs at least 2 children.
-            (children >= 2).then_some(at)
+            // An empty numerator is allowed (`<mul> <div> x y </mul>` = 1/(x*y)); the bag needs
+            // two children, or one in its inverse section: `<mul> <div> x </mul>` is 1/x, the
+            // reciprocal's one spelling without a literal (`<mul> x </mul>` is no spelling).
+            (children >= 2 || (children == 1 && numerator == 0)).then_some(at)
         }
     }
 }
@@ -1050,30 +1053,11 @@ fn desugar(name: &str, op: Tok, mut args: Vec<Ex>, cx: &Cx) -> Ex {
     }
 }
 
-thread_local! {
-    /// Set while [`to_prefix_literal_tokens`] prints: every literal one token (`emit_num`).
-    static LITERAL_TOKENS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// [`to_prefix`] with every literal ONE token denoting its exact value (an integer, a decimal or
-/// `p/q`): the spelling an evaluator reads each literal from at its nearest float, correctly
-/// rounded, where the structural `/ p q` divides two separately rounded components. The
-/// ground fold evaluates this spelling, so a literal argument folds as the float nearest to it
-/// (`sin(2e29/426738538271436458205631863649)`).
-pub fn to_prefix_literal_tokens(e: &Ex, cx: &Cx) -> Vec<Tok> {
-    struct Reset;
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            LITERAL_TOKENS.with(|f| f.set(false));
-        }
-    }
-    LITERAL_TOKENS.with(|f| f.set(true));
-    let _reset = Reset;
-    to_prefix(e, cx)
-}
-
 /// Serialize a canonical AC expression back to prefix tokens -- the EXPLICIT form (literal
-/// coefficients, no hyper-operators).
+/// coefficients, no hyper-operators), every number ONE token denoting its exact value
+/// ([`literal_token`]): the spelling every evaluator reads each literal from at its nearest
+/// float, rounded once. The ground fold evaluates this spelling, so a literal argument folds as
+/// the float nearest to it (`sin(2e29/426738538271436458205631863649)`).
 pub fn to_prefix(e: &Ex, cx: &Cx) -> Vec<Tok> {
     let mut out = Vec::new();
     emit(e, cx, &mut out);
@@ -1116,8 +1100,8 @@ fn add_sign_split(v: &[Ex], cx: &Cx) -> (Vec<Ex>, Vec<Ex>) {
 /// (`expr::reciprocal_spelling_wins`: the reciprocal `c` of the value is a terminating decimal,
 /// the value's denominator passes the recognition list's bound, and `1/c` is the cheapest
 /// codeword) is written as the divisor `c` (`x1/0.225147640565301`). Every other coefficient is
-/// written by its own argmin codeword, a fraction split across the product (`5*x1/21`, `x1/12`)
-/// or one decimal token (`0.3*x1`), so what is printed is what was priced.
+/// written by its own argmin codeword (`literal_coefficient`), so what is printed is what was
+/// priced.
 ///
 /// The divisor is an integer or an exact decimal, never a fraction token: joined unparenthesized,
 /// one slash per member, a fraction divisor would change the value (`x0/400/3` re-reads as
@@ -1179,11 +1163,31 @@ fn ratio_spelling(r: &Rat) -> Option<(Rat, Rat)> {
     Some((n, d))
 }
 
-/// Divisor-side needs a PLAIN numerator factor to remain: a factor that is neither the
-/// rational coefficient nor a negative-rational-exponent power (those move behind the
-/// divide themselves). A bag of only coefficient + inverse factors keeps its coefficient
-/// in the numerator (`(1/3)/x0` stays `<mul> 1/3 <div> x0 </mul>`), so no emitter ever
-/// produces an empty numerator it did not produce before.
+/// THE ONE LITERAL OF A PRODUCT'S COEFFICIENT `r` (not a unit), in both token forms: the
+/// divisor it is written as, `Some(q)`, where its codeword is a reciprocal -- the fraction `1/q`
+/// of an integer `q` (`x1/6`) or the reciprocal codeword `1/c` of a terminating decimal `c`
+/// (`x1/1.01`, [`divisor_side`]) -- its sign outside the product (`neg`); else `None`: the
+/// coefficient is one factor, its codeword one token with the sign inside it (`* 4/9 x1`,
+/// `* -3/4 x1`, `* 0.3 x1`). A unit fraction beyond 128 bits stays one factor, as the infix text
+/// writes it (`infix_number_parts`).
+fn literal_coefficient(r: &Rat) -> Option<Rat> {
+    let mag = r.abs();
+    if mag.is_integer() {
+        return None;
+    }
+    if let Some(c) = divisor_side(&mag) {
+        return Some(c);
+    }
+    let unit_fraction = mag.numer().is_one()
+        && mag.small_parts().is_some()
+        && !crate::ac::expr::decimal_spelling_wins(&mag)
+        && !crate::ac::expr::reciprocal_spelling_wins(&mag);
+    unit_fraction.then(|| mag.denom())
+}
+
+/// A PLAIN numerator factor: a factor that is neither the rational coefficient nor a
+/// negative-rational-exponent power (those move behind the divide themselves). The infix text
+/// asks it of a coefficient's place (`NumberPlace::Coefficient`).
 fn has_plain_mul_factor(v: &[Ex]) -> bool {
     v.iter().any(|f| match f {
         Ex::Num(_) => false,
@@ -1193,11 +1197,6 @@ fn has_plain_mul_factor(v: &[Ex]) -> bool {
     })
 }
 
-/// Split a Mul bag's factors into (numerator factors, denominator factors): a factor
-/// `Pow(b, e)` with a negative rational exponent contributes `Pow(b, -e)` (or `b` when the
-/// negated exponent is 1) to the denominator. A non-integer rational coefficient contributes
-/// its numerator and denominator to the respective sides -- unless the divisor-side rule
-/// (`divisor_side`) spells the whole coefficient as ONE reciprocal token in the denominator.
 /// Does this bag carry an i128-overflow PARTITION -- its exact rational content
 /// split across two or more `Num` members because folding them would overflow? The
 /// atoms of a partition are load-bearing: any gathering (p/q splits into shared
@@ -1214,6 +1213,11 @@ fn is_partition_bag(v: &[Ex]) -> bool {
     v.iter().filter(|f| matches!(f, Ex::Num(_))).count() >= 2
 }
 
+/// Split a Mul bag's factors into (numerator factors, denominator factors): a factor
+/// `Pow(b, e)` with a negative rational exponent contributes `Pow(b, -e)` (or `b` when the
+/// negated exponent is 1) to the denominator. The rational coefficient is ONE literal
+/// ([`literal_coefficient`]): a factor, or the divisor it is written as, its sign the pure
+/// sign `-1` of the numerator (`neg`).
 fn mul_div_split(v: &[Ex], cx: &Cx) -> (Vec<Ex>, Vec<Ex>) {
     let mut num = Vec::new();
     // (member, original factor): the split into a GROUPED denominator is decided after
@@ -1223,56 +1227,23 @@ fn mul_div_split(v: &[Ex], cx: &Cx) -> (Vec<Ex>, Vec<Ex>) {
     let partition = is_partition_bag(v);
     for f in v {
         match f {
-            // Partition atoms stay whole members -- `emit_num` prints each as one
-            // token or a LOCAL `/ p q`, either of which re-folds to exactly this atom
-            // before the bag pools.
+            // Partition atoms stay whole members -- `emit_num` prints each as one token,
+            // which re-folds to exactly this atom before the bag pools.
             Ex::Num(r) if partition => num.push(Ex::Num(r.clone())),
-            Ex::Num(r) => {
-                // The SIGN never enters the den group (a signed den
-                // literal re-parses the sign into the divisor bag, where the sign-fold
-                // clause may absorb it into a Const-bearing sum -- a different parking
-                // than the chain state's outer coefficient). The divisor-side rule is
-                // consulted on the magnitude; a negative coefficient contributes the
-                // pure sign to the numerator (`-1`, spelled `neg`) beside the positive
-                // reciprocal den token.
-                let mag = if r.is_negative() {
-                    r.checked_neg()
-                } else {
-                    Some(r.clone())
-                };
-                // Split only when the FRACTION is the argmin. A value whose DECIMAL code
-                // wins spells as one atomic token, and splitting it produces the fraction
-                // mu prices higher: `0.12345 * x0` became `2469*x0/20000`. Removing this
-                // test outright (rather than re-basing it on the argmin) also broke the
-                // setup of the long-literal respell guard, so its assertion stopped
-                // executing -- a silently unreached safety check.
-                // the reciprocal codeword is printed as the divisor, with or without a plain
-                // factor beside it: it is the price
-                if r.is_integer() || crate::ac::expr::decimal_spelling_wins(r) {
-                    num.push(Ex::Num(r.clone()));
-                } else if let Some(inv) = mag.and_then(|m| divisor_side(&m)) {
-                    // One reciprocal token beats the p-and-q integer split; re-parses to
-                    // the exact original coefficient (division by a literal reciprocates
-                    // exactly). Contributes one den entry, same as the split it replaces.
+            // The coefficient's one literal: a factor, or the divisor it is written as. The
+            // SIGN never enters the den group (a signed den literal re-parses the sign into the
+            // divisor bag, where the sign-fold clause may absorb it into a Const-bearing sum --
+            // a different parking than the chain state's outer coefficient): a divided
+            // coefficient's sign is the pure sign `-1` of the numerator, spelled `neg`.
+            Ex::Num(r) => match literal_coefficient(r) {
+                Some(q) => {
                     if r.is_negative() {
                         num.push(Ex::Num(Rat::NEG_ONE));
                     }
-                    den.push(Ex::Num(inv));
-                } else if r.small_parts().is_none() {
-                    // A fraction beyond 128 bits stays ONE member, printed as a
-                    // local `/ p q` that re-folds to it: split across the product, the
-                    // evaluator multiplied a 300-digit numerator in before dividing and
-                    // overflowed to inf.
-                    num.push(Ex::Num(r.clone()));
-                } else {
-                    // p/q with no exact decimal: p joins the numerator (skipped when it is the
-                    // multiplicative identity), q the denominator.
-                    if !r.numer().is_one() {
-                        num.push(Ex::Num(r.numer()));
-                    }
-                    den.push(Ex::Num(r.denom()));
+                    den.push(Ex::Num(q));
                 }
-            }
+                None => num.push(Ex::Num(r.clone())),
+            },
             Ex::Pow(b, e) => match &**e {
                 Ex::Num(r) if r.is_negative() && !matches!(&**b, Ex::Num(z) if z.is_zero()) => {
                     let flipped = r.checked_neg().unwrap();
@@ -1427,6 +1398,11 @@ fn emit(e: &Ex, cx: &Cx, out: &mut Vec<Tok>) {
             } else if num.is_empty() {
                 out.push(view.intern("inv"));
                 emit_mul_chain(&den, cx, out);
+            } else if matches!(num.as_slice(), [Ex::Num(r)] if *r == Rat::NEG_ONE) {
+                // the pure sign over a reciprocal: `neg inv x1`, `neg inv * 6 x1`
+                out.push(view.intern("neg"));
+                out.push(view.intern("inv"));
+                emit_mul_chain(&den, cx, out);
             } else {
                 out.push(view.intern("/"));
                 emit_mul_chain(&num, cx, out);
@@ -1451,9 +1427,10 @@ fn emit_sub_chain(pos: &[Ex], neg: &[Ex], cx: &Cx, out: &mut Vec<Tok>) {
 }
 
 /// A `*`-chain over factors. Sign doctrine (shared with the tagged form): a sign lives in
-/// the numeric coefficient literal whenever one is emitted (`-5 * x` -> `* -5 x`,
-/// `-0.5 * x` -> `* -0.5 x`); `neg` wraps only the PURE sign, where no literal exists to
-/// carry it (`-1 * x` -> `neg x`, `-np.pi * x` -> `neg * np.pi x`).
+/// the numeric coefficient literal whenever one is a factor (`-5 * x` -> `* -5 x`,
+/// `-0.3 * x` -> `* -0.3 x`, `-3/4 * x` -> `* -3/4 x`); `neg` wraps only the PURE sign, where
+/// no factor literal exists to carry it (`-1 * x` -> `neg x`, `-np.pi * x` -> `neg * np.pi x`,
+/// `-x/6` -> `/ neg x 6`).
 /// Elements route through the STRUCTURAL emission: a denominator member can be a
 /// licence-refused `Mul[-1, Add]` base (see `mul_div_split`), whose flip display does
 /// not round-trip.
@@ -1499,69 +1476,25 @@ fn emit_bin_structural(e: &Ex, cx: &Cx, out: &mut Vec<Tok>) {
     emit(e, cx, out);
 }
 
-/// Emit a rational literal in the ARGMIN spelling of `mu_rat_exact`'s two codes: integers bare,
-/// a decimal token when the decimal code is cheaper (`1/5 -> 0.2`, `6/5 -> 1.2`, every
-/// power of ten), else the structural division `/ p q` (`1/2`, `5/8`, `11/2`, and every
-/// non-terminating value). A decimal whenever one exists would print `0.5` and `0.625`, the
-/// spelling mu prices HIGHER.
+/// Emit a rational literal as ONE token: the codeword the measure prices it at
+/// ([`literal_token`]).
 fn emit_num(r: &Rat, cx: &Cx, out: &mut Vec<Tok>) {
-    let view = cx.view;
-    if LITERAL_TOKENS.with(std::cell::Cell::get) {
-        out.push(view.intern(&num_token(r)));
-        return;
-    }
-    if r.is_integer() {
-        out.push(view.intern(&r.numer_token()));
-        return;
-    }
-    if crate::ac::expr::decimal_spelling_wins(r) {
-        if let Some(s) = r.exact_decimal() {
-            out.push(view.intern(&s));
-            return;
-        }
-    }
-    // The reciprocal codeword: `/ 1 c`, the divisor a terminating decimal.
-    if crate::ac::expr::reciprocal_spelling_wins(r) {
-        let slash = view.intern("/");
-        if let (Some(c), Some(_)) = (
-            r.abs().checked_inv().and_then(|c| c.exact_decimal()),
-            view.arity(slash),
-        ) {
-            out.push(slash);
-            out.push(view.intern(if r.is_negative() { "-1" } else { "1" }));
-            out.push(view.intern(&c));
-            return;
-        }
-    }
-    // The structural division needs `/` to BE an operator of this config. A degenerate
-    // vocabulary without it cannot render or re-parse the emission: the infix layer gives
-    // an unknown binary token a fallback precedence, so `pow(1/2, x)` printed `1/2^(x)`,
-    // which re-reads as `1/(2^x)` -- a closure breach on a different function. (Latent
-    // before: only non-decimal rationals like `1/3` reached this path, so the shapes that
-    // exposed it were rare.) Without `/`, fall back to the one-token argmin spelling, which
-    // is a terminal and always round-trips.
-    let slash = view.intern("/");
-    if view.arity(slash).is_some() {
-        out.push(slash);
-        out.push(view.intern(&r.numer_token()));
-        out.push(view.intern(&r.denom_token()));
-    } else {
-        out.push(view.intern(&num_token(r)));
-    }
+    out.push(cx.view.intern(&literal_token(r)));
 }
 
 /// The STRICT TAGGED prefix form -- the AC engine's native serialization. n-ary bags are
 /// delimited (`<add> ... </add>`, `<mul> ... </mul>`) and carry their group inverse as a
 /// SECTION: terms after `<sub>` are subtracted, factors after `<div>` divide --
 /// `(2*x1)/(x2*x3)` is `<mul> 2 x1 <div> x2 x3 </mul>`. `pow` and the unary functions stay
-/// plain prefix (fixed arity needs no delimiters). `neg` exists ONLY as the standalone unary
-/// spelling (function arguments, lone terms: `tan neg x0`); a lone reciprocal or negative power
-/// is a quotient like any other, bagged with the unit (`<mul> 1 <div> x0 </mul>`, `<mul> 1 <div>
-/// pow x0 3 </mul>`, as `to_tagged` writes `inv x0` and `inv pow x0 3`); inside bags the sections
-/// own all inverses, so bags contain no negative literals and no inverse operators.
-/// Integers spell bare (`7`), every fraction as a bag (`<mul> 1 <div> 3 </mul>`), and decimals as
-/// one token (`0.15915494309189535`) except small ones, which spell as a bag too (`0.2` is
-/// `<mul> 1 <div> 5 </mul>`).
+/// plain prefix (fixed arity needs no delimiters). `neg` is the PURE sign, outside a bag
+/// (`tan neg x0`, `neg <mul> x0 x1 </mul>`, `neg <mul> x0 <div> 6 </mul>`); inside a sum the
+/// sign is the `<sub>` section. A lone reciprocal or negative power is a quotient like any other,
+/// a bag whose one member is its inverse section (`<mul> <div> x0 </mul>`, `<mul> <div> pow x0 3
+/// </mul>`, as `to_tagged` writes `inv x0` and `inv pow x0 3`); inside bags the sections own all
+/// inverses, so bags contain no inverse operators. Every number is ONE token, as in the explicit
+/// form ([`literal_token`]: `7`, `0.2`, `4/9`, `1/1.01`), and a product's coefficient is one
+/// literal (`literal_coefficient`): a member with its sign (`<mul> -4/9 x0 </mul>`), or the
+/// divisor leading the `<div>` section (`<mul> x0 <div> 6 </mul>`).
 ///
 /// Faithful: `from_prefix` parses this form back to the same canonical expression (both
 /// languages share the parser, which is LIBERAL -- it also accepts `neg`/`inv`/negative
@@ -1604,51 +1537,10 @@ fn divisor_member(b: &Ex, ex: &Ex) -> Option<Ex> {
     }
 }
 
-/// Tagged emission of a rational: integers bare, every NON-integer as the structural
-/// fraction `<mul> p <div> q </mul>`.
-///
-/// The tagged dialect is the MODEL-FACING form (the infix form is what users read), and a
-/// tokenized consumer's numeric vocabulary is a finite set of integers -- an atomic `2/3`
-/// or `0.5` token is not in it, and a per-fraction token class would either explode the
-/// vocabulary or admit sequences that denote nothing. Spelling the fraction with the bag
-/// markers the dialect already has costs no new token, and every arrangement of integers
-/// across the bag and its `<div>` section re-parses to the same canonical value, so there
-/// is no malformed spelling for a model to emit.
-///
-/// This is a SERIALIZATION projection only: the internal value stays `Ex::Num(Rat)`, so
-/// `mu`, `cmp_ex` and the reduction ordering are untouched.
-fn emit_rational_tagged(r: &Rat, cx: &Cx, out: &mut Vec<Tok>) {
-    let view = cx.view;
-    // The reciprocal codeword outside the vocabulary bound: `<mul> 1 <div> c </mul>`.
-    if !within_tagged_bound(r) && crate::ac::expr::reciprocal_spelling_wins(r) {
-        if let Some(c) = r.abs().checked_inv().and_then(|c| c.exact_decimal()) {
-            out.push(view.intern("<mul>"));
-            out.push(view.intern(if r.is_negative() { "-1" } else { "1" }));
-            out.push(view.intern("<div>"));
-            out.push(view.intern(&c));
-            out.push(view.intern("</mul>"));
-            return;
-        }
-    }
-    if !fraction_spells_structurally(r) {
-        // Integer, or a decimal beyond the bound: one token.
-        out.push(view.intern(&num_token(r)));
-        return;
-    }
-    // `Rat` normalizes the sign onto the numerator (`den > 0`), so the sign rides `p` and
-    // the `<div>` member stays positive -- the invariant that a signed literal never
-    // enters a divisor group.
-    out.push(view.intern("<mul>"));
-    out.push(view.intern(&r.numer_token()));
-    out.push(view.intern("<div>"));
-    out.push(view.intern(&r.denom_token()));
-    out.push(view.intern("</mul>"));
-}
-
 fn emit_tagged(e: &Ex, cx: &Cx, out: &mut Vec<Tok>) {
     let view = cx.view;
     match e {
-        Ex::Num(r) => emit_rational_tagged(r, cx, out),
+        Ex::Num(r) => emit_num(r, cx, out),
         Ex::Pi => out.push(view.intern("np.pi")),
         Ex::E => out.push(view.intern("np.e")),
         Ex::PosInf => out.push(view.intern("float(\"inf\")")),
@@ -1678,15 +1570,13 @@ fn emit_tagged(e: &Ex, cx: &Cx, out: &mut Vec<Tok>) {
         }
         Ex::Pow(b, ex) => {
             // A negative power is a quotient, and the tagged form spells every quotient as a
-            // bag: the unit beside the member a product's `<div>` section holds (a one-member
-            // bag does not exist), `<mul> 1 <div> x </mul>` and `<mul> 1 <div> pow x 3 </mul>`,
-            // as `to_tagged` writes the explicit `inv x` and `inv pow x 3`. Base, exponent and
-            // member use the STRUCTURAL emission: a licence-refused `Pow(Mul[-1, A], n)`
-            // survives canon (see `ac::expr::pow`), and the flip display of its base does not
-            // round-trip (see `emit_structural`).
+            // bag: one whose only member is its `<div>` section, `<mul> <div> x </mul>` and
+            // `<mul> <div> pow x 3 </mul>`, as `to_tagged` writes the explicit `inv x` and
+            // `inv pow x 3`. Base, exponent and member use the STRUCTURAL emission: a
+            // licence-refused `Pow(Mul[-1, A], n)` survives canon (see `ac::expr::pow`), and the
+            // flip display of its base does not round-trip (see `emit_structural`).
             if let Some(member) = divisor_member(b, ex) {
                 out.push(view.intern("<mul>"));
-                emit_tagged(&Ex::Num(Rat::ONE), cx, out);
                 out.push(view.intern("<div>"));
                 emit_structural(&member, cx, out);
                 out.push(view.intern("</mul>"));
@@ -1729,138 +1619,54 @@ fn emit_tagged(e: &Ex, cx: &Cx, out: &mut Vec<Tok>) {
         }
         Ex::Mul(v) => {
             // DISPLAY sign redistribution for the primitive form: `Mul[-1, Add]` renders as
-            // the sign-flipped sum (its terms land in the `<sub>` section); the standalone
-            // negation of anything else collapses to `neg factor` (`tan neg x0`). With more
-            // factors the sign rides the coefficient literal for free.
+            // the sign-flipped sum (its terms land in the `<sub>` section).
             if v.len() == 2 {
-                if let Ex::Num(r) = &v[0] {
-                    if *r == Rat::NEG_ONE {
-                        if let Ex::Add(terms) = &v[1] {
-                            // Not where the sum may vanish on a region: its zero's sign there is
-                            // the negation's (`sum_holds_its_sign`).
-                            if !super::expr::sum_holds_its_sign(&v[1], cx) {
-                                if let Some(flipped) = flip_terms(terms, cx) {
-                                    emit_tagged(&Ex::Add(flipped), cx, out);
-                                    return;
-                                }
-                            }
-                        }
-                        // A negated quotient keeps its bag, as under any other coefficient
-                        // (`<mul> -1 <div> x1 </mul>`, like `<mul> -2 <div> x1 </mul>`).
-                        let quotient = matches!(&v[1], Ex::Pow(b, ex)
-                            if divisor_member(b, ex).is_some());
-                        if !quotient {
-                            out.push(view.intern("neg"));
-                            emit_tagged(&v[1], cx, out);
+                if let (Ex::Num(r), Ex::Add(terms)) = (&v[0], &v[1]) {
+                    // Not where the sum may vanish on a region: its zero's sign there is the
+                    // negation's (`sum_holds_its_sign`).
+                    if *r == Rat::NEG_ONE && !super::expr::sum_holds_its_sign(&v[1], cx) {
+                        if let Some(flipped) = flip_terms(terms, cx) {
+                            emit_tagged(&Ex::Add(flipped), cx, out);
                             return;
                         }
                     }
                 }
             }
+            let partition = is_partition_bag(v);
+            // THE PURE SIGN is `neg` outside the rest of the product: `neg x0`, `tan neg x0`,
+            // `neg <mul> x0 x1 </mul>`, `neg <mul> <div> x0 </mul>`.
+            if let (Some(Ex::Num(r)), false) = (v.first(), partition) {
+                if *r == Rat::NEG_ONE {
+                    out.push(view.intern("neg"));
+                    match &v[1..] {
+                        [one] => emit_tagged(one, cx, out),
+                        rest => emit_tagged(&Ex::Mul(rest.to_vec()), cx, out),
+                    }
+                    return;
+                }
+            }
             // Inverse section: factors with a negative RATIONAL exponent move behind `<div>`
             // with the exponent flipped (`x^-1` -> bare `x`, `x^-2` -> `pow x 2`). The
-            // coefficient literal stays in the numerator with its own sign and its own
-            // denominator (`1/3` is one token; `<div> 3` would cost more) -- EXCEPT when
-            // the divisor-side rule (`divisor_side`) spells its reciprocal strictly
-            // shorter: then the one reciprocal token leads the `<div>` members
-            // (`<mul> x0 <div> 0.3333333333333333 </mul>`, `<mul> x0 <div> 3 </mul>`).
+            // coefficient is one literal (`literal_coefficient`): a numerator member with its
+            // sign (`<mul> 4/9 x0 </mul>`, `<mul> -0.3 x0 </mul>`), or the divisor leading the
+            // `<div>` members (`<mul> x0 <div> 6 </mul>`, `<mul> <div> 1.01 x0 </mul>`), its sign
+            // the pure sign outside the bag (`neg <mul> x0 <div> 6 </mul>`): the sign never
+            // enters `<div>`. Partition atoms render verbatim, one token each, and re-fold
+            // locally to the atom before the bag pools; pooled into the shared `<div>` section,
+            // member-kind flips across the round-trip reordered the section.
             let mut den: Vec<Ex> = Vec::new();
             let mut num: Vec<&Ex> = Vec::new();
-            let mut coeff_num: Option<Ex> = None; // the fraction's numerator, when split
-            let mut neg_one = false; // The sign never enters `<div>` -- split it out
-            let mut unit_coeff_split = false; // A p=1 coefficient split happened
-            let partition = is_partition_bag(v);
+            let mut negative = false;
             for f in v {
                 match f {
-                    // Partition atoms render verbatim (`emit_rational_tagged`: one
-                    // token beyond the vocabulary bound, the nested structural fraction
-                    // inside it -- both re-fold locally to the atom before the bag
-                    // pools). The split and divisor-side arms below would pool their
-                    // pieces into the shared `<div>` section, where member-kind flips
-                    // across the round-trip reordered the section (the 30 residual
-                    // fuzz rows).
                     Ex::Num(_) if partition => num.push(f),
-                    Ex::Num(r) => {
-                        let mag = if r.is_negative() {
-                            r.checked_neg()
-                        } else {
-                            Some(r.clone())
-                        };
-                        // A non-integer coefficient p/q SPLITS: the numerator stays in the
-                        // bag, the denominator joins `<div>`. This replaces the old
-                        // token-length heuristic (`divisor_side`, which moved only the
-                        // reciprocals that spelled shorter), so the tagged form now carries
-                        // no atomic fraction or decimal token at all -- see
-                        // `emit_rational_tagged`. A magnitude-1 numerator is the bare sign
-                        // and is omitted; the sign itself is split out below.
-                        // Spelling law: the split fires
-                        // UNCONDITIONALLY for in-bound fractions -- previously it demanded
-                        // a plain factor (`has_plain_mul_factor`), and the div-only case
-                        // fell through to the leaf renderer, whose structural spelling is
-                        // a mul bag: the same-type nesting the census measured at 8,918
-                        // events/1M. The grammar's >=1-numerator-member floor is kept by
-                        // the post-loop `1` (below); partition bags stay verbatim.
-                        // Outside the bound the divisor side (`divisor_side`) comes first (below); a
-                        // coefficient it does not move splits too when its one token would be a
-                        // fraction (the tagged form writes none), and stays one token when it is
-                        // a decimal.
-                        let inv = mag
-                            .as_ref()
-                            .filter(|m| !within_tagged_bound(m))
-                            .and_then(divisor_side);
-                        let split = mag.clone().filter(|m| {
-                            within_tagged_bound(m)
-                                || (inv.is_none()
-                                    && !m.is_integer()
-                                    && !crate::ac::expr::decimal_spelling_wins(m))
-                        });
-                        match split {
-                            Some(m) => {
-                                den.push(Ex::Num(m.denom()));
-                                if m.numer().is_one() {
-                                    // Bare sign: no numerator token to carry it.
-                                    neg_one = r.is_negative();
-                                    unit_coeff_split = true;
-                                } else {
-                                    // The sign rides the numerator (`-2` beats `-1 2`).
-                                    let signed = if r.is_negative() {
-                                        m.numer().checked_neg()
-                                    } else {
-                                        Some(m.numer())
-                                    };
-                                    coeff_num = signed.map(Ex::Num);
-                                }
-                            }
-                            None => {
-                                // THE DIVISOR SIDE, restored for the OUT-OF-BOUND
-                                // case. The split above is what replaced `divisor_side`
-                                // in the tagged form, and its whole point is that the
-                                // dialect "carries no atomic fraction or decimal token
-                                // at all". Outside the vocabulary bound that split is
-                                // unavailable and `emit_rational_tagged` emits an ATOMIC
-                                // token anyway -- so the invariant is ALREADY lost, and
-                                // discarding the divisor side as well left both rules unsatisfied at
-                                // once (`x0 / 0.3333333333333333` printing the 34-char
-                                // `10000000000000000/3333333333333333`, which is
-                                // verbatim the output the divisor side exists to fix). When an
-                                // atom must be emitted regardless, the divisor-side rule
-                                // applies again: spell the coefficient on whichever side
-                                // has the shorter exact token. In-bound behaviour is
-                                // untouched. The sign never enters
-                                // `<div>`; it splits out as a `-1` bag literal.
-                                match inv {
-                                    Some(inv) => {
-                                        neg_one = r.is_negative();
-                                        // no plain factor: the `1` numerator member, as for
-                                        // a unit fraction's split
-                                        unit_coeff_split |= !has_plain_mul_factor(v);
-                                        den.push(Ex::Num(inv));
-                                    }
-                                    None => num.push(f),
-                                }
-                            }
+                    Ex::Num(r) => match literal_coefficient(r) {
+                        Some(q) => {
+                            negative = r.is_negative();
+                            den.push(Ex::Num(q));
                         }
-                    }
+                        None => num.push(f),
+                    },
                     Ex::Pow(b, ex) => match divisor_member(b, ex) {
                         Some(member) => den.push(member),
                         None => num.push(f),
@@ -1868,27 +1674,10 @@ fn emit_tagged(e: &Ex, cx: &Cx, out: &mut Vec<Tok>) {
                     _ => num.push(f),
                 }
             }
-            // When the COEFFICIENT SPLIT emptied the numerator side (unit
-            // fraction, no plain factor, no sign to carry -- `(1/3)/x0`), the `1`
-            // is the numerator member the pinned table holds:
-            // `<mul> 1 <div> 3 x0 </mul>`. With a sign, the split-out `-1` below
-            // already fills the slot (`(-1/3)/x0` -> `<mul> -1 <div> 3 x0 </mul>`).
-            // Coefficient-FREE den-only bags keep their established empty-numerator
-            // spelling (`inv(acos(x0)*atan(x1))` -> `<mul> <div> acos x0 atan x1
-            // </mul>`, pinned by TestLossyReciprocalRejoinProjection) -- that
-            // dialect is older than the spelling law and keeps its shape.
-            if unit_coeff_split && !neg_one && coeff_num.is_none() && num.is_empty() {
-                coeff_num = Some(Ex::Num(Rat::ONE));
+            if negative {
+                out.push(view.intern("neg"));
             }
             out.push(view.intern("<mul>"));
-            if neg_one {
-                // The split-out pure sign: a `-1` bag literal (parse folds it into the
-                // coefficient exactly; the den token stays positive).
-                emit_tagged(&Ex::Num(Rat::NEG_ONE), cx, out);
-            }
-            if let Some(n) = &coeff_num {
-                emit_tagged(n, cx, out);
-            }
             for f in num {
                 emit_tagged(f, cx, out);
             }
@@ -1929,15 +1718,15 @@ fn emit_structural(e: &Ex, cx: &Cx, out: &mut Vec<Tok>) {
     emit_tagged(e, cx, out);
 }
 
-/// One-token spelling of an exact rational: integer, exact decimal, or `p/q` fraction.
+/// One-token spelling of an exact rational by its fraction and decimal codewords: integer,
+/// exact decimal, or `p/q` fraction. The infix text's numerals ([`infix_number_parts`]); the
+/// token forms write [`literal_token`].
 ///
-/// The choice is the ARGMIN of `mu_rat_exact`'s two codes, so the print follows the cost rather
-/// than a separate heuristic: `1/2`, `1/4`, `5/8` keep the fraction (a power-of-two
-/// denominator always spells shorter as a fraction), while `1/5 -> 0.2`, `6/5 -> 1.2` and
-/// every power of ten take the decimal. The previous rule -- "exact decimal whenever one
-/// exists" -- printed `0.5` and `0.625`, i.e. the spelling mu prices HIGHER. An integer or a
-/// decimal is spelled by [`Rat::exact_decimal`] (`1e300`, `1e-300`); a fraction's components
-/// keep their digits, the only `p/q` the numeral grammar reads.
+/// The choice is the ARGMIN of `mu_rat_exact`'s fraction and decimal codes, so the print follows
+/// the cost rather than a separate heuristic: `1/2`, `1/4`, `5/8` keep the fraction (a
+/// power-of-two denominator always spells shorter as a fraction), while `1/5 -> 0.2`,
+/// `6/5 -> 1.2` and every power of ten take the decimal. An integer or a decimal is spelled by
+/// [`Rat::exact_decimal`] (`1e300`, `1e-300`); a fraction's components keep their digits.
 fn num_token(r: &Rat) -> String {
     if r.is_integer() {
         return r.numer_token();
@@ -1950,28 +1739,20 @@ fn num_token(r: &Rat) -> String {
     format!("{}/{}", r.numer_string(), r.denom_string())
 }
 
-/// Largest |numerator| and denominator of a DECIMAL the TAGGED form spells structurally
-/// (`0.2` is `<mul> 1 <div> 5 </mul>`); a decimal beyond it stays one token.
-fn tagged_fraction_bound() -> i128 {
-    10
-}
-
-/// Does `r` spell structurally in the tagged form? Every non-integer whose one token would be a
-/// fraction (`17/4`) does, at any size: the tagged form never writes a one-token fraction, so a
-/// tagged answer that holds a fraction carries a bag delimiter and reads back as tagged (a
-/// bag-free `pow x10 17/4` re-read as the explicit form, `pow x10 / 17 4`). A decimal does inside
-/// [`tagged_fraction_bound`].
-fn fraction_spells_structurally(r: &Rat) -> bool {
-    within_tagged_bound(r) || (!r.is_integer() && !crate::ac::expr::decimal_spelling_wins(r))
-}
-
-/// Is `r` a non-integer with both components inside [`tagged_fraction_bound`]?
-fn within_tagged_bound(r: &Rat) -> bool {
-    let bound = tagged_fraction_bound();
-    // A component beyond i128 is beyond every bound.
-    !r.is_integer()
-        && r.small_parts()
-            .is_some_and(|(p, q)| p.unsigned_abs() <= bound.unsigned_abs() && q <= bound)
+/// THE ONE TOKEN OF A NUMBER in both token forms: the codeword the measure prices it at
+/// (`mu_rat_exact`, the argmin of its three codewords) -- an integer, a decimal (`0.2`, `1e-300`),
+/// the fraction `p/q` (`4/9`, `-3/4`), or the reciprocal codeword `1/c` of a terminating decimal
+/// `c` (`1/1.01`, `-1/6.283185307179586`). The numeral grammar reads each as the one exact
+/// number it denotes (`utils::is_numeric_string`), and every evaluator reads it at its nearest
+/// double, rounded once from the exact value.
+fn literal_token(r: &Rat) -> String {
+    if crate::ac::expr::reciprocal_spelling_wins(r) {
+        if let Some(c) = r.abs().checked_inv().and_then(|c| c.exact_decimal()) {
+            let sign = if r.is_negative() { "-" } else { "" };
+            return format!("{sign}1/{c}");
+        }
+    }
+    num_token(r)
 }
 
 /// The PRETTY INFIX form -- a human-readable rendering of the canonical expression:
@@ -1984,8 +1765,8 @@ fn within_tagged_bound(r: &Rat) -> bool {
 ///
 /// THE READER'S SPELLING LIVES HERE AND ONLY HERE. The
 /// infix text is written for a person, so it alone writes a value with no finite decimal as
-/// an integer over a decimal (`ratio_spelling`). The explicit prefix form ([`to_prefix`]) is
-/// the engine's own dialect: the interval certificates, the folds, the served rules and the
+/// an integer over a decimal (`ratio_spelling`), and a fraction as the division it reads as
+/// (`4*x1/9`). The explicit prefix form ([`to_prefix`]) is the engine's own dialect: the interval certificates, the folds, the served rules and the
 /// mining judge print a state in it and read the tokens back, and callers mask and compare
 /// token answers, so it keeps one fixed spelling, and so do the token answers built on it.
 /// Nothing in the engine reads this text.
@@ -1996,8 +1777,7 @@ pub fn to_infix_pretty(e: &Ex, cx: &Cx) -> String {
 /// A rational in the infix text. The text is re-read operator by operator, so a fraction is
 /// safe here as a division of two numbers: the integer-over-decimal spelling (`ratio_spelling`)
 /// as `n/d`, any other as `p/q` with each integer spelled like every decimal (`1e200/3`). The
-/// one-TOKEN `num_token` keeps the digits of `p/q`, the only fraction the leaf parser reads as
-/// one literal.
+/// one-TOKEN `literal_token` keeps the digits of `p/q`.
 fn infix_num(r: &Rat) -> String {
     let sign = if r.is_negative() { "-" } else { "" };
     match infix_number_parts(&r.abs(), NumberPlace::Alone) {
@@ -2479,7 +2259,7 @@ mod tests {
             // div5 x -> * 0.2 x: in the EXPLICIT dialect the coefficient takes its argmin
             // spelling, and for a 5-carrying denominator the decimal code wins (2585
             // milli-bits against the fraction's 3585).
-            // A 2^a denominator goes the other way (`1/2` stays `/ 1 2`).
+            // A 2^a denominator goes the other way (`x0/2` stays `/ x0 2`).
             assert_eq!(roundtrip(view, &["div5", "x0"]), ["*", "0.2", "x0"]);
             // pow3 x -> pow x 3
             assert_eq!(roundtrip(view, &["pow3", "x0"]), ["pow", "x0", "3"]);
@@ -2584,11 +2364,10 @@ mod tests {
                 roundtrip(view, &["*", "(-0.5)", "x0"]),
                 ["/", "neg", "x0", "2"]
             );
-            // A negative NON-decimal rational routes through the division split with the
-            // sign on the numerator's coefficient literal.
+            // A negative non-unit fraction is one token, its sign inside it.
             assert_eq!(
                 roundtrip(view, &["*", "(-2)", "div3", "x0"]),
-                ["/", "*", "-2", "x0", "3"]
+                ["*", "-2/3", "x0"]
             );
             // The pure sign has no literal to live in: `neg` stays.
             assert_eq!(roundtrip(view, &["neg", "x0"]), ["neg", "x0"]);
@@ -2609,7 +2388,7 @@ mod tests {
             for c in [
                 vec!["*", "-2", "x0"],
                 vec!["/", "neg", "x0", "2"],
-                vec!["/", "*", "-2", "x0", "3"],
+                vec!["*", "-2/3", "x0"],
                 vec!["/", "neg", "x0", "3"],
             ] {
                 assert_eq!(roundtrip(view, &c), c, "not a fixpoint: {c:?}");
@@ -2683,13 +2462,20 @@ mod tests {
                 state,
                 "explicit round-trip re-cut the partition"
             );
-            // The explicit spelling carries each atom as a LOCAL division, never a
+            // The explicit spelling carries each atom as its own one-token fraction, never a
             // pooled chain.
             let spelled: Vec<String> = strs(view, &explicit);
+            let token = format!("{a}/3");
             assert_eq!(
                 spelled,
-                vec!["*", "/", "1e200", "3", "/", "1e200", "3"],
+                vec!["*", token.as_str(), token.as_str()],
                 "explicit gathering resurfaced"
+            );
+            let spelled: Vec<String> = strs(view, &tagged);
+            assert_eq!(
+                spelled,
+                vec!["<mul>", token.as_str(), token.as_str(), "</mul>"],
+                "tagged gathering resurfaced"
             );
 
             // INFIX: atoms render parenthesized so the textual chain cannot re-associate.
@@ -2701,6 +2487,108 @@ mod tests {
             let signed = crate::ac::expr::mul(vec![atom(-1), atom(1)], &cx);
             let tagged = to_prefix_tagged(&signed, &cx);
             assert_eq!(from_prefix(&tagged, &cx).expect("tagged parses"), signed);
+        });
+    }
+
+    /// The tagged reader accepts a product bag whose one member is its inverse section
+    /// (`<mul> <div> x0 </mul>` is 1/x0), the reciprocal's spelling without a literal, and no
+    /// other one-member bag: a sum's lone subtracted member is spelled `neg`.
+    #[test]
+    fn a_product_bag_may_hold_its_inverse_section_alone() {
+        with_view(|view| {
+            let cx = Cx::bare(view);
+            let read = |s: &[&str]| from_prefix(&toks(view, s), &cx);
+            let lone = read(&["<mul>", "<div>", "x0", "</mul>"]).expect("reads");
+            assert_eq!(Some(lone.clone()), read(&["inv", "x0"]));
+            assert_eq!(
+                strs(view, &to_prefix_tagged(&lone, &cx)),
+                ["<mul>", "<div>", "x0", "</mul>"]
+            );
+            assert_eq!(strs(view, &to_prefix(&lone, &cx)), ["inv", "x0"]);
+            for bad in [
+                &["<mul>", "x0", "</mul>"][..],
+                &["<add>", "<sub>", "x0", "</add>"],
+                &["<add>", "x0", "</add>"],
+                &["<mul>", "<div>", "</mul>"],
+            ] {
+                assert_eq!(read(bad), None, "{bad:?}");
+            }
+        });
+    }
+
+    /// Every number is one token in both token forms, its value's codeword: a lone number, an
+    /// exponent, and a product's coefficient (one factor with its sign inside, or the divisor of
+    /// a reciprocal codeword with the sign as `neg`; a unit writes no literal).
+    #[test]
+    fn every_number_is_one_token() {
+        with_view(|view| {
+            let cx = Cx::bare(view);
+            let both = |s: &[&str]| {
+                let e = from_prefix(&toks(view, s), &cx).expect("reads");
+                let explicit = strs(view, &to_prefix(&e, &cx)).join(" ");
+                let tagged = strs(view, &to_prefix_tagged(&e, &cx)).join(" ");
+                (explicit, tagged)
+            };
+            let cases: &[(&[&str], &str, &str)] = &[
+                (&["*", "4/9", "x1"], "* 4/9 x1", "<mul> 4/9 x1 </mul>"),
+                (
+                    &["/", "*", "4", "x1", "9"],
+                    "* 4/9 x1",
+                    "<mul> 4/9 x1 </mul>",
+                ),
+                (
+                    &["+", "x1", "/", "1", "3"],
+                    "+ x1 1/3",
+                    "<add> x1 1/3 </add>",
+                ),
+                (
+                    &["+", "x1", "/", "1", "5"],
+                    "+ x1 0.2",
+                    "<add> x1 0.2 </add>",
+                ),
+                (
+                    &["+", "x1", "/", "100", "101"],
+                    "+ x1 1/1.01",
+                    "<add> x1 1/1.01 </add>",
+                ),
+                (&["pow", "x1", "/", "3", "2"], "pow x1 3/2", "pow x1 3/2"),
+                (&["/", "x1", "6"], "/ x1 6", "<mul> x1 <div> 6 </mul>"),
+                (
+                    &["/", "neg", "x1", "6"],
+                    "/ neg x1 6",
+                    "neg <mul> x1 <div> 6 </mul>",
+                ),
+                (
+                    &["/", "-1", "*", "6", "x1"],
+                    "neg inv * 6 x1",
+                    "neg <mul> <div> 6 x1 </mul>",
+                ),
+                (
+                    &["*", "-1", "*", "x1", "x2"],
+                    "neg * x1 x2",
+                    "neg <mul> x1 x2 </mul>",
+                ),
+                (
+                    &["/", "-1", "x1"],
+                    "neg inv x1",
+                    "neg <mul> <div> x1 </mul>",
+                ),
+                (
+                    &["/", "*", "100", "x1", "101"],
+                    "/ x1 1.01",
+                    "<mul> x1 <div> 1.01 </mul>",
+                ),
+                (&["*", "-0.75", "x1"], "* -3/4 x1", "<mul> -3/4 x1 </mul>"),
+            ];
+            for (input, explicit, tagged) in cases {
+                let (e, t) = both(input);
+                assert_eq!((e.as_str(), t.as_str()), (*explicit, *tagged), "{input:?}");
+                // each spelling reads back to itself
+                for spelled in [explicit, tagged] {
+                    let words: Vec<&str> = spelled.split(' ').collect();
+                    assert_eq!(both(&words), (e.clone(), t.clone()), "{spelled}");
+                }
+            }
         });
     }
 }

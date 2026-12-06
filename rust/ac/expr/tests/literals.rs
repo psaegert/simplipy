@@ -223,16 +223,22 @@ fn the_shortest_decimal_reads_back_as_its_double() {
 
 /// ONE READING of a number strict writes. The double the engine builds a number's
 /// operations with, lands it at and reads a built part's number at (`strict_spelled_reading`) is
-/// the deployed evaluator's value of the spelling the serializer prints the number in, the tokens
-/// the judge and verify-mine read (`convert::to_prefix`): a decimal at its nearest double, the
-/// reciprocal codeword `/ 1 c` at float64's quotient, `/ p q` at float64's quotient of the two.
+/// the deployed evaluator's value of the spelling the serializer prints the number in as a
+/// product's coefficient, the tokens the judge and verify-mine read (`convert::to_prefix`): a
+/// decimal and a fraction `p/q` one token at its nearest double, the reciprocal codeword `1/c` the
+/// divisor `x/c`, float64's quotient. Alone a number is one token, read at its nearest double, and
+/// strict lands it as a number whose one token reads at the double it stands for
+/// (`strict_literal`).
 #[test]
 fn the_reading_of_a_number_is_the_evaluators_reading_of_its_printed_spelling() {
     let d = |s: &str| Rat::parse_decimal(s).unwrap();
     with_view(|view| {
         let cx = Cx::bare(view);
-        let printed = |r: &Rat| -> Option<f64> {
-            let tokens: Vec<String> = crate::ac::convert::to_prefix(&Ex::Num(r.clone()), &cx)
+        let mut walk = Cx::bare(view);
+        walk.fold_f64 = true;
+        // the evaluator's value of `e` printed, at x0 = 1
+        let value = |e: &Ex| -> Option<f64> {
+            let tokens: Vec<String> = crate::ac::convert::to_prefix(e, &cx)
                 .iter()
                 .map(|t| view.resolve_owned(*t))
                 .collect();
@@ -248,12 +254,19 @@ fn the_reading_of_a_number_is_the_evaluators_reading_of_its_printed_spelling() {
                         crate::numeric::apply_op(t, &args[..usize::from(n)])
                     }
                     Some(_) => None,
+                    None if t == "x0" => Some(1.0),
                     None => crate::numeric::leaf_value(t),
                 }
             }
             let mut at = 0;
             let v = node(&tokens, &mut at)?;
             (at == tokens.len()).then_some(v)
+        };
+        let printed = |r: &Rat| {
+            value(&Ex::Mul(vec![
+                Ex::Num(r.clone()),
+                Ex::Leaf(view.intern("x0")),
+            ]))
         };
         let numbers = [
             d("0.1"),
@@ -273,11 +286,29 @@ fn the_reading_of_a_number_is_the_evaluators_reading_of_its_printed_spelling() {
                 printed(&r).map(f64::to_bits),
                 "{r:?}"
             );
+            // alone: one token at its nearest double, and the number strict lands reads at the
+            // double the exact value stands for
+            assert_eq!(
+                value(&Ex::Num(r.clone())),
+                Some(r.to_f64_nearest()),
+                "{r:?}"
+            );
+            let landed = strict_literal(r.clone(), &walk);
+            assert_eq!(
+                value(&Ex::Num(landed.clone())).map(f64::to_bits),
+                Some(strict_reading(&r).to_bits()),
+                "{r:?} lands as {landed:?}"
+            );
         }
         // float64's 1/5.43660095608037 is not the exact reciprocal's nearest double: the reading
-        // is float64's, as the printed `/ 1 5.43660095608037` is
+        // is float64's, as the printed divisor `x/5.43660095608037` is; alone, strict writes
+        // float64's quotient as its decimal
         let inv = d("5.43660095608037").checked_inv().unwrap();
         assert_eq!(strict_spelled_reading(&inv), Some(1.0 / 5.43660095608037));
         assert_ne!(strict_spelled_reading(&inv), Some(inv.to_f64_nearest()));
+        assert_eq!(
+            strict_literal(inv, &walk),
+            d(&format!("{:?}", 1.0 / 5.43660095608037))
+        );
     });
 }

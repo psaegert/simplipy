@@ -127,7 +127,11 @@ fn parse_one(tokens: &[String], idx: usize, ops: &Operators) -> Result<(Node, us
             }
             at = next;
         }
-        if pos.len() + neg.len() < 2 {
+        // A bag holds two members or more; a product bag may hold one in its inverse section
+        // (`<mul> <div> x </mul>` is `1/x`), the reciprocal's spelling without a literal. A sum
+        // has no such bag: `neg x` spells `-x`.
+        let lone_reciprocal = !is_add && pos.is_empty() && neg.len() == 1;
+        if pos.len() + neg.len() < 2 && !lone_reciprocal {
             return Err(format!(
                 "malformed expression: bag opened with {t} holds fewer than two members"
             ));
@@ -290,12 +294,9 @@ fn emit_tagged(node: &Node, ops: &Operators, out: &mut Vec<String>) {
         return;
     }
     match node {
-        Node::Leaf(t) => match fraction_parts(t) {
-            // A fraction is a quotient, so the tagged dialect spells it as one: a tagged sequence
-            // declares its dialect by its bags, and `exp 1/2` declared none.
-            Some((p, q)) => out.extend(["<mul>", p, "<div>", q, "</mul>"].map(String::from)),
-            None => out.push(t.clone()),
-        },
+        // A literal is one token in both dialects (`exp 1/2`, `pow x0 3/2`): a conversion never
+        // re-spells it.
+        Node::Leaf(t) => out.push(t.clone()),
         Node::App(op, args) => {
             out.push(op.clone());
             for a in args {
@@ -306,20 +307,11 @@ fn emit_tagged(node: &Node, ops: &Operators, out: &mut Vec<String>) {
     }
 }
 
-/// The numerator and denominator of a one-token exact fraction (`1/2`, `-7/4`, `(-1/3)`).
-fn fraction_parts(t: &str) -> Option<(&str, &str)> {
-    let bare = t
-        .strip_prefix('(')
-        .and_then(|x| x.strip_suffix(')'))
-        .unwrap_or(t);
-    crate::utils::split_fraction(bare)
-}
-
-/// One bag. A LONE inverted member has no bag of its own (a bag holds two members or more): a
-/// reciprocal is bagged with the unit, `<mul> 1 <div> x </mul>`, so every quotient of a tagged
-/// sequence carries a bag and the sequence declares its dialect (`neg inv x1` declared
-/// none, so `simplify` read it as explicit and answered explicit); a negation keeps its unary
-/// spelling `neg x`, which both dialects read and answer alike.
+/// One bag. A LONE inverted member: a reciprocal is the product bag whose one member is its
+/// inverse section, `<mul> <div> x </mul>`, so every quotient of a tagged sequence carries a bag
+/// and the sequence declares its dialect (`neg inv x1` declared none, so `simplify` read it as
+/// explicit and answered explicit); a negation keeps its unary spelling `neg x`, which both
+/// dialects read and answer alike.
 #[allow(clippy::too_many_arguments)]
 fn emit_bag(
     pos: &[&Node],
@@ -332,9 +324,9 @@ fn emit_bag(
     out: &mut Vec<String>,
 ) {
     if pos.len() + neg.len() < 2 {
-        // One member, inverted: there is no one-member bag.
+        // One member, inverted: a reciprocal is the bag of its inverse section alone.
         if unary == "inv" {
-            out.extend(["<mul>", "1", "<div>"].map(String::from));
+            out.extend([open, section].map(String::from));
             emit_tagged(neg[0], ops, out);
             out.push(close.to_string());
         } else {
@@ -488,33 +480,32 @@ mod tests {
             ]),
             t(&["neg", "x0"]),
             t(&["<mul>", "1", "<div>", "x0", "</mul>"]),
+            t(&["<mul>", "<div>", "x0", "</mul>"]),
+            t(&["neg", "<mul>", "<div>", "x0", "</mul>"]),
+            t(&["<mul>", "4/9", "x0", "</mul>"]),
+            t(&["pow", "x0", "3/2"]),
         ] {
             let p = tagged_to_prefix(&row, &o).unwrap();
             assert_eq!(prefix_to_tagged(&p, &o).unwrap(), row, "via {p:?}");
         }
     }
 
-    /// Every quotient of a tagged sequence carries a bag: a lone reciprocal is
-    /// bagged with the unit and a fraction token as its quotient, a negation stays unary.
+    /// Every reciprocal of a tagged sequence carries a bag, the bag of its inverse section alone;
+    /// a fraction token stays one token, and a negation stays unary.
     #[test]
-    fn every_reciprocal_and_fraction_is_bagged() {
+    fn every_reciprocal_is_bagged_and_every_number_one_token() {
         let o = ops();
         for (prefix, tagged) in [
-            (
-                t(&["inv", "x0"]),
-                t(&["<mul>", "1", "<div>", "x0", "</mul>"]),
-            ),
+            (t(&["inv", "x0"]), t(&["<mul>", "<div>", "x0", "</mul>"])),
             (
                 t(&["neg", "inv", "x1"]),
-                t(&["neg", "<mul>", "1", "<div>", "x1", "</mul>"]),
+                t(&["neg", "<mul>", "<div>", "x1", "</mul>"]),
             ),
+            (t(&["sin", "1/2"]), t(&["sin", "1/2"])),
+            (t(&["sin", "(-1/3)"]), t(&["sin", "(-1/3)"])),
             (
-                t(&["sin", "1/2"]),
-                t(&["sin", "<mul>", "1", "<div>", "2", "</mul>"]),
-            ),
-            (
-                t(&["sin", "(-1/3)"]),
-                t(&["sin", "<mul>", "-1", "<div>", "3", "</mul>"]),
+                t(&["+", "x0", "1/1.01"]),
+                t(&["<add>", "x0", "1/1.01", "</add>"]),
             ),
             (t(&["neg", "x0"]), t(&["neg", "x0"])),
             (t(&["sin", "0.5"]), t(&["sin", "0.5"])),
@@ -550,6 +541,9 @@ mod tests {
         assert!(tagged_to_prefix(&t(&["<mul>", "x0", "x1"]), &o).is_err());
         assert!(tagged_to_prefix(&t(&["</mul>"]), &o).is_err());
         assert!(tagged_to_prefix(&t(&["<mul>", "x0", "</mul>"]), &o).is_err());
+        // a sum has no one-member bag (`neg x0` spells it), nor a product two inverse sections
+        assert!(tagged_to_prefix(&t(&["<add>", "<sub>", "x0", "</add>"]), &o).is_err());
+        assert!(tagged_to_prefix(&t(&["<mul>", "<div>", "</mul>"]), &o).is_err());
         assert!(prefix_to_tagged(&t(&["bogusfn", "x0"]), &o).is_err());
     }
 }

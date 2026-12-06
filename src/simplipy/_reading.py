@@ -450,7 +450,7 @@ class _Reading(_Loading):
 
         See :meth:`to_infix` for the shared contract. Bag members keep their
         source ORDER (sorting is canonicalisation, which is :meth:`simplify`'s job)
-        and literals keep their spelling (a fraction token aside, below), so a tagged
+        and literals keep their spelling (a fraction token stays one token), so a tagged
         sequence already in normal form comes back byte-identical.
 
         The regrouping is CONSERVATIVE: a chain flattens only across nodes of the same
@@ -459,10 +459,10 @@ class _Reading(_Loading):
         ``1/(a*b)`` and ``(1/a)*(1/b)`` are different expressions -- they part company
         at ``0`` and ``inf``, which is why the AC core gates that distribution behind a
         nonzero certificate. A tagged sequence declares its dialect by its bags, so every
-        quotient carries one: a fraction token is its quotient (``1/2`` is
-        ``<mul> 1 <div> 2 </mul>``), and a lone reciprocal, having no one-member bag, is
-        bagged with the unit (``inv x0`` is ``<mul> 1 <div> x0 </mul>``). A lone negation
-        keeps its unary spelling ``neg x0``, which both dialects read alike.
+        quotient carries one: a lone reciprocal is the bag whose one member is its
+        ``<div>`` section (``inv x0`` is ``<mul> <div> x0 </mul>``). A lone negation keeps
+        its unary spelling ``neg x0``, and a number its one token (``1/2``), which both
+        dialects read alike.
         """
         form, tokens = self._read_input(expression)
         if not tokens:

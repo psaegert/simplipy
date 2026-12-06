@@ -494,9 +494,13 @@ pub fn land(r: Rat, cx: &Cx) -> Rat {
 
 /// [`land`] for a coefficient (a product's, `finish_product`, or a term's, `term_join`): at
 /// intermediates by base's rule ([`lossy_literal`]); the reciprocal choice is the answer's
-/// ([`land_answer_numbers`]).
+/// ([`land_answer_numbers`]). In `strict` a coefficient is no number alone: a reciprocal `1/c` is
+/// written as the product's divisor `c` ([`strict_landed`]).
 #[inline]
 pub(super) fn land_coefficient(r: Rat, cx: &Cx) -> Rat {
+    if !cx.permits(Permissive::LiteralToFloat) {
+        return strict_landed(r, cx, false);
+    }
     land_with(r, cx, lossy_literal)
 }
 
@@ -787,9 +791,9 @@ fn strict_walk(cx: &Cx) -> bool {
 }
 
 /// THE DOUBLE FLOAT64 READS A NUMBER AT, as strict writes it: its exact spelling's reading
-/// ([`spelled_f64`], the spelling the serializer prints: a decimal its nearest double, the
-/// reciprocal codeword `1/c` float64's quotient `1/c`, a fraction of integers float64's quotient
-/// of the two), and a number of no such spelling at its nearest double, the decimal strict writes
+/// ([`spelled_f64`]: a decimal its nearest double, the reciprocal codeword `1/c` float64's quotient
+/// `1/c`, a fraction of integers float64's quotient of the two), and a number of no such spelling
+/// at its nearest double, the decimal strict writes
 /// it as where that is cheaper; `None` where strict keeps such a number exact. Either spelling strict may write reads as this double
 /// ([`strict_number`] chooses between the exact value and this double's decimal). A number the
 /// input spells as a fraction reads as float64 reads that spelling ([`record_written_reading`]).
@@ -986,21 +990,42 @@ pub(crate) fn built_power(base: &Rat, k: &Rat, exact: Rat, cx: &Cx) -> Rat {
 /// spelling is no dearer. In the simplify walk only (`Cx::fold_f64`): a conversion, a pattern
 /// and the measure's canon keep every number as written.
 pub(crate) fn strict_literal(r: Rat, cx: &Cx) -> Rat {
+    strict_landed(r, cx, true)
+}
+
+/// [`strict_literal`], `alone` where the number is written as one token of its own (a sum's
+/// constant term, a power's or a function's operand, a state that is one number), not as a
+/// product's coefficient. Alone, an exact value float64 reads at another double than the one it
+/// stands for ([`strict_reading`]) is written as that double: one token is read at its nearest
+/// double, and the reciprocal `1/c` stands for float64's quotient (as a product's divisor, `x/c`,
+/// it is written so), a fraction the input spells as a literal over a literal for float64's
+/// quotient of the two. So `+ x0 inv 32.21378754356854` is `+ x0 0.031042608654679886`, float64's
+/// quotient (the one token `1/32.21378754356854` reads at its nearest double,
+/// 0.03104260865467989), and `* x0 inv 32.21378754356854` is `/ x0 32.21378754356854`.
+fn strict_landed(r: Rat, cx: &Cx, alone: bool) -> Rat {
     if !cx.f64_semantics() || !cx.fold_f64 || r.is_integer() {
         return r;
     }
     let y = strict_reading(&r);
-    let written = strict_number(r.clone(), y);
+    let mut written = strict_number(r.clone(), y);
+    if alone && written == r && y.is_normal() && r.to_f64_nearest().to_bits() != y.to_bits() {
+        if let Some(d) = float_decimal(y) {
+            written = d;
+        }
+    }
     if written != r && crate::ac::rules::folds_logged() {
         crate::ac::rules::log_fold("literal", vec![Ex::Num(r)], Ex::Num(written.clone()));
     }
     written
 }
 
-/// Float64's reading of the spelling an exact number prints as, the spelling the serializer
-/// chooses (`convert::emit_num`): an integer or a decimal token its nearest double, the reciprocal
-/// codeword `/ 1 c` float64's quotient `1/c`, the structural `/ p q` float64's quotient of the two
-/// integers' doubles. A fraction whose parts pass 2^53 is no number strict builds (its decimal is
+/// The double an exact number strict keeps stands for, as the serializer writes it
+/// (`convert::literal_token`, `convert::literal_coefficient`): an integer or a decimal its nearest
+/// double; the reciprocal codeword `1/c` float64's quotient `1/c`, the double a product that
+/// writes it as its divisor (`x/c`) divides by -- alone, as the one token `1/c`, which every
+/// evaluator reads at its nearest double, strict keeps it only where that is the quotient
+/// ([`strict_landed`]); a fraction `p/q` float64's quotient of the two integers' doubles, its
+/// nearest double. A fraction whose parts pass 2^53 is no number strict builds (its decimal is
 /// cheaper), so it is a written one-token literal, which float64 reads at its nearest double.
 /// `None` for a fraction past i128.
 pub(crate) fn spelled_f64(exact: &Rat) -> Option<f64> {
@@ -1027,15 +1052,15 @@ pub(crate) fn spelled_f64(exact: &Rat) -> Option<f64> {
 }
 
 /// The float64 value of a GROUND factor (no variable, `<constant>` or wildcard) as the deployed
-/// evaluator computes it, the sign of a zero included: its literal-token spelling, the one the
-/// ground fold evaluates (`convert::to_prefix_literal_tokens`), through the evaluator's kernels
+/// evaluator computes it, the sign of a zero included: its spelling, the one the ground fold
+/// evaluates (`convert::to_prefix`, every literal one token), through the evaluator's kernels
 /// (`numeric::apply_op`). `None` for anything else, or a head no kernel evaluates.
 pub(super) fn ground_value(e: &Ex, cx: &Cx) -> Option<f64> {
     if e.has_measure_space(cx.view) || e.contains_wildcard(cx.view) {
         return None;
     }
     let view = cx.view;
-    let tokens = crate::ac::convert::to_prefix_literal_tokens(e, &Cx::bare(view));
+    let tokens = crate::ac::convert::to_prefix(e, &Cx::bare(view));
     fn node(tokens: &[Tok], at: &mut usize, view: &TokenView) -> Option<f64> {
         let t = *tokens.get(*at)?;
         *at += 1;

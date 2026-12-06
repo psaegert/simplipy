@@ -258,14 +258,17 @@ def _fold_rules(fold):
     value in the written order), or read at their doubles, as float64 reads a literal, and combined
     exactly, which the engine writes rounded once: then the left side is that exact value as one
     number, at whose double the written number agrees or not. An operand written as a quotient of
-    two literals (`/ 1 2.010813809437`, the reciprocal the engine prints as a divisor) is read as
-    float64 reads it: in a sum at float64's quotient, in a product as a division by the divisor's
-    double (`x*0.6161904304948905/2.010813809437` divides, `/ 0.6161904304948905 2.010813809437`).
-    A number written as another (`literal`) is its exact value as one number; one written as a
-    quotient of two literals (the reciprocal codeword `/ 1 23.680413415693128` the engine lands at
-    float64's quotient) is that quotient as written, and, a quotient of two integers, also its
-    exact value as one number. A fully numeric node written as its value (`ground`) is the node. A
-    fold holds where one of its rules holds."""
+    two literals (`/ 1 2.010813809437`) is read as float64 reads it: in a sum at float64's
+    quotient, in a product as a division by the divisor's double
+    (`x*0.6161904304948905/2.010813809437` divides, `/ 0.6161904304948905 2.010813809437`). An
+    operand the log writes as the one token of a reciprocal (`1/6`, `1/2.010813809437`) is a
+    divisor in a product, as the engine writes such a coefficient (`x/2.010813809437`), and in a
+    sum the one number at its double, or the quotient of its two numerals, as an input wrote it
+    (`/ 1 2.010813809437`). A number written as another (`literal`) is its exact value as one
+    number; one written as a quotient of two literals or as a reciprocal's token (the reciprocal
+    codeword `1/23.680413415693128` the engine lands at float64's quotient where the input wrote
+    `/ 1 23.680413415693128`) is also that quotient as written. A fully numeric node written as
+    its value (`ground`) is the node. A fold holds where one of its rules holds."""
     from fractions import Fraction
     op, operands, written = fold
     written = list(written)
@@ -278,8 +281,26 @@ def _fold_rules(fold):
             return kids
         return None
 
+    def reciprocal(t):
+        """(numerator, divisor) of an operand written as the one token of a reciprocal, `1/d` or
+        `-1/d` (`1/6`, `1/2.010813809437`): the divisor the engine writes a product's coefficient
+        as. An integer divisor past 128 bits is no divisor (the coefficient stays one factor)."""
+        head, kids = t
+        if kids or head.count('/') != 1:
+            return None
+        p, d = head.split('/')
+        if p.lstrip('+-') != '1':
+            return None
+        try:
+            dv = _contract.literal_value(d)
+        except (ValueError, ArithmeticError):
+            return None
+        if not isinstance(dv, Fraction) or (dv.denominator == 1 and abs(dv) >= 2 ** 127):
+            return None
+        return (p, ()), (d, ())
+
     if op in ('*', '+') and trees:
-        divided = [quotient(t) for t in trees] if op == '*' else [None] * len(trees)
+        divided = [quotient(t) or reciprocal(t) for t in trees] if op == '*' else [None] * len(trees)
         if any(divided):
             ups = [list(o) if q is None else [q[0][0]] for o, q in zip(operands, divided)]
             ups = [u for u in ups if u != ['1']] or [['1']]
@@ -298,9 +319,9 @@ def _fold_rules(fold):
         values = [_exact_value(t) for t in trees]
         if all(v is not None for v in values):
 
-            def double(t, v):
+            def double(t, v, read=quotient):
                 """An operand at float64's double, a quotient of literals at float64's quotient."""
-                q = quotient(t)
+                q = read(t)
                 if q is None:
                     return Fraction(float(v))
                 a, b = (_exact_value(k) for k in q)
@@ -316,11 +337,21 @@ def _fold_rules(fold):
                         total = total * Fraction(float(a)) / Fraction(float(b)) if b else total * Fraction(float(v))
             else:
                 total = sum((double(t, v) for t, v in zip(trees, values)), Fraction(0))
+                # a reciprocal's token as the input's quotient of its two numerals
+                if any(reciprocal(t) for t in trees):
+                    written_total = sum((double(t, v, lambda u: quotient(u) or reciprocal(u))
+                                         for t, v in zip(trees, values)), Fraction(0))
+                    if written_total != total and _one_literal(written_total):
+                        rules.append(([_spelled_exactly(written_total)], written))
             if _one_literal(total):
                 rules.append(([_spelled_exactly(total)], written))
         return rules
     if op == 'literal' and trees:
         v = _exact_value(trees[0])
+        q = reciprocal(trees[0])
+        if q is not None and v is not None and _one_literal(v):
+            # the number at its double, or the input's quotient of its two numerals
+            return [([_spelled_exactly(v)], written), (['/', q[0][0], q[1][0]], written)]
         q = quotient(trees[0])
         if q is not None and v is not None:
             rules = [(list(operands[0]), written)]

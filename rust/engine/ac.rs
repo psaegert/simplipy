@@ -785,9 +785,9 @@ impl Engine {
         crate::interval::nonconstant_entire(&strs, &self.operators, f64)
     }
 
-    /// The ground evaluator's reading of a fully numeric node (`ground::read`), spelled with every
-    /// literal one token (`to_prefix_literal_tokens`), so float64 reads each at its nearest
-    /// double and the table reads it exactly.
+    /// The ground evaluator's reading of a fully numeric node (`ground::read`), spelled as the
+    /// answer writes it (`to_prefix`, every literal one token), so float64 reads each at its
+    /// nearest double and the table reads it exactly.
     fn ground_reading(
         &self,
         x: &Ex,
@@ -795,7 +795,7 @@ impl Engine {
         view: &TokenView,
     ) -> Option<std::rc::Rc<crate::ground::Reading>> {
         let bare = Cx::bare(view);
-        let toks = crate::ac::convert::to_prefix_literal_tokens(x, &bare);
+        let toks = crate::ac::convert::to_prefix(x, &bare);
         crate::ground::read(&self.resolve_seq(&toks, ctx), &self.operators)
     }
 
@@ -929,16 +929,16 @@ impl Engine {
         let part = crate::ground::read(&self.resolve_seq(span, ctx), ops)?;
         // a number built for the part stands where float64 reads the spelling strict writes it in
         // as the part's double (`strict_spelled_reading`, the one reading strict lands and builds
-        // numbers at): the walk keeps the exact 1/4.834980760640676 and spells it
-        // `/ 1 4.834980760640676`, which reads as float64's quotient, the part's, though the exact
-        // value's nearest double is the other one beside it (so a second call keeps the answer).
-        // The part's exact value stands too (the reals' value where float64's kind agrees:
-        // `0.1 + 0.2` is `0.3`), where strict
-        // keeps it as it lands; a number the landing would write as the double its printed
-        // spelling reads as, another than the part's, does not stand
-        // (`6400000000000/54365636569181` prints as the reciprocal codeword
-        // `1/8.49463071393453125`, float64's 0.11772142117486133, and would land there; the part
-        // is 0.11772142117486134)
+        // numbers at): the walk keeps the exact 1/4.834980760640676, which strict reads as float64's
+        // quotient, the part's, though the exact value's nearest double is the other one beside it
+        // (a product writes it as its divisor, `x/4.834980760640676`, and alone it lands as the
+        // quotient's decimal, `literals::strict_landed`, so a second call keeps the answer). The
+        // part's exact value stands too (the reals' value where float64's kind agrees: `0.1 + 0.2`
+        // is `0.3`), where strict keeps it as it lands; a number the landing would write as the
+        // double its spelling reads as, another than the part's, does not stand
+        // (`6400000000000/54365636569181` is the reciprocal codeword `1/8.49463071393453125`, read
+        // at float64's quotient 0.11772142117486133, and would land there; the part is
+        // 0.11772142117486134)
         let printed_elsewhere = match built {
             Ex::Num(r) => {
                 if crate::ac::expr::strict_spelled_reading(r)
@@ -2720,7 +2720,7 @@ mod tests {
             assert_eq!(run(&["floor", "2.5"], mode), "2", "{mode:?}");
             assert_eq!(run(&["ceil", "-2.5"], mode), "-2", "{mode:?}");
             assert_eq!(run(&["max", "1", "/", "1", "3"], mode), "1", "{mode:?}");
-            assert_eq!(run(&["min", "1", "/", "1", "3"], mode), "/ 1 3", "{mode:?}");
+            assert_eq!(run(&["min", "1", "/", "1", "3"], mode), "1/3", "{mode:?}");
             assert_eq!(run(&["mod", "7", "-3"], mode), "-2", "{mode:?}");
             assert_eq!(run(&["mod", "1", "0"], mode), "float(\"nan\")", "{mode:?}");
             assert_eq!(run(&["erf", "1"], mode), "erf 1", "{mode:?}");
@@ -3661,7 +3661,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             out,
-            t(&["<add>", "<mul>", "6", "x3", "<div>", "5", "</mul>", "x8", "</add>"])
+            t(&["<add>", "<mul>", "1.2", "x3", "</mul>", "x8", "</add>"])
         );
     }
 
@@ -3715,12 +3715,10 @@ mod tests {
         assert_eq!(
             e.ac_simplify_proj(&expr, 48, RuleMode::Strict, super::AcForm::Tagged)
                 .unwrap(),
-            t(&["<add>", "<mul>", "6", "x3", "<div>", "5", "</mul>", "x8", "</add>"])
+            t(&["<add>", "<mul>", "1.2", "x3", "</mul>", "x8", "</add>"])
         );
-        // The TAGGED projection above spells 6/5 structurally (both components inside the
-        // vocabulary bound); the EXPLICIT one takes the argmin token, and a 5-carrying
-        // denominator wins as a decimal. Two
-        // dialects, one value; mu is spelling-independent.
+        // Both projections write 6/5 as its argmin token, one literal: a 5-carrying
+        // denominator wins as a decimal.
         assert_eq!(
             e.ac_simplify_proj(&expr, 48, RuleMode::Strict, super::AcForm::Explicit)
                 .unwrap(),
@@ -3763,9 +3761,9 @@ mod tests {
             t(&["<mul>", "2", "x1", "<div>", "x2", "x3", "</mul>"])
         );
         // `neg` is the standalone unary spelling in a function argument; a lone reciprocal is
-        // a quotient, bagged with the unit, as `to_tagged` writes it (`inv` still parses back:
-        // the input is liberal). A negation leaves an odd function on an equal price (fewest
-        // signs, then the outermost).
+        // the bag whose one member is its `<div>` section, as `to_tagged` writes it (`inv` still
+        // parses back: the input is liberal). A negation leaves an odd function on an equal
+        // price (fewest signs, then the outermost).
         assert_eq!(
             e.ac_simplify(&t(&["tan", "neg", "x0"]), 48, RuleMode::Strict)
                 .unwrap(),
@@ -3774,13 +3772,13 @@ mod tests {
         assert_eq!(
             e.ac_simplify(&t(&["inv", "x0"]), 48, RuleMode::Strict)
                 .unwrap(),
-            t(&["<mul>", "1", "<div>", "x0", "</mul>"])
+            t(&["<mul>", "<div>", "x0", "</mul>"])
         );
-        // A negated reciprocal keeps the coefficient bag, as `/ -1 x0` reads in tagged form.
+        // A negated reciprocal writes its sign as `neg`, no unit literal.
         assert_eq!(
             e.ac_simplify(&t(&["exp", "neg", "inv", "x0"]), 48, RuleMode::Strict)
                 .unwrap(),
-            t(&["exp", "<mul>", "-1", "<div>", "x0", "</mul>"])
+            t(&["exp", "neg", "<mul>", "<div>", "x0", "</mul>"])
         );
         // In-bag `neg` on input maps to the section spelling on output.
         // (constant-like terms sort LAST under the stripped order: x2 + 2.3, not 2.3 + x2)
@@ -4038,11 +4036,7 @@ mod tests {
                     "tanh",
                     "x4",
                     "<sub>",
-                    "<mul>",
-                    "1",
-                    "<div>",
-                    "3",
-                    "</mul>",
+                    "1/3",
                     "</add>",
                     "<add>",
                     "<sub>",
@@ -4097,10 +4091,8 @@ mod tests {
                     "1",
                     "<sub>",
                     "<mul>",
-                    "2",
+                    "2/3",
                     "x3",
-                    "<div>",
-                    "3",
                     "</mul>",
                     "</add>",
                     "</mul>",
@@ -4164,12 +4156,10 @@ mod tests {
                     "rootn",
                     "x2",
                     "<mul>",
-                    "1",
                     "<div>",
                     "x4",
                     "</mul>",
                     "<mul>",
-                    "1",
                     "<div>",
                     "x0",
                     "</mul>",
@@ -4265,7 +4255,7 @@ mod tests {
         let partner = t(&["*", "acos", "x0", "inv", "*", "acos", "x0", "atan", "x1"]);
         assert_eq!(
             e.ac_simplify(&partner, 48, RuleMode::Permissive).unwrap(),
-            t(&["<mul>", "1", "<div>", "atan", "x1", "</mul>"]),
+            t(&["<mul>", "<div>", "atan", "x1", "</mul>"]),
             "partner cancellation must survive the projection"
         );
 
@@ -4365,17 +4355,19 @@ mod tests {
         let nl = e.ac_simplify(&nonconst, 48, RuleMode::Permissive).unwrap();
         assert_eq!(
             ns,
-            t(&[
-                "<mul>", "1", "<div>", "<mul>", "-1", "np.pi", "rootn", "3", "x1", "</mul>",
-                "</mul>"
-            ]),
+            t(
+                &[
+                    "<mul>", "<div>", "neg", "<mul>", "np.pi", "rootn", "3", "x1", "</mul>",
+                    "</mul>"
+                ]
+            ),
             "sound's refusal form"
         );
         assert_eq!(
             nl,
             t(
                 &[
-                    "<mul>", "-1", "<div>", "<mul>", "np.pi", "rootn", "3", "x1", "</mul>",
+                    "neg", "<mul>", "<div>", "<mul>", "np.pi", "rootn", "3", "x1", "</mul>",
                     "</mul>"
                 ]
             ),
@@ -4446,8 +4438,7 @@ mod tests {
         assert_eq!(
             lc,
             t(&[
-                "<mul>", "1", "<div>", "2", "x4", "<add>", "x3", "tan", "x0", "<mul>", "1",
-                "<div>", "3", "</mul>", "</add>", "</mul>",
+                "<mul>", "<div>", "2", "x4", "<add>", "x3", "tan", "x0", "1/3", "</add>", "</mul>",
             ]),
             "coefficient must reciprocate into the joined (now distributed) base"
         );

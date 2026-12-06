@@ -24,11 +24,11 @@ THE CONTENT IS DIALECT-INVARIANT, and that is not free
 -------------------------------------------------------
 Independent does not mean unrelated. Masking the caller's OWN spelling, one token
 at a time, gives a different number of ``<constant>`` slots for the same
-expression depending on which dialect it arrived in, because the two token
-dialects disagree about how many literals an expression even has::
+expression depending on how it arrived, because two spellings of one expression
+can disagree about how many literals it even has::
 
     -x0*x1   explicit `neg * x0 x1`           -> 0 <constant>   sign is STRUCTURE
-             tagged   `<mul> -1 x0 x1 </mul>` -> 1 <constant>   bag folds it to -1
+             tagged   `<mul> -1 x0 x1 </mul>` -> 1 <constant>   sign is a literal
 
 A role-aware ``mask(mask_all)`` applied to each dialect separately does not help,
 because the disagreement is about what the SITES ARE, not about their roles. A
@@ -54,7 +54,7 @@ ONE MASKING PATH
 :func:`to_expression` followed by the masking front door
 ``engine.mask(..., policy='all')`` -- the same mechanism, the same role walk, the
 same collect stage, which removes the redundant ``<constant>``s the engine
-recognises (``2*x0/3`` is ONE free value, not two). Two consequences worth knowing:
+recognises (``pi*x0/3`` is ONE free value, not two). Two consequences worth knowing:
 
 * the collect stage re-runs the engine, so simplification RULES fire; a skeleton
   therefore depends on the engine ARTIFACT, not only on the expression;

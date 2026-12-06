@@ -2109,6 +2109,22 @@ def test_the_monitor_reads_a_quotient_fold_as_float64_divides() -> None:
     assert repr(1 / 23.680413415693128) == '0.04222899247769446'
     assert True in held(_monitor._fold_rules(('literal', [landed], ['0.04222899247769446'])))
     assert True not in held(_monitor._fold_rules(('literal', [landed], ['0.04222899247769445'])))
+    # The log writes a reciprocal as its one token, `1/b`: in a product the division by b's
+    # double, as the engine writes such a coefficient (`x/b`)
+    from fractions import Fraction
+    token = ['1/' + b], [a]
+    assert True in held(_monitor._fold_rules(('*', token, ['0.30643833238215895'])))
+    assert True not in held(_monitor._fold_rules(('*', token, ['0.3064383323821589'])))
+    # in a sum the one number at its double, or float64's quotient where the input wrote one
+    nearest = repr(float(Fraction(1) / Fraction(b)) + float(a))
+    assert True in held(_monitor._fold_rules(('+', token, [nearest])))
+    assert True in held(_monitor._fold_rules(('+', token, [total])))
+    # landed alone: the exact reciprocal's nearest double, or float64's quotient
+    alone = [['1/23.680413415693128']]
+    assert True in held(_monitor._fold_rules(('literal', alone, ['0.04222899247769446'])))
+    assert True in held(_monitor._fold_rules(('literal', alone, ['0.04222899247769445'])))
+    beyond = repr(math.nextafter(0.04222899247769446, 1))
+    assert True not in held(_monitor._fold_rules(('literal', alone, [beyond])))
 
 
 def test_the_monitor_reads_a_number_by_the_folds_before_it() -> None:
