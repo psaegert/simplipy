@@ -84,7 +84,10 @@ a one-token fraction brings are listed at the end of this section.
 
   with `c` = `32.21378754356854` (the one token `1/32.21378754356854` reads at
   0.03104260865467989). Such an answer costs the digits of the decimal: 69.033 bits where
-  0.15.1's `/ 1 c` cost 66.424. Of 31,993 expressions checked in both token forms, 7 have a
+  0.15.1's `/ 1 c` cost 66.424, and a short divisor costs far more: `1/3.7` alone is
+  `0.27027027027027023`, 59.755 bits where 0.15.1's `/ 1 3.7` cost 8.248. A fraction `p/q` stands
+  for its nearest double, the double its one token reads at, so it stays one token alone
+  (`1.5/3.7` is `15/37`). Of 31,993 expressions checked in both token forms, 7 have a
   `strict` answer of 0.15.1 that writes such a reciprocal alone; their 0.15.2 answers cost 0.544 to
   4.084 bits more, 5 of them writing the quotient's decimal and 2 the reciprocal as the divisor of
   a product (`(a*c + 1)/c` for `a + 1/c`), which costs less than that decimal there.

@@ -995,20 +995,28 @@ pub(crate) fn strict_literal(r: Rat, cx: &Cx) -> Rat {
 
 /// [`strict_literal`], `alone` where the number is written as one token of its own (a sum's
 /// constant term, a power's or a function's operand, a state that is one number), not as a
-/// product's coefficient. Alone, an exact value float64 reads at another double than the one it
-/// stands for ([`strict_reading`]) is written as that double: one token is read at its nearest
-/// double, and the reciprocal `1/c` stands for float64's quotient (as a product's divisor, `x/c`,
-/// it is written so), a fraction the input spells as a literal over a literal for float64's
-/// quotient of the two. So `+ x0 inv 32.21378754356854` is `+ x0 0.031042608654679886`, float64's
-/// quotient (the one token `1/32.21378754356854` reads at its nearest double,
-/// 0.03104260865467989), and `* x0 inv 32.21378754356854` is `/ x0 32.21378754356854`.
+/// product's coefficient. One token is read at its nearest double. Alone, a number whose exact
+/// spelling stands for another double ([`spelled_f64`]: the reciprocal `1/c` stands for float64's
+/// quotient, as a product's divisor, `x/c`, is written so) is written as the double strict reads
+/// it at ([`strict_reading`]) where that is not its nearest double either. So
+/// `+ x0 inv 32.21378754356854` is `+ x0 0.031042608654679886`, float64's quotient (the one token
+/// `1/32.21378754356854` reads at its nearest double, 0.03104260865467989), and
+/// `* x0 inv 32.21378754356854` is `/ x0 32.21378754356854`. A fraction `p/q` stands for its
+/// nearest double, the double its one token reads at, so it stays one token alone, as strict
+/// keeps it: `/ 1.5 3.7` is `15/37` (float64's quotient of 1.5 and 3.7 is the double beside it).
 fn strict_landed(r: Rat, cx: &Cx, alone: bool) -> Rat {
     if !cx.f64_semantics() || !cx.fold_f64 || r.is_integer() {
         return r;
     }
     let y = strict_reading(&r);
     let mut written = strict_number(r.clone(), y);
-    if alone && written == r && y.is_normal() && r.to_f64_nearest().to_bits() != y.to_bits() {
+    let nearest = r.to_f64_nearest().to_bits();
+    if alone
+        && written == r
+        && y.is_normal()
+        && nearest != y.to_bits()
+        && spelled_f64(&r).is_some_and(|s| s.to_bits() != nearest)
+    {
         if let Some(d) = float_decimal(y) {
             written = d;
         }

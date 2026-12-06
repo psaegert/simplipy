@@ -76,8 +76,8 @@ def test_strict_writes_float64s_double_of_the_fully_numeric_part(engine):
 
 
 @pytest.mark.parametrize("expr,expected", [
-    ("2.5 / 5", ["/", "1", "2"]),                # finite decimal, fraction cheaper
-    ("1.5 / 3.7", ["/", "15", "37"]),            # no finite decimal, fraction still cheaper than any float
+    ("2.5 / 5", ["1/2"]),                        # finite decimal, fraction cheaper
+    ("1.5 / 3.7", ["15/37"]),                    # no finite decimal, fraction still cheaper than any float
     ("0.2 * 4", ["0.8"]),                        # finite decimal, decimal cheaper
     ("2.7167019109484434 * x0", ["*", "2.7167019109484434", "x0"]),  # a drawn constant is its own fold
 ])
@@ -87,7 +87,7 @@ def test_cheap_fractions_and_drawn_constants_do_not_move(engine, expr, expected)
 
 def test_cleared_coefficient_keeps_its_cheap_fraction(engine):
     # 3.4928/7.1 = 4366/8875 prices 35 bits as a fraction, more as a 17-digit float: it stays.
-    assert prefix(engine, "3.4928 / 7.1 * x0", Mode.permissive) == ["/", "*", "4366", "x0", "8875"]
+    assert prefix(engine, "3.4928 / 7.1 * x0", Mode.permissive) == ["*", "4366/8875", "x0"]
 
 
 def test_monster_coefficient_folds_into_one_literal(engine):
@@ -120,7 +120,7 @@ def test_huge_integer_folds_to_its_float_value(engine):
 def test_one_thirds_double_is_one_third(engine):
     # the recognition list reads 0.3333333333333333, 1/3's double, as 1/3, in both modes
     for mode in (Mode.strict, Mode.permissive):
-        assert prefix(engine, "0.3333333333333333 * 0.3333333333333333", mode) == ["/", "1", "9"]
+        assert prefix(engine, "0.3333333333333333 * 0.3333333333333333", mode) == ["1/9"]
 
 
 @pytest.mark.parametrize("expr", [
@@ -140,15 +140,16 @@ def test_f64_writes_a_double_where_cheaper(engine, expr):
 
 
 @pytest.mark.parametrize("expr,expected", [
-    ("2.5 / 5", ["/", "1", "2"]),
-    ("1.5 / 3.7", ["/", "15", "37"]),
+    ("2.5 / 5", ["1/2"]),
+    ("1.5 / 3.7", ["15/37"]),
     ("123456789.123456789 / 987654321.987654321", None),
 ])
 def test_f64_keeps_an_exact_value_cheaper_than_its_double(engine, expr, expected):
     out = prefix(engine, expr, Mode.strict)
     if expected is not None:
         assert out == expected, out
-    value = Fraction(out[0]) if len(out) == 1 else Fraction(out[1]) / Fraction(out[2])
+    assert len(out) == 1, out
+    value = Fraction(out[0])
     assert value == exact_value(expr), out
 
 

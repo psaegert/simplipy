@@ -310,5 +310,18 @@ fn the_reading_of_a_number_is_the_evaluators_reading_of_its_printed_spelling() {
             strict_literal(inv, &walk),
             d(&format!("{:?}", 1.0 / 5.43660095608037))
         );
+        // a fraction stands for its nearest double, as its one token reads: the input `/ 1.5 3.7`
+        // reads at float64's quotient 0.4054054054054054, the double beside 15/37's nearest
+        // (0.40540540540540543), and strict keeps the exact value alone, one token
+        let _numbers = CallNumbers::open();
+        let r = Rat::new(15, 37).unwrap();
+        record_written_reading(&r, 1.5 / 3.7);
+        assert_eq!(strict_reading(&r), 1.5 / 3.7);
+        assert_ne!(r.to_f64_nearest(), 1.5 / 3.7);
+        assert_eq!(strict_literal(r.clone(), &walk), r);
+        // the reciprocal `1/3.7` (10/37) the input writes as `/ 1 3.7` is float64's quotient
+        let r = Rat::new(10, 37).unwrap();
+        record_written_reading(&r, 1.0 / 3.7);
+        assert_eq!(strict_literal(r, &walk), d(&format!("{:?}", 1.0 / 3.7)));
     });
 }
