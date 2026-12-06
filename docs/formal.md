@@ -1108,7 +1108,10 @@ value, as a part is written (`0.6161904304948905*x + 2.010813809437*x` keeps the
 `2.6270042399318905*x`, float64's `2.6270042399318903` pricing the same). Float64's value is
 spelled as the double's shortest decimal. An operand's double is the double float64 reads strict's spelling of it at (a
 decimal its nearest double, `1/c` float64's quotient, so a factor `1/c` of a product divides by
-`c`'s double, `p/q` float64's quotient); negation is no step; a number built in two steps carries
+`c`'s double, `p/q` float64's quotient; every number is one token, read at its nearest double,
+so a number written alone is the one token `1/c` only where its nearest double is that quotient,
+and that quotient's decimal elsewhere: `x + 1/32.21378754356854` is
+`x + 0.031042608654679886`); negation is no step; a number built in two steps carries
 two roundings, its first step's number an operand of its second as written. This differs from the
 fully numeric part above only in what defines the value: a written part keeps numpy's double of
 the part as written, in the written tree's order of operations, while a built number has no
@@ -1187,7 +1190,7 @@ codeword with its denominator written as that decimal, $1 + \max(1, L(m')) + L(|
 long decimal costs what its divisor costs: `x1/0.225147640565301` is priced and written as that
 division (its fraction, $10^{15}/225147640565301$, costs two long integers), and so are
 `x1/6.674e-11` and `1/3.142`. Where it is the cheapest, it is written in every dialect: as the
-divisor of a product, and alone as `1/c` (`/ 1 c`, `<mul> 1 <div> c </mul>`). A short fraction
+divisor of a product, and alone as `1/c` (one token in both token forms). A short fraction
 keeps its own two codewords (`25*x1/2`, `x2 + 10/3`, `0.05*x1`); past the bound the reciprocal
 can win for small values too (`x2 + 10/27` is `x2 + 1/2.7`).
 
@@ -1332,8 +1335,8 @@ own measure:
 
 | mode | $\mu(\mathrm{simplify}(e)) \leq \mu(e)$ | strictly cheaper | longer, explicit dialect | of these, at an exact $\mu$ tie | longer, tagged dialect |
 |---|---|---|---|---|---|
-| `strict` | 400/400 | 180 | 71 | 41 | 56 |
-| `permissive` | 400/400 | 177 | 71 | 40 | 58 |
+| `strict` | 400/400 | 180 | 63 | 37 | 39 |
+| `permissive` | 400/400 | 177 | 63 | 36 | 40 |
 
 The longer outputs not at a tie are strictly $\mu$-cheaper yet longer: a cheaper literal or
 factoring can cost more tokens to spell. The tagged dialect writes the bag delimiters

@@ -535,10 +535,9 @@ engine.simplify('1/(2*3141.592653)')                  # -> '1/6283.185306'
 engine.simplify('5/8')                                # -> '5/8'
 ```
 
-The token answers keep the fraction (explicit `['/', '3500000', '3141592653']`, tagged
-`['<mul>', '3500000', '<div>', '3141592653', '</mul>']`): the engine prints states as tokens and
-reads them back, and callers mask and compare token answers, so one fixed spelling serves
-them.
+The token answers keep the fraction as one token (`['3500000/3141592653']` in both token
+forms): the engine prints states as tokens and reads them back, and callers mask and compare
+token answers, so one fixed spelling serves them, one literal per number.
 
 A power of numbers that a mode reads as its exact value is written as that value, and the price
 has no code for a power, so a large one pays every digit. This is a known limitation, and a fix
