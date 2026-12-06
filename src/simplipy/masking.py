@@ -50,8 +50,9 @@ multiplicative/additive form.
 
 MASK ONCE. Masking DESTROYS information: feed :func:`mask` an expression, never a
 skeleton. It is not promised to be idempotent: stage (b) re-runs the engine, and where a
-rule turns STRUCTURE into a literal (a negation into a ``-1`` coefficient), a second pass
-would abstract that literal into a degree of freedom the original never had.
+rule turns STRUCTURE into a literal (an exponent into a coefficient: ``exp(x1)**2`` into
+``exp(2*x1)``), a second pass would abstract that literal into a degree of freedom the
+original never had.
 
 KEEPING A SYMBOLIC CONSTANT BESIDE A MASKED ONE IS POINTLESS. A policy
 may keep ``np.pi`` while masking its coefficient, and the mechanism will honour it -- but
@@ -314,9 +315,9 @@ def mask(tokens: list[str], engine: "SimpliPyEngine",
     used elsewhere) and ``c_a*x1 + c_a*x2`` has nothing to merge.
 
     ONE-SHOT -- feed it an unmasked expression, never a skeleton. ``mask`` is not promised
-    to be idempotent: where stage (b) turns STRUCTURE into a literal (a negation into a
-    ``-1`` coefficient), a second pass would abstract that literal into a free constant --
-    a degree of freedom the original never had.
+    to be idempotent: where stage (b) turns STRUCTURE into a literal (an exponent into a
+    coefficient: ``exp(x1)**2`` into ``exp(2*x1)``), a second pass would abstract that
+    literal into a free constant -- a degree of freedom the original never had.
     """
     out = list(tokens)
     for idx, value, role in literal_sites(tokens, engine):

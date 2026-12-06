@@ -236,22 +236,30 @@ def _tokens(n) -> list[str]:
     return [n[0]] + [t for k in n[1] for t in _tokens(k)]
 
 
+def _exact(token: str):
+    """The exact value of a number token (a decimal, or the one token of a fraction `p/q` or of a reciprocal `1/c`),
+    else None."""
+    num, _, den = token.partition('/')
+    try:
+        return Fraction(num) / Fraction(den) if den else Fraction(token)
+    except (ValueError, ZeroDivisionError):
+        return None
+
+
 def _numeric(n) -> bool:
     head, kids = n
     if kids:
         return all(_numeric(k) for k in kids)
-    try:
-        float(head)
-        return True
-    except ValueError:
-        return False
+    return _exact(head) is not None
 
 
 def _value(n):
-    """(float64's value as the deployed evaluator reads it, the exact value or None) of a numeric node."""
+    """(float64's value as the deployed evaluator reads it, the exact value or None) of a numeric node; a one-token
+    number reads at its nearest double."""
     head, kids = n
     if not kids:
-        return np.float64(head), Fraction(head)
+        x = _exact(head)
+        return (np.float64(float(x)) if '/' in head else np.float64(head)), x
     vals = [_value(k) for k in kids]
     (d0, x0), *rest = vals
     if head == 'neg':
@@ -293,12 +301,15 @@ def _numeric_parts(n, out):
 
 def _admitted(engine, part, readings) -> bool:
     """Is the answer's numeric `part` float64's value of the input part (one of its `readings`), or the part's exact
-    value no dearer than float64's value as a decimal?"""
+    value no dearer than float64's value as a decimal? A coefficient written as a divisor is priced as its one token,
+    `1/d` or, of two integers, `n/d`."""
     d, x = _value(part)
     spelled = _tokens(part)
     while spelled and spelled[0] == 'neg':
         spelled = spelled[1:]
     spelled = [spelled[0].lstrip('-')] + spelled[1:]
+    if len(spelled) == 3 and spelled[0] == '/' and (spelled[1] == '1' or all(t.isdigit() for t in spelled[1:])):
+        spelled = [f'{spelled[1]}/{spelled[2]}']
     for yd, yx in readings:
         if abs(float(d)) == abs(float(yd)):
             return True

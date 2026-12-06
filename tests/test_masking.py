@@ -121,18 +121,25 @@ class TestMaskOnce:
     rather than a defect -- but it is pinned so the property cannot drift silently."""
 
     def test_a_second_pass_invents_a_degree_of_freedom(self, engine: SimpliPyEngine) -> None:
-        # The `neg` is STRUCTURE. Collect re-builds the product, where the negation becomes an
-        # explicit `-1` coefficient -- structure wearing a literal's clothes. A second pass
-        # abstracts it into a free constant the original never had. (59 of srbf's 6,531 ground
-        # truths invent one so.)
+        # The exponent 2 is STRUCTURE. Collect re-builds the masked expression, where
+        # exp(x1)^2 becomes exp(2*x1) -- structure wearing a literal's clothes, a coefficient
+        # now. A second pass abstracts it into a free constant the original never had.
+        expr = list(engine.simplify("- * x1 exp x1 + * 6.5 log x1 pow exp x1 2".split()))
+        once = masking.mask(expr, engine, masking.mask_fittable)
+        twice = masking.mask(once, engine, masking.mask_fittable)
+        assert expr.count("<constant>") == 0 and "pow exp x1 2" in " ".join(expr)
+        assert once.count("<constant>") == 1 and "exp * 2 x1" in " ".join(once)
+        assert twice.count("<constant>") == 2   # <- the invented degree of freedom
+
+    def test_a_negation_stays_structure_on_a_second_pass(self, engine: SimpliPyEngine) -> None:
+        # A negation is written as `neg`, never as a `-1` coefficient, so a second pass finds
+        # no literal there
         expr = ["neg", "<mul>", "x1", "cos", "<add>", "rootn", "x1", "2", "<sub>", "7.68787",
                 "</add>", "</mul>"]
         once = masking.mask(expr, engine, masking.mask_fittable)
-        twice = masking.mask(once, engine, masking.mask_fittable)
-        assert expr.count("<constant>") == 0
-        assert once.count("<constant>") == 1
-        assert twice.count("<constant>") == 2   # <- the invented degree of freedom
-        assert "-1" in once and "-1" not in twice
+        assert once == ["neg", "<mul>", "x1", "cos", "<add>", "rootn", "x1", "2", "<constant>",
+                        "</add>", "</mul>"]
+        assert masking.mask(once, engine, masking.mask_fittable) == once
 
     def test_masking_is_stable_where_no_structure_becomes_literal(
             self, engine: SimpliPyEngine) -> None:
@@ -166,12 +173,13 @@ class TestSpecialConstantsAreSites:
             ["<add>", "x0", "<constant>", "</add>"]
 
     def test_keep_structure_keeps_structural_rational_exponents(self, engine: SimpliPyEngine) -> None:
-        # pow(x, 3/2): the canonical spells the exponent structurally. Before the typed
-        # subtree rule the two literals were coefficient-roled, masked, and the collect
-        # stage folded them into ONE free exponent -- a real the refiner cannot fit.
-        tokens = ["<mul>", "2.5", "pow", "x0", "<mul>", "3", "<div>", "2", "</mul>", "</mul>"]
-        masked = masking.mask(tokens, engine, masking.mask_fittable)
-        assert masked == ["<mul>", "<constant>", "pow", "x0", "<mul>", "3", "<div>", "2", "</mul>", "</mul>"]
+        # pow(x, 3/2): the exponent is one number, an EXPONENT site the keep-structure policy
+        # keeps, however the input spells it. Were it masked, the refiner would face a free
+        # exponent -- a real it cannot fit.
+        for tokens in (["<mul>", "2.5", "pow", "x0", "<mul>", "3", "<div>", "2", "</mul>", "</mul>"],
+                       ["<mul>", "2.5", "pow", "x0", "3/2", "</mul>"]):
+            masked = masking.mask(tokens, engine, masking.mask_fittable)
+            assert masked == ["<mul>", "<constant>", "pow", "x0", "3/2", "</mul>"]
 
     def test_keep_structure_keeps_special_exponents(self, engine: SimpliPyEngine) -> None:
         # In a STRUCTURAL position the keep-structure policy keeps the special exactly

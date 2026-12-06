@@ -36,7 +36,10 @@ a one-token fraction brings are listed at the end of this section.
 - **A product's coefficient is one literal or none.** A coefficient is one token with its sign
   inside it (`* -3/4 x1`); where its codeword is a reciprocal, `1/q` of an integer or `1/c` of a
   decimal, it is the divisor `q` or `c`, its sign written `neg`; a coefficient of 1 or -1 writes
-  no literal, its sign `neg`. The tagged form no longer writes the unit literal of 0.15.1.
+  no literal, its sign `neg`. The tagged form no longer writes the unit literal of 0.15.1, so a
+  second masking pass finds no `-1` there to abstract into a free constant (masking is still
+  not idempotent: an exponent the engine turns into a coefficient, `exp(x1)**2` into
+  `exp(2*x1)`, is such a literal).
 
   ```text
   input           0.15.1 explicit    0.15.2 explicit   0.15.1 tagged                             0.15.2 tagged

@@ -96,8 +96,6 @@ def test_each_number_is_one_token_in_both_forms(engine, mode, infix, explicit, t
     # each answer re-reads to itself
     assert list(engine.simplify(got_explicit, mode=mode)) == got_explicit
     assert list(engine.simplify(got_tagged, mode=mode)) == got_tagged
-    # the infix text keeps writing a fraction as the division it reads as
-    assert '4/9' not in engine.simplify(infix, mode=mode) or infix == 'x1 - 4/9'
 
 
 @pytest.mark.parametrize('infix', [c[0] for c in CASES], ids=IDS)
