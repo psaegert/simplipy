@@ -227,8 +227,8 @@ fn the_shortest_decimal_reads_back_as_its_double() {
 /// product's coefficient, the tokens the judge and verify-mine read (`convert::to_prefix`): a
 /// decimal and a fraction `p/q` one token at its nearest double, the reciprocal codeword `1/c` the
 /// divisor `x/c`, float64's quotient. Alone a number is one token, read at its nearest double, and
-/// strict lands it as a number whose one token reads at the double it stands for
-/// (`strict_literal`).
+/// strict reads it there (`strict_literal`): a quotient of two literals alone is the one exact
+/// number its token denotes.
 #[test]
 fn the_reading_of_a_number_is_the_evaluators_reading_of_its_printed_spelling() {
     let d = |s: &str| Rat::parse_decimal(s).unwrap();
@@ -286,8 +286,7 @@ fn the_reading_of_a_number_is_the_evaluators_reading_of_its_printed_spelling() {
                 printed(&r).map(f64::to_bits),
                 "{r:?}"
             );
-            // alone: one token at its nearest double, and the number strict lands reads at the
-            // double the exact value stands for
+            // alone: one token at its nearest double, and the number strict lands reads there
             assert_eq!(
                 value(&Ex::Num(r.clone())),
                 Some(r.to_f64_nearest()),
@@ -296,32 +295,32 @@ fn the_reading_of_a_number_is_the_evaluators_reading_of_its_printed_spelling() {
             let landed = strict_literal(r.clone(), &walk);
             assert_eq!(
                 value(&Ex::Num(landed.clone())).map(f64::to_bits),
-                Some(strict_reading(&r).to_bits()),
+                Some(r.to_f64_nearest().to_bits()),
                 "{r:?} lands as {landed:?}"
             );
         }
-        // float64's 1/5.43660095608037 is not the exact reciprocal's nearest double: the reading
-        // is float64's, as the printed divisor `x/5.43660095608037` is; alone, strict writes
-        // float64's quotient as its decimal
+        // float64's 1/5.43660095608037 is not the exact reciprocal's nearest double: among other
+        // members the reading is float64's, as the printed divisor `x/5.43660095608037` is; alone
+        // the number is its one token `1/5.43660095608037`, read at its nearest double
         let inv = d("5.43660095608037").checked_inv().unwrap();
         assert_eq!(strict_spelled_reading(&inv), Some(1.0 / 5.43660095608037));
         assert_ne!(strict_spelled_reading(&inv), Some(inv.to_f64_nearest()));
-        assert_eq!(
-            strict_literal(inv, &walk),
-            d(&format!("{:?}", 1.0 / 5.43660095608037))
-        );
-        // a fraction stands for its nearest double, as its one token reads: the input `/ 1.5 3.7`
-        // reads at float64's quotient 0.4054054054054054, the double beside 15/37's nearest
-        // (0.40540540540540543), and strict keeps the exact value alone, one token
+        assert_eq!(strict_literal(inv.clone(), &walk), inv);
+        // a quotient of two literals alone is the one exact number its token denotes: the input
+        // `/ 1.5 3.7` reads at float64's quotient 0.4054054054054054 among other members, the
+        // double beside 15/37's nearest (0.40540540540540543), and alone it is the one token
         let _numbers = CallNumbers::open();
         let r = Rat::new(15, 37).unwrap();
         record_written_reading(&r, 1.5 / 3.7);
         assert_eq!(strict_reading(&r), 1.5 / 3.7);
         assert_ne!(r.to_f64_nearest(), 1.5 / 3.7);
         assert_eq!(strict_literal(r.clone(), &walk), r);
-        // the reciprocal `1/3.7` (10/37) the input writes as `/ 1 3.7` is float64's quotient
+        // so is the reciprocal `1/3.7` (10/37) the input writes as `/ 1 3.7`: the one token,
+        // read at 0.2702702702702703, where float64's quotient is 0.27027027027027023
         let r = Rat::new(10, 37).unwrap();
         record_written_reading(&r, 1.0 / 3.7);
-        assert_eq!(strict_literal(r, &walk), d(&format!("{:?}", 1.0 / 3.7)));
+        assert_eq!(strict_reading(&r), 1.0 / 3.7);
+        assert_ne!(r.to_f64_nearest(), 1.0 / 3.7);
+        assert_eq!(strict_literal(r.clone(), &walk), r);
     });
 }

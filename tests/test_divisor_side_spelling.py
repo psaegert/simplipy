@@ -123,14 +123,13 @@ class TestDivisorSideSpelling:
 def test_a_reciprocal_is_priced_as_its_divisor(eng, mode, divisor):
     """The reciprocal of a terminating decimal is priced as that divisor (the measure's
     reciprocal codeword) and printed as it was priced: `x1/c` stays as written in both modes and
-    in every dialect, at the price of its print, and `1/c` alone is one number: the token `1/c`,
-    or, in `strict` where that token reads at another double than float64's quotient, the
-    quotient's decimal."""
+    in every dialect, at the price of its print, and `1/c` alone is one number, the token `1/c`,
+    at that price in both modes."""
     for src in (['/', 'x1', divisor], ['<mul>', 'x1', '<div>', divisor, '</mul>']):
         out = list(eng.simplify(list(src), mode=mode))
         assert out == src, (src, out)
         assert eng.complexity(out, mode=mode) == eng.complexity(src, mode=mode)
     assert eng.simplify(f'x1/{divisor}', mode=mode) == f'x1/{divisor}'
     lone = list(eng.simplify(['/', '1', divisor], mode=mode))
-    assert lone == [f'1/{divisor}'] or \
-        (mode == 'strict' and len(lone) == 1 and float(lone[0]) == 1 / float(divisor)), lone
+    assert lone == [f'1/{divisor}'], lone
+    assert eng.complexity(lone, mode=mode) == eng.complexity(['/', '1', divisor], mode=mode)

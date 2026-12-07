@@ -151,28 +151,34 @@ class TestTheReciprocalToken:
         assert literal_float('4/9') == 4 / 9
         assert evaluator_literal('4/9') == '4/9'
 
-    def test_strict_writes_it_alone_only_where_it_reads_as_float64s_quotient(self, engine):
-        # A product writes the reciprocal 1/c as its divisor, which float64 divides by, so strict
-        # keeps the exact value there. Alone, the one token `1/c` reads at its nearest double,
-        # here another double than float64's quotient 1/c, so strict writes the quotient's decimal.
+    def test_strict_reads_a_lone_quotient_of_literals_as_its_one_token(self, engine):
+        # Alone, a quotient of two literals is the one exact number its token denotes, read at
+        # its nearest double, which can be the double beside float64's quotient of the two
+        # literals: `/ 1 3.7` is the token `1/3.7`, at its price. A product writes the reciprocal
+        # 1/c as its divisor, which float64 divides by.
+        assert 1 / 3.7 != float(Fraction(10, 37))
+        for tokens in (['/', '1', '3.7'], ['inv', '3.7'], ['1/3.7']):
+            assert list(engine.simplify(tokens, mode='strict')) == ['1/3.7']
+            assert engine.complexity(tokens, mode='strict') == \
+                engine.complexity(['1/3.7'], mode='strict')
+        assert engine.simplify('x1 + 1/3.7', mode='strict') == 'x1 + 1/3.7'
         c = '32.21378754356854'
-        quotient = 1 / float(c)
-        assert quotient != float(1 / Fraction(c))
+        nearest = float(1 / Fraction(c))
+        assert 1 / float(c) != nearest
         cases = [
             (['*', 'x1', 'inv', c], ['/', 'x1', c]),
-            (['+', 'x1', 'inv', c], ['+', 'x1', repr(quotient)]),
-            (['+', 'x1', '/', '1', c], ['+', 'x1', repr(quotient)]),
-            # the one token reads at its nearest double, and so does its answer
-            (['+', 'x1', '1/' + c], ['+', 'x1', repr(float(1 / Fraction(c)))]),
-            # where the two readings agree, the token stands
+            (['*', 'x1', '/', '1', c], ['/', 'x1', c]),
+            # the token's double has a shorter decimal than the token: strict writes it
+            (['+', 'x1', 'inv', c], ['+', 'x1', repr(nearest)]),
+            (['+', 'x1', '/', '1', c], ['+', 'x1', repr(nearest)]),
+            (['+', 'x1', '1/' + c], ['+', 'x1', repr(nearest)]),
             (['+', 'x1', 'inv', '1.01'], ['+', 'x1', '1/1.01']),
         ]
         for tokens, answer in cases:
             got = list(engine.simplify(tokens, mode='strict'))
             assert got == answer, tokens
             assert list(engine.simplify(got, mode='strict')) == got
-            assert engine.as_callable(got, variables=['x1'])(0.0) == \
-                engine.as_callable(tokens, variables=['x1'])(0.0)
+        assert engine.as_callable(['+', 'x1', '1/' + c], variables=['x1'])(0.0) == nearest
 
 
 class TestTheLoneReciprocalBag:

@@ -931,8 +931,9 @@ impl Engine {
         // as the part's double (`strict_spelled_reading`, the one reading strict lands and builds
         // numbers at): the walk keeps the exact 1/4.834980760640676, which strict reads as float64's
         // quotient, the part's, though the exact value's nearest double is the other one beside it
-        // (a product writes it as its divisor, `x/4.834980760640676`, and alone it lands as the
-        // quotient's decimal, `literals::strict_landed`, so a second call keeps the answer). The
+        // (a product writes it as its divisor, `x/4.834980760640676`; alone it is the one token
+        // `1/4.834980760640676`, the exact number, which strict lands at its nearest double as it
+        // lands the token itself, `literals::strict_landed`, so a second call keeps the answer). The
         // part's exact value stands too (the reals' value where float64's kind agrees: `0.1 + 0.2`
         // is `0.3`), where strict keeps it as it lands; a number the landing would write as the
         // double its spelling reads as, another than the part's, does not stand

@@ -1108,10 +1108,12 @@ value, as a part is written (`0.6161904304948905*x + 2.010813809437*x` keeps the
 `2.6270042399318905*x`, float64's `2.6270042399318903` pricing the same). Float64's value is
 spelled as the double's shortest decimal. An operand's double is the double float64 reads strict's spelling of it at (a
 decimal its nearest double, `1/c` float64's quotient, so a factor `1/c` of a product divides by
-`c`'s double, `p/q` float64's quotient; every number is one token, read at its nearest double,
-so a number written alone is the one token `1/c` only where its nearest double is that quotient,
-and that quotient's decimal elsewhere: `x + 1/32.21378754356854` is
-`x + 0.031042608654679886`); negation is no step; a number built in two steps carries
+`c`'s double, `p/q` float64's quotient; a number written alone is one token, read at its
+nearest double, so a quotient of two literals alone is the one exact number its token denotes:
+`x + 1/3.7` is `x + 1/3.7`, read at 0.2702702702702703 where float64's quotient of the two
+literals is 0.27027027027027023, and `x + 1/32.21378754356854` is `x + 0.03104260865467989`,
+the token's double, whose decimal is cheaper than the token); negation is no step; a number built
+in two steps carries
 two roundings, its first step's number an operand of its second as written. This differs from the
 fully numeric part above only in what defines the value: a written part keeps numpy's double of
 the part as written, in the written tree's order of operations, while a built number has no

@@ -83,11 +83,11 @@ class TestStandaloneValue:
         # 1/3.142 is the fraction 500/1571; `1/3.142` is the same value, priced as its divisor
         assert eng.simplify('1/3.142', mode='permissive') == '1/3.142'
         assert list(eng.simplify(['/', '1', '3.142'], mode='permissive')) == ['1/3.142']
-        # alone, the one token `1/3.142` reads at the value's nearest double, which is not
-        # float64's quotient 1/3.142: `strict` writes the quotient's decimal
+        # alone, a quotient of two literals is the one exact number its token denotes, read at
+        # its nearest double, the double beside float64's quotient 1/3.142
         assert float(Fraction(500, 1571)) != 1 / 3.142
-        assert infix(eng, '1/3.142') == repr(1 / 3.142) == '0.3182686187141948'
-        assert tokens(eng, '1/3.142') == ['0.3182686187141948']
+        assert infix(eng, '1/3.142') == '1/3.142'
+        assert tokens(eng, '1/3.142') == ['1/3.142']
 
     def test_a_negative_value_keeps_its_sign_on_the_integer(self, eng):
         out = infix(eng, f'-1/(2*{PI})')
