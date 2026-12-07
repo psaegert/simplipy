@@ -986,7 +986,7 @@ Notice: LICENSE-MIT
   (LICENSE-MIT: the same text as itoa 1.0.18's LICENSE-MIT above)
 
 
-Name: serde_json 1.0.150
+Name: serde_json 1.0.157
 Origin: crates.io, https://github.com/serde-rs/json
 License: MIT OR Apache-2.0; used under MIT
 Notice: LICENSE-MIT

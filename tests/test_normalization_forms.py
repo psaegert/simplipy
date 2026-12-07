@@ -131,26 +131,31 @@ class TestAllThreeInputForms:
 
 class TestDialectInvariance:
     """THE rule: the same expression yields the same skeleton no matter which
-    dialect it arrived in. Compared in one common dialect, because the three
-    renderings of one state legitimately SPELL signs and reciprocals differently
-    (`neg * x0 x1` and `<mul> -1 x0 x1 </mul>` are one state)."""
+    dialect it arrived in. Compared in one common dialect, the infix text, because
+    the renderings of one state legitimately SPELL it differently: the token forms
+    write a number as one token (`2/3`, `neg inv x0`), which the infix text, read
+    back, holds as a division (`/ 2 3`, `neg / 1 x0`)."""
 
     @pytest.mark.parametrize("expr", BATTERY)
     def test_skeleton_content_does_not_depend_on_the_input_dialect(
             self, engine: SimpliPyEngine, expr: str) -> None:
         prefix, tagged = engine.to_prefix(expr), engine.to_tagged(expr)
-        from_infix = engine.to_prefix(to_skeleton(expr, engine))
-        from_prefix = engine.to_prefix(to_skeleton(prefix, engine))
-        from_tagged = engine.to_prefix(to_skeleton(tagged, engine))
+        from_infix = to_skeleton(expr, engine)
+        from_prefix = engine.to_infix(to_skeleton(prefix, engine))
+        from_tagged = engine.to_infix(to_skeleton(tagged, engine))
         assert from_infix == from_prefix == from_tagged
+        # the two token forms agree token for token
+        assert engine.to_prefix(to_skeleton(prefix, engine)) == engine.to_prefix(to_skeleton(tagged, engine))
 
     @pytest.mark.parametrize("expr", BATTERY)
     def test_expression_content_does_not_depend_on_the_input_dialect(
             self, engine: SimpliPyEngine, expr: str) -> None:
         prefix, tagged = engine.to_prefix(expr), engine.to_tagged(expr)
-        assert (engine.to_prefix(to_expression(expr, engine))
-                == engine.to_prefix(to_expression(prefix, engine))
-                == engine.to_prefix(to_expression(tagged, engine)))
+        assert (to_expression(expr, engine)
+                == engine.to_infix(to_expression(prefix, engine))
+                == engine.to_infix(to_expression(tagged, engine)))
+        assert engine.to_prefix(to_expression(prefix, engine)) == \
+            engine.to_prefix(to_expression(tagged, engine))
 
     #: The ACTUAL divergent spellings, given literally.
     #:

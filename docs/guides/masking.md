@@ -37,8 +37,8 @@ masking.mask(engine.simplify(['+', 'x1', '3.14']), engine,
 Choosing what to abstract is a real decision with real failure modes, so the
 kinds ship in the module rather than being re-invented by every consumer:
 
-- **`mask_all`** — every number, including either half of a fraction and the
-  special constants. For structural comparison.
+- **`mask_all`** — every number, the special constants included. For
+  structural comparison.
 - **`mask_fittable`** — every number a constant optimizer can actually fit,
   *keeping* the ones it cannot (`pow` exponents, `rootn` indices, the orders of
   `besselj` and `besseli`, which decide where the function has a value). For
@@ -62,16 +62,16 @@ an exponent.
 
 Masking runs **two** stages: (a) the positional substitution the policy
 drives, then (b) a **collect** pass that re-runs the engine over the result.
-Stage (b) removes the redundant `<constant>`s the engine recognises: the
-serializers can split one state node across several tokens (a rational is one
-node but prints as `<mul> 2 x0 <div> 3 </mul>`), so a positional pass alone
-would abstract it into two `<constant>`s for one degree of freedom — a flat
-direction for any downstream refiner. It does not find every redundancy:
-`(a*x + b)/(c*y + d)` keeps its four constants, though scaling all four by one
-value changes nothing. The collect pass
-also collapses `c1*c2` and `c1+c2` (one degree of freedom each) while
-correctly leaving `c1*x0 + c2*x1` alone (two), and normalizes the shape the
-way a human would write it (`x0 / <constant>` → `<constant> * x0`).
+Stage (b) removes the redundant `<constant>`s the engine recognises: every
+number is one token, but one degree of freedom can still be written as several
+literals (a multiple of pi is its coefficient and the constant, `* 4/9 np.pi`),
+so a positional pass alone would abstract it into two `<constant>`s for one
+degree of freedom — a flat direction for any downstream refiner. It does not
+find every redundancy: `(a*x + b)/(c*y + d)` keeps its four constants, though
+scaling all four by one value changes nothing. The collect pass also collapses
+`c1*c2` and `c1+c2` (one degree of freedom each) while correctly leaving
+`c1*x0 + c2*x1` alone (two), and normalizes the shape the way a human would
+write it (`x0 / <constant>` → `<constant> * x0`).
 `mask(..., collect=False)` gives the raw positional substitution instead.
 
 ## Named constants
@@ -100,8 +100,8 @@ elsewhere, so nothing is collected.
 ## Mask once
 
 Masking **destroys information**: feed `mask` an expression, never a
-skeleton. The collect pass can turn structure into a literal (a `<sub>`
-becoming a `-1` coefficient inside an odd function), and a second masking
+skeleton. The collect pass can turn structure into a literal (the exponent
+of `exp(x1)**2` becoming the coefficient of `exp(2*x1)`), and a second masking
 pass then abstracts that literal into a degree of freedom the original never
 had. Mask exactly once, as
 the last step.

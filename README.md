@@ -182,7 +182,7 @@ pytest tests --cov src --cov-report html -m "not integration"
     title = {Efficient Simplification of Mathematical Expressions},
     year = 2026,
     publisher = {GitHub},
-    version = {0.15.1},
+    version = {0.15.2},
     url = {https://github.com/psaegert/simplipy}
 }
 ```

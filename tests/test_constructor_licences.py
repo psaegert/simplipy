@@ -76,9 +76,10 @@ class TestPowDistributionLicence:
         # nonzero-a.e. factors (null zero sets) still distribute: canonical compression
         # of the sound generic case must not regress
         # explicit dialect in, explicit dialect out: the distribution fired (the
-        # reciprocal took the -1 coefficient); `neg inv x0` is the tagged twin.
+        # reciprocal of -x0 is -1/x0, its sign written `neg`); `neg <mul> <div> x0 </mul>`
+        # is the tagged twin.
         out = check(eng, 'inv neg x0'.split())
-        assert out == ['/', '-1', 'x0']
+        assert out == ['neg', 'inv', 'x0']
 
     def test_odd_negative_power_distributes_over_a_negative_coefficient(self, eng):
         # Under IEEE signed zeros the sign of a product of zeros is the product of their signs, so
@@ -99,11 +100,10 @@ class TestPowDistributionLicence:
     def test_asin_class_factors_are_licensed(self, eng):
         # zero-set-null is the licence, NOT finite-nonzero-a.e.: asin has a fat NaN
         # domain but a null zero set, so it distributes (the Row-2 confluence case)
-        # The DISTRIBUTION is the guard; the 1/5 coefficient then renders on the
-        # `<div>` side (5 is inside the tagged vocabulary bound) instead of as the
-        # atomic `0.2`. Same value, spelling only.
+        # The DISTRIBUTION is the guard; the 1/5 coefficient is the one number `0.2`, as
+        # in the explicit form.
         out = check(eng, eng.to_tagged('/ / x8 x16 * asin x8 * 5 x16'.split()))
-        assert out == '<mul> x8 <div> 5 pow x16 2 asin x8 </mul>'.split()
+        assert out == '<mul> 0.2 x8 <div> pow x16 2 asin x8 </mul>'.split()
 
     def test_refused_forms_are_serialization_stable(self, eng):
         # construction-order confluence + emission round-trips of REFUSED shapes
@@ -800,7 +800,7 @@ class TestReciprocalBaseAndDeterminedInfinitePower:
         # the flip pays only if it buys back a whole node. With two or more members the Mul
         # survives the flip and nothing is bought -- 34,000 against 34,585.
         kept = bare.simplify(bare.to_tagged(['pow', '2', 'neg', '*', 'x0', 'x1']))
-        assert kept == ['pow', '2', '<mul>', '-1', 'x0', 'x1', '</mul>']
+        assert kept == ['pow', '2', 'neg', '<mul>', 'x0', 'x1', '</mul>']
         assert bare.complexity(kept) <= bare.complexity(
             bare.simplify(['pow', '0.5', '*', 'x0', 'x1']))
 

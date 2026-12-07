@@ -13,8 +13,8 @@ everywhere) are impossible to write by accident.
 THE KINDS SIMPLIPY SHIPS. Choosing what to abstract is a real decision with real failure
 modes, so the kinds live here rather than being re-invented by every consumer:
 
-* :func:`mask_all` -- every number, including either half of a fraction and the special
-  constants. For structural comparison.
+* :func:`mask_all` -- every number, the special constants included. For structural
+  comparison.
 * :func:`mask_fittable` -- every number a constant optimizer can actually fit, KEEPING the
   ones it cannot (``pow`` exponents, ``rootn`` indices, ``besselj`` and ``besseli``
   orders). For training data.
@@ -31,10 +31,11 @@ REDUNDANT CONSTANTS, the ones the engine recognises, are removed. Masking is TWO
 engine over the result. Stage (b) removes the redundancies the engine's canonical form and
 rules recognise; it does not establish one constant per degree of freedom in general:
 ``(a*x + b)/(c*y + d)`` keeps its four constants, though scaling all four by one value changes
-nothing. It is needed because the serializers split ONE state node across several tokens: a
-rational is one node but prints as ``<mul> 2 x0 <div> 3 </mul>``, so a positional pass
-alone would abstract it into TWO ``<constant>``s for ONE degree of freedom, and
-``(c1*x)/c2`` is a flat direction for the refiner. Re-running the engine also collapses
+nothing. Every number is one token, but ONE degree of freedom can still be written as
+several literals: a multiple of a special constant is its coefficient and the constant
+(``* 4/9 np.pi``), and numbers whose product leaves the number domain are kept apart, so a
+positional pass alone would abstract it into TWO ``<constant>``s for ONE degree of freedom,
+and ``c1*c2*x`` is a flat direction for the refiner. Re-running the engine collapses
 ``c1*c2`` and ``c1+c2`` (one degree of freedom each) while correctly LEAVING
 ``c1*x0 + c2*x1`` alone (two), because each ``<constant>`` occurrence is an independent
 free value, not a shared symbol.
@@ -49,8 +50,9 @@ multiplicative/additive form.
 
 MASK ONCE. Masking DESTROYS information: feed :func:`mask` an expression, never a
 skeleton. It is not promised to be idempotent: stage (b) re-runs the engine, and where a
-rule turns STRUCTURE into a literal (a negation into a ``-1`` coefficient), a second pass
-would abstract that literal into a degree of freedom the original never had.
+rule turns STRUCTURE into a literal (an exponent into a coefficient: ``exp(x1)**2`` into
+``exp(2*x1)``), a second pass would abstract that literal into a degree of freedom the
+original never had.
 
 KEEPING A SYMBOLIC CONSTANT BESIDE A MASKED ONE IS POINTLESS. A policy
 may keep ``np.pi`` while masking its coefficient, and the mechanism will honour it -- but
@@ -156,7 +158,7 @@ def literal_sites(tokens: list[str], engine: "SimpliPyEngine") -> list[tuple[int
                 f"invalid token {t!r}: reserved numeric spelling -- a value to Python or a "
                 f"malformed numeral, but not a simplipy numeric literal; use the "
                 f"canonical spelling "
-                f"('5', '0.5', '1e-05', '1/3', float(\"inf\"), float(\"-inf\"), float(\"nan\"))")
+                f"('5', '0.5', '1e-05', '1/3', '1/1.01', float(\"inf\"), float(\"-inf\"), float(\"nan\"))")
     sites: list[tuple[int, str, Role]] = []
     for i, t, role in _RoleWalk(engine).leaves(tokens, Role.VALUE, _is_literal):
         if isinstance(role, _NoSingleRole):
@@ -248,9 +250,9 @@ class _RoleWalk:
                 raise ValueError("malformed prefix expression: ran out of tokens")
             t = tokens[i]
             i += 1
-            # A TYPED position types its whole subtree: the exponent ``3/2`` is spelled
-            # structurally (``<mul> 3 <div> 2 </mul>``, or ``/ 3 2`` explicitly), and each of
-            # those literals controls the DOMAIN exactly as a bare exponent does -- so every
+            # A TYPED position types its whole subtree: an exponent written as arithmetic of
+            # literals (``pow x0 / 3 2``, ``pow x0 <mul> 3 <div> 2 </mul>``, which the readers
+            # accept) controls the DOMAIN in each of them exactly as a bare exponent does -- so every
             # operator inside an exponent / root index / order passes the typed role down: the
             # openers and the arithmetic instead of their COEFFICIENT / ADDEND roles, and a
             # function, a power, a root and a Bessel function instead of their own operands'
@@ -313,9 +315,9 @@ def mask(tokens: list[str], engine: "SimpliPyEngine",
     used elsewhere) and ``c_a*x1 + c_a*x2`` has nothing to merge.
 
     ONE-SHOT -- feed it an unmasked expression, never a skeleton. ``mask`` is not promised
-    to be idempotent: where stage (b) turns STRUCTURE into a literal (a negation into a
-    ``-1`` coefficient), a second pass would abstract that literal into a free constant --
-    a degree of freedom the original never had.
+    to be idempotent: where stage (b) turns STRUCTURE into a literal (an exponent into a
+    coefficient: ``exp(x1)**2`` into ``exp(2*x1)``), a second pass would abstract that
+    literal into a free constant -- a degree of freedom the original never had.
     """
     out = list(tokens)
     for idx, value, role in literal_sites(tokens, engine):
@@ -339,9 +341,8 @@ def mask(tokens: list[str], engine: "SimpliPyEngine",
 
 
 def mask_all(value: str, role: Role) -> Optional[str]:
-    """KIND 1 -- mask everything. Every number becomes ``<constant>``: a standalone
-    integer, either half of a fraction, a float, and the special constants
-    (``np.pi``/``np.e``) too.
+    """KIND 1 -- mask everything. Every number becomes ``<constant>``: an integer, a
+    fraction, a decimal, and the special constants (``np.pi``/``np.e``) too.
 
     This masks EXPONENTS and ROOT INDICES as well, which makes the skeleton hard or
     impossible to fit (see :func:`mask_fittable` for why). Use it when the skeleton is

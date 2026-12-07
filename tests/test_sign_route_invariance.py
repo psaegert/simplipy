@@ -193,12 +193,12 @@ def _sq(s):
 REDECIDED = [
     # (x1 - 3) / (x1 - 3)^3 is an even power, which then joins 1/(3 - x1)
     (['<mul>', 'inv'] + _S + _N + ['inv', 'pow'] + _N + ['3', '</mul>'],
-     '<mul> 1 <div> pow <add> 3 <sub> x1 </add> 3 </mul>'),
+     '<mul> <div> pow <add> 3 <sub> x1 </add> 3 </mul>'),
     # (3 - x1)^2 / (3 - x1) is the bare 3 - x1, which joins the root over x1 - 3
-    ('* / pow - 3 x1 2 - 3 x1 pow - x1 3 0.5'.split(), 'neg pow - x1 3 / 3 2'),
+    ('* / pow - 3 x1 2 - 3 x1 pow - x1 3 0.5'.split(), 'neg pow - x1 3 3/2'),
     # inverses on both sides: the class is written in one orientation, the lone inverse joining the
     # even power and the root (its infinity at the zero is the one-sided limit's, -inf)
-    ('* * inv pow - 3 x1 2 inv - 3 x1 pow - x1 3 0.5'.split(), '/ -1 pow - x1 3 / 5 2'),
+    ('* * inv pow - 3 x1 2 inv - 3 x1 pow - x1 3 0.5'.split(), 'neg inv pow - x1 3 5/2'),
     # a symbolic power cannot move; the even power cancels the bare sum, and the symbolic power,
     # defined where 3 - x1 is positive, orients the class (its infinity at the zero is the
     # one-sided limit's; permissive keeps no value at a pole)
@@ -206,11 +206,11 @@ REDECIDED = [
      {'strict': '/ neg pow - 3 x1 x3 - 3 x1', 'permissive': '/ pow - 3 x1 x3 - x1 3'}),
     # (3 - x1) / (3 - x1)^3 is an even power over x1 - 3, which meets the bare x1 - 3
     (['<mul>'] + _S + ['inv', 'pow'] + _S + ['3'] + _N + ['</mul>'],
-     '<mul> 1 <div> <add> x1 <sub> 3 </add> </mul>'),
+     '<mul> <div> <add> x1 <sub> 3 </add> </mul>'),
     # (x1 - 3)^2 / (x1 - 3) is the bare x1 - 3, which cancels against 1/(3 - x1)
     (['<mul>', 'pow'] + _N + ['2', 'inv'] + _S + ['inv'] + _N + ['</mul>'], '-1'),
     # x1 - 3 flips onto the root's sum and collects with both members there
-    (['<mul>'] + _S + _sq(_S) + _N + ['</mul>'], 'neg pow <add> 3 <sub> x1 </add> <mul> 5 <div> 2 </mul>'),
+    (['<mul>'] + _S + _sq(_S) + _N + ['</mul>'], 'neg pow <add> 3 <sub> x1 </add> 5/2'),
 ]
 
 
@@ -257,12 +257,12 @@ HOSTED = [
     ('+ <constant> * <constant> * - x1 x2 - x2 x1', '+ * <constant> pow - x1 x2 2 <constant>'),
     (f'* {INF} * - 3 x1 - x1 3', '* float("-inf") pow - x1 3 2'),
     (f'<mul> {INF} ' + ' '.join(_S) + ' pow ' + ' '.join(_N) + ' 0.5 </mul>',
-     '<mul> float("-inf") pow <add> x1 <sub> 3 </add> <mul> 3 <div> 2 </mul> </mul>'),
+     '<mul> float("-inf") pow <add> x1 <sub> 3 </add> 3/2 </mul>'),
     (f'* * - 3 x1 {INF} * * - x1 3 - 3 x1 pow + x1 sin 2 x3', '* float("inf") * pow - x1 3 3 pow + x1 sin 2 x3'),
     (f'<mul> {INF} <add> 0.5 <sub> x2 </add> inv pow <add> 0.5 <sub> x2 </add> 3 pow <add> x1 x2 <sub> 1 </add> '
      'x3 inv pow <add> 1 <sub> x1 x2 </add> 3 pow <add> x2 <sub> 0.5 </add> 0.5 </mul>',
      '<mul> float("-inf") pow <add> x1 x2 <sub> 1 </add> x3 <div> pow <add> x1 x2 <sub> 1 </add> 3 pow <add> x2 '
-     '<sub> <mul> 1 <div> 2 </mul> </add> <mul> 3 <div> 2 </mul> </mul>'),
+     '<sub> 1/2 </add> 3/2 </mul>'),
 ]
 
 
@@ -342,14 +342,14 @@ def test_classes_are_decided_together(eng, mode):
 
 # THE CLASS IS WRITTEN IN ONE ORIENTATION: `(3 - x1)^-2 (3 - x1)^-3` is the total `^-5` over `3 - x1`,
 # and `1/(x1 - 3)` the total `^-1` over `x1 - 3`; the lone inverses move too, so the class meets in one
-# orientation, the sign in the coefficient: `-1/(x1 - 3)^6`, whose infinity at x1 = 3 is the limit's,
+# orientation, the sign written `neg`: `-1/(x1 - 3)^6`, whose infinity at x1 = 3 is the limit's,
 # however the parse first reads `1/(3 - x1)^2`.
 @pytest.mark.parametrize('effort', (0, None))
 @pytest.mark.parametrize('mode', MODES)
 def test_an_odd_negative_total_keeps_one_inverse(eng, mode, effort):
     src = ['<mul>', 'inv', 'pow'] + _S + ['2', 'inv', 'pow'] + _S + ['3', 'inv'] + _N + ['</mul>']
     answer = list(eng.simplify(src, mode=mode, effort=effort))
-    assert ' '.join(answer) == '<mul> -1 <div> pow <add> x1 <sub> 3 </add> 6 </mul>'
+    assert ' '.join(answer) == 'neg <mul> <div> pow <add> x1 <sub> 3 </add> 6 </mul>'
     assert list(eng.simplify(answer, mode=mode, effort=effort)) == answer
 
 
@@ -453,10 +453,10 @@ def test_a_shared_odd_function_is_read_up_to_sign(eng, mode, spellings, expected
     (['pow - * x3 - x3 x1 x2 3', '* 1 pow - * x3 - x3 x1 x2 3', 'neg pow + x2 * x3 - x1 x3 3'],
      'neg pow - + x2 * x1 x3 pow x3 2 3'),
     (['inv pow - * x3 - x3 x1 x2 3', '/ 1 * 1 pow - * x3 - x3 x1 x2 3', 'pow - * x3 - x3 x1 x2 -3',
-      'inv neg pow + x2 * x3 - x1 x3 3'], '/ -1 pow - + x2 * x1 x3 pow x3 2 3'),
+      'inv neg pow + x2 * x3 - x1 x3 3'], 'neg inv pow - + x2 * x1 x3 pow x3 2 3'),
     (['sin - - x1 x2 x3', '* 1 sin - - x1 x2 x3', 'neg sin - + x2 x3 x1'], 'neg sin - + x2 x3 x1'),
     (['inv sin - - x1 x2 x3', '/ 1 * 1 sin - - x1 x2 x3', 'inv neg sin - + x2 x3 x1'],
-     '/ -1 sin - + x2 x3 x1'),
+     'neg inv sin - + x2 x3 x1'),
 ])
 def test_a_lone_site_is_oriented_as_a_products_one_factor(eng, mode, spellings, expected):
     answers = {' '.join(eng.simplify(s.split(), mode=mode)) for s in spellings}

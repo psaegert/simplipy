@@ -58,11 +58,9 @@ class TestDefectAxesClosed:
         # so the binary engine cannot collect them; the bag collects by construction. The
         # native output is the strict TAGGED prefix form.
         # (stripped term order: the 1.2*x3 term, key x3, sorts before x8)
-        # The 6/5 coefficient renders STRUCTURALLY in the tagged form (both components
-        # inside the vocabulary bound); the COLLECTION this test guards is unchanged,
-        # and the pretty infix below still shows the coefficient as `1.2`.
+        # The 6/5 coefficient is one number, `1.2`, in the tagged form as in the infix below.
         out = engine.simplify(engine.to_tagged(["+", "x3", "+", "x8", "*", "0.2", "x3"]))
-        assert out == ["<add>", "<mul>", "6", "x3", "<div>", "5", "</mul>", "x8", "</add>"]
+        assert out == ["<add>", "<mul>", "1.2", "x3", "</mul>", "x8", "</add>"]
         # ...and the pretty infix rendering of the same answer:
         assert engine.simplify(engine.to_infix(["+", "x3", "+", "x8", "*", "0.2", "x3"])) \
             == "1.2*x3 + x8"
@@ -789,13 +787,9 @@ class TestLiteralGrammarComposition:
     fraction arm below was unreachable)."""
 
     def test_paren_fraction_is_numeric(self, engine: SimpliPyEngine) -> None:
-        # 1/3 renders STRUCTURALLY in the tagged form (both components inside the
-        # vocabulary bound); the parenthesised-fraction PARSE is what this guards, and
-        # the value is unchanged. mu ties the spellings at 3000.
-        # `neg (-1/3)` carries no bag delimiter in EITHER dialect, so it reads as
-        # explicit and the answer comes back in the explicit dialect's structural
-        # division; the tagged twin of the same state is `<mul> 1 <div> 3 </mul>`.
-        assert engine.simplify(['neg', '(-1/3)']) == ['/', '1', '3']
+        # The parenthesised-fraction PARSE is what this guards: `neg (-1/3)` is the number
+        # 1/3, written as its one token in either dialect.
+        assert engine.simplify(['neg', '(-1/3)']) == ['1/3']
         assert engine.simplify(['+', '(-1/3)', 'x0']) == \
             engine.simplify(['+', '-1/3', 'x0'])
 
@@ -942,7 +936,7 @@ class TestFlatPointCollapses:
         # (0.013700000000000468).
         assert engine.simplify(['log', 'exp', '2']) == ['2']
         assert engine.simplify(['acosh', 'cosh', '3']) == ['3']
-        assert engine.simplify(['log', 'exp', '0.5']) == ['/', '1', '2']
+        assert engine.simplify(['log', 'exp', '0.5']) == ['1/2']
         assert engine.simplify(['log', 'exp', '0.0137']) == ['0.0137']
 
     def test_the_clean_pair_needs_no_licence(self, engine: SimpliPyEngine) -> None:
@@ -1065,7 +1059,7 @@ class TestLossyReciprocalRejoinProjection:
         sound = engine.simplify(list(x))
         lossy = engine.simplify(list(x), mode=Mode.permissive)
         assert lossy == sound, (lossy, sound)
-        assert lossy[:4] == ['<mul>', '1', '<div>', '<mul>'], lossy
+        assert lossy[:3] == ['<mul>', '<div>', '<mul>'], lossy
 
     def test_partner_cancellation_survives(self, engine: SimpliPyEngine) -> None:
         x = ['*', 'acos', 'x0', 'inv', '*', 'acos', 'x0', 'atan', 'x1']
@@ -1397,19 +1391,19 @@ class TestLossyReciprocalOfInfinityAndCoefficientCompletion:
         # section. Adjudicated with the rust twin: two-route convergence (the old
         # spelling re-simplifies to this same state), fixpoint, 0/1000 value
         # mismatches vs the raw input under the deployed evaluator.
-        assert out == ['<mul>', '1', '<div>', '2', 'x4', '<add>', 'x3', 'tan', 'x0',
-                       '<mul>', '1', '<div>', '3', '</mul>',
+        assert out == ['<mul>', '<div>', '2', 'x4', '<add>', 'x3', 'tan', 'x0', '1/3',
                        '</add>', '</mul>'], out
         assert engine.simplify(list(out), mode=Mode.permissive) == out
 
     def test_neg_one_coefficient_stands_outside_the_join(self, engine: SimpliPyEngine) -> None:
         # The -1 inside the joined base and the negation outside it cost the same (a sign is
-        # one bit wherever it sits), so the sign key places it outermost. (The join is offered
-        # where the sound certificate does not split the inverse: `x3 + |x3|`, zero on all of
-        # x3 <= 0; `exp(x3) + log(sin(x4))` it reads null, moving with x3 on every slice.)
+        # one bit wherever it sits), so the sign key places it outermost, written `neg`.
+        # (The join is offered where the sound certificate does not split the inverse:
+        # `x3 + |x3|`, zero on all of x3 <= 0; `exp(x3) + log(sin(x4))` it reads null, moving
+        # with x3 on every slice.)
         x = engine.to_tagged(['neg', 'inv', '*', 'x0', '+', 'x3', 'abs', 'x3'])
         out = engine.simplify(list(x), mode=Mode.permissive)
-        assert out == ['<mul>', '-1', '<div>', '<mul>', 'x0', '<add>', 'x3', 'abs', 'x3',
+        assert out == ['neg', '<mul>', '<div>', '<mul>', 'x0', '<add>', 'x3', 'abs', 'x3',
                        '</add>', '</mul>', '</mul>'], out
         inside = ['inv', '<mul>', '-1', 'x0', '<add>', 'x3', 'abs', 'x3', '</add>', '</mul>']
         assert engine.complexity(out, mode=Mode.permissive) == \

@@ -1094,7 +1094,12 @@ written is valued whole (the fold, above), float64's double of the part or its e
 cheaper (at equal price, the real value), and never the exact
 value rounded once (`0.7234567890123457*1.3821548250604163` alone,
 or as an addend, is float64's `0.9999292916561291`; the exact product's nearest double,
-`0.9999292916561292`, is neither); a literal lands at the double float64 reads it as
+`0.9999292916561292`, is neither); written alone, the exact value is one token, read at its
+nearest double, and is written as that double's cheapest spelling (`1/(2*26.67079852507132)`
+alone is `0.01874709523713681`, the double of the one token `1/53.34159705014264`, whose
+decimal is cheaper than the token and than float64's `0.018747095237136812`); a quotient of two
+literals the input writes (`/ 1 3.7`, `inv 3.7`) is no operation but one number,
+the exact number its one token denotes, so alone its double is that token's (below); a literal lands at the double float64 reads it as
 (`0.1234567890123456789` is `0.12345678901234568`); and a number the constructors build from
 numbers that are no part as written (a sum's constant term or a product's coefficient, a group
 spread over its terms, like terms collected, a sum divided by its content, a power distributed
@@ -1108,7 +1113,12 @@ value, as a part is written (`0.6161904304948905*x + 2.010813809437*x` keeps the
 `2.6270042399318905*x`, float64's `2.6270042399318903` pricing the same). Float64's value is
 spelled as the double's shortest decimal. An operand's double is the double float64 reads strict's spelling of it at (a
 decimal its nearest double, `1/c` float64's quotient, so a factor `1/c` of a product divides by
-`c`'s double, `p/q` float64's quotient); negation is no step; a number built in two steps carries
+`c`'s double, `p/q` float64's quotient; a quotient of two literals the input writes alone is
+the one exact number its token denotes, read at its nearest double:
+`x + 1/3.7` is `x + 1/3.7`, read at 0.2702702702702703 where float64's quotient of the two
+literals is 0.27027027027027023, and `x + 1/32.21378754356854` is `x + 0.03104260865467989`,
+the token's double, whose decimal is cheaper than the token); negation is no step; a number built
+in two steps carries
 two roundings, its first step's number an operand of its second as written. This differs from the
 fully numeric part above only in what defines the value: a written part keeps numpy's double of
 the part as written, in the written tree's order of operations, while a built number has no
@@ -1187,7 +1197,7 @@ codeword with its denominator written as that decimal, $1 + \max(1, L(m')) + L(|
 long decimal costs what its divisor costs: `x1/0.225147640565301` is priced and written as that
 division (its fraction, $10^{15}/225147640565301$, costs two long integers), and so are
 `x1/6.674e-11` and `1/3.142`. Where it is the cheapest, it is written in every dialect: as the
-divisor of a product, and alone as `1/c` (`/ 1 c`, `<mul> 1 <div> c </mul>`). A short fraction
+divisor of a product, and alone as `1/c` (one token in both token forms). A short fraction
 keeps its own two codewords (`25*x1/2`, `x2 + 10/3`, `0.05*x1`); past the bound the reciprocal
 can win for small values too (`x2 + 10/27` is `x2 + 1/2.7`).
 
@@ -1332,8 +1342,8 @@ own measure:
 
 | mode | $\mu(\mathrm{simplify}(e)) \leq \mu(e)$ | strictly cheaper | longer, explicit dialect | of these, at an exact $\mu$ tie | longer, tagged dialect |
 |---|---|---|---|---|---|
-| `strict` | 400/400 | 180 | 71 | 41 | 56 |
-| `permissive` | 400/400 | 177 | 71 | 40 | 58 |
+| `strict` | 400/400 | 180 | 63 | 37 | 39 |
+| `permissive` | 400/400 | 177 | 63 | 36 | 40 |
 
 The longer outputs not at a tie are strictly $\mu$-cheaper yet longer: a cheaper literal or
 factoring can cost more tokens to spell. The tagged dialect writes the bag delimiters

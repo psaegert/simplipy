@@ -304,7 +304,8 @@ fn ensure_tokens_are_tokens(tokens: &[String]) -> PyResult<()> {
                  (float()/literal syntax) or a malformed numeral, but not a simplipy numeric \
                  literal, so the engine would apply symbol algebra to a value-bearing token. \
                  Use the canonical spelling instead: decimal/exponent literals ('5', \
-                 '0.5', '1e-05'), exact fractions of integers ('1/3'), or the non-finite tokens \
+                 '0.5', '1e-05'), exact fractions of integers ('1/3'), the reciprocal of a \
+                 decimal ('1/1.01'), or the non-finite tokens \
                  'float(\"inf\")', 'float(\"-inf\")', 'float(\"nan\")'."
             )));
         }

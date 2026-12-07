@@ -2109,6 +2109,22 @@ def test_the_monitor_reads_a_quotient_fold_as_float64_divides() -> None:
     assert repr(1 / 23.680413415693128) == '0.04222899247769446'
     assert True in held(_monitor._fold_rules(('literal', [landed], ['0.04222899247769446'])))
     assert True not in held(_monitor._fold_rules(('literal', [landed], ['0.04222899247769445'])))
+    # The log writes a reciprocal as its one token, `1/b`: in a product the division by b's
+    # double, as the engine writes such a coefficient (`x/b`)
+    from fractions import Fraction
+    token = ['1/' + b], [a]
+    assert True in held(_monitor._fold_rules(('*', token, ['0.30643833238215895'])))
+    assert True not in held(_monitor._fold_rules(('*', token, ['0.3064383323821589'])))
+    # in a sum the one number at its double, or float64's quotient where the input wrote one
+    nearest = repr(float(Fraction(1) / Fraction(b)) + float(a))
+    assert True in held(_monitor._fold_rules(('+', token, [nearest])))
+    assert True in held(_monitor._fold_rules(('+', token, [total])))
+    # landed alone: the exact reciprocal's nearest double, or float64's quotient
+    alone = [['1/23.680413415693128']]
+    assert True in held(_monitor._fold_rules(('literal', alone, ['0.04222899247769446'])))
+    assert True in held(_monitor._fold_rules(('literal', alone, ['0.04222899247769445'])))
+    beyond = repr(math.nextafter(0.04222899247769446, 1))
+    assert True not in held(_monitor._fold_rules(('literal', alone, [beyond])))
 
 
 def test_the_monitor_reads_a_number_by_the_folds_before_it() -> None:
@@ -2170,8 +2186,8 @@ def test_the_monitor_reads_a_folds_addend(legacy_engine) -> None:
         '5.438572144480956 cos - 1.3479698627325907 / 0.04141254787254836 - * 71.05792233817903 x_0 '
         '320.3860580776841 2.519358885276882',
         '* + * 0.7078580680102569 * inv - 409936488.2187906 * 157775831.3218067 x_2 inv - + * 969453.0204945107 '
-        'x_1 * 8.428110441868457 cos - + * - + * 189719011023279.13 pow x_1 2 11615104667943704 / * '
-        '5937819358025843 x_1 2 + * 3.0034560630147387 sin - 74.10308032007923 * 0.8302389185495049 pow + / '
+        'x_1 * 8.428110441868457 cos - + * - + * 189719011023279.13 pow x_1 2 11615104667943704 * '
+        '5937819358025843/2 x_1 + * 3.0034560630147387 sin - 74.10308032007923 * 0.8302389185495049 pow + / '
         '9.267940344982788 - + * 24548597575.6386 pow x_2 2 165718523391.9886 * 127564216662.54025 x_2 '
         '8.048788058299573 2 5.941247165238648 116346738.26040744 * 14869558.39178192 x_1 7585477.43010268 '
         '23.59052996893887 + / 1.33836399782927 - * 5.438572144480956 cos + / 0.04141254787254836 - '
@@ -2180,6 +2196,15 @@ def test_the_monitor_reads_a_folds_addend(legacy_engine) -> None:
     assert ('+', (('-11615104667943704',), ('0.5229420101197773',)), ('-11615104667943704',)) in \
         [(op, tuple(map(tuple, ops)), tuple(w)) for op, ops, w in folds], folds
     verdict, detail = judge_pair(x, answer, mode='strict', engine=legacy_engine)
+    assert verdict == 'UNSCORED' and 'KILL' not in detail, detail
+    # the coefficient 5937819358025843/2 is made of twice the fold's fraction 5798222391331173/2,
+    # the integer its divisor cancelled to, read with that divisor; the answer spelled with its
+    # divisor merged into a quotient reads alike
+    assert ('*', (('-5798222391331173',), ('-0.5120379106968524',)), ('5937819358025843/2',)) in \
+        [(op, tuple(map(tuple, ops)), tuple(w)) for op, ops, w in folds], folds
+    merged = ' '.join(answer).replace('* 5937819358025843/2 x_1', '/ * 5937819358025843 x_1 2').split()
+    assert legacy_engine.simplify(list(merged), mode='strict') == answer
+    verdict, detail = judge_pair(x, merged, mode='strict', engine=legacy_engine)
     assert verdict == 'UNSCORED' and 'KILL' not in detail, detail
 
 
@@ -2210,11 +2235,11 @@ def test_the_monitor_reads_a_number_an_input_literal_and_a_fold_both_wrote(legac
 
 
 def test_the_monitor_reads_a_fraction_with_the_divisor_the_answer_merged(legacy_engine) -> None:
-    # The fold `pow 8.130606883358005e-16 -1` writes the fraction 2459840979513677/2, and the answer
-    # merges its divisor 2 into a quotient around the product its numerator multiplies. The
-    # numerator is read with that divisor, the exact reciprocal times 2: so read, the reals no
-    # longer refute the answer (they reach no answer on its measure, so the monitor leaves it
-    # unscored rather than refused)
+    # The fold `pow 8.130606883358005e-16 -1` writes the fraction 2459840979513677/2, which the
+    # answer writes as one number, read as the exact reciprocal. An answer that merges its divisor
+    # 2 into a quotient around the product its numerator multiplies has the numerator read with
+    # that divisor, the exact reciprocal times 2. Either way the reals no longer refute the answer
+    # (they reach no answer on its measure, so the monitor leaves it unscored rather than refused)
     from fractions import Fraction
 
     from simplipy.verify import _contract, _monitor
@@ -2222,18 +2247,23 @@ def test_the_monitor_reads_a_fraction_with_the_divisor_the_answer_merged(legacy_
         legacy_engine,
         '* * 0.6461797148963758 neg rootn v2 4 pow log / / + v1 v2 pow * 9.333423834874512e-06 * v2 - v2 '
         '-267.08498843343745 3 / pow * v1 pow * atan v1 pow atan v2 2 2 3 + -0.17488667330247237 v2 4',
-        '* -0.6461797148963758 * pow log / * 2459840979513677 * + v1 v2 * - v2 0.17488667330247237 * inv '
+        '* -0.6461797148963758 * pow log * 2459840979513677/2 * + v1 v2 * - v2 0.17488667330247237 * inv '
         'pow v1 3 * inv pow v2 3 * inv pow atan v1 6 * inv pow atan v2 12 inv pow + v2 267.08498843343745 3 '
-        '2 4 rootn v2 4')
-    lhs, rhs = _monitor._as_rule(x, answer, legacy_engine)
+        '4 rootn v2 4')
+    merged = ('* -0.6461797148963758 * pow log / * 2459840979513677 * + v1 v2 * - v2 0.17488667330247237 * '
+              'inv pow v1 3 * inv pow v2 3 * inv pow atan v1 6 * inv pow atan v2 12 inv pow + v2 '
+              '267.08498843343745 3 2 4 rootn v2 4').split()
+    assert legacy_engine.simplify(list(merged), mode='strict') == answer
     _, folds = _monitor._trace(x, 'strict', legacy_engine)
-    [read] = _monitor._unfolded(lhs, rhs, folds)
     reciprocal = 1 / Fraction('9.333423834874512e-6') ** 3
-    numerator = reciprocal * 2
-    assert f'{numerator.numerator}/{numerator.denominator}' in read.spelled(read.rhs, 'reals')
-    with _contract.limits_off():
-        assert judge_rule(read.spelled(read.lhs, 'reals'), read.spelled(read.rhs, 'reals'))['verdict'] != 'KILL'
-    assert judge_pair(x, answer, mode='strict', engine=legacy_engine)[0] == 'UNSCORED'
+    for written, number in ((answer, reciprocal), (merged, reciprocal * 2)):
+        lhs, rhs = _monitor._as_rule(x, written, legacy_engine)
+        [read] = _monitor._unfolded(lhs, rhs, folds)
+        assert f'{number.numerator}/{number.denominator}' in read.spelled(read.rhs, 'reals')
+        with _contract.limits_off():
+            assert judge_rule(read.spelled(read.lhs, 'reals'),
+                              read.spelled(read.rhs, 'reals'))['verdict'] != 'KILL'
+        assert judge_pair(x, written, mode='strict', engine=legacy_engine)[0] == 'UNSCORED'
 
 
 def test_the_monitor_finds_an_answers_parts_whatever_its_folds_spell(legacy_engine) -> None:
@@ -2357,7 +2387,7 @@ def test_the_monitor_refuses_a_pole_moved_across_a_domain_edge(legacy_engine) ->
         '/ -0.2170766603098499 rootn - * -1.744205141580129 v1 * 1.6190714543502345 + 4.2023486319922805 * '
         '-1.105191636082968 + v1 pow atan + v1 pow v1 2 3 2',
         '/ -0.2170766603098499 pow - + * 0.0451790879884372 v1 * 1.7893842295685662 pow atan + v1 pow v1 2 3 '
-        '6.80390271128646 / 1 2')
+        '6.80390271128646 1/2')
     verdict, detail = judge_pair(x, answer, mode='strict', engine=legacy_engine)
     assert verdict == 'VIOLATION' and 'an infinity the left side has at a pole of the reals' in detail, detail
 
@@ -2419,7 +2449,7 @@ def test_the_monitor_passes_exact_algebra_float64_rounds_apart() -> None:
     # +inf against -inf at x0 = +-0 alone (x0^4 underflows around it, where the true value stands):
     # strict does not promise an infinity's sign at an isolated pole
     src = 'inv + 0 neg pow x0 4'.split()
-    assert eng.simplify(src) == ['/', '-1', 'pow', 'x0', '4']
+    assert eng.simplify(src) == ['neg', 'inv', 'pow', 'x0', '4']
     assert judge_pair(src, eng.simplify(src), engine=eng) == ('OK', 'CERTIFIED (core)')
 
 
@@ -2622,7 +2652,7 @@ def test_the_monitor_does_not_hold_an_infinitys_sign_at_an_isolated_pole() -> No
     bare = SimpliPyEngine(operators=ops, rules=[])
     # +inf against -inf at x0 = -3 alone
     src = '/ 1 - neg x0 3'.split()
-    assert bare.simplify(src) == ['/', '-1', '+', 'x0', '3']
+    assert bare.simplify(src) == ['neg', 'inv', '+', 'x0', '3']
     assert judge_pair(src, bare.simplify(src), engine=bare) == ('OK', 'CERTIFIED (core)')
     # +inf against -inf for every x0 > 0: an infinity's sign on a region
     assert judge_pair('/ 1 * 0 x0'.split(), '/ float("-inf") x0'.split(),

@@ -26,7 +26,7 @@ def engine() -> SimpliPyEngine:
     ('* 0 rootn x2 2', '* 0 rootn x2 2'),
     ('* 0 pow x2 x2', '* 0 pow x2 x2'),
     ('* 0 asin x2', '* 0 asin x2'),
-    ('/ 0 pow x2 0.5', '/ 0 pow x2 / 1 2'),
+    ('/ 0 pow x2 0.5', '/ 0 pow x2 1/2'),
     ('* 0 acosh x2', '* 0 acosh x2'),
     ('* 0 inv x2', '0'),
     ('* - x1 x1 log x2', '* 0 log x2'),

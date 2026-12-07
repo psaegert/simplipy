@@ -35,7 +35,7 @@ def test_a_sign_moves_through_a_sum_null_on_its_domain(eng, mode, expression, ex
 
 
 @pytest.mark.parametrize('mode, expected', [
-    ('strict', '/ -1 - x1 abs x1'),
+    ('strict', 'neg inv - x1 abs x1'),
     ('permissive', 'inv - abs x1 x1'),
 ])
 def test_a_sum_zero_on_a_region_of_its_domain_keeps_its_sign(eng, mode, expected):

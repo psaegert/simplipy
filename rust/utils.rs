@@ -5,9 +5,11 @@
 /// THE NUMERAL GRAMMAR, the one definition every reader shares (Python
 /// mirror: `simplipy.utils.is_numeric_string`). A numeral is
 ///   - a decimal `[+-]? (D+ (. D*)? | . D+) ([eE] [+-]? D+)?`, or
-///   - an exact fraction `[+-]? D+ / D+` with a nonzero denominator,
+///   - an exact fraction `[+-]? D+ / Q`: an integer over a nonzero denominator `Q`, which is an
+///     integer `D+` or an unsigned terminating decimal `(D+ (. D*)? | . D+) ([eE] [+-]? D+)?`
+///     (`1/3`, `-7/4`, `1/1.01`),
 ///
-/// with D an ASCII digit. It used to be a string munge that both over- and
+/// with D an ASCII digit. Either is ONE exact rational: `1/1.01` is 100/101. It used to be a string munge that both over- and
 /// under-approximated what the readers accept: `1E6`, `+5` and `2.5E-4` were read as
 /// numbers but never masked, while `e5`, `1e-5e`, `--5` and `1/0` were masked as numbers
 /// that no reader evaluates. (Distinct from `operand_key`'s `float()`-based test in
@@ -50,12 +52,20 @@ pub fn is_decimal_numeral(s: &str) -> bool {
     i == b.len()
 }
 
-/// `(p, q)` of an exact-fraction numeral `[+-]? D+ / D+` with q nonzero, else `None`.
+/// `(p, q)` of an exact-fraction numeral `[+-]? D+ / Q` (`is_numeric_string`): `p` the signed
+/// integer, `q` the nonzero denominator, an integer or an unsigned terminating decimal (`1.01`,
+/// `2.5e-3`); else `None`. A reader of the denominator's value reads it as the decimal it is
+/// (`ac::rat::token_rational`).
 pub fn split_fraction(s: &str) -> Option<(&str, &str)> {
     let (p, q) = s.split_once('/')?;
     let p_digits = p.strip_prefix(['+', '-']).unwrap_or(p);
     let all_digits = |t: &str| !t.is_empty() && t.bytes().all(|c| c.is_ascii_digit());
-    (all_digits(p_digits) && all_digits(q) && q.bytes().any(|c| c != b'0')).then_some((p, q))
+    // the denominator's mantissa: the digits before an exponent (`2.5` of `2.5e-3`)
+    let mantissa = q.split(['e', 'E']).next().unwrap_or(q);
+    let denominator = !q.starts_with(['+', '-'])
+        && is_decimal_numeral(q)
+        && mantissa.bytes().any(|c| c.is_ascii_digit() && c != b'0');
+    (all_digits(p_digits) && denominator).then_some((p, q))
 }
 
 /// A token that starts like a number: after one optional pair of parentheses and any run
@@ -87,8 +97,8 @@ pub(crate) fn looks_numeric(t: &str) -> bool {
 ///      read 16 where the engine sees a symbol);
 ///   4. malformed numerals: a token that starts like a number
 ///      (`looks_numeric`) but is not a numeral of the grammar (`is_numeric_string`) --
-///      `1/0`, `1/6.28`, `0.5/3`, `--5`, `-+5`, `1e5.5`, `1/-3`, `2x`. The realized infix
-///      reads most of them as values (`--5` is 5, `1/6.28` a quotient) or raises (`1/0`);
+///      `1/0`, `1/0.0`, `0.5/3`, `--5`, `-+5`, `1e5.5`, `1/-3`, `2x`. The realized infix
+///      reads most of them as values (`--5` is 5, `0.5/3` a quotient) or raises (`1/0`);
 ///      the canon took them as symbols (`1/0 - 1/0 -> 0`) or, in the tagged form, which
 ///      skips `is_valid`, split them (`--5` became `-1 -5`).
 ///
@@ -278,8 +288,8 @@ mod tests {
         }
         // Family 4: tokens that start like a number but are not numerals.
         for t in [
-            "1/0", "0/0", "1/6.28", "0.5/3", "1e2/3", "1/3e2", "--5", "-+5", "+-5", "1e5.5",
-            "1e-5e", "5e", "1/-3", "2x", "0x", ".", "1.2.3", "(1/0)", "(--5)",
+            "1/0", "0/0", "1/0.0", "1/0e5", "0.5/3", "1e2/3", "1/+3", "1/-1.01", "--5", "-+5",
+            "+-5", "1e5.5", "1e-5e", "5e", "1/-3", "2x", "0x", ".", "1.2.3", "(1/0)", "(--5)",
         ] {
             assert!(reserved_numeric_spelling(t), "{t}");
         }
@@ -312,6 +322,9 @@ mod tests {
             "1e400",
             "+1/3",
             "(-1/3)",
+            "1/6.28",
+            "-1/1.01",
+            "1/3e2",
         ] {
             assert!(!reserved_numeric_spelling(t), "{t}");
         }
@@ -322,14 +335,36 @@ mod tests {
         // py_float_repr spells 1e16 as "1e+16" (Python repr parity); the masking predicate
         // recognizes the engine's own emissions, and every spelling the readers accept.
         for t in [
-            "1e+16", "1e-05", "1e5", "1E5", "2.5E-4", "+5", "-5", ".5", "5.", "1.e5", "0", "007",
-            "1e400", "1/3", "-7/4", "+1/3", "0/5",
+            "1e+16",
+            "1e-05",
+            "1e5",
+            "1E5",
+            "2.5E-4",
+            "+5",
+            "-5",
+            ".5",
+            "5.",
+            "1.e5",
+            "0",
+            "007",
+            "1e400",
+            "1/3",
+            "-7/4",
+            "+1/3",
+            "0/5",
+            "1/1.01",
+            "-1/6.283185307179586",
+            "1/2.5e-3",
+            "1/3e2",
+            "7/.5",
+            "7/5.",
         ] {
             assert!(is_numeric_string(t), "{t}");
         }
         for t in [
             "1_000", "inf", "e5", "5e", "1e", "1e5.5", "1e-5e", "--5", "-+5", "1/0", "1/-3",
-            "1/6.28", ".", "", "+", "-", "x0", "np.pi", "(-1)", "1/3/4",
+            "1/0.0", "1/0e9", "1/-1.01", "1/+1.01", "0.5/3", "1e2/3", "1/1.01/2", ".", "", "+",
+            "-", "x0", "np.pi", "(-1)", "1/3/4", "1/.", "1/1.e",
         ] {
             assert!(!is_numeric_string(t), "{t}");
         }

@@ -833,14 +833,15 @@ class SimpliPyEngine(_Evaluation):
               after ``<sub>`` subtract, factors after ``<div>`` divide, so
               ``(2*x1)/(x2*x3)`` is ``<mul> 2 x1 <div> x2 x3 </mul>``. ``pow`` and the
               unary functions stay plain prefix; ``neg`` exists only as the standalone
-              unary spelling (``tan neg x0``), and a reciprocal or negative power is a
-              quotient like any other (``<mul> 1 <div> x0 </mul>``, ``<mul> 1 <div> pow x0 3
-              </mul>``, as ``to_tagged`` writes ``inv x0`` and ``inv pow x0 3``) -- inside bags
-              the sections own all inverses. Integers are one token (``7``), every fraction is a
-              bag (``<mul> 1 <div> 3 </mul>``), and so is a small decimal (``0.2`` is
-              ``<mul> 1 <div> 5 </mul>``); other decimals are one token. So a tagged answer
-              that holds a fraction always carries a bag and reads back as tagged. Tagged
-              output is accepted back as input (one shared, liberal parser).
+              unary spelling (``tan neg x0``, ``neg <mul> x0 x1 </mul>``), and a reciprocal
+              or negative power is a bag whose one member is its ``<div>`` section
+              (``<mul> <div> x0 </mul>``, ``<mul> <div> pow x0 3 </mul>``, as ``to_tagged``
+              writes ``inv x0`` and ``inv pow x0 3``) -- inside bags the sections own all
+              inverses. Every number is ONE token, in both token forms: an integer (``7``), a
+              decimal (``0.2``), a fraction (``1/3``, ``<mul> 4/9 x0 </mul>``) or the
+              reciprocal of a decimal (``1/1.01``); a coefficient whose reciprocal is the
+              cheaper spelling is its divisor (``<mul> x0 <div> 6 </mul>``). Tagged output
+              is accepted back as input (one shared, liberal parser).
             * infix -- the PRETTY human-readable rendering, a ``str``: ``1.2*x3 + x8``, ``-x0/3``, ``(x0 + 1)^2``.
               Round-trips: feeding the rendering back as a ``str`` input reaches the same
               canonical state. The bare names ``pi``, ``e``, ``inf`` and ``nan`` are

@@ -10,9 +10,10 @@ decimal in the denominator; the infix text uses that spelling wherever it is str
 shorter. (``3.141592653589793``, pi's double, is read as pi, and a value whose double is
 cheaper than its exact spellings is written as that double, so neither shows the spelling. A
 value whose reciprocal is a terminating decimal, ``1/(2*3141.592653)`` among them, is written
-``1/d`` in every dialect: that divisor is the measure's codeword for it.)
+``1/d`` in every dialect, one token in the token forms: that divisor is the measure's codeword
+for it.)
 
-The token answers keep ``p/q`` (test_spelling_invariance.py): tokens are
+The token answers keep the one token ``p/q`` (test_spelling_invariance.py): tokens are
 what the engine and its callers read back, and a spelling chosen for a reader must not move
 what they decide.
 
@@ -68,10 +69,10 @@ class TestStandaloneValue:
         assert quotient(out) == 1 / (2 * Fraction(PI))
 
     def test_the_token_answer_keeps_the_exact_fraction(self, eng):
-        assert tokens(eng, f'7/(2*{PI})') == ['/', '3500000', '3141592653']
+        assert tokens(eng, f'7/(2*{PI})') == ['3500000/3141592653']
         assert infix(eng, f'7/(2*{PI})') == '7/6283.185306'
         # a unit numerator: the reciprocal codeword, the divisor, in the tokens too
-        assert tokens(eng, f'1/(2*{PI})') == ['/', '1', '6283.185306']
+        assert tokens(eng, f'1/(2*{PI})') == ['1/6283.185306']
 
     def test_pis_double_is_pi(self, eng):
         # the recognition list reads 3.141592653589793, pi's double, as pi
@@ -80,8 +81,13 @@ class TestStandaloneValue:
 
     def test_a_decimal_divisor_keeps_its_spelling(self, eng):
         # 1/3.142 is the fraction 500/1571; `1/3.142` is the same value, priced as its divisor
+        assert eng.simplify('1/3.142', mode='permissive') == '1/3.142'
+        assert list(eng.simplify(['/', '1', '3.142'], mode='permissive')) == ['1/3.142']
+        # alone, a quotient of two literals is the one exact number its token denotes, read at
+        # its nearest double, the double beside float64's quotient 1/3.142
+        assert float(Fraction(500, 1571)) != 1 / 3.142
         assert infix(eng, '1/3.142') == '1/3.142'
-        assert tokens(eng, '1/3.142') == ['/', '1', '3.142']
+        assert tokens(eng, '1/3.142') == ['1/3.142']
 
     def test_a_negative_value_keeps_its_sign_on_the_integer(self, eng):
         out = infix(eng, f'-1/(2*{PI})')
@@ -107,7 +113,7 @@ class TestInsideExpressions:
 
     def test_a_token_answer_converts_to_the_readers_spelling(self, eng):
         out = tokens(eng, f'x1 + 7/(2*{PI})')
-        assert out == ['+', 'x1', '/', '3500000', '3141592653']
+        assert out == ['+', 'x1', '3500000/3141592653']
         assert eng.simplify(eng.to_infix(out)) == 'x1 + 7/6283.185306'
 
     def test_the_measure_does_not_see_the_spelling(self, eng):

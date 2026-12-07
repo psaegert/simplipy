@@ -91,7 +91,7 @@ class TestAdmissibleInF64Mode:
 
     def test_a_numerator_beyond_dbl_max_does_not_fold_in_f64_mode(self, engine: SimpliPyEngine) -> None:
         prefix = f'* x1 * / {A} {B} / {A} {B}'
-        assert simplify(engine, prefix, 'strict') == ['*', '/', str(A), str(B), '*', '/', str(A), str(B), 'x1']
+        assert simplify(engine, prefix, 'strict') == ['*', f'{A}/{B}', '*', f'{A}/{B}', 'x1']
 
 
 class TestF64SeesWhatTheEvaluatorSees:

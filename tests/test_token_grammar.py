@@ -5,7 +5,7 @@ The engine has exactly three kinds of well-formed token:
 * NUMERIC LITERALS -- the canonical spellings every layer reads identically:
   ``Rat::parse_decimal`` forms (optional single sign, decimal digits, one optional
   ``.``, optional ``e``/``E`` exponent with optional sign), the exact fraction
-  ``p/q``, and the special spellings ``np.pi``/``np.e``/``float("inf")``/
+  ``p/q``, the reciprocal ``1/c`` of such a decimal ``c``, and the special spellings ``np.pi``/``np.e``/``float("inf")``/
   ``float("-inf")``/``float("nan")`` (plus their parenthesized forms);
 * FREE SYMBOLS -- any other well-formed token that NO standard numeric reader
   interprets (``x0``, ``foo``, ``_0``); symbol algebra applies;
@@ -47,10 +47,8 @@ LEGAL_NUMERIC = [
     ("5", ["5"]),
     ("+5", ["5"]),
     # `.5` PARSES (the grammar guard); it then takes its argmin spelling, which for a
-    # 2^a denominator is the fraction. A bare
-    # literal carries no bag delimiter, so it is EXPLICIT input and comes back in the
-    # explicit dialect's structural division (the tagged twin is `<mul> 1 <div> 2 </mul>`).
-    (".5", ["/", "1", "2"]),
+    # 2^a denominator is the fraction, one token in both token forms.
+    (".5", ["1/2"]),
     ("5.", ["5"]),
     ("1e-05", ["1e-5"]),
     ("1e+5", ["100000"]),
@@ -64,9 +62,12 @@ LEGAL_NUMERIC = [
 # (`<mul> --5 x1 </mul>` became `<mul> -1 -5 x1 </mul>`) -- while the realized infix reads
 # most of them as values or raises.
 MALFORMED = [
-    "1/0", "0/0", "1/6.28", "0.5/3", "1e2/3", "1/3e2", "--5", "-+5", "+-5", "1e5.5", "1e-5e",
+    "1/0", "0/0", "0.5/3", "1e2/3", "--5", "-+5", "+-5", "1e5.5", "1e-5e",
     "5e", "1/-3", "2x", "0x", ".", "1.2.3", "(1/0)", "(--5)",
 ]
+
+# The reciprocal of a terminating decimal is one numeral: `1/c`, `c` a decimal of the grammar.
+RECIPROCALS = ["1/6.28", "1/3e2", "-1/1.01", "1/2.5e-3"]
 
 # Free symbols: no numeric reader interprets these; symbol algebra applies.
 LEGAL_SYMBOLS = ["x0", "foo", "x_0", "inf2", "nanx", "in", "e5"]
@@ -141,6 +142,13 @@ class TestMalformedNumeralsRefused:
         with pytest.raises(ValueError, match="reserved numeric spelling"):
             literal_sites(["*", tok, "x0"], engine)
 
+    @pytest.mark.parametrize("tok", RECIPROCALS)
+    def test_a_reciprocal_of_a_decimal_is_a_numeral(self, engine: SimpliPyEngine, tok: str) -> None:
+        assert is_numeric_string(tok) and not reserved_numeric_spelling(tok)
+        assert engine.simplify(["-", tok, tok]) == ["0"]
+        assert engine.simplify(["<add>", tok, "<sub>", tok, "</add>"]) == ["0"]
+        assert [site[1] for site in literal_sites(["*", tok, "x0"], engine)] == [tok]
+
     @pytest.mark.parametrize("tok", ["1E6", "+5", "2.5E-4", "+1/3"])
     def test_every_numeral_the_readers_accept_is_masked(self, engine: SimpliPyEngine, tok: str) -> None:
         # `1E6` and `+5` were read as numbers, but the old predicate never masked them.
@@ -184,7 +192,7 @@ class TestGrammarPredicates:
         for tok in RESERVED + MALFORMED:
             assert reserved_numeric_spelling(tok), tok
             assert not is_numeric_string(tok), tok
-        for tok in (LEGAL_SYMBOLS + LEGAL_SIGILS + [t for t, _ in LEGAL_NUMERIC]
+        for tok in (LEGAL_SYMBOLS + LEGAL_SIGILS + [t for t, _ in LEGAL_NUMERIC] + RECIPROCALS
                     + ["1/3", "np.pi", 'float("inf")', "(-1)"]):
             assert not reserved_numeric_spelling(tok), tok
 

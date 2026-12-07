@@ -144,14 +144,17 @@ def test_within_the_budget_the_display_is_simplifys_text(eng):
     assert compared == 592, compared
 
 
-_NUMERAL = re.compile(r'^-?\d+(\.\d+)?(e-?\d+)?$')
+_NUMERAL = re.compile(r'^-?\d+(\.\d+)?(e-?\d+)?(/\d+(\.\d+)?(e-?\d+)?)?$')
 
 
 def _spelling_price(num, den):
     """The codeword price, in milli-bits with the selector, of a positive literal written as `num`
     over `den` (`None`: absent): one integer or decimal numeral, a fraction of two integers, or
-    the reciprocal codeword `1/c` with `c` a decimal."""
+    the reciprocal codeword `1/c` with `c` a decimal, written as one token (`5/21`, `1/2.7`) or over
+    a divisor."""
     from test_mu_prime import MILLI, SEL, mu_prime_expected, old_rat_price, oracle_dec_price
+    if den is None and num is not None and '/' in num:
+        num, den = num.split('/')
     n = Fraction(num) if num is not None else Fraction(1)
     if den is None:
         # an integer prints from both of its codewords; a decimal numeral is its decimal codeword
@@ -200,8 +203,8 @@ def test_every_literal_is_printed_as_it_is_priced(eng):
     """What is printed is what was priced: for every coefficient and every term `p/q` with
     `p, q < 30`, the spelling `simplify` prints, in each dialect, costs the value's price `mu`
     (its cheapest codeword: the fraction `5*x1/21`, the decimal `0.3*x1`, or the reciprocal
-    `x2 + 1/2.7`). The tagged form keeps its fraction of small integers (numerator and
-    denominator at most 10) for the model's integer vocabulary, whatever the price."""
+    `x2 + 1/2.7`); the token forms write it as one token (`5/21`), or a unit fraction as its
+    divisor (`x1/21`)."""
     checked = 0
     for p in range(1, 30):
         for q in range(2, 30):
@@ -212,15 +215,13 @@ def test_every_literal_is_printed_as_it_is_priced(eng):
                 explicit = list(eng.simplify(list(eng.infix_to_prefix(text))))
                 tagged = list(eng.simplify(eng.to_tagged(list(eng.infix_to_prefix(text)))))
                 infix = eng.simplify(text)
-                spelled = {'explicit': _explicit_parts(explicit), 'infix': _infix_parts(infix)}
-                if not (p <= 10 and q <= 10):
-                    spelled['tagged'] = _tagged_parts(tagged)
+                spelled = {'explicit': _explicit_parts(explicit), 'infix': _infix_parts(infix),
+                           'tagged': _tagged_parts(tagged)}
                 for form, (num, den) in spelled.items():
                     assert _spelling_price(num, den) == mu, (text, form, explicit, tagged, infix)
                     checked += 1
-    # 510 values, each as a coefficient and as a term, in three dialects, but for the tagged
-    # form's 53 small fractions
-    assert checked == 2 * (3 * 510 - 53), checked
+    # 510 values, each as a coefficient and as a term, in three dialects
+    assert checked == 2 * 3 * 510, checked
 
 
 @pytest.mark.parametrize('text,explicit,tagged', [

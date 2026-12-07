@@ -72,7 +72,7 @@ def test_f64_keeps_the_infinities_of_a_zero_on_a_tail(eng, expression):
 
 
 @pytest.mark.parametrize('mode, expected', [
-    ('strict', '/ -1 - * x2 tanh x1 x2'),
+    ('strict', 'neg inv - * x2 tanh x1 x2'),
     ('permissive', '/ inv - 1 tanh x1 x2'),
 ])
 def test_only_f64_reads_the_tails(eng, mode, expected):

@@ -196,17 +196,16 @@ class TestMuEraResolutionRespell:
         # ground quotient to its float itself, exactly 0.5, so the serve answer is no mark;
         # the resolution channel reads the source.)
         # The RESOLUTION is the guard; the resolved exact 1/2 then takes its argmin
-        # spelling (`/ 1 2`, not `0.5`).
-        assert mined_acj.simplify(['/', 'acos', '0', 'np.pi']) \
-            == ['/', '1', '2']
+        # spelling (`1/2`, not `0.5`).
+        assert mined_acj.simplify(['/', 'acos', '0', 'np.pi']) == ['1/2']
         bare = SimpliPyEngine(operators=mined_acj._operators_config, rules=[])
         core = bare._core
         src = ['/', 'acos', '0', 'np.pi']
-        assert bare.simplify(list(src)) == ['/', '1', '2']
+        assert bare.simplify(list(src)) == ['1/2']
         # f64's mark is the walk's answer already, and so is permissive's: the table reads
         # acos(0) = pi/2 exactly.
-        assert core.mine_mark(src, rule_mode='default') == ['/', '1', '2']
-        assert core.mine_mark(src, rule_mode='permissive') == ['/', '1', '2']
+        assert core.mine_mark(src, rule_mode='default') == ['1/2']
+        assert core.mine_mark(src, rule_mode='permissive') == ['1/2']
 
 
 class TestDeterminedSourceConstIntroduction:

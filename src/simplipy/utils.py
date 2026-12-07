@@ -739,8 +739,9 @@ def is_numeric_string(s: str) -> bool:
 
     THE NUMERAL GRAMMAR, defined once in the compiled core (``utils::is_numeric_string``): a
     decimal ``[+-]? (D+ (. D*)? | . D+) ([eE] [+-]? D+)?`` or an exact fraction
-    ``[+-]? D+ / D+`` with a nonzero denominator, D an ASCII digit. Value-free:
-    ``1e400`` is a numeral although no float holds it.
+    ``[+-]? D+ / Q``, an integer over a nonzero denominator ``Q`` that is an integer or an
+    unsigned terminating decimal (``1/3``, ``1/1.01``), D an ASCII digit. Either is ONE exact
+    number (``1/1.01`` is 100/101). Value-free: ``1e400`` is a numeral although no float holds it.
 
     Parameters
     ----------
@@ -760,6 +761,8 @@ def is_numeric_string(s: str) -> bool:
     True
     >>> is_numeric_string("1/3")
     True
+    >>> is_numeric_string("1/1.01")
+    True
     >>> is_numeric_string("1/0")
     False
     >>> is_numeric_string("abc")
@@ -772,6 +775,23 @@ _INTEGER_NUMERAL = re.compile(r'[+-]?[0-9]+')
 _EXACT_FLOAT_INTEGERS = 2 ** 53
 
 
+def _fraction_float(p: str, q: str) -> float | None:
+    """The float64 nearest to the fraction numeral ``p/q``, rounded once from its exact value: an
+    integer over an integer as Python's ``int / int`` (correctly rounded), over a terminating
+    decimal (``1/1.01``) as the exact ``Fraction`` rounded (never ``1 / float(1.01)``, two
+    roundings). ``+-inf`` beyond float64's range; ``None`` for a component beyond Python's
+    integer-string limit."""
+    from fractions import Fraction
+    try:
+        if _INTEGER_NUMERAL.fullmatch(q):
+            return int(p) / int(q)
+        return float(Fraction(int(p)) / Fraction(q))
+    except OverflowError:
+        return -math.inf if p.startswith('-') else math.inf
+    except ValueError:  # beyond Python's integer-string limit
+        return None
+
+
 def evaluator_literal(token: str) -> str:
     """The spelling the compiled evaluator reads for a token: every literal as its nearest
     float64.
@@ -781,10 +801,12 @@ def evaluator_literal(token: str) -> str:
     compute with a number no float64 holds, numpy's ufuncs reject an ``int`` above int64
     (``np.sin(10**20)`` raises TypeError), and float arithmetic rejects one above float64's
     range (OverflowError). Such an integer is therefore spelled as its nearest float64 (its
-    ``repr``), or ``float("inf")``/``float("-inf")`` beyond the range. A fraction ``p/q`` is
-    correctly rounded by Python's ``int / int`` and is kept, unless its value leaves float64's
-    range, where Python raises and the evaluator reads ``float("inf")``. Every other token is
-    returned unchanged.
+    ``repr``), or ``float("inf")``/``float("-inf")`` beyond the range. A fraction ``p/q`` of two
+    integers is correctly rounded by Python's ``int / int`` and is kept, unless its value leaves
+    float64's range, where Python raises and the evaluator reads ``float("inf")``. A fraction over
+    a decimal (``1/1.01``) is ONE number, which Python would read as a float division, rounding
+    twice: it is spelled as its nearest float64, rounded once from its exact value. Every other
+    token is returned unchanged.
 
     Examples
     --------
@@ -794,6 +816,8 @@ def evaluator_literal(token: str) -> str:
     '1e+20'
     >>> evaluator_literal('-' + '9' * 400)
     'float("-inf")'
+    >>> evaluator_literal('1/1.01')
+    '0.9900990099009901'
     """
     bare = token[1:-1] if token.startswith('(') and token.endswith(')') else token
     if _INTEGER_NUMERAL.fullmatch(bare):
@@ -811,12 +835,14 @@ def evaluator_literal(token: str) -> str:
             return 'float("-inf")' if value < 0 else 'float("inf")'
     if '/' in bare and is_numeric_string(bare):
         p, q = bare.split('/')
-        try:
-            float(int(p) / int(q))
-        except OverflowError:
-            return 'float("-inf")' if p.startswith('-') else 'float("inf")'
-        except ValueError:  # beyond Python's integer-string limit
+        nearest = _fraction_float(p, q)
+        if nearest is None:  # beyond Python's integer-string limit
             return token
+        if math.isinf(nearest):
+            return 'float("-inf")' if nearest < 0 else 'float("inf")'
+        if not _INTEGER_NUMERAL.fullmatch(q):
+            # over a decimal: the nearest float64, which Python reads back exactly
+            return repr(nearest)
         canonical = f'{int(p)}/{int(q)}'  # `01/3` is not Python either
         return token if bare == canonical else canonical
     return token
@@ -825,8 +851,9 @@ def evaluator_literal(token: str) -> str:
 def literal_float(token: str) -> float | None:
     """The float64 the deployed evaluator reads for a numeral token, or ``None`` if ``token`` is
     not one: a decimal as Python's ``float()`` reads it (``1e400`` is ``inf``), a fraction
-    ``p/q`` correctly rounded (Python's ``int / int``), ``+-inf`` beyond float64's range where
-    Python would raise. A component beyond Python's integer-string limit gives ``None``.
+    ``p/q`` (``q`` an integer or a terminating decimal) at its nearest float64, rounded once from
+    its exact value, ``+-inf`` beyond float64's range where Python would raise. A component
+    beyond Python's integer-string limit gives ``None``.
 
     The mining oracles read literals here, so a fraction token or a huge integer reads the way
     the compiled expression does (:func:`evaluator_literal`).
@@ -838,12 +865,7 @@ def literal_float(token: str) -> float | None:
         # an integer spelling is an `int` to the compiled evaluator, so `-0` is +0.0
         return 0.0 if value == 0 and _INTEGER_NUMERAL.fullmatch(token) else value
     p, q = token.split('/')
-    try:
-        return int(p) / int(q)
-    except OverflowError:
-        return -math.inf if p.startswith('-') else math.inf
-    except ValueError:  # beyond Python's integer-string limit
-        return None
+    return _fraction_float(p, q)
 
 
 def reserved_numeric_spelling(t: str) -> bool:
@@ -857,9 +879,9 @@ def reserved_numeric_spelling(t: str) -> bool:
     ``infinity``/``nan``, any case, optional sign), underscore digit groupings
     (``1_000``), base-prefixed integer literals (``0x10``/``0o17``/``0b101``), and
     malformed numerals -- tokens that start like a number but are not numerals of the
-    grammar (``1/0``, ``1/6.28``, ``--5``, ``1e5.5``). Canonical numeric literals
-    (``5``, ``+5``, ``1e-05``, ``1/3``, ``np.pi``, ``float("inf")``) and genuine free
-    symbols (``x0``, ``_0``, ``x_0``) are NOT reserved.
+    grammar (``1/0``, ``0.5/3``, ``--5``, ``1e5.5``). Canonical numeric literals
+    (``5``, ``+5``, ``1e-05``, ``1/3``, ``1/1.01``, ``np.pi``, ``float("inf")``) and genuine
+    free symbols (``x0``, ``_0``, ``x_0``) are NOT reserved.
     """
     return _core_reserved_numeric_spelling(t)
 

@@ -6,15 +6,15 @@ reciprocal generally is not: canon of ``x0 / 0.333`` holds the exact reciprocal 
 1000/333 (one node fewer). The measure prices such a value by its reciprocal codeword, the
 divisor ``0.333`` (a terminating decimal, the value's denominator past 24), and the emitters
 write it as that divisor, behind the bag's ``<div>`` (tagged) or the ``/`` chain (explicit); a
-long divisor keeps its spelling the same way (``x1/0.225147640565301``). Every other
-coefficient is written by its own cheapest codeword: a fraction split across the product
-(``22*x0/7``, ``x0/3``) or one decimal.
+long divisor keeps its spelling the same way (``x1/0.225147640565301``), and so does a unit
+fraction's integer divisor (``x0/3``). Every other coefficient is written as its own cheapest
+codeword, one token: a fraction (``22/7``) or one decimal.
 
 Pinned here:
 * the state is the same whatever the spelling, so idempotence and round-trip identity hold for
   every output;
-* a fraction keeps its numerator in the bag (``22/7``, ``1024/3``), and a value whose decimal
-  is the price stays one numerator token;
+* a fraction is one numerator token (``22/7``, ``1024/3``), and so is a value whose decimal is
+  the price;
 * the sign never enters a divisor group.
 """
 import os
@@ -69,41 +69,39 @@ class TestDivisorSideSpelling:
         check(eng, ['*', '1/3', 'x0'], ['/', 'x0', '3'])
 
     def test_tie_stays_coefficient_side(self, eng):
-        # 22/7 is priced as the fraction (its denominator is within 24): no divisor; the tagged
-        # form writes no one-token fraction, so the coefficient splits into the bag.
-        check(eng, ['*', '22/7', 'x0'], ['<mul>', '22', 'x0', '<div>', '7', '</mul>'])
+        # 22/7 is priced as the fraction (its denominator is within 24): no divisor; it is the
+        # one token `22/7` in both forms.
+        check(eng, ['*', '22/7', 'x0'], ['<mul>', '22/7', 'x0', '</mul>'])
+        check(eng, ['*', '22/7', 'x0'], ['*', '22/7', 'x0'])
 
     def test_longer_reciprocal_decimal_stays(self, eng):
-        # 1024/3 is priced as the fraction, not as the divisor 0.0029296875: it splits into the
-        # bag (no one-token fraction in the tagged form).
-        check(eng, ['*', '1024/3', 'x0'], ['<mul>', '1024', 'x0', '<div>', '3', '</mul>'])
+        # 1024/3 is priced as the fraction, not as the divisor 0.0029296875: one token.
+        check(eng, ['*', '1024/3', 'x0'], ['<mul>', '1024/3', 'x0', '</mul>'])
 
     def test_exact_decimal_never_moves(self, eng):
         # `1/2` is priced as the fraction (2585 milli-bits against the decimal's 3585), written
-        # `x0/2` like any other unit fraction, as `1/3` gives `x0/3` above; a coefficient whose
-        # cheapest codeword is one token stays in the numerator (the 22/7 and 1024/3 rows).
+        # `x0/2` like any other unit fraction, as `1/3` gives `x0/3` above; any other
+        # coefficient stays one numerator token (the 22/7 and 1024/3 rows).
         check(eng, ['*', '0.5', 'x0'], ['<mul>', 'x0', '<div>', '2', '</mul>'])
 
     def test_negative_coefficient_sign_splits_out(self, eng):
         # The sign never enters `<div>` -- a signed den
         # literal re-parses the sign into the divisor bag, where the sign-fold clause
         # may absorb it into a Const-bearing sum (a different parking than the state's
-        # outer coefficient). The pure sign splits out as a `-1` bag literal; the den
-        # token stays positive.
-        check(eng, ['/', 'x0', '-0.333'], ['<mul>', '-1', 'x0', '<div>', '0.333', '</mul>'])
+        # outer coefficient). The pure sign splits out as `neg`; the den token stays
+        # positive.
+        check(eng, ['/', 'x0', '-0.333'], ['neg', '<mul>', 'x0', '<div>', '0.333', '</mul>'])
+        check(eng, ['/', 'x0', '-0.333'], ['/', 'neg', 'x0', '0.333'])
 
     def test_coefficient_split_fires_without_plain_factor(self, eng):
-        # The spelling law: the split is UNCONDITIONAL for
-        # in-bound fractions. (1/3)/x0 -- coefficient + inverse factor, no plain
-        # numerator member -- dissolves into the bag: q joins <div>, and the unit
-        # numerator's `1` is KEPT as the numerator member the ratified table pins
-        # (an older emitter demanded a plain factor here and rendered the
-        # coefficient as a NESTED structural fraction).
+        # (1/3)/x0 -- coefficient + inverse factor, no plain numerator member: the unit
+        # fraction's divisor joins <div>, and no numerator literal is written.
         check(eng, ['/', '1/3', 'x0'],
-              ['<mul>', '1', '<div>', '3', 'x0', '</mul>'])
-        # The sign rides the numerator (<div> members stay positive).
+              ['<mul>', '<div>', '3', 'x0', '</mul>'])
+        # Any other fraction stays one token, its sign inside it (<div> members stay
+        # positive).
         check(eng, ['/', '(-2/3)', 'x0'],
-              ['<mul>', '-2', '<div>', '3', 'x0', '</mul>'])
+              ['<mul>', '-2/3', '<div>', 'x0', '</mul>'])
         # Coefficient-FREE den-only bags keep the established empty-numerator
         # spelling -- the spelling law does not touch them (see
         # TestLossyReciprocalRejoinProjection::test_certified_pair_stays_distributed).
@@ -125,12 +123,13 @@ class TestDivisorSideSpelling:
 def test_a_reciprocal_is_priced_as_its_divisor(eng, mode, divisor):
     """The reciprocal of a terminating decimal is priced as that divisor (the measure's
     reciprocal codeword) and printed as it was priced: `x1/c` stays as written in both modes and
-    in every dialect, at the price of its print, and `1/c` alone is written `/ 1 c` (or `c`'s
-    reciprocal as one literal where that is cheaper)."""
+    in every dialect, at the price of its print, and `1/c` alone is one number, the token `1/c`,
+    at that price in both modes."""
     for src in (['/', 'x1', divisor], ['<mul>', 'x1', '<div>', divisor, '</mul>']):
         out = list(eng.simplify(list(src), mode=mode))
         assert out == src, (src, out)
         assert eng.complexity(out, mode=mode) == eng.complexity(src, mode=mode)
     assert eng.simplify(f'x1/{divisor}', mode=mode) == f'x1/{divisor}'
     lone = list(eng.simplify(['/', '1', divisor], mode=mode))
-    assert lone == ['/', '1', divisor] or len(lone) == 1, lone
+    assert lone == [f'1/{divisor}'], lone
+    assert eng.complexity(lone, mode=mode) == eng.complexity(['/', '1', divisor], mode=mode)
