@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.15.2 (2026-12-06)
+## 0.15.2 (2026-12-07)
 
 Every number is one token, in both token forms. What changes is how the explicit prefix form and
 the tagged form write a number, and the readers, which now read every such spelling. `simplify` of
