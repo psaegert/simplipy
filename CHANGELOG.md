@@ -3,10 +3,14 @@
 ## 0.15.2 (2026-12-06)
 
 Every number is one token, in both token forms. What changes is how the explicit prefix form and
-the tagged form write a number, and the readers, which now read every such spelling; the infix
-text is unchanged. An answer is the expression 0.15.1 gives, its numbers written one token each,
-and the rule files are those of 0.15.1. The exceptions, all in `strict`, and the float64 rounding
-a one-token fraction brings are listed at the end of this section.
+the tagged form write a number, and the readers, which now read every such spelling. `simplify` of
+an infix string (`'4*x1/9'` gives `'4*x1/9'`) and `prettify` write the infix text as 0.15.1 did;
+only `to_infix` of a token answer follows the new tokens: `4 * x1 / 9` is now `4/9 * x1`,
+`x1 + 1 / 3` is `x1 + 1/3`, `pow(x1, 3 / 2)` is `pow(x1, 3/2)` and `-1 / x1` is `-(1/x1)`. An
+answer is the expression 0.15.1 gives, its numbers written one token each, and the rule files are
+those of 0.15.1. The exceptions, all in `strict` (an answer that changes there changes its infix
+text with it), and the float64 rounding a one-token fraction brings are listed at the end of this
+section.
 
 - **Every number is one token.** A token answer writes each number as one token in both token
   forms: an integer, a decimal, a fraction `p/q` or the reciprocal `1/c` of a terminating decimal
@@ -70,27 +74,41 @@ a one-token fraction brings are listed at the end of this section.
   for a reserved numeric spelling names the reciprocal `1/1.01` among the canonical spellings, and
   the verify monitor reads a fold of a one-token reciprocal as the engine computes it.
 
-- **`strict`: a reciprocal alone where its one token reads at another double.** A product writes
-  the reciprocal `1/c` as its divisor, `x1/c`, which float64 divides by, so `strict` reads a
-  reciprocal at float64's quotient `1/c`, as 0.15.1 did. Alone, the one token `1/c` reads at its
-  nearest double; where that is another double than the quotient, `strict` writes the number as
-  the quotient's decimal, so the answer evaluates as in 0.15.1:
+- **`strict`: a quotient of two literals alone is one exact number.** `strict` reads a quotient
+  of two literals written alone (a number of its own, a sum's constant term, the operand of a
+  function or a power) as the one exact number its one token denotes, 10/37 for `1/3.7`, at that
+  number's nearest double, and writes the token at 0.15.1's price and infix text. The nearest
+  double can sit one ulp from float64's quotient of the two literals: `1/3.7` reads at
+  0.2702702702702703, where float64 divides `1` by `3.7` to 0.27027027027027023, as `strict` in
+  0.15.1 already answers `0.1/0.3` with `1/3` (float64: 0.33333333333333337). A product's divisor
+  stays float64's division: `x1/3.7` is `/ x1 3.7`. Where the nearest double has a decimal cheaper
+  than the quotient, `strict` writes that decimal, as `permissive` does in both versions, and a
+  fold that takes such a quotient as an operand reads it at the same double. A literal's power
+  with a negative exponent is such a quotient, `1/d^3` for `d^(-3)`:
 
   ```text
-  input            0.15.1                     0.15.2
-  x1 + inv(c)      + x1 / 1 c                 + x1 0.031042608654679886
-  x1*inv(c)        / x1 c                     / x1 c
+  input          0.15.1 strict               0.15.2 strict               bits (0.15.1, 0.15.2)
+  x1 + 1/3.7     + x1 / 1 3.7                + x1 1/3.7                  17.248, 17.248
+  x1 + 1.5/3.7   + x1 / 15 37                + x1 15/37                  19.248, 19.248
+  sin(1/3.7)     sin / 1 3.7                 sin 1/3.7                   14.248, 14.248
+  x1*inv(c)      / x1 c                      / x1 c                      66.424, 66.424
+  x1 + 1/c       + x1 / 1 c                  + x1 0.03104260865467989    66.424, 65.633
+  x1 + a/b       - x1 6.8105135478809355     - x1 6.810513547880935      71.006, 67.597
+  x1 + d^(-3)    - x1 0.0007703222500826533  - x1 0.0007703222500826534  68.096, 68.096
   ```
 
-  with `c` = `32.21378754356854` (the one token `1/32.21378754356854` reads at
-  0.03104260865467989). Such an answer costs the digits of the decimal: 69.033 bits where
-  0.15.1's `/ 1 c` cost 66.424, and a short divisor costs far more: `1/3.7` alone is
-  `0.27027027027027023`, 59.755 bits where 0.15.1's `/ 1 3.7` cost 8.248. A fraction `p/q` stands
-  for its nearest double, the double its one token reads at, so it stays one token alone
-  (`1.5/3.7` is `15/37`). Of 31,993 expressions checked in both token forms, 7 have a
-  `strict` answer of 0.15.1 that writes such a reciprocal alone; their 0.15.2 answers cost 0.544 to
-  4.084 bits more, 5 of them writing the quotient's decimal and 2 the reciprocal as the divisor of
-  a product (`(a*c + 1)/c` for `a + 1/c`), which costs less than that decimal there.
+  with `c` = `32.21378754356854`, `a` = `21.428126536772826`, `b` = `-3.146330505933742` and
+  `d` = `-10.908771692358227`. The last three numbers are the doubles nearest to the exact values,
+  each one ulp from float64's evaluation of the input, and `sin 1/3.7` evaluates to
+  0.26699190556446467 where 0.15.1's `sin / 1 3.7` gives 0.2669919055644646. Of the 31,993
+  expressions checked in both token forms, 11 `strict` answers, the same in both forms, write such
+  a quotient alone or fold it: 3 write its one token at 0.15.1's price, each reading one ulp from
+  float64's quotient (`1/19.32386781688235` among them), 5 write the nearest double's decimal,
+  2.245 to 3.409 bits cheaper than 0.15.1's answer, 2 fold it, one at 0.15.1's price (`d^(-3)`
+  above) and one 3.415 bits cheaper (`51.31132499383193 + 1/0.18358944715904257` is
+  56.75826116295556, where float64 gives 56.758261162955556), and 1 takes another form, which
+  this reading makes the cheapest, 3.650 bits cheaper. 5 of the 11 evaluate differently from
+  0.15.1's answer at one or more of three test points, by up to 15 ulps.
 
 - **`strict`: an orientation a certificate decides.** A sum whose zero `strict` reads (under an
   inverse, say) takes its cheaper orientation only where an interval certificate shows its zero
@@ -117,8 +135,8 @@ a one-token fraction brings are listed at the end of this section.
   1.260705380358993, float64's product of the double nearest to 7/3 and `cos(1)`, where 0.15.1's
   answer `/ * 7 cos 1 3` evaluates to 1.2607053803589927. The answers are one expression, priced
   alike; their float64 values can differ by the rounding of the fraction. Of the 31,993
-  expressions checked (explicit form, both modes), 25 changed answers evaluate differently at one
-  or more of three test points, by at most 5 ulps.
+  expressions checked (explicit form, both modes), 24 changed answers besides the `strict` ones
+  above evaluate differently at one or more of three test points, by at most 5 ulps.
 
 ## 0.15.1 (2026-12-03)
 
