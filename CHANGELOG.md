@@ -81,10 +81,11 @@ section.
   double can sit one ulp from float64's quotient of the two literals: `1/3.7` reads at
   0.2702702702702703, where float64 divides `1` by `3.7` to 0.27027027027027023, as `strict` in
   0.15.1 already answers `0.1/0.3` with `1/3` (float64: 0.33333333333333337). A product's divisor
-  stays float64's division: `x1/3.7` is `/ x1 3.7`. Where the nearest double has a decimal cheaper
-  than the quotient, `strict` writes that decimal, as `permissive` does in both versions, and a
-  fold that takes such a quotient as an operand reads it at the same double. A literal's power
-  with a negative exponent is such a quotient, `1/d^3` for `d^(-3)`:
+  stays float64's division: `x1/3.7` is `/ x1 3.7`. A fully numeric part `strict` folds is still
+  float64's double of the part or its exact value, the cheaper; where the exact value is the
+  cheaper and stands alone, it too is one token, read at its nearest double. Where that double
+  has a decimal cheaper than the token, `strict` writes that decimal, as `permissive` does in
+  both versions, and a fold that takes such a quotient as an operand reads it at the same double:
 
   ```text
   input          0.15.1 strict               0.15.2 strict               bits (0.15.1, 0.15.2)
@@ -94,21 +95,24 @@ section.
   x1*inv(c)      / x1 c                      / x1 c                      66.424, 66.424
   x1 + 1/c       + x1 / 1 c                  + x1 0.03104260865467989    66.424, 65.633
   x1 + a/b       - x1 6.8105135478809355     - x1 6.810513547880935      71.006, 67.597
-  x1 + d^(-3)    - x1 0.0007703222500826533  - x1 0.0007703222500826534  68.096, 68.096
+  x1 + 1/(2*e)   + x1 / 1 53.34159705014264  + x1 0.01874709523713681    67.151, 64.906
+  x1 + 4/(f*g)   + x1 0.4686710527952964     + x1 0.4686710527952964     66.144, 66.144
   ```
 
-  with `c` = `32.21378754356854`, `a` = `21.428126536772826`, `b` = `-3.146330505933742` and
-  `d` = `-10.908771692358227`. The last three numbers are the doubles nearest to the exact values,
-  each one ulp from float64's evaluation of the input, and `sin 1/3.7` evaluates to
-  0.26699190556446467 where 0.15.1's `sin / 1 3.7` gives 0.2669919055644646. Of the 31,993
-  expressions checked in both token forms, 11 `strict` answers, the same in both forms, write such
-  a quotient alone or fold it: 3 write its one token at 0.15.1's price, each reading one ulp from
-  float64's quotient (`1/19.32386781688235` among them), 5 write the nearest double's decimal,
-  2.245 to 3.409 bits cheaper than 0.15.1's answer, 2 fold it, one at 0.15.1's price (`d^(-3)`
-  above) and one 3.415 bits cheaper (`51.31132499383193 + 1/0.18358944715904257` is
-  56.75826116295556, where float64 gives 56.758261162955556), and 1 takes another form, which
-  this reading makes the cheapest, 3.650 bits cheaper. 5 of the 11 evaluate differently from
-  0.15.1's answer at one or more of three test points, by up to 15 ulps.
+  with `c` = `32.21378754356854`, `a` = `21.428126536772826`, `b` = `-3.146330505933742`,
+  `e` = `26.67079852507132`, `f` = `2.7167019109484434` and `g` = `3.1415926535897`. The
+  decimals of the rows `1/c`, `a/b` and `1/(2*e)` are the doubles nearest to the exact values,
+  each one ulp from float64's evaluation of the input; `4/(f*g)` is float64's double, cheaper
+  than the exact value. `sin 1/3.7` evaluates to 0.26699190556446467 where 0.15.1's
+  `sin / 1 3.7` gives 0.2669919055644646. Of the 31,993 expressions checked in both token forms,
+  10 `strict` answers, the same in both forms, differ from 0.15.1's for this reason: 3 write a
+  one-token reciprocal at 0.15.1's price, each reading one ulp from float64's quotient
+  (`1/19.32386781688235` among them), 5 write the nearest double's decimal, 2.245 to 3.409 bits
+  cheaper than 0.15.1's answer, 1 folds such a reciprocal into a sum, 3.415 bits cheaper
+  (`51.31132499383193 + 1/0.18358944715904257` is 56.75826116295556, where float64 gives
+  56.758261162955556), and 1 takes another form, which this reading makes the cheapest, 3.650
+  bits cheaper. 5 of the 10 evaluate differently from 0.15.1's answer at one or more of three
+  test points, by up to 15 ulps.
 
 - **`strict`: an orientation a certificate decides.** A sum whose zero `strict` reads (under an
   inverse, say) takes its cheaper orientation only where an interval certificate shows its zero
