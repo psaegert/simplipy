@@ -248,8 +248,8 @@ pub(crate) fn record_written(r: &Rat) {
 /// one-token fraction at its nearest double, a literal over a literal at float64's quotient of
 /// the two, whatever spelling the serializer would print the number in. The first spelling of a
 /// number is the one kept. Strict reads a number at this double among other members (a product's
-/// coefficient); alone, a number is its one token, the exact number it denotes, read at its
-/// nearest double ([`strict_landed`]).
+/// coefficient); alone, such a quotient of literals is its one token, the exact number it denotes,
+/// read at its nearest double ([`strict_landed`]).
 pub(crate) fn record_written_reading(r: &Rat, y: f64) {
     NUMBERS.with(|n| {
         if let Some(n) = n.borrow_mut().as_mut() {
@@ -800,8 +800,8 @@ fn strict_walk(cx: &Cx) -> bool {
 /// ([`strict_number`] chooses between the exact value and this double's decimal). A number the
 /// input spells as a fraction reads as float64 reads that spelling ([`record_written_reading`]).
 /// This is the reading of a number among other members (a product's coefficient, an operand
-/// strict builds a number from); a number written alone is its one token, read at its nearest
-/// double ([`strict_landed`]).
+/// strict builds a number from); a quotient of literals the input writes alone is its one token,
+/// read at its nearest double ([`strict_landed`]).
 pub(crate) fn strict_spelled_reading(r: &Rat) -> Option<f64> {
     if let Some(y) = written_reading(r) {
         // a number the input spells as a fraction reads as float64 reads that spelling
@@ -1000,25 +1000,42 @@ pub(crate) fn strict_literal(r: Rat, cx: &Cx) -> Rat {
 
 /// [`strict_literal`], `alone` where the number is written as one token of its own (a sum's
 /// constant term, a power's or a function's operand, a state that is one number), not as a
-/// product's coefficient. Alone, a number is its one token, which float64 reads at its nearest
-/// double, and strict reads it there: a quotient of two literals is the one exact number its
-/// token denotes. So `/ 1 3.7` is `1/3.7` and `/ 1.5 3.7` is `15/37`, read at 0.2702702702702703
-/// and 0.40540540540540543, where float64's quotients of the two literals' doubles are the doubles
-/// beside them (0.27027027027027023, 0.4054054054054054), as `/ 0.1 0.3` is `1/3`; and
-/// `+ x0 inv 32.21378754356854` is `+ x0 0.03104260865467989`, the shortest decimal of the one
-/// token `1/32.21378754356854`'s double, cheaper than the token. A product's coefficient reads as
-/// the product writes it ([`strict_reading`]): `* x0 inv 32.21378754356854` is
-/// `/ x0 32.21378754356854`, which float64 divides by.
+/// product's coefficient. A product's coefficient reads as the product writes it
+/// ([`strict_reading`]): `* x0 inv 32.21378754356854` is `/ x0 32.21378754356854`, which float64
+/// divides by. Alone, a number is one token, which float64 reads at its nearest double:
+///
+/// - a quotient of two literals the input writes ([`record_written_reading`]: `/ p q`, `inv c`,
+///   `pow c -1`, a one-token fraction) is the one exact number its token denotes, read there. So
+///   `/ 1 3.7` is `1/3.7` and `/ 1.5 3.7` is `15/37`, read at 0.2702702702702703 and
+///   0.40540540540540543, where float64's quotients of the two literals' doubles are the doubles
+///   beside them (0.27027027027027023, 0.4054054054054054), as `/ 0.1 0.3` is `1/3`; and
+///   `+ x0 inv 32.21378754356854` is `+ x0 0.03104260865467989`, the shortest decimal of the one
+///   token `1/32.21378754356854`'s double, cheaper than the token;
+/// - a number a fold builds, a fully numeric part valued whole, is float64's double of the part
+///   or its exact value, the cheaper ([`strict_reading`], [`strict_number`]): `/ 4 * a b` is
+///   float64's `4/(a*b)`, its exact value dearer. The exact value is one token, read at its
+///   nearest double, so where it is the cheaper it is written as that double's cheapest spelling,
+///   as the quotient of literals is, and a second call keeps it: `inv * 2 26.67079852507132` is
+///   `0.01874709523713681`, the double of the one token `1/53.34159705014264`, whose decimal is
+///   cheaper than the token.
 fn strict_landed(r: Rat, cx: &Cx, alone: bool) -> Rat {
     if !cx.f64_semantics() || !cx.fold_f64 || r.is_integer() {
         return r;
     }
-    let y = if alone {
-        r.to_f64_nearest()
+    let nearest = r.to_f64_nearest();
+    let written = if !alone {
+        strict_number(r.clone(), strict_reading(&r))
     } else {
-        strict_reading(&r)
+        let y = if written_reading(&r).is_some() {
+            nearest
+        } else {
+            strict_reading(&r)
+        };
+        match strict_number(r.clone(), y) {
+            w if w == r => strict_number(r.clone(), nearest),
+            w => w,
+        }
     };
-    let written = strict_number(r.clone(), y);
     if written != r && crate::ac::rules::folds_logged() {
         crate::ac::rules::log_fold("literal", vec![Ex::Num(r)], Ex::Num(written.clone()));
     }
@@ -1028,8 +1045,9 @@ fn strict_landed(r: Rat, cx: &Cx, alone: bool) -> Rat {
 /// The double an exact number strict keeps stands for, as the serializer writes it
 /// (`convert::literal_token`, `convert::literal_coefficient`): an integer or a decimal its nearest
 /// double; the reciprocal codeword `1/c` float64's quotient `1/c`, the double a product that
-/// writes it as its divisor (`x/c`) divides by -- alone it is the one token `1/c`, which strict
-/// reads, as every evaluator does, at its nearest double ([`strict_landed`]); a fraction `p/q`
+/// writes it as its divisor (`x/c`) divides by -- alone, where the input writes it as a quotient of
+/// literals, it is the one token `1/c`, which strict reads, as every evaluator does, at its
+/// nearest double ([`strict_landed`]); a fraction `p/q`
 /// float64's quotient of the two integers' doubles, its
 /// nearest double. A fraction whose parts pass 2^53 is no number strict builds (its decimal is
 /// cheaper), so it is a written one-token literal, which float64 reads at its nearest double.

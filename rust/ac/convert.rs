@@ -773,6 +773,11 @@ fn parse_members_spelled(tokens: &[Tok], idx: usize, cx: &Cx, out: &mut Vec<Ex>)
                     );
                 }
                 _ => {
+                    if let ([], [d]) = (num.as_slice(), den.as_slice()) {
+                        if let [c] = d.as_slice() {
+                            literal_reciprocal(c);
+                        }
+                    }
                     out.extend(num);
                     for d in den {
                         out.extend(powered_members(d, &Rat::NEG_ONE, cx));
@@ -800,6 +805,17 @@ fn literal_quotient(p: &Ex, q: &Ex) -> Option<Ex> {
     // float64 reads the spelling at its quotient of the two literals' doubles
     super::expr::record_written_reading(&r, p.to_f64_nearest() / q.to_f64_nearest());
     Some(Ex::Num(r))
+}
+
+/// THE RECIPROCAL OF A LITERAL (`inv c`, `pow c -1`, the tagged `<mul> <div> c </mul>`), a
+/// quotient of two literals as `/ 1 c` is ([`literal_quotient`]): float64 reads the spelling at its
+/// quotient `1/c`.
+fn literal_reciprocal(c: &Ex) {
+    if let Ex::Num(c) = c {
+        if let Some(r) = c.checked_inv() {
+            super::expr::record_written_reading(&r, 1.0 / c.to_f64_nearest());
+        }
+    }
 }
 
 /// Is the numerator `n` of a literal fraction a zero the float64 modes read as a signed zero
@@ -1006,10 +1022,17 @@ fn desugar(name: &str, op: Tok, mut args: Vec<Ex>, cx: &Cx) -> Ex {
             mul(vec![a, inv_b], cx)
         }
         ("neg", 1) => mul(vec![Ex::int(-1), args.pop().unwrap()], cx),
-        ("inv", 1) => pow(args.pop().unwrap(), Ex::int(-1), cx),
+        ("inv", 1) => {
+            let b = args.pop().unwrap();
+            literal_reciprocal(&b);
+            pow(b, Ex::int(-1), cx)
+        }
         ("pow", 2) => {
             let e = args.pop().unwrap();
             let b = args.pop().unwrap();
+            if matches!(&e, Ex::Num(k) if *k == Rat::NEG_ONE) {
+                literal_reciprocal(&b);
+            }
             pow_spelled(b, e, cx)
         }
         ("pow1_3", 1) | ("pow1_5", 1) => {

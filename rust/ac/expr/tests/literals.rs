@@ -226,9 +226,10 @@ fn the_shortest_decimal_reads_back_as_its_double() {
 /// the deployed evaluator's value of the spelling the serializer prints the number in as a
 /// product's coefficient, the tokens the judge and verify-mine read (`convert::to_prefix`): a
 /// decimal and a fraction `p/q` one token at its nearest double, the reciprocal codeword `1/c` the
-/// divisor `x/c`, float64's quotient. Alone a number is one token, read at its nearest double, and
-/// strict reads it there (`strict_literal`): a quotient of two literals alone is the one exact
-/// number its token denotes.
+/// divisor `x/c`, float64's quotient. Alone a number is one token, read at its nearest double
+/// (`strict_literal`): a quotient of two literals the input writes alone is the one exact number
+/// its token denotes, and a number a fold builds is float64's double or its exact value, one
+/// token at its nearest double.
 #[test]
 fn the_reading_of_a_number_is_the_evaluators_reading_of_its_printed_spelling() {
     let d = |s: &str| Rat::parse_decimal(s).unwrap();
@@ -286,26 +287,43 @@ fn the_reading_of_a_number_is_the_evaluators_reading_of_its_printed_spelling() {
                 printed(&r).map(f64::to_bits),
                 "{r:?}"
             );
-            // alone: one token at its nearest double, and the number strict lands reads there
+            // alone: one token at its nearest double; a number no quotient of literals spells
+            // lands as float64's double or its exact value, at the exact value's nearest double,
+            // and reads back as itself
             assert_eq!(
                 value(&Ex::Num(r.clone())),
                 Some(r.to_f64_nearest()),
                 "{r:?}"
             );
             let landed = strict_literal(r.clone(), &walk);
+            let reading = if strict_number(r.clone(), strict_reading(&r)) == r {
+                r.to_f64_nearest()
+            } else {
+                strict_reading(&r)
+            };
             assert_eq!(
                 value(&Ex::Num(landed.clone())).map(f64::to_bits),
-                Some(r.to_f64_nearest().to_bits()),
+                Some(reading.to_bits()),
+                "{r:?} lands as {landed:?}"
+            );
+            assert_eq!(
+                strict_number(landed.clone(), landed.to_f64_nearest()),
+                landed,
                 "{r:?} lands as {landed:?}"
             );
         }
         // float64's 1/5.43660095608037 is not the exact reciprocal's nearest double: among other
         // members the reading is float64's, as the printed divisor `x/5.43660095608037` is; alone
-        // the number is its one token `1/5.43660095608037`, read at its nearest double
+        // the exact value is its one token `1/5.43660095608037`, the cheapest spelling of itself
         let inv = d("5.43660095608037").checked_inv().unwrap();
         assert_eq!(strict_spelled_reading(&inv), Some(1.0 / 5.43660095608037));
         assert_ne!(strict_spelled_reading(&inv), Some(inv.to_f64_nearest()));
         assert_eq!(strict_literal(inv.clone(), &walk), inv);
+        // a fold's 1/32.21378754356854 alone is its exact value, cheaper than float64's
+        // 0.031042608654679886: one token, read at 0.03104260865467989, whose decimal is the
+        // cheaper spelling
+        let inv = d("32.21378754356854").checked_inv().unwrap();
+        assert_eq!(strict_literal(inv.clone(), &walk), d("0.03104260865467989"));
         // a quotient of two literals alone is the one exact number its token denotes: the input
         // `/ 1.5 3.7` reads at float64's quotient 0.4054054054054054 among other members, the
         // double beside 15/37's nearest (0.40540540540540543), and alone it is the one token
@@ -322,5 +340,10 @@ fn the_reading_of_a_number_is_the_evaluators_reading_of_its_printed_spelling() {
         assert_eq!(strict_reading(&r), 1.0 / 3.7);
         assert_ne!(r.to_f64_nearest(), 1.0 / 3.7);
         assert_eq!(strict_literal(r.clone(), &walk), r);
+        // and the input's `/ 1 32.21378754356854` is the one exact number, written as its double's
+        // decimal, 0.03104260865467989, the cheaper
+        let inv = d("32.21378754356854").checked_inv().unwrap();
+        record_written_reading(&inv, 1.0 / 32.21378754356854);
+        assert_eq!(strict_literal(inv.clone(), &walk), d("0.03104260865467989"));
     });
 }

@@ -1094,7 +1094,12 @@ written is valued whole (the fold, above), float64's double of the part or its e
 cheaper (at equal price, the real value), and never the exact
 value rounded once (`0.7234567890123457*1.3821548250604163` alone,
 or as an addend, is float64's `0.9999292916561291`; the exact product's nearest double,
-`0.9999292916561292`, is neither); a literal lands at the double float64 reads it as
+`0.9999292916561292`, is neither); written alone, the exact value is one token, read at its
+nearest double, and is written as that double's cheapest spelling (`1/(2*26.67079852507132)`
+alone is `0.01874709523713681`, the double of the one token `1/53.34159705014264`, whose
+decimal is cheaper than the token and than float64's `0.018747095237136812`); a quotient of two
+literals the input writes (`/ 1 3.7`, `inv 3.7`) is no operation but one number,
+the exact number its one token denotes, so alone its double is that token's (below); a literal lands at the double float64 reads it as
 (`0.1234567890123456789` is `0.12345678901234568`); and a number the constructors build from
 numbers that are no part as written (a sum's constant term or a product's coefficient, a group
 spread over its terms, like terms collected, a sum divided by its content, a power distributed
@@ -1108,8 +1113,8 @@ value, as a part is written (`0.6161904304948905*x + 2.010813809437*x` keeps the
 `2.6270042399318905*x`, float64's `2.6270042399318903` pricing the same). Float64's value is
 spelled as the double's shortest decimal. An operand's double is the double float64 reads strict's spelling of it at (a
 decimal its nearest double, `1/c` float64's quotient, so a factor `1/c` of a product divides by
-`c`'s double, `p/q` float64's quotient; a number written alone is one token, read at its
-nearest double, so a quotient of two literals alone is the one exact number its token denotes:
+`c`'s double, `p/q` float64's quotient; a quotient of two literals the input writes alone is
+the one exact number its token denotes, read at its nearest double:
 `x + 1/3.7` is `x + 1/3.7`, read at 0.2702702702702703 where float64's quotient of the two
 literals is 0.27027027027027023, and `x + 1/32.21378754356854` is `x + 0.03104260865467989`,
 the token's double, whose decimal is cheaper than the token); negation is no step; a number built

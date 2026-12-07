@@ -157,7 +157,7 @@ class TestTheReciprocalToken:
         # literals: `/ 1 3.7` is the token `1/3.7`, at its price. A product writes the reciprocal
         # 1/c as its divisor, which float64 divides by.
         assert 1 / 3.7 != float(Fraction(10, 37))
-        for tokens in (['/', '1', '3.7'], ['inv', '3.7'], ['1/3.7']):
+        for tokens in (['/', '1', '3.7'], ['inv', '3.7'], ['pow', '3.7', '-1'], ['1/3.7']):
             assert list(engine.simplify(tokens, mode='strict')) == ['1/3.7']
             assert engine.complexity(tokens, mode='strict') == \
                 engine.complexity(['1/3.7'], mode='strict')
@@ -179,6 +179,24 @@ class TestTheReciprocalToken:
             assert got == answer, tokens
             assert list(engine.simplify(got, mode='strict')) == got
         assert engine.as_callable(['+', 'x1', '1/' + c], variables=['x1'])(0.0) == nearest
+
+    def test_a_folds_number_alone_is_float64s_double_or_its_exact_value(self, engine):
+        # 1/(2*26.67079852507132) is no quotient of two literals: strict folds the part to
+        # float64's double or its exact value, the cheaper. The exact value is cheaper; it is one
+        # token, read at its nearest double, written as that double's decimal, the cheaper
+        # spelling, and the answer reads back as itself.
+        c = '53.34159705014264'
+        nearest = float(1 / Fraction(c))
+        assert 1 / float(c) != nearest
+        tokens = ['+', 'x1', 'inv', '*', '2', '26.67079852507132']
+        got = list(engine.simplify(tokens, mode='strict'))
+        assert got == ['+', 'x1', repr(nearest)]
+        assert list(engine.simplify(got, mode='strict')) == got
+        assert list(engine.simplify(['inv', '*', '2', '1.85'], mode='strict')) == ['1/3.7']
+        # where float64's double is the cheaper, the part is float64's double
+        a, b = '2.7167019109484434', '3.1415926535897'
+        assert list(engine.simplify(['inv', '*', a, b], mode='strict')) == \
+            [repr(1 / (float(a) * float(b)))]
 
 
 class TestTheLoneReciprocalBag:
