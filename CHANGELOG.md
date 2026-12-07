@@ -142,6 +142,11 @@ section.
   expressions checked (explicit form, both modes), 24 changed answers besides the `strict` ones
   above evaluate differently at one or more of three test points, by at most 5 ulps.
 
+- **serde_json 1.0.157.** The Rust core builds with serde_json 1.0.157 (was 1.0.150), which fixes
+  RUSTSEC-2026-0649 and RUSTSEC-2026-0650. The core parses rule and config files into
+  `serde_json::Value` and never deserializes a `RawValue`; under 1.0.150 a crafted file could
+  overflow the stack while it was read (RUSTSEC-2026-0650).
+
 ## 0.15.1 (2026-12-03)
 
 Answers, prices and rule files are the same as in 0.15.0.
