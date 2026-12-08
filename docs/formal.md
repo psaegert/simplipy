@@ -877,7 +877,12 @@ shipped row satisfies $J \in L_m$ in its file spelling and in every entry $m$ se
   decimal does not terminate and $|k/m| \le 100$, $\log 2$, $\log 3$, $\log 10$, $\sqrt 2$,
   $\sqrt 3$, $\sqrt 5$ (`3.141592653589793` is `pi`, `0.3333333333333333` is `1/3`). In
   `strict` float64 reads the same double, so the step changes no value; in `permissive` it moves
-  by less than a unit in the last place. The fold spells a value from the same list.
+  by less than a unit in the last place. The fold spells a value from the same list. The call
+  reads its input this way only where the input so read prices no higher than the input read
+  with every literal as written (the reading `complexity` prices); otherwise it reads every
+  literal as written, so the recognition never raises the start's price. In `permissive`,
+  `0.638550856814101*3.141592653589793*x1` read with `pi` costs 67,182 milli-bits and as written
+  64,833, and is `2.006066680710647*x1`.
 
   Two further shapes fold to `nan`: a `rootn` whose index is ground and whose rigorous value set reaches no
   nonzero integer is `nan` at every radicand (`rootn(x1, asinh(tanh(4)))`, the ground form of
@@ -1356,8 +1361,7 @@ own measure:
 The longer outputs not at a tie are strictly $\mu$-cheaper yet longer: a cheaper literal or
 factoring can cost more tokens to spell. The tagged dialect writes the bag delimiters
 explicitly. No answer changes on a second call in any mode. The engine's carried guarantee is
-the $\mu$-non-increase in the mode's own reading of the input (one known kind of answer aside,
-[listed in the simplification guide](guides/simplify.md#known-exceptions)), soundness, and
+the $\mu$-non-increase in the mode's own reading of the input, soundness, and
 idempotence where a call reaches its fixpoint; no output-token bound is claimed in either
 serialization. (The user-facing statement of this is in
 [the simplification guide](guides/simplify.md).)

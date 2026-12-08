@@ -121,8 +121,7 @@ class SimplifyStatus(NamedTuple):
     called with ``return_status=True``.
 
     ``interrupted`` is true where a resource cap stopped the call. Its answer is then the state
-    the walk reached by sound steps, never costlier than the input (the known exceptions of the
-    simplification guide aside), but possibly not where the
+    the walk reached by sound steps, never costlier than the input, but possibly not where the
     walk ends: a second call may simplify it further. ``caps`` names the caps that bound:
     ``'steps'`` (the step cap, 10^6 accepted rewrite steps per call), ``'max_passes'`` (the passes
     ran out before one confirmed the fixpoint), ``'effort'`` (the search budget ran out with
@@ -833,9 +832,8 @@ class SimpliPyEngine(_Evaluation):
             a second call can continue it; ``0`` never enters the phase and is byte-identical to the plain chain
             (rules and constructors), which does not factor.
             Every guarantee survives any budget: soundness (same certificates), never-worse
-            (strictly-below acceptance: never above the input, the known exceptions of the
-            simplification guide aside, and, where the allowance does not bind, never above the
-            answer at a smaller ``effort``), termination (well-founded ordering,
+            (strictly-below acceptance: never above the input, and, where the allowance does not
+            bind, never above the answer at a smaller ``effort``), termination (well-founded ordering,
             independent of the budget) and deterministic output.
         return_status : bool, optional
             Return ``(answer, status)``, where ``status`` is a :class:`SimplifyStatus` that says

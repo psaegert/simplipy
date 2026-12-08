@@ -56,13 +56,12 @@ input's: with `acj-4-llm_0.15` at the default effort it is on 665 of srbf's 6,53
 `strict` and 630 in `permissive`, on 7.60% and 7.37% of a tenth of flash-ansr's training-data
 inputs (12,949) and on 2.68% and 2.29% of a tenth of srbf's model predictions (12,513).
 
-One known kind of answer breaks a cost guarantee in 0.15, and a fix is coming soon:
-{: #known-exceptions }
-
-- in `permissive`, 2 of srbf's 6,531 ground truths, where a recognised π stands beside another
-  number, price above their input: `0.638550856814101*3.141592653589793*x1` is
-  `0.638550856814101*pi*x1`, 64,833 against 67,182 milli-bits (none of a tenth of the
-  training-data inputs or of the predictions does).
+A number written as π's decimals is read as `pi` only where that does not raise the price: the
+call compares the input read with `pi` against the input as written and keeps the cheaper.
+`2*3.141592653589793*x1` is `2*pi*x1` in both modes. In `permissive`,
+`0.638550856814101*3.141592653589793*x1` is `2.006066680710647*x1`, because `pi` beside another
+number costs more than the one number the two make (67,182 against 64,833 milli-bits). In
+`strict` the input as written costs 68,242, so the answer keeps `pi`: `0.638550856814101*pi*x1`.
 
 The chain itself does not search: **cancellation IS canonicalization** — like-term
 collection in flat bags, computed by one deterministic function, so inside a pass there
@@ -111,7 +110,7 @@ it applies:
     3. no match: the exact fold with the `<constant>` collapse (positive-measure
        licence; relaxed in permissive mode);
     4. still nothing: recurse into the operands and re-check the rebuilt node.
-4. **Serialize** back out: μ ≤ input ([one known exception](#known-exceptions)), sound,
+4. **Serialize** back out: μ ≤ input, sound,
    idempotent where the call reaches its fixpoint. Callers that need
    placeholders then run `mask()` — the separate call above.
 
@@ -315,9 +314,9 @@ its nearest float keeps its spelling, written or computed (`x1 + 6.2862239543988
 through several folds is not always the nearest double of the real value; carrying exact values
 through the walk is coming soon. Its search has one move of its own, joining reciprocal sums
 (`c/(A*B)` is held as `c * A^-1 * B^-1`, and the move proposes `(A*B)^-1` and `(A/c)^-1` with the
-inside distributed). So, as in every mode, its answer never prices above the input (two known
-ground truths aside, [above](#known-exceptions)) and, wherever the call's work allowance does not
-bind, never above its answer at a smaller `effort`, and a second call returns it unchanged.
+inside distributed). So, as in every mode, its answer never prices above the input and, wherever
+the call's work allowance does not bind, never above its answer at a smaller `effort`, and a
+second call returns it unchanged.
 
 What the search buys, on the [published benchmark](#performance)'s unmasked corpus
 (65,536 symbolic-regression inputs; output price over input price, both
@@ -339,7 +338,7 @@ and 563 µs per call. The default call's allowance binds on
 Every guarantee above survives any budget: candidates are built under the same
 certificates (soundness), the incumbent is only ever replaced by something strictly
 below it (the result is never worse than the fixpoint, hence never costlier than the
-input, the [known exceptions](#known-exceptions) aside), both
+input), both
 phases move only on strict descent of a well-founded ordering
 (termination, independent of the budget), and the walk order is deterministic
 (reproducibility). Idempotence needs the search to run
@@ -595,7 +594,8 @@ rounding, though never in kind (arithmetic aside, below, and a recognized litera
 answer is then the closer of the two to the real value.
 
 A literal that float64 reads as the double of a number on the recognition list is that number
-from then on, so the identities of that number apply to it. `1/(atan(x1) - 1.5707963267948966)`
+from then on, so the identities of that number apply to it, wherever the input so read prices no
+higher than as written ([above](#the-pipeline)). `1/(atan(x1) - 1.5707963267948966)`
 is `-1/atan2(1, x1)`: the literal is read as π/2, and `π/2 - atan(x) = atan2(1, x)` holds in the
 reals. At x1 = 1e16 float64 gives the input `+inf`, the input's exact value (its literal read as
 its double) is -2.58e16, and the answer gives -1e16, the value with the literal read as π/2. The

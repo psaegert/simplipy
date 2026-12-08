@@ -345,7 +345,7 @@ the same.
 
 A number's digits all count: `0.30000000000000004` costs 59.906 bits where `0.3` costs 4, and
 `3.141592653589793` is measured as the decimal it is, although simplification recognizes it as
-`pi`.
+`pi` wherever that does not raise the price.
 
 No code writes a power, so a power of numbers read as its exact whole number costs that number's
 digits. This is a known limitation, and a fix is coming soon: in `strict`, a power of numbers up
@@ -409,8 +409,7 @@ and neither price bounds the other. `x1*x2/(4*pi*x3)` costs 34.322 bits written 
 its canonical form, which divides by each factor apart, `x1*x2/4/pi/x3`.
 
 The two answer different questions. `complexity()` asks what a formula is, so it gives two
-spellings of one formula one price, and simplification never raises it (the
-[known exceptions](#simplification-never-raises-the-description-length) aside).
+spellings of one formula one price, and simplification never raises it.
 `written_complexity()` charges a formula for how it was written, so a longer way of writing a
 formula costs more, and simplification can raise it: `x1*(x1 + 1)` costs 20 bits written, and
 its simplified form, `x1 + x1^2`, 20.585.
@@ -469,10 +468,7 @@ engine.written_complexity(['/', '3', '4'])       # -> 10322
 ## Simplification never raises the description length
 
 In each mode, `engine.complexity(engine.simplify(expr, mode=mode), mode=mode)` is never more
-than `engine.complexity(expr, mode=mode)`, and it may be the same. One kind of answer is a known
-exception in 0.15, and a fix is coming soon: in `permissive`, 2 of srbf's 6,531 ground truths,
-where a recognised π stands beside another number (`0.638550856814101*3.141592653589793*x1`
-costs 64.833 bits in `permissive`, and its answer, `0.638550856814101*pi*x1`, 67.182).
+than `engine.complexity(expr, mode=mode)`, and it may be the same.
 
 ```python
 expr = 'x1*x2 + x1*x3'
