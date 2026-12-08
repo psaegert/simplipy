@@ -232,6 +232,10 @@ def main(argv: list[str] | None = None) -> None:
                 sys.exit(1)
             report = verify_mine(args.rules_file, args.mode, load_config(engine_config_path)['operators'],
                                  judge_processes=args.judge_processes)
+            # the host's libm beside the mine's, before the gates: a gate can fail on a host
+            # whose libm rounds a function differently
+            from simplipy._evaluation import libm_summary
+            print(libm_summary(report['libm']))
             for name, gate in report['gates'].items():
                 print(f'{"ok  " if gate["ok"] else "FAIL"} {name}: {gate["count"]}'
                       + ('' if gate['ok'] else f'  e.g. {gate["examples"][:3]}'))

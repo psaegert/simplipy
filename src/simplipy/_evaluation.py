@@ -2,14 +2,62 @@
 expressions compiled to Python callables."""
 
 import hashlib
+import os
+import platform
+import warnings
 from types import CodeType, FunctionType
-from typing import Callable, cast
+from typing import Any, Callable, cast
 
 import numpy as np
+from packaging.version import InvalidVersion, Version
 
 from simplipy._reading import _Reading
 from simplipy._schema import _SPECIAL_LEAVES
 from simplipy.utils import is_named_constant
+
+#: The strict rule files whose libm mismatch this process has announced
+#: (``_Evaluation._warn_on_libm_mismatch``), keyed by the file and the two fingerprints: one
+#: warning per process and engine.
+_LIBM_MISMATCH_WARNED: set[tuple[str, str | None, str]] = set()
+
+#: The first simplipy whose sidecars record the fingerprint over this probe battery
+#: (``_Evaluation._LIBM_PROBES``, which 0.15 extended to its new heads).
+_LIBM_BATTERY_SINCE = '0.15'
+
+
+def _older_probe_battery(version: Any) -> bool:
+    """Did the simplipy ``version`` a sidecar records compute its libm fingerprint over an
+    earlier probe battery? A sidecar that records no readable version is read as this one's."""
+    try:
+        return isinstance(version, str) and \
+            Version(version).release < Version(_LIBM_BATTERY_SINCE).release
+    except InvalidVersion:
+        return False
+
+
+def _short(fingerprint: str | None, where: str | None) -> str:
+    """A fingerprint as the messages name it: its first eight hex digits, and where it was
+    computed."""
+    return f"{(fingerprint or '')[:8]}{f' ({where})' if where else ''}"
+
+
+def libm_summary(comparison: dict[str, Any]) -> str:
+    """The libm line of a ``verify-mine`` summary (``_Evaluation._libm_comparison``): both
+    fingerprints and whether they match, and what a mismatch means for the gates below it."""
+    recorded = _short(comparison['recorded'], comparison['recorded_on'])
+    host = _short(comparison['host'], comparison['host_libc'])
+    if comparison['recorded'] is None:
+        return f"libm: the sidecar records no libm fingerprint; this host's is {host}"
+    if comparison['match'] is None:
+        return (f"libm: the sidecar's fingerprint {recorded} was computed by a simplipy before "
+                f"{_LIBM_BATTERY_SINCE} over another probe battery and does not compare with "
+                f"this host's, {host}")
+    if comparison['match']:
+        return f"libm: this host's fingerprint {host} matches the sidecar's, {recorded}"
+    return (f"libm: this host's fingerprint {host} differs from the sidecar's, {recorded}: the "
+            f"mine judged the file's rules through that libm's float64 values and this check "
+            f"judges them through this host's, so a gate can fail here for a rule that holds "
+            f"where the file was mined")
 
 
 class _Evaluation(_Reading):
@@ -149,7 +197,9 @@ class _Evaluation(_Reading):
         artifacts. The fingerprint makes that difference a recorded,
         comparable fact: it is stored in every mine's provenance sidecar
         (`environment.libm_fingerprint`), and two sidecars with different values are
-        mines over different arithmetic.
+        mines over different arithmetic. It is compared with the host's where a strict
+        rule file is loaded (a ``RuntimeWarning`` on a mismatch,
+        :meth:`_warn_on_libm_mismatch`) and in ``verify-mine`` (:meth:`_libm_comparison`).
         """
         assert self._core is not None
         lines = []
@@ -159,6 +209,54 @@ class _Evaluation(_Reading):
             out = self._core.evaluate_constant_subtree(list(probe))
             lines.append(f"{' '.join(probe)}={out}")
         return hashlib.sha256('\n'.join(lines).encode()).hexdigest()
+
+    def _libm_comparison(self, sidecar: Any) -> dict[str, Any]:
+        """This host's libm beside the one a rule file's provenance sidecar records.
+
+        Returns ``{'recorded', 'host', 'match', 'recorded_on', 'host_libc'}``: the sidecar's
+        ``environment.libm_fingerprint`` (``None`` where it records none), this host's
+        (:meth:`libm_fingerprint`), whether the two are one, where the recorded one was computed
+        (the sidecar's host and libc) and this host's libc. ``match`` is ``None`` where there is
+        nothing to compare: the sidecar records no fingerprint, or one a simplipy before 0.15
+        computed over another probe battery (the fingerprint digests the battery's answers, so two
+        compare only over one battery).
+        """
+        record = sidecar if isinstance(sidecar, dict) else {}
+        environment = record.get('environment')
+        environment = environment if isinstance(environment, dict) else {}
+        recorded = environment.get('libm_fingerprint')
+        recorded = recorded if isinstance(recorded, str) and recorded else None
+        host = self.libm_fingerprint()
+        comparable = recorded is not None and not _older_probe_battery(record.get('simplipy_version'))
+        recorded_on = ', '.join(str(v) for v in (record.get('host'), environment.get('libc')) if v)
+        return {'recorded': recorded, 'host': host,
+                'match': (recorded == host) if comparable else None,
+                'recorded_on': recorded_on or None,
+                'host_libc': '-'.join(v for v in platform.libc_ver() if v) or None}
+
+    def _warn_on_libm_mismatch(self, rules_path: str, sidecar: Any) -> None:
+        """Warn where the strict rule file at ``rules_path`` was certified against another libm
+        than this host's: its provenance sidecar records a libm fingerprint that is not this
+        host's (:meth:`_libm_comparison`). One ``RuntimeWarning`` per process and rule file; the
+        engine loads either way. No sidecar, no fingerprint, or one over another probe battery
+        has nothing to compare."""
+        comparison = self._libm_comparison(sidecar)
+        if comparison['match'] is not False:
+            return
+        key = (os.path.realpath(rules_path), comparison['recorded'], comparison['host'])
+        if key in _LIBM_MISMATCH_WARNED:
+            return
+        _LIBM_MISMATCH_WARNED.add(key)
+        warnings.warn(
+            f"the strict rules at '{rules_path}' were certified against another libm's float64 "
+            f"values: the rule file's provenance sidecar records the libm fingerprint "
+            f"{_short(comparison['recorded'], comparison['recorded_on'])}, and this host's libm "
+            f"has the fingerprint {_short(comparison['host'], comparison['host_libc'])}. Where "
+            f"the two libms round a function differently, a few strict answers may differ from "
+            f"this host's float64 evaluation of their input. The engine is loaded and serves "
+            f"these rules; `simplipy verify-mine` on this host names the rules that disagree "
+            f"here.",
+            RuntimeWarning, skip_file_prefixes=(os.path.dirname(__file__) + os.sep,))
 
     def expression_variables(
             self, expression: 'str | list[str] | tuple[str, ...] | np.ndarray') -> list[str]:

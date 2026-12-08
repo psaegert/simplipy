@@ -96,7 +96,11 @@ machines runs every part in this environment.
   versions, no `SIMPLIPY_*` variable recorded.
 - On load, the engine cross-checks the artifact's recorded measure
   fingerprint against its own and warns on mismatch — a served ruleset is
-  never silently re-interpreted under a different ordering.
+  never silently re-interpreted under a different ordering. It also compares
+  the strict file's recorded libm fingerprint with the host's and warns on a
+  mismatch (a `RuntimeWarning`, once per process and file): those rules were
+  certified against another libm's float64 values, so a few strict answers
+  may differ from the host's float64 evaluation. The engine loads either way.
 - Verification verdicts (`simplipy.verify`) inherit the same qualification:
   a judge running on a different libm may resolve a borderline witness
   differently. `verify-mine` of `acj-4-llm_0.15`'s strict file, mined on

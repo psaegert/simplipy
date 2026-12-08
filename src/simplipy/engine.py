@@ -30,6 +30,7 @@ from simplipy._schema import (  # noqa: F401 (simplipy.engine keeps the names it
     _CORE_SERIALIZATION_ARITIES, _TAGGED_DIALECT_TOKENS, _coverage_variants,
     _normalized_operator_specs, _reaches_promise)
 from simplipy._evaluation import _Evaluation
+from simplipy._loading import _sidecar_record
 
 
 #: The library's announcements (the implicit default engine, a deferred set's first-use
@@ -393,6 +394,14 @@ class SimpliPyEngine(_Evaluation):
         ValueError
             The file is not an engine config (a mapping with an ``operators`` mapping), or
             the config names a ``rules_real`` set: the real mode is retired.
+
+        Warns
+        -----
+        RuntimeWarning
+            The strict rule file's provenance sidecar records the fingerprint of another libm
+            than this host's (:meth:`libm_fingerprint`): its rules were certified against that
+            libm's float64 values, so a few strict answers may differ from this host's float64
+            evaluation. Once per process and rule file; the engine loads.
         """
         return cls._from_config(config_path, modes=modes, trusted_modules=trusted_modules)
 
@@ -546,9 +555,16 @@ class SimpliPyEngine(_Evaluation):
         # under a different measure stays sound, but its minimality and ordering were
         # decided under the other one, so a probe that moved warns (it never refuses).
         # Every sidecar present is read, one per rule file, each compared probe by probe.
-        for checked_path in [rules_path, *mode_sources.values()]:
-            if checked_path is not None:
-                engine._warn_on_measure_drift(checked_path)
+        sidecars = {path: _sidecar_record(path)
+                    for path in [rules_path, *mode_sources.values()] if path is not None}
+        for checked_path, sidecar in sidecars.items():
+            engine._warn_on_measure_drift(checked_path, sidecar)
+        # THE LIBM CHECK. The strict file's rules are certified against the float64 values of
+        # the libm the mining host ran, whose fingerprint its sidecar records: on a host whose
+        # libm gives another fingerprint, a few strict answers may differ from that host's
+        # float64 evaluation, so the load warns (once per process and file; it never refuses).
+        if rules_path is not None:
+            engine._warn_on_libm_mismatch(rules_path, sidecars[rules_path])
         return engine
 
     @classmethod
@@ -614,6 +630,12 @@ class SimpliPyEngine(_Evaluation):
         IncompatibleArtifactError
             The artifact is not served by this version (:meth:`from_config`); a known
             generation-1 name is refused before any download.
+
+        Warns
+        -----
+        RuntimeWarning
+            The strict rules were certified against another libm's float64 values than this
+            host's, as in :meth:`from_config`. Once per process and rule file; the engine loads.
         """
         # The manifest revision the asset is resolved by: the release's pin for the implicit
         # default, the current manifest for a name the caller passes.

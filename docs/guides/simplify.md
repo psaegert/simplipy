@@ -699,8 +699,10 @@ gives 1. `verify-mine` on such a host refuses those rules: on glibc 2.43 it refu
 `acj-4-llm_0.15`'s 3,963 strict rules, `floor(acosh(cosh(x))) -> floor(abs(x))`,
 `1/cos(atan(x)) -> cosh(asinh(x))` and `max(x, acosh(x)) -> cosh(acosh(x))`. On glibc 2.39, the
 libm the sidecars record, both files pass every gate. Run `verify-mine` on a host with the
-recorded fingerprint. Comparing the fingerprint at load and in `verify-mine` is
-coming soon.
+recorded fingerprint. Loading a strict rule file whose sidecar records another
+fingerprint than the host's warns (a `RuntimeWarning`, once per process and file; the engine
+loads), and `verify-mine` prints both fingerprints and whether they match before its gate
+lines.
 {: #the-hosts-libm }
 
 It does **not** promise to preserve your evaluation order. The canonical form flattens sums

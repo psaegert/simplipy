@@ -622,8 +622,10 @@ points: glibc 2.43 gives `acosh(cosh(1.0))` = 0.9999999999999999, so float64's
 `verify-mine` on such a host refuses those rules: on glibc 2.43 it refuses 3 of `acj-4-llm_0.15`'s
 3,963 strict rules, `floor(acosh(cosh(x))) -> floor(abs(x))`, `1/cos(atan(x)) -> cosh(asinh(x))` and
 `max(x, acosh(x)) -> cosh(acosh(x))`. On glibc 2.39, the libm the sidecars record, both files pass
-every gate. Run `verify-mine` on a host with the recorded fingerprint. Comparing the fingerprint at load and in `verify-mine` is
-coming soon.
+every gate. Run `verify-mine` on a host with the recorded fingerprint. Loading a strict rule
+file whose sidecar records another fingerprint than the host's warns (a `RuntimeWarning`, once
+per process and file; the engine loads), and `verify-mine` prints both fingerprints and whether
+they match before its gate lines.
 
 **How a rule is mined, per mode.** Each mode $m$'s file is mined in $m$. For a source $s$
 (the canonical projection of its class in $m$'s reading) the mark is $m$'s own answer

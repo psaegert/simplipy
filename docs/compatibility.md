@@ -157,7 +157,9 @@ it (the sidecar records the host and its `libm_fingerprint`; `acj-4-llm_0.15`: s
 2.39), so on a host whose libm rounds a function differently a rule can disagree with float64 at
 isolated points, and `verify-mine` there refuses it
 ([the host's libm](guides/simplify.md#the-hosts-libm)). Run `verify-mine` on a host with the
-recorded fingerprint; comparing the fingerprint at load and in `verify-mine` is coming soon.
+recorded fingerprint. Loading a strict rule file whose sidecar records another fingerprint
+than the host's warns (a `RuntimeWarning`, once per process and file; the engine loads), and
+`verify-mine` prints both fingerprints and whether they match before its gate lines.
 
 ## Environment variables
 

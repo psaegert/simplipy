@@ -411,8 +411,10 @@ refuses 3 of `acj-4-llm_0.15`'s 3,963 strict rules, mined on glibc 2.39, `floor(
 `max(x, acosh(x)) -> cosh(acosh(x))`
 (glibc 2.43 gives `acosh(cosh(1.0))` = 0.9999999999999999, so float64's `floor(acosh(cosh(1)))` is
 0 there, and the rule gives 1). On glibc 2.39, the libm the sidecars record, both files pass every
-gate. Run `verify-mine` on a host with the recorded fingerprint.
-Comparing the fingerprint at load and in `verify-mine` is coming soon.
+gate. Run `verify-mine` on a host with the recorded fingerprint; it prints both fingerprints and
+whether they match before its gate lines, so a reader of a failing gate sees a host difference
+first. Loading a strict rule file whose sidecar records another fingerprint than the host's
+warns (a `RuntimeWarning`, once per process and file; the engine loads).
 
 ## LLM-proposed rules
 

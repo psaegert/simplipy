@@ -4048,8 +4048,15 @@ def verify_mine(rules_path: str, mode: Any, operators: dict, *,
       judge gives the rule again here (a record relabelled from ``evidence`` to ``proved``
       fails, naming the rule, the recorded basis and the judged one).
 
-    Returns ``{'file', 'mode', 'ok', 'gates': {name: {'ok', 'count', 'examples'}}, 'basis'}``,
-    ``basis`` the number of rules the sidecar records as proved and as held on evidence alone.
+    Returns ``{'file', 'mode', 'ok', 'libm', 'gates': {name: {'ok', 'count', 'examples'}},
+    'basis'}``, ``basis`` the number of rules the sidecar records as proved and as held on
+    evidence alone. ``libm`` sets this host's libm beside the one the mine read: the fingerprint
+    the sidecar records (``environment.libm_fingerprint``, ``recorded``, with ``recorded_on``, its
+    host and libc), this host's (``host``, with ``host_libc``), and whether they are one
+    (``match``; ``None`` where the sidecar records none, or one over the probe battery of a
+    simplipy before 0.15). It is no gate: the judge reads float64 through this host's libm, so
+    where the two differ a gate can fail here for a rule that holds on the mining host, and
+    ``simplipy verify-mine`` prints it before the gate lines.
 
     The judge reads its own battery, the one every caller's judgment reads.
     """
@@ -4185,6 +4192,9 @@ def _verify_mine(rules_path: str, mode: Any, operators: dict, *,
     report = {name: {'ok': not found, 'count': len(found), 'examples': found[:10]}
               for name, found in gates.items()}
     return {'file': rules_path, 'mode': mode, 'ok': all(g['ok'] for g in report.values()),
+            # the libm the judge reads here beside the one the mine read (no gate: a host
+            # difference is what a reader of a failing gate needs to know first)
+            'libm': engine._libm_comparison(sidecar),
             'gates': report, 'overlaps_refused': overlaps_refused,
             'overlaps_refused_by': _overlap_refusal_counts(overlaps_refused),
             'overlaps_prefilter': overlaps_prefilter,

@@ -61,7 +61,8 @@ solomon, glibc 2.39, and `environment.libm_fingerprint`). A host whose libm roun
 differently can disagree with a rule at isolated points: glibc 2.43 gives `acosh(cosh(1.0))` =
 0.9999999999999999, so float64's `floor(acosh(cosh(1)))` is 0 there, while the rule
 `floor(acosh(cosh(x))) -> floor(abs(x))` gives 1 ([the host's libm](guides/simplify.md#the-hosts-libm)).
-Comparing the fingerprint at load is coming soon.
+Loading such a file on a host whose libm has another fingerprint than the one its sidecar
+records warns once (a `RuntimeWarning`), naming both fingerprints; the engine loads.
 
 ## Engine assets
 

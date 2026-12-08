@@ -27,6 +27,20 @@ from simplipy.utils import is_numeric_string
 _log = logging.getLogger('simplipy.engine')
 
 
+def _sidecar_record(rules_path: str) -> dict | None:
+    """The provenance sidecar beside ``rules_path`` (``<rules_path>.provenance.json``), read once
+    for the load's checks of it; ``None`` where there is none, or none that reads as a record."""
+    sidecar_path = rules_path + '.provenance.json'
+    if not os.path.exists(sidecar_path):
+        return None
+    try:
+        with open(sidecar_path, 'r') as f:
+            record = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return record if isinstance(record, dict) else None
+
+
 class _Loading:
     """The rule sets an engine serves and the core it serves them from."""
 
@@ -816,17 +830,11 @@ class _Loading:
         unrecorded = [key for key in current if key not in held]
         return moved, unrecorded
 
-    def _warn_on_measure_drift(self, rules_path: str) -> None:
-        """Warn when the sidecar beside ``rules_path`` records a probe the measure now prices
-        differently. No sidecar, or one without a measure record, has nothing to compare."""
-        sidecar_path = rules_path + '.provenance.json'
-        if not os.path.exists(sidecar_path):
-            return
-        try:
-            with open(sidecar_path, 'r') as f:
-                recorded = json.load(f).get('measure')
-        except (OSError, ValueError):
-            return
+    def _warn_on_measure_drift(self, rules_path: str, sidecar: dict | None) -> None:
+        """Warn when ``sidecar``, the provenance sidecar beside ``rules_path``
+        (:func:`_sidecar_record`), records a probe the measure now prices differently. No
+        sidecar, or one without a measure record, has nothing to compare."""
+        recorded = (sidecar or {}).get('measure')
         if not isinstance(recorded, dict):
             return
         moved, _ = self._measure_drift(recorded)
