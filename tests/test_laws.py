@@ -127,8 +127,9 @@ ROWS = [
     ('parse.div', '/ x0 / x1 x2', '/ * x0 x2 x1', '/ * x0 x2 x1'),
     ('parse.neg_inv', 'neg neg x0', 'x0', 'x0'),
     ('parse.neg_inv', 'inv inv x0', 'x0', 'x0'),
-    # a numeral beyond the exact reader: float64 reads `1e309` as an infinity
-    ('parse.signed_literal', '+ x0 -1e309', NINF, '- x0 1e309'),
+    # a numeral beyond the exact reader: float64 reads `1e309` as an infinity, and the literal
+    # stays as written in each mode, its sign as structure, as the unsigned `1e309` does
+    ('parse.signed_literal', '+ x0 -1e309', '- x0 1e309', '- x0 1e309'),
     # the bags: one flat sum, product or lattice bag in the canonical order
     ('add.flatten', '+ + x0 x1 x2', '+ x0 + x1 x2', '+ x0 + x1 x2'),
     ('add.flatten', '+ x2 + x1 x0', '+ x0 + x1 x2', '+ x0 + x1 x2'),

@@ -58,7 +58,10 @@ each, `CAP_BITS`; normalized $q > 0$, $\gcd(|p|, q) = 1$; held as `i128` wheneve
 numbers whose numerator and denominator are both at most $2^{1022}$ (`permissive` also holds a
 ground power's exact integer within the cap, §5), so that the number and its
 reciprocal are normal float64 values and every printed spelling reads back as the same number;
-any other literal stays a token leaf as written: `1e400`, the subnormal `5e-324` and `5e307`), $\diamond$ is the abstract fitted constant
+any other literal stays a token leaf as written: `1e400`, the subnormal `5e-324` and `5e307`;
+a negative one is that leaf beside the factor $-1$ and stays as written too, so `-1e-400`, which
+float64 reads as -0, stays the leaf it is written as, as `1e-400` does), $\diamond$ is the
+abstract fitted constant
 (`Const`), $x$ over vocabulary leaves, $f$ over operator tokens, and $M$ over multisets of
 terms with $|M| \geq 2$.
 
