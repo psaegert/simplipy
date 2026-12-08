@@ -69,10 +69,31 @@ def test_each_placeholder_is_a_constant_of_its_own_in_every_form(bare) -> None:
     ('<c>*x0 + <c>', ['+', '*', '<c>', 'x0', '<c>']),
 ])
 def test_simplify_answers_the_infix_placeholder_as_the_token_list(bare, mode, infix, prefix) -> None:
-    """`simplify` reads `<c>` from a string as it reads it from a token list (where it is a
-    symbol: a token list's `x0*(<c> - <c>)` is 0). 0.15.2 raised the reader's ValueError for
-    the string and answered the list."""
+    """`simplify` reads `<c>` from a string as it reads it from a token list. 0.15.2 raised the
+    reader's ValueError for the string and answered the list."""
     _same_answer(bare, infix, prefix, mode)
+
+
+@pytest.mark.parametrize('mode', MODES)
+@pytest.mark.parametrize('short', [
+    'x0*(<c> - <c>)', '<c>', 'sin(<c>)', '<c>*x0 + <c>', '<c>/(x0 + <c>)',
+    ['*', 'x0', '-', '<c>', '<c>'], ['+', '*', '<c>', 'x0', '<c>'],
+])
+def test_the_short_placeholder_is_the_placeholder_in_answers_and_prices(bare, mode, short) -> None:
+    """`<c>` and `<constant>` spell one fitted constant: `simplify`, `complexity` and
+    `written_complexity` give the same answer and price for both. 0.15.2 read `<c>` in a token
+    list as a symbol of its own, so `['*', 'x0', '-', '<c>', '<c>']` was `['0']` while
+    `['*', 'x0', '-', '<constant>', '<constant>']` is a constant times `x0`."""
+    def long(e):
+        return e.replace('<c>', '<constant>') if isinstance(e, str) else [
+            '<constant>' if t == '<c>' else t for t in e]
+    assert bare.simplify(short, mode=mode) == bare.simplify(long(short), mode=mode)
+    assert bare.complexity(short, mode=mode) == bare.complexity(long(short), mode=mode)
+    assert bare.written_complexity(short) == bare.written_complexity(long(short))
+    assert bare.simplify(['*', 'x0', '-', '<c>', '<c>'], mode=mode) != ['0']
+    # the conversions are notation and keep the spelling as written
+    written = short if isinstance(short, str) else bare.to_infix(short)
+    assert bare.to_prefix(written).count('<c>') == written.count('<c>') > 0
 
 
 def test_a_lone_angle_bracket_is_still_refused(bare) -> None:

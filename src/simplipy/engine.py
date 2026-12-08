@@ -31,6 +31,7 @@ from simplipy._schema import (  # noqa: F401 (simplipy.engine keeps the names it
     _normalized_operator_specs, _reaches_promise)
 from simplipy._evaluation import _Evaluation
 from simplipy._loading import _sidecar_record
+from simplipy._reading import _placeholder
 
 
 #: The library's announcements (the implicit default engine, a deferred set's first-use
@@ -1312,7 +1313,8 @@ class SimpliPyEngine(_Evaluation):
             form, tokens = self._read_input(expression)
             if form == 'tagged':
                 tokens = self._core.to_prefix_syntactic(tokens)
-        return self._core.written_complexity(list(tokens))
+        # `<c>` is the placeholder written short: it is charged as the placeholder
+        return self._core.written_complexity(_placeholder(list(tokens)))
 
     def _denormalize(
             self,
