@@ -56,11 +56,9 @@ input's: with `acj-4-llm_0.15` at the default effort it is on 665 of srbf's 6,53
 `strict` and 630 in `permissive`, on 7.60% and 7.37% of a tenth of flash-ansr's training-data
 inputs (12,949) and on 2.68% and 2.29% of a tenth of srbf's model predictions (12,513).
 
-Three known answers break a cost guarantee in 0.15, and a fix is coming soon:
+Two known answers break a cost guarantee in 0.15, and a fix is coming soon:
 {: #known-exceptions }
 
-- in `strict`, 2 of srbf's 125,127 model predictions come back 1 bit dearer than their input
-  (none of srbf's ground truths or of flash-ansr's 129,490 training-data inputs does);
 - in `permissive`, 2 of srbf's 6,531 ground truths, where a recognised π stands beside another
   number, price above their input: `0.638550856814101*3.141592653589793*x1` is
   `0.638550856814101*pi*x1`, 64,833 against 67,182 milli-bits (none of a tenth of the
@@ -116,7 +114,7 @@ it applies:
     3. no match: the exact fold with the `<constant>` collapse (positive-measure
        licence; relaxed in permissive mode);
     4. still nothing: recurse into the operands and re-check the rebuilt node.
-4. **Serialize** back out: μ ≤ input ([three known exceptions](#known-exceptions)), sound,
+4. **Serialize** back out: μ ≤ input ([two known exceptions](#known-exceptions)), sound,
    idempotent where the call reaches its fixpoint. Callers that need
    placeholders then run `mask()` — the separate call above.
 

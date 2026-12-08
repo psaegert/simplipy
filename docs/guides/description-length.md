@@ -469,9 +469,8 @@ engine.written_complexity(['/', '3', '4'])       # -> 10322
 ## Simplification never raises the description length
 
 In each mode, `engine.complexity(engine.simplify(expr, mode=mode), mode=mode)` is never more
-than `engine.complexity(expr, mode=mode)`, and it may be the same. Two kinds of answer are known
-exceptions in 0.15, and a fix is coming soon: in `strict`, 2 of srbf's 125,127 model predictions
-come back 1 bit dearer than their input, and in `permissive`, 2 of srbf's 6,531 ground truths,
+than `engine.complexity(expr, mode=mode)`, and it may be the same. One kind of answer is a known
+exception in 0.15, and a fix is coming soon: in `permissive`, 2 of srbf's 6,531 ground truths,
 where a recognised π stands beside another number (`0.638550856814101*3.141592653589793*x1`
 costs 64.833 bits in `permissive`, and its answer, `0.638550856814101*pi*x1`, 67.182).
 

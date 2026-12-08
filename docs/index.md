@@ -11,7 +11,7 @@ expression strictly down one fixed order: first by its
 of equal μ, by a canonical order. Termination, loop-freedom and
 never-worse-than-input (in μ, as the mode reads the input) follow from that
 rule, and idempotence wherever a call runs to its fixpoint (see the
-[formal specification](formal.md#5-the-reduction-ordering)); three known
+[formal specification](formal.md#5-the-reduction-ordering)); two known
 answers break a cost guarantee in 0.15, and a fix is coming soon
 ([the exceptions](guides/simplify.md#known-exceptions)). In `strict`, the default mode, each
 step either keeps float64's value within rounding or is an identity over the reals that keeps

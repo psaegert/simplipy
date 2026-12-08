@@ -5,16 +5,18 @@ and in `docs/guides/simplify.md` ("The written price"). This file reads the guid
 asserts every row in both prices, and pins each stated invariant through the public API, in both
 modes where the statement is about every mode, so a doc that drifts from the code fails here.
 
-The last class records the counterexamples to the descent bound
+The last two classes record the counterexamples to the descent bound
 ``complexity(simplify(e, mode=m), mode=m) <= complexity(e, mode=m)`` found in both modes; each is
 closed and pinned: the bound holds and the answer is a fixpoint.
 """
 
 import os
+import random
 import re
 import warnings
 
 import pytest
+import yaml
 
 from simplipy import SimpliPyEngine
 
@@ -272,3 +274,54 @@ class TestTheDescentBound:
         got = engine.simplify(expression, mode=mode)
         assert engine.complexity(got, mode=mode) <= engine.complexity(expression, mode=mode)
         assert engine.simplify(got, mode=mode) == got
+
+
+@pytest.fixture(scope='module')
+def abs_inverse_engine() -> SimpliPyEngine:
+    """vocab32's operators serving one rule in each mode, `inv abs _0 -> abs inv _0` (a rule of
+    both files of the default engine)."""
+    with open(os.path.join(_ROOT, 'tests', 'fixtures', 'vocab32', 'config.yaml')) as f:
+        ops = yaml.safe_load(f)['operators']
+    rule = [['inv', 'abs', '_0'], ['abs', 'inv', '_0']]
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        return SimpliPyEngine(operators=ops, rules=[rule], rules_permissive=[rule])
+
+
+class TestTheSearchNeverReturnsAboveItsStart:
+    """The search starts from the chain's landed fixpoint and returns the cheapest state its
+    states read back as. The fixpoint's own read-back can hold again a sum the root's landing
+    released: `1/abs(sin(S))` read back as `abs(1/sin(S))`, whose inverse reads the zero of `S`,
+    so `S = sin(x0) - 2*(x0 + ceil(x0))` stayed held as `sin(x0) + 2*(-x0 - ceil(x0))`, one sign
+    dearer than the input. The search returns its start wherever its answer prices above it."""
+
+    @pytest.mark.parametrize('expression', [
+        '1/abs(sin(sin(x0) - 2*(x0 + ceil(x0))))',
+        '1/abs(sin(x0) - 2*(x0 + ceil(x0)))',
+        '1/abs(sin(x1^2 - 2*(x1 + ceil(x1))))',
+        '0.5379453335046421*x0/abs(sin(sin(x0) - 0.17486450806465534*(x0 + rootn(1/(x0^5*(x0 + tan(x0))), 3)^5)))',
+    ])
+    @pytest.mark.parametrize('mode', _MODES)
+    def test_a_held_sum_under_an_inverse_never_prices_above_its_input(
+            self, abs_inverse_engine: SimpliPyEngine, mode: str, expression: str) -> None:
+        got = abs_inverse_engine.simplify(expression, mode=mode)
+        assert abs_inverse_engine.complexity(got, mode=mode) <= \
+            abs_inverse_engine.complexity(expression, mode=mode)
+        assert abs_inverse_engine.simplify(got, mode=mode) == got
+
+    @pytest.mark.parametrize('mode', _MODES)
+    def test_a_seeded_family_of_held_sums_under_an_inverse(
+            self, abs_inverse_engine: SimpliPyEngine, mode: str) -> None:
+        # 1/abs(f(g - c*(x + h))): 11 of these 120 priced one sign above their input in strict
+        r = random.Random(7)
+        heads = ['sin', 'cos', 'tan', 'exp', 'tanh', 'atan']
+        gs = ['sin(x0)', 'x0^2', 'cos(x0)', 'exp(x0)', 'x1', 'ceil(x1)']
+        hs = ['ceil(x0)', 'floor(x0)', 'abs(x1)', 'ceil(x1)', 'rootn(x0 + tan(x0), 3)', 'x1^2']
+        cs = ['2', '3', '1/3', '2.7', '0.17486450806465534']
+        for _ in range(120):
+            f, g, c = r.choice(heads), r.choice(gs), r.choice(cs)
+            h, x = r.choice(hs), r.choice(['x0', 'x1'])
+            expression = f'1/abs({f}({g} - {c}*({x} + {h})))'
+            got = abs_inverse_engine.simplify(expression, mode=mode)
+            assert abs_inverse_engine.complexity(got, mode=mode) <= \
+                abs_inverse_engine.complexity(expression, mode=mode), (expression, got)
