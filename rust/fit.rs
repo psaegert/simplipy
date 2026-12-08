@@ -1474,7 +1474,23 @@ mod tests {
             ),
             None
         );
-        // every binary head: the operands are swapped exactly where they commute
+        // an ordered head's operands are never swapped
+        assert_eq!(
+            spans(
+                &["atan2", "x0", "acosh", "<constant>"],
+                &["atan2", "<constant>", "x0"]
+            ),
+            None
+        );
+        assert_eq!(
+            spans(
+                &["-", "x0", "log", "<constant>"],
+                &["-", "<constant>", "x0"]
+            ),
+            None
+        );
+        // every binary head: the operands are swapped exactly at the four that commute
+        let commute = ["*", "+", "max", "min"];
         let mut binary: Vec<&str> = ops
             .arity
             .keys()
@@ -1484,14 +1500,17 @@ mod tests {
             .collect();
         binary.sort_unstable();
         binary.dedup();
-        assert!(binary.len() > COMMUTATIVE_HEADS.len(), "{binary:?}");
+        assert!(
+            commute.iter().all(|op| binary.contains(op)) && binary.len() > commute.len(),
+            "{binary:?}"
+        );
         for op in binary {
             let written = spans(&[op, "x0", "log", "<constant>"], &[op, "x0", "<constant>"]);
             let swapped = spans(&[op, "x0", "log", "<constant>"], &[op, "<constant>", "x0"]);
             assert_eq!(written, Some(vec![(2, 4, 0)]), "{op}");
             assert_eq!(
                 swapped.is_some(),
-                COMMUTATIVE_HEADS.contains(&op),
+                commute.contains(&op),
                 "{op}: {swapped:?}"
             );
         }
