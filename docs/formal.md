@@ -456,7 +456,9 @@ inverted, the inverse distributes over its members, the zero giving `+inf` (it i
 other member its own power, so the answer keeps the sign the members give the zero:
 `1/(x1*(x2 - x2))` is `inf/x1`, `1/(-(x1 - x1))` is `-inf` and `x1/(0/x2)` is `inf*x1*x2`.
 In `strict` a written product or negation of numbers that is
-zero is float64's signed zero, `-0.0` where its sign is negative, which an odd function keeps:
+zero is float64's signed zero, `-0.0` where its sign is negative (`-1*0`, `0*(-2)` and the
+infix `-(0)` and `-0` are `-0.0`, as `['neg', '0']` is; the token `-0` is the integer 0, an
+integer having one zero, and renders in infix as `0`), which an odd function keeps:
 `1/tan(-(x1 - x1))` is `-inf` there. float64 subtracts by adding the negation, so a written zero
 subtrahend is the zero of the other sign: `-0.0 - 0` is `-0.0` and `1/(0*(-2) - 0)` is `-inf`
 in `strict`, as float64 gives it (`-0.0 + 0` is `+0`, and `x - 0` is `x`). A product of a zero

@@ -176,6 +176,11 @@ class _Reading(_Loading):
     def prefix_to_infix(self, tokens: list[str], power: Literal['func', '**'] = 'func', realization: bool = False) -> str:
         """Converts a prefix expression to an infix string with minimal parentheses.
 
+        A literal renders as written, except the integer zero with a sign: the token ``-0``
+        is the integer 0, while the infix text ``-0`` reads as the negation of 0 (float64's
+        -0 in ``strict``), so it renders as ``0`` and the string reads back as its token
+        list: ``['inv', '-0']`` renders as ``1/0``. The float ``-0.0`` keeps its sign.
+
         Parameters
         ----------
         tokens : list[str]
@@ -244,7 +249,11 @@ class _Reading(_Loading):
 
         It resolves operator aliases, spells ``**`` as the engine's ``pow``
         (``** x0 2`` becomes ``pow x0 2``), and applies a unary negation of a numeric
-        literal to the literal (``neg 3`` becomes ``-3``).
+        literal to the literal (``neg 3`` becomes ``-3``) where the literal so written is
+        the negation: an integer has one zero (``-0`` is the integer 0, as ``0`` is), so
+        ``neg 0`` stays ``neg 0``, which ``strict`` answers with float64's ``-0.0``, while
+        ``neg 0.0`` becomes ``-0.0``. The infix reader applies it, so ``-(0)`` and ``-0``
+        read as ``neg 0``.
 
         Parameters
         ----------
@@ -307,13 +316,16 @@ class _Reading(_Loading):
         product inside such an argument (``sin 2x0``: ``sin(2*x0)`` or ``sin(2)*x0``?).
 
         A character the reader has no token for (anything but ASCII letters, digits, ``_``,
-        ``.``, ``+ - * / ^ ( ) ,``, whitespace and the spellings ``<constant>``,
+        ``.``, ``+ - * / ^ ( ) ,``, whitespace and the spellings ``<constant>``, ``<c>``,
         ``<constant_NAME>`` and ``float("inf")``) raises ``ValueError`` naming the character and
         its position: ``'|x0|'``, ``'x0!'``, ``'?0 + x1'`` and a fullwidth ``'ｘ０'`` are
         refused. (Before 0.15 such a character was dropped, and the text around it read as if
         it were absent: ``'|x0|'`` read as ``['x0']``.) A hexadecimal spelling is no numeral
         but an implicit product: ``'0x1F'`` reads as ``['*', '0', 'x1F']``. Every infix reader
-        shares this tokenizer, :meth:`simplify` and the conversions included.
+        shares this tokenizer, :meth:`simplify` and the conversions included. ``<c>`` is one
+        token, kept as written, as a token list holds it: ``'x0*(<c> - <c>)'`` reads as
+        ``['*', 'x0', '-', '<c>', '<c>']``, which :func:`simplipy.normalization.to_expression`
+        reads as two constants of their own.
 
         Mechanically it is :meth:`infix_to_prefix` plus optional
         :meth:`convert_expression` normalization.
