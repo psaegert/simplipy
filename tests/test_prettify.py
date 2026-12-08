@@ -628,8 +628,8 @@ def test_one_slash(eng, text, expected):
 def test_a_joined_reciprocal_keeps_its_sign_and_its_tagged_bag(eng):
     """A joined reciprocal's sign stays in the denominator, where the state holds it; the tagged
     section, which inverts each member on its own, keeps a joined reciprocal of a sum one bag."""
-    assert eng.prettify('x3/(-(x11 + x9))') == 'x3/(-(x11 + x9))'
-    assert eng.prettify(['/', 'x3', 'neg', '+', 'x11', 'x9']) == ['/', 'x3', 'neg', '+', 'x11', 'x9']
+    assert eng.prettify('x3/(-(x9 + x11))') == 'x3/(-(x9 + x11))'
+    assert eng.prettify(['/', 'x3', 'neg', '+', 'x9', 'x11']) == ['/', 'x3', 'neg', '+', 'x9', 'x11']
     assert eng.prettify('x1/(x2*(x3 + 1))', form='tagged') == [
         '<mul>', 'x1', '<div>', '<mul>', 'x2', '<add>', 'x3', '1', '</add>', '</mul>', '</mul>']
 

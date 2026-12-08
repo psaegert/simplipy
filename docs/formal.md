@@ -1088,7 +1088,8 @@ via its scientific codeword — and nothing rests on outpricing those). An exact
 to the sign key $\sigma$ (§3: the number of signs, then the sum of their depths, compared as a
 pair: fewest signs, then outermost), and a tie in both to the canonical total order `cmp_ex`
 (rank, then structural lexicographic comparison, with *exact* rational comparison — the 256-bit
-`cmp_exact`). There is no separate literal-size tier: $\mu$'s literal component prices a
+`cmp_exact` — and names in natural order, a run of digits compared as its number: `x2` before
+`x10`). There is no separate literal-size tier: $\mu$'s literal component prices a
 literal as it is written, and the 1,100-bit cap keeps the literals finite (L5).
 
 **Priced as written.** Every literal is priced by its own exact codeword, as it is written:

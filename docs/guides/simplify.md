@@ -365,7 +365,7 @@ A name's uses are counted on the answer, after simplification, in both modes:
   name. `<constant_a> + 1` is `<constant_a>`, and so are the uses that cancel or divide out:
   `x1 + <constant_a>*x2 - <constant_a>*x2 + <constant_a> + 1` and
   `(<constant_a>*x1 + 1)/<constant_a>` are both `x1 + <constant_a>`. Where fitted constants
-  become one, the one keeps a name if any of them had one, the least in string order. A name the
+  become one, the one keeps a name if any of them had one, the least in natural order. A name the
   answer uses once is read as a fitted constant too, so an answer simplifies to itself.
 - While a name's uses survive in **more than one** part, the tie between them stays: the name is
   read as a variable, and nothing is absorbed into it or folded with it.

@@ -22,7 +22,8 @@ fn rank(e: &Ex) -> u8 {
 }
 
 /// The canonical total order. View-dependent because `Leaf`/`Fun` tokens compare by their
-/// STRINGS (stable across engines/interning orders), not by id. Order is a CANONICALIZATION
+/// NAMES in natural order (`TokenView::str_cmp`: `x2` before `x10`; stable across
+/// engines/interning orders), not by id. Order is a CANONICALIZATION
 /// concern only -- bags denote the same function in any order -- so no soundness rests here,
 /// but determinism does: this order is the whole fix for the ORDER axis of the invariance
 /// defect, so it must be total and stable.
