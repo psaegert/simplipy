@@ -4560,7 +4560,8 @@ def _origin(node, f64):
 
 
 #: The operations whose two operands commute, bit for bit in float64 (IEEE's sum and product; the
-#: core's `max` and `min`, which order -0 below +0) and in the reals.
+#: core's `max` and `min`, which order -0 below +0) and in the reals. The core's collapse alignment
+#: (`collapse_parts`) reads its operands in either order at the same four.
 _COMMUTATIVE_HEADS = frozenset({'+', '*', 'max', 'min'})
 
 
@@ -5084,10 +5085,13 @@ def _extension_width(lhs, lp, rhs, rp, names, f64=False):
 def collapse_parts(lhs, rhs):
     """THE COLLAPSE, the core's alignment (`_core.collapse_spans`, the one the mint's fit reads):
     where the right side is the left side with variable-free parts that hold a `<constant>` each
-    replaced by a `<constant>`, and is otherwise the left side token for token, `{right constant's
-    name: the left part, as a tree over the left constants' names}`; else None. Each part's own
-    value at the left constants is a witness, and where it is one the two sides are one function
-    of the variables: `tanh(x0 + log(C)) -> tanh(x0 + C)` with D = log(c)."""
+    replaced by a `<constant>`, and is otherwise the left side token for token up to the order of
+    a commutative head's two operands (`_COMMUTATIVE_HEADS`), `{right constant's name: the left
+    part, as a tree over the left constants' names}`; else None. Each part's own value at the
+    left constants is a witness, and where it is one the two sides are one function of the
+    variables: `tanh(x0 + log(C)) -> tanh(x0 + C)` with D = log(c), and `max(x0, log(C)) ->
+    max(C, x0)` with D = log(c), as `max(log(C), x0) -> max(C, x0)`, since float64 evaluates
+    commuted operands bit for bit alike; `atan2(x0, acosh(C)) -> atan2(C, x0)` is no collapse."""
     lhs, rhs = list(lhs), list(rhs)
     variables = sorted({t for t in lhs + rhs if slot_key(t) is not None})
     spans = _table.collapse_spans(lhs, rhs, variables, dict(ARITY))

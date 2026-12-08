@@ -31,11 +31,15 @@ slot is checked at `+inf`, `-inf` and NaN; each `<constant>` is its own symbol, 
 owed at a constant where the left side has no finite value. Where it has one, a witness for the
 right side's constants is owed, and a search that finds none refuses the rule (`NO-WITNESS`:
 `floor(C*x0) -> C*floor(x0)`). A collapse, a right side that is its left side with
-variable-free parts holding a constant replaced by constants, takes each part's own value as
-its witness, and a constant at which a part has no finite value is no member of the family (a
-fitted constant is finite): `tanh(x0 + log(C)) -> tanh(x0 + C)` holds, its left side at C = 0
-(-1 everywhere) being no `tanh(x0 + D)` of a finite D. Where the right side does not read a
-constant at all, every value is a witness, and the left constant's own one is taken.
+variable-free parts holding a constant replaced by constants, the two operands of `+`, `*`,
+`max` and `min` in either order (float64 evaluates them bit for bit alike either way), takes
+each part's own value as its witness, and a constant at which a part has no finite value is no
+member of the family (a fitted constant is finite): `tanh(x0 + log(C)) -> tanh(x0 + C)` holds,
+its left side at C = 0 (-1 everywhere) being no `tanh(x0 + D)` of a finite D, and so do
+`max(x0, log(C)) -> max(C, x0)` and `max(log(C), x0) -> max(C, x0)`; `atan2(x0, acosh(C)) ->
+atan2(C, x0)` is no collapse, since `atan2` reads its operands in order. Where the right side
+does not read a constant at all, every value is a witness, and the left constant's own one is
+taken.
 
 ```python
 from simplipy.verify import verify_ruleset

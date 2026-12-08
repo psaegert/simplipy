@@ -897,14 +897,28 @@ fn subtree_end(tokens: &[String], start: usize, ops: &Operators) -> Option<usize
     Some(i)
 }
 
+/// The binary heads whose operands commute, bit for bit in float64 and in the reals: IEEE 754's
+/// sum and product, and the core's `max` and `min` (IEEE 754-2019's `maximum` and `minimum`,
+/// which order -0 below +0, `numeric::kernels`). The judge's `_COMMUTATIVE_HEADS` are the same
+/// four. Every other head's operands are ordered: `x - y`, `x/y`, `pow(x, y)`, `rootn(x, n)`,
+/// `atan2(y, x)`, `mod(x, y)`, a Bessel function's order and argument.
+pub(crate) const COMMUTATIVE_HEADS: [&str; 4] = ["+", "*", "max", "min"];
+
 /// THE ALIGNMENT OF A CONSTANT COLLAPSE, its one definition: where `candidate` is `source` with
 /// variable-free subtrees that hold a `<constant>` each replaced by a `<constant>`, and is
-/// otherwise the source token for token, per candidate `<constant>` in order the source subtree's
-/// span `(start, end)` and the index of its first constant among the source's; `None` where the
+/// otherwise the source token for token up to the order of a commutative head's two operands
+/// (`COMMUTATIVE_HEADS`), per candidate `<constant>` in order the source subtree's span
+/// `(start, end)` and the index of its first constant among the source's; `None` where the
 /// candidate is no collapse of the source. A `<constant>` of the source that stays one is the
 /// subtree of itself. `var_names` are the tokens that are variables (a data variable or a slot).
-/// The mint's fit (`CollapseWitness`) and the judge (`_core.collapse_spans`) read it, and the
-/// f64 bar exempts a collapse beside a jump head (`battery::f64_bar_sorted`).
+/// A commutative head's operands are aligned in their written order first and swapped only where
+/// that finds no collapse, so a collapse in the written order keeps its alignment. Swapped, the
+/// candidate with its constants replaced by their subtrees is the source with those operands
+/// swapped: one function in the reals, and bit for bit one in float64. `max(x0, log(C)) ->
+/// max(D, x0)` aligns D with `log(C)`, as `max(log(C), x0) -> max(D, x0)` does, while `atan2(x0,
+/// acosh(C)) -> atan2(D, x0)` is no collapse. The mint's fit (`CollapseWitness`) and the judge
+/// (`_core.collapse_spans`) read it, and the f64 bar exempts a collapse beside a jump head
+/// (`battery::f64_bar_sorted`).
 pub(crate) fn collapse_spans(
     source: &[String],
     candidate: &[String],
@@ -914,31 +928,72 @@ pub(crate) fn collapse_spans(
     if !candidate.iter().any(|t| t == "<constant>") {
         return None;
     }
-    let (mut i, mut k, mut first_const) = (0usize, 0usize, 0usize);
     let mut spans = Vec::new();
-    while k < candidate.len() {
-        if candidate[k] == "<constant>" {
-            let j = subtree_end(source, i, ops)?;
-            let sub = &source[i..j];
-            let n = sub.iter().filter(|t| t.as_str() == "<constant>").count();
-            if n == 0 || sub.iter().any(|t| var_names.contains(t)) {
-                return None;
-            }
-            spans.push((i, j, first_const));
-            first_const += n;
-            i = j;
-        } else {
-            if source.get(i) != Some(&candidate[k]) {
-                return None;
-            }
-            if source[i] == "<constant>" {
-                first_const += 1;
-            }
-            i += 1;
+    let ends = align_collapse(source, 0, candidate, 0, ops, var_names, &mut spans)?;
+    (ends == (source.len(), candidate.len())).then_some(spans)
+}
+
+/// `collapse_spans` at one node: the candidate subtree at `k` against the source subtree at `i`,
+/// each candidate `<constant>`'s span pushed onto `spans` in the candidate's order. The ends of
+/// both subtrees, or `None`, `spans` left as it was, where the candidate subtree is no collapse
+/// of the source subtree.
+fn align_collapse(
+    source: &[String],
+    i: usize,
+    candidate: &[String],
+    k: usize,
+    ops: &Operators,
+    var_names: &[String],
+    spans: &mut Vec<(usize, usize, usize)>,
+) -> Option<(usize, usize)> {
+    let tok = candidate.get(k)?;
+    if tok == "<constant>" {
+        let j = subtree_end(source, i, ops)?;
+        let sub = &source[i..j];
+        if !sub.iter().any(|t| t == "<constant>") || sub.iter().any(|t| var_names.contains(t)) {
+            return None;
         }
-        k += 1;
+        let first_const = source[..i].iter().filter(|t| *t == "<constant>").count();
+        spans.push((i, j, first_const));
+        return Some((j, k + 1));
     }
-    (i == source.len()).then_some(spans)
+    if source.get(i) != Some(tok) {
+        return None;
+    }
+    let arity = ops.arity_of(tok).map_or(0, usize::from);
+    let mark = spans.len();
+    // the operands in their written order
+    let (mut si, mut ck) = (i + 1, k + 1);
+    let mut written = true;
+    for _ in 0..arity {
+        match align_collapse(source, si, candidate, ck, ops, var_names, spans) {
+            Some(ends) => (si, ck) = ends,
+            None => {
+                written = false;
+                break;
+            }
+        }
+    }
+    if written {
+        return Some((si, ck));
+    }
+    spans.truncate(mark);
+    if arity != 2 || !COMMUTATIVE_HEADS.contains(&tok.as_str()) {
+        return None;
+    }
+    // a commutative head's operands swapped: the candidate's first against the source's second,
+    // whose end is the head's
+    let second = subtree_end(source, i + 1, ops)?;
+    let swapped = align_collapse(source, second, candidate, k + 1, ops, var_names, spans).and_then(
+        |(end, ck)| {
+            align_collapse(source, i + 1, candidate, ck, ops, var_names, spans)
+                .map(|(_, ck)| (end, ck))
+        },
+    );
+    if swapped.is_none() {
+        spans.truncate(mark);
+    }
+    swapped
 }
 
 /// THE WITNESS OF A CONSTANT COLLAPSE: where a candidate is its source with variable-free subtrees
@@ -1261,11 +1316,20 @@ mod tests {
         assert_eq!(c(&["rootn", "<constant>", "2"]), Linearity::Nonlinear); // C under a root
     }
 
+    /// An engine of the shipped 0.15 config, with no rules: its operators hold the binary heads
+    /// the collapse tests spell (`atan2`, `max`, `min`, `mod`, the Bessel functions), which the
+    /// acj-4 vocabulary lacks.
+    fn engine_015() -> crate::Engine {
+        crate::Engine::from_strs(
+            include_str!("../assets/engines/acj-4-llm_0.15/config.yaml"),
+            "[]",
+        )
+        .expect("the shipped 0.15 config loads")
+    }
+
     #[test]
     fn a_collapse_is_read_at_its_own_witness() {
-        let Some(e) = crate::test_engine() else {
-            return;
-        };
+        let e = engine_015();
         let ops = e.operators_ref();
         let vars = s(&["x0", "x1"]);
         let of = |src: &[&str], cand: &[&str]| CollapseWitness::of(&s(src), &s(cand), ops, &vars);
@@ -1287,6 +1351,14 @@ mod tests {
         )
         .unwrap();
         assert_eq!(w.at(&[3.0, 0.0]), Some(vec![3.0, 1.0]));
+        // with a commutative head's operands swapped, each candidate constant still takes its
+        // own subtree's value, in the candidate's order
+        let w = of(
+            &["+", "*", "<constant>", "x0", "exp", "<constant>"],
+            &["+", "<constant>", "*", "<constant>", "x0"],
+        )
+        .unwrap();
+        assert_eq!(w.at(&[3.0, 0.0]), Some(vec![1.0, 3.0]));
         // no finite value, no witness: log(0) is -inf
         let w = of(
             &["+", "x0", "log", "<constant>"],
@@ -1308,9 +1380,7 @@ mod tests {
     /// a slot of the judge's spelling a variable as a data variable is.
     #[test]
     fn a_collapse_aligns_its_parts() {
-        let Some(e) = crate::test_engine() else {
-            return;
-        };
+        let e = engine_015();
         let ops = e.operators_ref();
         let spans = |src: &[&str], cand: &[&str], vars: &[&str]| {
             collapse_spans(&s(src), &s(cand), ops, &s(vars))
@@ -1340,6 +1410,91 @@ mod tests {
             ),
             None
         );
+    }
+
+    /// A commutative head's two operands are aligned in either order, the written one first, so
+    /// a collapse in the written order keeps its alignment; every other head's are ordered.
+    #[test]
+    fn a_collapse_aligns_commuted_operands() {
+        let e = engine_015();
+        let ops = e.operators_ref();
+        let spans =
+            |src: &[&str], cand: &[&str]| collapse_spans(&s(src), &s(cand), ops, &s(&["x0", "x1"]));
+        // max(x0, log(C)) -> max(D, x0), as max(log(C), x0) -> max(D, x0)
+        assert_eq!(
+            spans(
+                &["max", "x0", "log", "<constant>"],
+                &["max", "<constant>", "x0"]
+            ),
+            Some(vec![(2, 4, 0)])
+        );
+        assert_eq!(
+            spans(
+                &["max", "log", "<constant>", "x0"],
+                &["max", "<constant>", "x0"]
+            ),
+            Some(vec![(1, 3, 0)])
+        );
+        // the written order first: max(log(C0), exp(C1)) -> max(D0, D1) is D0 = log(C0)
+        assert_eq!(
+            spans(
+                &["max", "log", "<constant>", "exp", "<constant>"],
+                &["max", "<constant>", "<constant>"]
+            ),
+            Some(vec![(1, 3, 0), (3, 5, 1)])
+        );
+        // the spans come in the candidate's order, each with its first source constant
+        assert_eq!(
+            spans(
+                &["+", "*", "<constant>", "x0", "exp", "<constant>"],
+                &["+", "<constant>", "*", "<constant>", "x0"]
+            ),
+            Some(vec![(4, 6, 1), (2, 3, 0)])
+        );
+        // swaps at two levels: x0*max(x1, log(C)) -> max(D, x1)*x0
+        assert_eq!(
+            spans(
+                &["*", "x0", "max", "x1", "log", "<constant>"],
+                &["*", "max", "<constant>", "x1", "x0"]
+            ),
+            Some(vec![(4, 6, 0)])
+        );
+        // a swap licenses nothing else: the operands must still match
+        assert_eq!(
+            spans(
+                &["max", "x0", "log", "<constant>"],
+                &["max", "<constant>", "x1"]
+            ),
+            None
+        );
+        assert_eq!(
+            spans(
+                &["min", "x0", "log", "<constant>"],
+                &["max", "<constant>", "x0"]
+            ),
+            None
+        );
+        // every binary head: the operands are swapped exactly where they commute
+        let mut binary: Vec<&str> = ops
+            .arity
+            .keys()
+            .map(String::as_str)
+            .chain(crate::operators::CORE_SERIALIZATION_OPS.iter().map(|o| o.0))
+            .filter(|op| ops.arity_of(op) == Some(2))
+            .collect();
+        binary.sort_unstable();
+        binary.dedup();
+        assert!(binary.len() > COMMUTATIVE_HEADS.len(), "{binary:?}");
+        for op in binary {
+            let written = spans(&[op, "x0", "log", "<constant>"], &[op, "x0", "<constant>"]);
+            let swapped = spans(&[op, "x0", "log", "<constant>"], &[op, "<constant>", "x0"]);
+            assert_eq!(written, Some(vec![(2, 4, 0)]), "{op}");
+            assert_eq!(
+                swapped.is_some(),
+                COMMUTATIVE_HEADS.contains(&op),
+                "{op}: {swapped:?}"
+            );
+        }
     }
 
     #[test]

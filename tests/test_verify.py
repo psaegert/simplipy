@@ -1188,12 +1188,14 @@ class TestTheExistsWitnessIsActuallySearchedFor:
         find refuses the rule with uncertainty, whether or not that cl is one of the core
         CONSTS -- never "nothing owed". `x + e^c` is finite at every constant, so none is
         skipped: float64 overflows past c = 709.78, and the search goes on in the reals. (The
-        right side is spelled in another order, so that it is no collapse, whose witness the
-        judge takes as the part's own value, without a search.)"""
+        right side is spelled as a difference, `x - d` with d = -e^c, so that it is no collapse,
+        whose witness the judge takes as the part's own value, without a search; a sum's
+        operands in another order still align as one.)"""
         import math
 
         import simplipy.verify._contract as C
-        lhs, rhs = ['+', '?0', 'exp', '<constant>'], ['+', '<constant>', '?0']
+        assert C.collapse_parts(['+', '?0', 'exp', '<constant>'], ['+', '<constant>', '?0'])
+        lhs, rhs = ['+', '?0', 'exp', '<constant>'], ['-', '?0', '<constant>']
         assert C.collapse_parts(lhs, rhs) is None
         assert C.judge_rule(list(lhs), list(rhs))['verdict'] == 'CERTIFIED'
 
