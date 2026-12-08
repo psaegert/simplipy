@@ -325,3 +325,34 @@ class TestTheSearchNeverReturnsAboveItsStart:
             got = abs_inverse_engine.simplify(expression, mode=mode)
             assert abs_inverse_engine.complexity(got, mode=mode) <= \
                 abs_inverse_engine.complexity(expression, mode=mode), (expression, got)
+
+
+class TestARecognisedNumberPaysForItself:
+    """The walk reads a literal on the recognition list as its entry (`3.141592653589793` is `pi`),
+    and `complexity` reads every literal as written. Beside another number the recognition kept
+    the two numbers apart where the reading folds their product into one number, so in permissive
+    `0.638550856814101*3.141592653589793*x0` came back as `0.638550856814101*pi*x0`, above its
+    input. The walk starts from the reading wherever that is the cheaper start."""
+
+    @pytest.mark.parametrize('mode', _MODES)
+    @pytest.mark.parametrize('expression', [
+        '0.638550856814101*3.141592653589793*x0',
+        '0.638550856814101*3.141592653589793*rootn(x0*x1/x2, 2)',
+        '56470453368.651*x0/3.141592653589793',
+        '2.5*1.4142135623730951*x0', '0.7*0.3333333333333333*x0', '2*3.141592653589793*x0',
+    ])
+    def test_the_answer_never_prices_above_its_input(
+            self, engine: SimpliPyEngine, mode: str, expression: str) -> None:
+        got = engine.simplify(expression, mode=mode)
+        assert engine.complexity(got, mode=mode) <= engine.complexity(expression, mode=mode)
+        assert engine.simplify(got, mode=mode) == got
+
+    @pytest.mark.parametrize('expression, strict, permissive', [
+        ('0.638550856814101*3.141592653589793*x0', '0.638550856814101*pi*x0', '2.006066680710647*x0'),
+        ('56470453368.651*x0/3.141592653589793', '56470453368.651*x0/pi', '17975103584.52236*x0'),
+        ('2*3.141592653589793*x0', '2*pi*x0', '2*pi*x0'),
+    ])
+    def test_a_recognition_stands_where_it_is_the_cheaper_start(
+            self, engine: SimpliPyEngine, expression: str, strict: str, permissive: str) -> None:
+        assert engine.simplify(expression, mode='strict') == strict
+        assert engine.simplify(expression, mode='permissive') == permissive

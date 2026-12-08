@@ -271,6 +271,17 @@ fn recognised_literal(s: &str, cx: &Cx) -> Option<Ex> {
     recognised_double(d, cx)
 }
 
+/// Does the walk's parse read some literal of `tokens` as an entry of the recognition list
+/// ([`recognised_literal`])? A literal inside a fully numeric part the ground evaluator reads
+/// whole counts too: the answer is a superset, which costs the caller one comparison.
+pub(crate) fn recognises_a_literal(tokens: &[Tok], cx: &Cx) -> bool {
+    cx.recognise_literals
+        && tokens.iter().any(|t| {
+            cx.view.with_str(*t, crate::utils::looks_numeric)
+                && recognised_literal(&cx.view.resolve_owned(*t), cx).is_some()
+        })
+}
+
 /// The list's entry float64 gives exactly the double `d`, checked by evaluation: the entry is
 /// built, spelled as the answer writes it ([`to_prefix`], every literal one token), and float64's
 /// value of that spelling must be `d` bit for bit (`ground::spelled_double`); else `None`.
