@@ -1142,7 +1142,7 @@ def test_the_engine_takes_a_law_of_powers_where_the_judge_holds_it(law, lhs, rhs
 #: fires and the coincidence x0 = x1 as a line of the plane. `COINCIDENCE`: the input has no value
 #: where x0 = x1, which the answer extends, and the judge does not decide the measure of a
 #: coincidence of two variables. `ONE_ZERO`: `permissive` reads one zero, where `atan2(0, -1)` is
-#: pi: it takes no step of its own, and holds the rule by `f64`'s reading.
+#: pi: it moves the sign of a nonzero number alone, and holds the rule by `f64`'s reading.
 ROOT_ZERO = 'the step moves only the sign of a zero at its own root, which reads none'
 COINCIDENCE = 'the judge does not decide the measure of a coincidence of two variables'
 ONE_ZERO = "permissive's one zero: no step of its own"
@@ -1200,6 +1200,8 @@ SIGN_PINS = [
     sign_case('fun.odd_sign', 'sin * -2 ceil x0', 'neg sin * 2 ceil x0', 'strict'),
     sign_case('fun.atan2_sign', 'atan2 neg x0 -1', 'neg atan2 x0 -1', 'strict'),
     sign_case('fun.atan2_sign', 'atan2 neg x0 -1', 'neg atan2 x0 -1', 'permissive', ONE_ZERO),
+    sign_case('fun.atan2_sign', 'atan2 -1 x0', 'neg atan2 1 x0', 'strict'),
+    sign_case('fun.atan2_sign', 'atan2 -1 x0', 'neg atan2 1 x0', 'permissive'),
 ]
 
 

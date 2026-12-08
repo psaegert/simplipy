@@ -7,8 +7,10 @@ the mint's undecided source (a check that cannot decide refuses), in strict the 
 acceptance (``RuleMiner._refusals``: liveness, a shipped rule must fire on its own generic
 instance). Only a completion missing for no named reason fails. The examples are the two kinds of
 overlap the 0.15 length-4 permissive mine left unjoined: 179 Bessel collapses the mint cannot decide
-and one atan2 completion that never fires; the gate demanded all 180 before it read the mint and the
-acceptance.
+and one atan2 completion that never fired there; the gate demanded all 180 before it read the mint
+and the acceptance. `permissive` now moves the sign of a number out of `atan2`, so that completion
+fires and the gate demands it; the same completion with a variable in place of the number never
+fires.
 """
 import functools
 import os
@@ -88,6 +90,16 @@ ATAN2 = {'rule': [['sin', 'atan2', '_0', '-1'], ['sin', 'atan', '_0']],
          'rhs_path': ['sin', 'atan', 'x0'],
          'completion': [['cos', 'atan2', '-1', 'x0'], ['sin', 'atan', 'x0']]}
 
+#: `sin(atan2(x0, -x1))`: `sin atan2 _0 neg _1 -> sin atan2 _0 _1` takes it to `sin(atan2(x0, x1))`,
+#: `sin atan2 _0 _1 -> cos atan2 _1 _0` to `cos(atan2(-x1, x0))`.
+ATAN2_VARIABLE_RULES = [(('sin', 'atan2', '_0', 'neg', '_1'), ('sin', 'atan2', '_0', '_1')),
+                        (('sin', 'atan2', '_0', '_1'), ('cos', 'atan2', '_1', '_0'))]
+ATAN2_VARIABLE = {'rule': [['sin', 'atan2', '_0', 'neg', '_1'], ['sin', 'atan2', '_0', '_1']],
+                  'instance': ['sin', 'atan2', 'x0', 'neg', 'x1'],
+                  'other_path': ['cos', 'atan2', 'neg', 'x1', 'x0'],
+                  'rhs_path': ['sin', 'atan2', 'x0', 'x1'],
+                  'completion': [['cos', 'atan2', 'neg', 'x1', 'x0'], ['sin', 'atan2', 'x0', 'x1']]}
+
 
 @pytest.mark.parametrize('mode', ['strict', 'permissive'])
 def test_a_completion_the_mint_cannot_decide_is_left_undecided(monkeypatch, mode) -> None:
@@ -115,23 +127,40 @@ def test_a_completion_the_mint_cannot_decide_is_left_undecided(monkeypatch, mode
 
 
 def test_a_completion_the_acceptance_refuses_is_refused_by_its_name(monkeypatch) -> None:
-    """A shipped rule fires on its own generic instance (liveness). `cos(atan2(-1, x0)) ->
-    sin(atan(x0))` holds, and the mint certifies it, but permissive's load reads its left side as
-    `cos(atan2(1, ?0))` (atan2 odd in its first argument, a step of float64 alone), a state
-    permissive's walk never reaches: installed beside the two rules it completes, it never fires,
-    and the mine's acceptance (`RuleMiner._refusals`) refuses it as dead. The gate lists the
-    overlap as refused by that name, not as missing."""
+    """A shipped rule fires on its own generic instance (liveness). `cos(atan2(-x1, x0)) ->
+    sin(atan2(x0, x1))` holds in permissive, and the mint certifies it, but permissive's load
+    reads its left side as `cos(atan2(?1, ?0))` (atan2 odd in its first argument, which permissive
+    takes for a nonzero number alone), a state permissive's walk never reaches from it: installed
+    beside the two rules it completes, it never fires, and the mine's acceptance
+    (`RuleMiner._refusals`) refuses it as dead. The gate lists the overlap as refused by that name,
+    not as missing."""
+    lhs, rhs = 'cos atan2 neg x1 x0', 'sin atan2 x0 x1'
+    assert holds(lhs, rhs, 'permissive') and mint_accepts(lhs, rhs, 'permissive')
+    served = shipped()._core.ac_translate_preview(
+        [(['cos', 'atan2', 'neg', '?1', '?0'], ['sin', 'atan2', '?0', '?1'])], rule_mode='permissive')
+    assert [list(lhs) for lhs, _, _ in served] == [['cos', 'atan2', '?1', '?0']]
+    missing, refused, _, prefiltered, undecided = gate(monkeypatch, ATAN2_VARIABLE, 'permissive',
+                                                       ATAN2_VARIABLE_RULES)
+    assert (missing, prefiltered, undecided) == ([], [], []), missing
+    assert [(o['tier'], o['refused_by']) for o in refused] == [('permissive', ['dead'])], refused
+    assert refused[0]['instance'] == ATAN2_VARIABLE['instance']
+    assert mining._overlap_refusal_counts(refused) == {'dead': 1}
+
+
+def test_a_completion_through_a_negative_number_in_atan2_is_demanded(monkeypatch) -> None:
+    """`cos(atan2(-1, x0)) -> sin(atan(x0))`: permissive's load reads its left side as
+    `cos(atan2(1, ?0))`, and permissive's walk reaches that state, as strict's does (a nonzero
+    number has no zero, so its sign leaves `atan2` in the reals too): installed beside the two rules
+    it completes, it fires, and the gate demands it."""
     lhs, rhs = 'cos atan2 -1 x0', 'sin atan x0'
     assert holds(lhs, rhs, 'permissive') and mint_accepts(lhs, rhs, 'permissive')
     served = shipped()._core.ac_translate_preview(
         [(['cos', 'atan2', '-1', '?0'], ['sin', 'atan', '?0'])], rule_mode='permissive')
     assert [list(lhs) for lhs, _, _ in served] == [['cos', 'atan2', '1', '?0']]
-    missing, refused, _, prefiltered, undecided = gate(monkeypatch, ATAN2, 'permissive',
-                                                       ATAN2_RULES)
-    assert (missing, prefiltered, undecided) == ([], [], []), missing
-    assert [(o['tier'], o['refused_by']) for o in refused] == [('core', ['dead'])], refused
-    assert refused[0]['instance'] == ATAN2['instance']
-    assert mining._overlap_refusal_counts(refused) == {'dead': 1}
+    assert shipped().simplify(['cos', 'atan2', '-1', 'x0'], mode='permissive') == ['cos', 'atan2', '1', 'x0']
+    missing, refused, _, prefiltered, undecided = gate(monkeypatch, ATAN2, 'permissive', ATAN2_RULES)
+    assert (refused, prefiltered, undecided) == ([], [], []), refused
+    assert [o['completion'] for o in missing] == [ATAN2['completion']], missing
 
 
 @pytest.mark.parametrize('mode, overlap, rules', [

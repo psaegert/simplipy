@@ -1116,9 +1116,9 @@ def _overlap_gate(engine: Any, rule_mode: str, rules: Any, judge: Callable,
     - ``refused`` again: licensed, and the mine's acceptance refuses it (``RuleMiner._refusals``,
       the one acceptance of picks, proposals and completions, with the file's rules beside it),
       ``refused_by`` the check's name: ``not_served``, ``served_entry``, or ``dead`` (liveness: a
-      shipped rule fires on its own generic instance). `cos(atan2(-1, x0)) -> sin(atan(x0))` holds, but permissive's load reads its
-      left side as `cos(atan2(1, ?0))`, a state permissive's walk never reaches, so it never
-      fires on its own instance;
+      shipped rule fires on its own generic instance). `cos(atan2(-x1, x0)) -> sin(atan2(x0, x1))`
+      holds in permissive, but permissive's load reads its left side as `cos(atan2(?1, ?0))`, a
+      state permissive's walk never reaches from it, so it never fires on its own instance;
     - ``missing``: the rest, licensed and accepted, which the file lacks (expected empty).
 
     The overlaps whose completion lies beyond the cell are ``beyond``, unjudged. -> ``(missing,

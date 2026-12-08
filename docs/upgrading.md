@@ -65,9 +65,7 @@ holds too, so `permissive` simplifies at least as far as `strict` wherever a str
 except a rule whose float64 truth rests on a division by an exact zero, which `permissive` reads as
 no value (tier `strict`: `exp(-inf/x0) -> 0^(1/x0)`), and a fully numeric rule only float64's value
 holds (`floor(tanh(100)) -> 1`; each mode's ground fold writes such a part's value itself, so no
-file needs the rule). One known input is an exception, and a
-fix is coming soon: `permissive` leaves `cos(atan2(-1, x0))` as written, where `strict` answers
-`sin(atan(x0))`. Its own promise is per
+file needs the rule). Its own promise is per
 rule as well: each rule agrees with the reals' values up to float resolution, or holds in
 `strict`; its named simplifications (such as `sqrt(x^2)` becoming `x`) may drop a domain or a
 sign. Use it only to canonicalize training data, never on an inference or scoring path.

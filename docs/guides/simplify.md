@@ -56,16 +56,13 @@ input's: with `acj-4-llm_0.15` at the default effort it is on 665 of srbf's 6,53
 `strict` and 630 in `permissive`, on 7.60% and 7.37% of a tenth of flash-ansr's training-data
 inputs (12,949) and on 2.68% and 2.29% of a tenth of srbf's model predictions (12,513).
 
-Two known answers break a cost guarantee in 0.15, and a fix is coming soon:
+One known kind of answer breaks a cost guarantee in 0.15, and a fix is coming soon:
 {: #known-exceptions }
 
 - in `permissive`, 2 of srbf's 6,531 ground truths, where a recognised π stands beside another
   number, price above their input: `0.638550856814101*3.141592653589793*x1` is
   `0.638550856814101*pi*x1`, 64,833 against 67,182 milli-bits (none of a tenth of the
-  training-data inputs or of the predictions does);
-- `permissive` leaves `cos(atan2(-1, x0))` as written, where `strict` answers `sin(atan(x0))`:
-  not above its input, but dearer than `strict`'s answer on `strict`'s yardstick (22 against 20
-  bits).
+  training-data inputs or of the predictions does).
 
 The chain itself does not search: **cancellation IS canonicalization** — like-term
 collection in flat bags, computed by one deterministic function, so inside a pass there
@@ -114,7 +111,7 @@ it applies:
     3. no match: the exact fold with the `<constant>` collapse (positive-measure
        licence; relaxed in permissive mode);
     4. still nothing: recurse into the operands and re-check the rebuilt node.
-4. **Serialize** back out: μ ≤ input ([two known exceptions](#known-exceptions)), sound,
+4. **Serialize** back out: μ ≤ input ([one known exception](#known-exceptions)), sound,
    idempotent where the call reaches its fixpoint. Callers that need
    placeholders then run `mask()` — the separate call above.
 
@@ -455,10 +452,7 @@ takes out. A coefficient of magnitude one is no number to share, and a term hold
 constant keeps its own. In `strict` each group is the factoring of a whole sum, which float64 only
 rounds otherwise (`c*a + c*b` against `c*(a + b)`), with that factoring's premise: a sign leaves
 a group only where nothing reads the zero of the group's sum. Where two spellings of a sum then
-cost the same in `permissive`, the one `strict` prices lower is taken. One known input still
-answers dearer in `permissive` than in `strict` on `strict`'s yardstick: `permissive` leaves
-`cos(atan2(-1, x0))` as written (22 bits), where `strict` writes `sin(atan(x0))` (20 bits); a fix
-is coming soon.
+cost the same in `permissive`, the one `strict` prices lower is taken.
 `prettify` displays the groups.
 
 ```python

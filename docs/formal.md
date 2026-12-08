@@ -1356,7 +1356,7 @@ own measure:
 The longer outputs not at a tie are strictly $\mu$-cheaper yet longer: a cheaper literal or
 factoring can cost more tokens to spell. The tagged dialect writes the bag delimiters
 explicitly. No answer changes on a second call in any mode. The engine's carried guarantee is
-the $\mu$-non-increase in the mode's own reading of the input (two known answers aside,
+the $\mu$-non-increase in the mode's own reading of the input (one known kind of answer aside,
 [listed in the simplification guide](guides/simplify.md#known-exceptions)), soundness, and
 idempotence where a call reaches its fixpoint; no output-token bound is claimed in either
 serialization. (The user-facing statement of this is in

@@ -5,7 +5,8 @@ use super::*;
 /// `atan2(y, x)` built from the product members of its arguments, as float64 reads them: it
 /// reads the sign of a zero in both (`atan2(-0, -1) = -pi`, `atan2(+0, -0) = pi`). In the
 /// float64 modes a negative coefficient of `y` leaves the call (`atan2(-S, x) = -atan2(S, x)`,
-/// exact there, and not in `permissive`, whose one zero gives `atan2(0, -1) = pi`), and each
+/// exact there, and in `permissive`, whose one zero gives `atan2(0, -1) = pi`, only where `y` is
+/// a negative number, [`fun`]), and each
 /// argument keeps its members apart (`mul_undecided`), so neither a sum that vanishes on a
 /// region nor a written zero changes the sign of its zero by a product's orientation decision.
 /// Every construction of an `atan2` node goes through here: the parse, the canonical rebuild (a
@@ -346,6 +347,23 @@ pub fn fun(op: Tok, args: Vec<Ex>, cx: &Cx) -> Ex {
         let x = args.pop().expect("two arguments");
         let y = args.pop().expect("two arguments");
         return atan2_of(op, product_members(y), product_members(x), cx);
+    }
+    // In `permissive` the sign of `y` leaves the call where `y` is a negative number
+    // (`fun.atan2_sign`): a nonzero number has no zero, so `atan2(-c, x) = -atan2(c, x)` at every
+    // `x` in the reals too, where one zero keeps the law from any `y` that may vanish
+    // (`atan2(0, -1)` is `pi`, `-atan2(0, -1)` is `-pi`). So `permissive` reads
+    // `cos(atan2(-1, x0))` as `strict` does, `cos(atan2(1, x0))`.
+    if args.len() == 2 && !cx.ieee_zeros() && cx.view.tok_is(op, "atan2") {
+        if let Some(c) = match &args[0] {
+            Ex::Num(r) if r.is_negative() => r.checked_neg(),
+            _ => None,
+        } {
+            let x = args.pop().expect("two arguments");
+            return mul(
+                vec![Ex::Num(Rat::NEG_ONE), fun(op, vec![Ex::Num(c), x], cx)],
+                cx,
+            );
+        }
     }
     // AN EVEN FUNCTION EATS THE SIGN OF ITS ARGUMENT: `g(-t) -> g(t)`.
     //
