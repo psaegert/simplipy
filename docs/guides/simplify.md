@@ -533,8 +533,8 @@ token answers, so one fixed spelling serves them, one literal per number.
 A power of numbers that a mode reads as its exact value is written as that value, and the price
 has no code for a power, so a large one pays every digit. This is a known limitation, and a fix
 is coming soon: `strict` folds a power of numbers up to 2^1022 to its exact integer, so
-`2^1000*x1` is a 302-digit integer times `x1` (0.14.7 kept `2^1000*x1`); `2^1023*x1` stays a
-power in `strict`, and `permissive` writes it as a 308-digit integer.
+`2^1000*x1` is a 302-digit integer times `x1` (0.14.7 kept `2^1000*x1`); `2^1023*x1` and
+`2^-1074`, past 2^1022, stay powers in both modes.
 
 Each mode names one **distinct, complete** rule set — `rules_strict.json` /
 `rules_permissive.json` (a config may name the strict file `rules.json`, as the published

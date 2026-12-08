@@ -351,8 +351,8 @@ No code writes a power, so a power of numbers read as its exact whole number cos
 digits. This is a known limitation, and a fix is coming soon: in `strict`, a power of numbers up
 to \(2^{1022}\) is read as its exact whole number, so `2^1000*x1` costs 1,010 bits where it is
 written at 18.585, and simplification writes it as a 302-digit whole number times `x1` (0.14.7
-kept `2^1000*x1`). `2^1023*x1` stays a power in `strict`, and `permissive` writes it as a
-308-digit whole number.
+kept `2^1000*x1`). `2^1023*x1` stays a power in both modes, since neither holds a number past
+\(2^{1022}\).
 
 ## A formula is measured with the numbers it has
 

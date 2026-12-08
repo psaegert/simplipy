@@ -1181,6 +1181,11 @@ pub(super) fn rat_floor(r: &Rat, ceil: bool) -> Option<Rat> {
 /// `exp(-inf)` 0, `tanh(inf)` 1, `acosh(1)` 0. `None` for an approximation (a transcendental
 /// value stays symbolic) or an operator the table does not know.
 ///
+/// The table computes in the exact number domain, and its rational is the fold's only where it is
+/// a number of the caller's domain (`Rat::in_number_domain`): the walk runs in the f64 domain in
+/// every mode, so `pow(2, 1023)` and `pow(2, -1074)`, past 2^1022, are no fold there and stay
+/// powers, as `strict`'s exact fold keeps them.
+///
 /// The laws applied here (`ac::laws::Law`): `num.table_fold`.
 pub(super) fn table_literal_fold(op: &str, args: &[Ex]) -> Option<Ex> {
     use crate::table::{Exact, Val};
@@ -1196,7 +1201,7 @@ pub(super) fn table_literal_fold(op: &str, args: &[Ex]) -> Option<Ex> {
         .collect();
     let mut ctx = crate::table::Ctx::new(50)?;
     match crate::table::apply(op, &vals?, &mut ctx)? {
-        Val::Exact(Exact::Rat(r)) => Some(Ex::Num(r)),
+        Val::Exact(Exact::Rat(r)) if r.in_number_domain() => Some(Ex::Num(r)),
         Val::Exact(Exact::PosInf) => Some(Ex::PosInf),
         Val::Exact(Exact::NegInf) => Some(Ex::NegInf),
         Val::Exact(Exact::Undef) => Some(Ex::NaN),

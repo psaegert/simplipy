@@ -54,9 +54,8 @@ $$ t ::= q \mid \pi \mid e \mid +\infty \mid -\infty \mid \mathrm{NaN} \mid \dia
 
 where $q$ ranges over exact rationals (`Rat`: $p/q$ with $|p|$ and $q$ of at most 1,100 bits
 each, `CAP_BITS`; normalized $q > 0$, $\gcd(|p|, q) = 1$; held as `i128` whenever it fits, never
-`i128::MIN`; in `strict` -- "the float64 domain" below -- only zero and the
-numbers whose numerator and denominator are both at most $2^{1022}$ (`permissive` also holds a
-ground power's exact integer within the cap, §5), so that the number and its
+`i128::MIN`; in both modes -- "the float64 domain" below -- only zero and the
+numbers whose numerator and denominator are both at most $2^{1022}$, so that the number and its
 reciprocal are normal float64 values and every printed spelling reads back as the same number;
 any other literal stays a token leaf as written: `1e400`, the subnormal `5e-324` and `5e307`;
 a negative one is that leaf beside the factor $-1$ and stays as written too, so `-1e-400`, which
@@ -1191,8 +1190,8 @@ node (`piece_price`); a numeric string beyond the cap keeps its print's price
 power, so a ground power read as its exact integer pays every digit. `strict` folds a ground power
 up to $2^{1022}$ to its exact integer: `2^1000*x1` is a 302-digit integer times `x1`, priced at
 1,010 bits against the 18.585 written (0.14.7 kept `2^1000*x1`). `2^1023*x1` stays a power in
-`strict`, and `permissive`, which holds a ground power's exact integer within the 1,100-bit cap,
-writes it as a 308-digit integer.
+both modes, as does `2^-1074`: no mode holds a number past $2^{1022}$, `permissive`'s exact
+fold of literals included (`table_literal_fold`).
 
 **Two codewords, one value.** The minimum is over *codes for the same exact value*,
 never over values — $\mu$ stays spelling-free, and the symmetry the codebook buys is

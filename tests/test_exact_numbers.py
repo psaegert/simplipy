@@ -126,6 +126,29 @@ class TestCap:
         assert simplify(engine, '* pow 2 1100 x1', 'strict') == ['*', 'float("inf")', 'x1']
         assert simplify(engine, '* pow 2 1100 x1', 'permissive') == ['*', 'pow', '2', '1100', 'x1']
 
+    @pytest.mark.parametrize('mode', MODES)
+    def test_a_power_past_2_1022_stays_a_power(self, engine: SimpliPyEngine, mode: str) -> None:
+        # no mode holds a number past 2^1022, so a power of two numbers whose value lies there
+        # stays a power, and is its own answer
+        answer = simplify(engine, '* pow 2 1023 x1', mode)
+        assert answer == ['*', 'pow', '2', '1023', 'x1']
+        assert simplify(engine, ' '.join(answer), mode) == answer
+
+    @pytest.mark.parametrize('mode', MODES)
+    def test_the_smallest_subnormal_stays_a_power(self, engine: SimpliPyEngine, mode: str) -> None:
+        # `2^-1074`, float64's smallest subnormal, has a denominator past 2^1022: it stays a power
+        # in both forms, its own answer, which float64 reads as 5e-324 (as one fraction, its
+        # infix print `1/2024...` read 1 over a denominator float64 rounds to inf: 0)
+        assert simplify(engine, 'pow 2 -1074', mode) == ['pow', '1/2', '1074']
+        answer = engine.simplify('2^(-1074)*x0', mode=mode)
+        assert answer == '(1/2)^1074*x0'
+        assert engine.simplify(answer, mode=mode) == answer
+        assert np.asarray(engine.as_callable(answer, ['x0'])(np.array([1.0]))).ravel()[0] == 5e-324
+
+    def test_permissive_keeps_a_power_past_2_1022_that_float64_overflows(self, engine: SimpliPyEngine) -> None:
+        # 3^650 is past 2^1022 and below the cap: permissive keeps the power, as it keeps 2^1100
+        assert simplify(engine, '* pow 3 650 x1', 'permissive') == ['*', 'pow', '3', '650', 'x1']
+
 
 IDEMPOTENCE_ROWS = [
     # three rows (0.14.7 too): the first pass kept pieces the second merged

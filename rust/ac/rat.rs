@@ -279,6 +279,17 @@ impl Rat {
         }
     }
 
+    /// Whether this number is one of the current number domain ([`number_domain`]): every number
+    /// in the exact domain; in the f64 domain a 128-bit number or one whose numerator and
+    /// denominator are both at most 2^1022. A number the exact domain built (the table's reading
+    /// of `pow(2, 1023)`) can lie outside the f64 domain.
+    pub(crate) fn in_number_domain(&self) -> bool {
+        match &self.0 {
+            Repr::Small { .. } => true,
+            Repr::Big(b) => !f64_numbers() || f64_admissible(&b.p, &b.q),
+        }
+    }
+
     /// An integer known to be within the cap, small whenever it fits, without the domain check.
     fn integer(n: BigInt) -> Rat {
         match small_of(&n) {
