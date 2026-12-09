@@ -42,8 +42,7 @@ evaluator, so `atanh(tanh(x))` is not `x`, as `tanh` saturates to `1` in floats;
 follows the reals, so it is, and also what holds only up to sign or domain, so `(x^2)^(1/2)`
 is `x`, where `strict` gives `abs(x)`), and prices
 that form. So
-`complexity(simplify(e, mode=m), mode=m) ≤ complexity(e, mode=m)` in every mode (three known
-answers are exceptions, below), and
+`complexity(simplify(e, mode=m), mode=m) ≤ complexity(e, mode=m)` in every mode, and
 prices of different modes are prices of different readings, not comparable across
 modes. Two *different spellings* of the same value may still settle at different
 fixpoints; each obeys its own bound.
@@ -56,12 +55,24 @@ input's: with `acj-4-llm_0.15` at the default effort it is on 665 of srbf's 6,53
 `strict` and 630 in `permissive`, on 7.60% and 7.37% of a tenth of flash-ansr's training-data
 inputs (12,949) and on 2.68% and 2.29% of a tenth of srbf's model predictions (12,513).
 
-A number written as π's decimals is read as `pi` only where that does not raise the price: the
-call compares the input read with `pi` against the input as written and keeps the cheaper.
-`2*3.141592653589793*x1` is `2*pi*x1` in both modes. In `permissive`,
-`0.638550856814101*3.141592653589793*x1` is `2.006066680710647*x1`, because `pi` beside another
-number costs more than the one number the two make (67,182 against 64,833 milli-bits). In
-`strict` the input as written costs 68,242, so the answer keeps `pi`: `0.638550856814101*pi*x1`.
+A number written as the decimals of a named constant (π's, `e`'s, or another on the
+[recognition list](#what-strict-mode-does-and-does-not-promise)) is read as that constant only
+where the number it is part of holds no arbitrary number. An arbitrary number is a literal that
+is neither on the list nor an integer or a small fraction (a numerator of at most 10^6 in
+magnitude over a denominator of at most 1000). An arbitrary number times π is one arbitrary
+number, and the π in it means nothing. `2*3.141592653589793*x1` is `2*pi*x1` and
+`0.5*3.141592653589793*x1` is `pi*x1/2` in both modes. `0.638550856814101*3.141592653589793*x1`
+is the one number the two make: `2.006066680710647*x1` in `permissive`, and float64's product
+`2.0060666807106475*x1` in `strict`, which is the input's own reading (68,242 milli-bits, about
+one bit above `0.638550856814101*pi*x1`). The number a literal is part of is the one that exact
+arithmetic makes, in both modes, of the numbers of the product or sum around it: its literals,
+and sums, products, quotients and integer powers of literals, however the product or sum is
+bracketed. So `0.638550856814101*x1 + 3.141592653589793` is `0.638550856814101*x1 + pi`, and
+`x1 + 0.638550856814101 + 3.141592653589793` is `x1 + 3.780143510403894`. A root or a function
+of the literal keeps the name beside an arbitrary number, because exact arithmetic does not make
+one number of the two: `0.638550856814101*x1/sqrt(3.141592653589793)` is
+`0.638550856814101*x1/pi^(1/2)`. A constant written as a name stays as written:
+`0.638550856814101*pi*x1` is its own answer.
 
 The chain itself does not search: **cancellation IS canonicalization** — like-term
 collection in flat bags, computed by one deterministic function, so inside a pass there
@@ -594,8 +605,8 @@ rounding, though never in kind (arithmetic aside, below, and a recognized litera
 answer is then the closer of the two to the real value.
 
 A literal that float64 reads as the double of a number on the recognition list is that number
-from then on, so the identities of that number apply to it, wherever the input so read prices no
-higher than as written ([above](#the-pipeline)). `1/(atan(x1) - 1.5707963267948966)`
+from then on, so the identities of that number apply to it, wherever the number it is part of
+holds no arbitrary number ([above](#the-pipeline)). `1/(atan(x1) - 1.5707963267948966)`
 is `-1/atan2(1, x1)`: the literal is read as π/2, and `π/2 - atan(x) = atan2(1, x)` holds in the
 reals. At x1 = 1e16 float64 gives the input `+inf`, the input's exact value (its literal read as
 its double) is -2.58e16, and the answer gives -1e16, the value with the literal read as π/2. The

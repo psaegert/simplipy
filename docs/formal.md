@@ -877,11 +877,21 @@ shipped row satisfies $J \in L_m$ in its file spelling and in every entry $m$ se
   $\sqrt 3$, $\sqrt 5$ (`3.141592653589793` is `pi`, `0.3333333333333333` is `1/3`). In
   `strict` float64 reads the same double, so the step changes no value; in `permissive` it moves
   by less than a unit in the last place. The fold spells a value from the same list. The call
-  reads its input this way only where the input so read prices no higher than the input read
-  with every literal as written (the reading `complexity` prices); otherwise it reads every
-  literal as written, so the recognition never raises the start's price. In `permissive`,
-  `0.638550856814101*3.141592653589793*x1` read with `pi` costs 67,182 milli-bits and as written
-  64,833, and is `2.006066680710647*x1`.
+  reads a literal this way only where the number it is part of holds no *arbitrary number*: a
+  literal that is neither on the list nor an integer or a fraction $p/q$ with $|p| \le 10^6$ and
+  $q \le 1000$ in lowest terms. The number a literal is part of is the one exact arithmetic
+  makes, in every mode, of the *rational* members of the product or sum it is a member of: a
+  literal, and a sum, difference, product, quotient, negation or inverse of rational members, or
+  one raised to an integer literal; a product's members as its parse reads them, through the
+  products it nests, its divisors and `neg`, a sum's through the sums it nests, so the decision
+  does not depend on the bracketing. A root or a function of the literal is no rational member,
+  so there the literal keeps its name (`0.638550856814101*x1/sqrt(3.141592653589793)` is
+  `0.638550856814101*x1/pi^(1/2)`). An arbitrary number and a named constant make one
+  arbitrary number, so there the literal is read as written, as `complexity` reads it:
+  `0.638550856814101*3.141592653589793*x1` is `2.006066680710647*x1` in `permissive` and
+  float64's product `2.0060666807106475*x1` in `strict`, while `2*3.141592653589793*x1` is
+  `2*pi*x1`, `0.638550856814101*x1 + 3.141592653589793` is `0.638550856814101*x1 + pi` and
+  `x1 + 0.638550856814101 + 3.141592653589793` is `x1 + 3.780143510403894`.
 
   Two further shapes fold to `nan`: a `rootn` whose index is ground and whose rigorous value set reaches no
   nonzero integer is `nan` at every radicand (`rootn(x1, asinh(tanh(4)))`, the ground form of

@@ -345,7 +345,7 @@ the same.
 
 A number's digits all count: `0.30000000000000004` costs 59.906 bits where `0.3` costs 4, and
 `3.141592653589793` is measured as the decimal it is, although simplification recognizes it as
-`pi` wherever that does not raise the price.
+`pi` wherever no arbitrary number is part of the same number.
 
 No code writes a power, so a power of numbers read as its exact whole number costs that number's
 digits. This is a known limitation, and a fix is coming soon: in `strict`, a power of numbers up

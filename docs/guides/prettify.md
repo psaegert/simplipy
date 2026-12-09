@@ -111,7 +111,8 @@ engine.prettify(engine.simplify("x0/(2*3.141592653589793)"), precision=3)
 it, is written with pi factored out as the symbol `pi` (`np.pi` in the token forms), at every
 precision: pi is never shortened, and a precision applies to the other numbers only. In `strict`
 the symbol is that float, so the display evaluates as the literal does. (`simplify` reads that
-literal as pi itself, as it reads every literal on its recognition list.)
+literal as pi itself, as it reads every literal on its recognition list, wherever the number it
+is part of holds no arbitrary number.)
 
 ```python
 engine.prettify(engine.simplify("x0/(2*3.141592653589793)"))
