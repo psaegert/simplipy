@@ -32,8 +32,9 @@ use super::*;
 /// EVERY NUMBER THE INPUT WRITES KEEPS ITS SPELLING; EVERY PURE NUMBER LANDS ONCE ON ONE OF THE TWO
 /// DOUBLES AROUND ITS EXACT VALUE; A LANDED NUMBER NEVER LANDS AGAIN ([`CallNumbers`]).
 ///
-/// - Written: a decimal literal of the input (integers and small fractions, which rules and the
-///   constructors write themselves, count as written). Since #64 literals read exactly as written;
+/// - Written: a decimal literal of the input (the exact numbers count as written: integers and
+///   small fractions, which rules and the constructors write themselves, and an integer of at most
+///   10^6 times a power of ten, [`exact_constant`]). Since #64 literals read exactly as written;
 ///   one that is no shortest float spelling lands as base always landed it.
 /// - Pure: the exact result of arithmetic on written or pure numbers alone (a sum's constant, a
 ///   product's or a term's coefficient, a quotient). Its exact value is the true value of the
@@ -371,14 +372,51 @@ fn standing_in(n: &Numbers, r: &Rat) -> Standing {
     }
 }
 
-/// An integer or a small fraction, the exact numbers rules and the constructors write themselves
-/// (`2`, `1/2`, `-1/3`): read as written. A numerator of at most 10^6 in magnitude over a
-/// denominator of at most 1000. Every other number is an arbitrary one, beside which a literal on
-/// the recognition list is read as written (`convert::withheld_literals`).
+/// AN EXACT NUMBER, read as written: an integer or a small fraction, the numbers rules and the
+/// constructors write themselves (`2`, `1/2`, `-1/3`, `4/3`: a numerator of at most 10^6 in
+/// magnitude over a denominator of at most 1000), or an integer of at most 10^6 in magnitude
+/// times a power of ten (`0.0001`, `2.0e-7`, `3.71649`, `6e23`): a power of ten makes no number
+/// arbitrary. Every other number is an arbitrary one (`0.638550856814101`, `1000001`,
+/// `6.62607015e-34`), beside which a literal on the recognition list is read as written
+/// (`convert::withheld_literals`).
 pub(crate) fn exact_constant(a: &Rat) -> bool {
-    use num_traits::Signed;
+    use num_traits::{Signed, Zero};
+    let bound = BigInt::from(1_000_000);
     let (p, q) = a.big_parts();
-    q <= BigInt::from(1000) && p.abs() <= BigInt::from(1_000_000)
+    let p = p.abs();
+    if q <= BigInt::from(1000) && p <= bound {
+        return true;
+    }
+    if q == BigInt::from(1) {
+        // an integer: its digits without the zeros that only place them
+        let (ten, mut m) = (BigInt::from(10), p);
+        while (&m % &ten).is_zero() {
+            m /= &ten;
+        }
+        return m <= bound;
+    }
+    // m / 10^n: a denominator of 2s and 5s alone, and the numerator over the least such power of
+    // ten (p times the 2s or the 5s the denominator lacks), which ends in no zero and is at least p
+    if p > bound {
+        return false;
+    }
+    let twos = q.trailing_zeros().unwrap_or(0);
+    let five = BigInt::from(5);
+    let (mut rest, mut fives) = (&q >> twos, 0u64);
+    while (&rest % &five).is_zero() {
+        rest /= &five;
+        fives += 1;
+    }
+    if rest != BigInt::from(1) {
+        return false;
+    }
+    let (factor, gap) = if twos >= fives {
+        (5u32, twos - fives)
+    } else {
+        (2u32, fives - twos)
+    };
+    // 2^20 and 5^9 are each past 10^6 alone
+    gap <= 20 && p * BigInt::from(factor).pow(gap as u32) <= bound
 }
 
 fn lossy_literal_of(r: &Rat, computed: bool) -> Option<Rat> {

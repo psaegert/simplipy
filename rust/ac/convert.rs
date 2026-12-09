@@ -314,7 +314,8 @@ fn recognised_literal(s: &str, cx: &Cx) -> Option<Ex> {
 /// A NAMED CONSTANT MEANS NOTHING BESIDE AN ARBITRARY NUMBER: the walk's parse reads a literal on
 /// the recognition list ([`recognised_literal`]) as its entry only where the number it is part of
 /// holds no arbitrary number, a literal that is neither on the list nor an exact number
-/// (`expr::exact_constant`: an integer or a small fraction, `2`, `0.5`, `1.7`, `4/3`). An
+/// (`expr::exact_constant`: an integer or a small fraction, `2`, `0.5`, `1.7`, `4/3`, or an
+/// integer of at most 10^6 times a power of ten, `0.0001`, `2.0e-7`, `3.71649`). An
 /// arbitrary number and a named constant make one arbitrary number, and there the literal is read
 /// as written: `0.638550856814101*3.141592653589793*x1` is `2.006066680710647*x1` in `permissive`
 /// and float64's product `2.0060666807106475*x1` in `strict`, as the input reads, while
@@ -2559,11 +2560,23 @@ mod tests {
             assert!(withheld(&["*", "*", "sin", c, pi, "x1"]).is_empty());
             // whatever the bracketing
             assert_eq!(withheld(&["*", c, "*", "x1", "pow", pi, "2"]), [5]);
-            // the line: 10^6 and 1/1000 are exact numbers, 10^6 + 1 and 1/10000 are not
-            assert!(withheld(&["*", "*", "1000000", pi, "x1"]).is_empty());
-            assert!(withheld(&["*", "*", "0.001", pi, "x1"]).is_empty());
-            assert_eq!(withheld(&["*", "*", "1000001", pi, "x1"]), [3]);
-            assert_eq!(withheld(&["*", "*", "0.0001", pi, "x1"]), [3]);
+            // the line: an integer of at most 10^6 times a power of ten is an exact number, a
+            // longer one is not
+            for exact in ["1000000", "0.001", "0.0001", "2.0e-7", "3.71649", "6e23"] {
+                assert!(withheld(&["*", "*", exact, pi, "x1"]).is_empty(), "{exact}");
+            }
+            for arbitrary in [
+                "1000001",
+                "149896229",
+                "6.62607015e-34",
+                "5.31251268768e-11",
+            ] {
+                assert_eq!(
+                    withheld(&["*", "*", arbitrary, pi, "x1"]),
+                    [3],
+                    "{arbitrary}"
+                );
+            }
         });
     }
 

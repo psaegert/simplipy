@@ -330,8 +330,9 @@ class TestTheSearchNeverReturnsAboveItsStart:
 class TestANamedConstantMeansNothingBesideAnArbitraryNumber:
     """The walk reads a literal on the recognition list as its entry (`3.141592653589793` is `pi`)
     only where the number it is part of holds no arbitrary number: a literal that is neither on the
-    list nor an integer or a small fraction (numerator at most 10^6 in magnitude, denominator at
-    most 1000). An arbitrary number and a named constant make one arbitrary number, and there the
+    list nor an exact number: an integer or a small fraction (numerator at most 10^6 in magnitude,
+    denominator at most 1000), or an integer of at most 10^6 in magnitude times a power of ten (a
+    power of ten makes no number arbitrary). An arbitrary number and a named constant make one arbitrary number, and there the
     literal is read as written, so the answer is that one number, the input's own reading. The
     number a literal is part of: the one exact arithmetic makes of the rational members of its
     product, or its sum (literals, and sums, products, quotients and integer powers of them),
@@ -381,7 +382,12 @@ class TestANamedConstantMeansNothingBesideAnArbitraryNumber:
 
     @pytest.mark.parametrize('mode', _MODES)
     @pytest.mark.parametrize('number, named', [
-        ('0.001', True), ('0.0001', False), ('1000000', True), ('1000001', False), ('3.71649', False),
+        # exact: a small fraction, or an integer of at most 10^6 times a power of ten
+        ('0.1', True), ('1.7', True), ('2.5', True), ('4/3', True), ('1000000', True), ('0.001', True),
+        ('0.0001', True), ('2.0e-7', True), ('6.0e-7', True), ('3.71649', True), ('10^(-4)', True),
+        # arbitrary: more digits than that
+        ('1000001', False), ('149896229', False), ('6.62607015e-34', False), (_C, False),
+        ('4472.13595499958', False), ('56470453368.651', False), ('5.31251268768e-11', False),
     ])
     def test_the_line_is_the_exact_numbers(
             self, engine: SimpliPyEngine, mode: str, number: str, named: bool) -> None:
