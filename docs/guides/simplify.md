@@ -58,10 +58,13 @@ inputs (12,949) and on 2.68% and 2.29% of a tenth of srbf's model predictions (1
 A number written as the decimals of a named constant (π's, `e`'s, or another on the
 [recognition list](#what-strict-mode-does-and-does-not-promise)) is read as that constant only
 where the number it is part of holds no arbitrary number. An arbitrary number is a literal that
-is neither on the list nor an integer or a small fraction (a numerator of at most 10^6 in
-magnitude over a denominator of at most 1000). An arbitrary number times π is one arbitrary
-number, and the π in it means nothing. `2*3.141592653589793*x1` is `2*pi*x1` and
-`0.5*3.141592653589793*x1` is `pi*x1/2` in both modes. `0.638550856814101*3.141592653589793*x1`
+is neither on the list nor an exact number. An exact number is an integer or a small fraction (a
+numerator of at most 10^6 in magnitude over a denominator of at most 1000), or an integer of at
+most 10^6 in magnitude times a power of ten: a power of ten makes no number arbitrary, so
+`0.0001`, `2.0e-7` and `3.71649` are exact, while `1000001` and `6.62607015e-34` are arbitrary.
+An arbitrary number times π is one arbitrary number, and the π in it means nothing.
+`2*3.141592653589793*x1` is `2*pi*x1`, `0.5*3.141592653589793*x1` is `pi*x1/2` and
+`0.0001*3.141592653589793*x1` is `0.0001*pi*x1` in both modes. `0.638550856814101*3.141592653589793*x1`
 is the one number the two make: `2.006066680710647*x1` in `permissive`, and float64's product
 `2.0060666807106475*x1` in `strict`, which is the input's own reading (68,242 milli-bits, about
 one bit above `0.638550856814101*pi*x1`). The number a literal is part of is the one that exact

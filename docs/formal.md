@@ -878,8 +878,10 @@ shipped row satisfies $J \in L_m$ in its file spelling and in every entry $m$ se
   `strict` float64 reads the same double, so the step changes no value; in `permissive` it moves
   by less than a unit in the last place. The fold spells a value from the same list. The call
   reads a literal this way only where the number it is part of holds no *arbitrary number*: a
-  literal that is neither on the list nor an integer or a fraction $p/q$ with $|p| \le 10^6$ and
-  $q \le 1000$ in lowest terms. The number a literal is part of is the one exact arithmetic
+  literal that is neither on the list nor an *exact number*: an integer or a fraction $p/q$ with
+  $|p| \le 10^6$ and $q \le 1000$ in lowest terms, or $m \cdot 10^k$ with $m$ an integer,
+  $|m| \le 10^6$ and $k$ any integer (`0.0001`, `2.0e-7` and `3.71649` are exact; `1000001` and
+  `6.62607015e-34` are arbitrary). The number a literal is part of is the one exact arithmetic
   makes, in every mode, of the *rational* members of the product or sum it is a member of: a
   literal, and a sum, difference, product, quotient, negation or inverse of rational members, or
   one raised to an integer literal; a product's members as its parse reads them, through the
