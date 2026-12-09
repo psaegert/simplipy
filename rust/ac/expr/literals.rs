@@ -372,8 +372,10 @@ fn standing_in(n: &Numbers, r: &Rat) -> Standing {
 }
 
 /// An integer or a small fraction, the exact numbers rules and the constructors write themselves
-/// (`2`, `1/2`, `-1/3`): read as written.
-fn exact_constant(a: &Rat) -> bool {
+/// (`2`, `1/2`, `-1/3`): read as written. A numerator of at most 10^6 in magnitude over a
+/// denominator of at most 1000. Every other number is an arbitrary one, beside which a literal on
+/// the recognition list is read as written (`convert::withheld_literals`).
+pub(crate) fn exact_constant(a: &Rat) -> bool {
     use num_traits::Signed;
     let (p, q) = a.big_parts();
     q <= BigInt::from(1000) && p.abs() <= BigInt::from(1_000_000)

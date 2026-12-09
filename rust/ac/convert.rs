@@ -71,6 +71,8 @@ fn prefix_read(tokens: &[Tok], cx: &Cx) -> Option<Ex> {
     // GROUND FIRST: the fully numeric parts, found on the tokens as written, are valued before
     // any constructor builds them (`Cx::ground_first`).
     let _parts = GroundParts::open(cx.ground_first.map(|_| ground_parts(tokens, view)));
+    // THE LITERALS READ AS WRITTEN beside an arbitrary number (`withheld_literals`).
+    let _withheld = Withheld::open(cx.recognise_literals.then(|| withheld_literals(tokens, cx)));
     let (e, next) = parse_one(tokens, 0, cx)?;
     if next != tokens.len() {
         return None;
@@ -98,6 +100,35 @@ impl Drop for GroundParts {
         let prev = std::mem::take(&mut self.0);
         GROUND_PARTS.with(|g| *g.borrow_mut() = prev);
     }
+}
+
+thread_local! {
+    /// The literals of the sequence `from_prefix` reads that the parse reads as written though
+    /// they are on the recognition list (`withheld_literals`): at each index, whether the literal
+    /// there is one. Empty where the parse recognises no literal.
+    static WITHHELD: std::cell::RefCell<Vec<bool>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The scope of one parse's withheld literals (`WITHHELD`), restoring the enclosing parse's.
+struct Withheld(Vec<bool>);
+
+impl Withheld {
+    fn open(withheld: Option<Vec<bool>>) -> Withheld {
+        Withheld(WITHHELD.with(|w| w.replace(withheld.unwrap_or_default())))
+    }
+}
+
+impl Drop for Withheld {
+    fn drop(&mut self) {
+        let prev = std::mem::take(&mut self.0);
+        WITHHELD.with(|w| *w.borrow_mut() = prev);
+    }
+}
+
+/// Does the parse read the literal at `idx` as written, though it is on the recognition list
+/// (`withheld_literals`)?
+fn withheld(idx: usize) -> bool {
+    WITHHELD.with(|w| w.borrow().get(idx).copied().unwrap_or(false))
 }
 
 thread_local! {
@@ -136,11 +167,11 @@ fn value_atom(s: &str) -> bool {
     crate::numeric::leaf_value(s).is_some() || crate::utils::is_numeric_string(s)
 }
 
-/// The MAXIMAL FULLY NUMERIC PARTS of a token sequence as written: every composite subtree all
-/// of whose atoms are values (`value_atom`), and which no larger such subtree holds. At a part's
-/// first token, the index after its last; 0 elsewhere. A tagged bag is a subtree of its
-/// children, its section markers structure. An unreadable sequence has no parts.
-fn ground_parts(tokens: &[Tok], view: &TokenView) -> Vec<u32> {
+/// The NODES of a token sequence as written: at each node's first token, the index after its last
+/// and whether all of its atoms are values (`value_atom`); `(0, false)` at a tagged bag's section
+/// markers and closers, which are structure. A tagged bag is a node of its children. `None` for
+/// an unreadable sequence.
+fn node_spans(tokens: &[Tok], view: &TokenView) -> Option<Vec<(u32, bool)>> {
     // the span (end, ground) of the node starting at each index
     fn walk(
         tokens: &[Tok],
@@ -194,9 +225,17 @@ fn ground_parts(tokens: &[Tok], view: &TokenView) -> Vec<u32> {
         Some(end)
     }
     let mut spans = vec![(0u32, false); tokens.len()];
-    if walk(tokens, 0, view, &mut spans, 0) != Some(tokens.len()) {
+    (walk(tokens, 0, view, &mut spans, 0) == Some(tokens.len())).then_some(spans)
+}
+
+/// The MAXIMAL FULLY NUMERIC PARTS of a token sequence as written: every composite subtree all
+/// of whose atoms are values (`value_atom`), and which no larger such subtree holds. At a part's
+/// first token, the index after its last; 0 elsewhere. A tagged bag is a subtree of its
+/// children, its section markers structure. An unreadable sequence has no parts.
+fn ground_parts(tokens: &[Tok], view: &TokenView) -> Vec<u32> {
+    let Some(spans) = node_spans(tokens, view) else {
         return Vec::new();
-    }
+    };
     // In prefix order a part's first token precedes every token it holds, so the first ground
     // composite met outside a marked part is a maximal one.
     let mut out = vec![0u32; tokens.len()];
@@ -262,7 +301,8 @@ fn ground_part_built(
 /// -sqrt(2). Both modes: strict reads the same double, so the step is float64's identity, and
 /// permissive moves by less than a unit in the last place (float resolution). A literal that
 /// already spells its entry's value (`0.5`) is no recognition; a fraction token (`1/3`) is exact
-/// and stays.
+/// and stays. The walk's parse reads a literal so only where the number it is part of holds no
+/// arbitrary number ([`withheld_literals`]).
 fn recognised_literal(s: &str, cx: &Cx) -> Option<Ex> {
     if !crate::utils::looks_numeric(s) || s.contains('/') {
         return None;
@@ -271,15 +311,223 @@ fn recognised_literal(s: &str, cx: &Cx) -> Option<Ex> {
     recognised_double(d, cx)
 }
 
-/// Does the walk's parse read some literal of `tokens` as an entry of the recognition list
-/// ([`recognised_literal`])? A literal inside a fully numeric part the ground evaluator reads
-/// whole counts too: the answer is a superset, which costs the caller one comparison.
-pub(crate) fn recognises_a_literal(tokens: &[Tok], cx: &Cx) -> bool {
-    cx.recognise_literals
-        && tokens.iter().any(|t| {
-            cx.view.with_str(*t, crate::utils::looks_numeric)
-                && recognised_literal(&cx.view.resolve_owned(*t), cx).is_some()
+/// A NAMED CONSTANT MEANS NOTHING BESIDE AN ARBITRARY NUMBER: the walk's parse reads a literal on
+/// the recognition list ([`recognised_literal`]) as its entry only where the number it is part of
+/// holds no arbitrary number, a literal that is neither on the list nor an exact number
+/// (`expr::exact_constant`: an integer or a small fraction, `2`, `0.5`, `1.7`, `4/3`). An
+/// arbitrary number and a named constant make one arbitrary number, and there the literal is read
+/// as written: `0.638550856814101*3.141592653589793*x1` is `2.006066680710647*x1` in `permissive`
+/// and float64's product `2.0060666807106475*x1` in `strict`, as the input reads, while
+/// `2*3.141592653589793*x1` is `2*pi*x1` and `0.638550856814101*x1 + 3.141592653589793` is
+/// `0.638550856814101*x1 + pi`.
+///
+/// The number a literal is part of is the one exact arithmetic makes of the rational members of
+/// the product, or the sum, it is a member of ([`rational_nodes`]: literals, and sums, products,
+/// quotients and integer powers of them), in every mode: a product's members as its parse reads
+/// them ([`parse_members`]: through the products it nests, its divisors and `neg`), a sum's
+/// through the sums it nests (`3.141592653589793*x1*0.638550856814101`,
+/// `x1 + 0.638550856814101 + 3.141592653589793`, `0.638550856814101*3.141592653589793^2*x1`).
+/// A root or a function of a literal is no rational member, and no mode makes one number of it and
+/// an arbitrary member, so a literal in it keeps its name:
+/// `0.638550856814101*x1/sqrt(3.141592653589793)` is `0.638550856814101*x1/pi^(1/2)`. The
+/// decision is the product's or the sum's, whatever its bracketing. A constant written as a name
+/// (`pi`) is no literal. At each index of `tokens`, whether the literal there is read as written;
+/// empty where the sequence is unreadable.
+fn withheld_literals(tokens: &[Tok], cx: &Cx) -> Vec<bool> {
+    #[derive(Clone, Copy, PartialEq)]
+    enum Literal {
+        No,
+        Named,
+        Exact,
+        Arbitrary,
+    }
+    let view = cx.view;
+    let Some(spans) = node_spans(tokens, view) else {
+        return Vec::new();
+    };
+    let class: Vec<Literal> = tokens
+        .iter()
+        .map(|&t| {
+            if view.arity(t).is_some() || !view.with_str(t, crate::utils::looks_numeric) {
+                return Literal::No;
+            }
+            let s = view.resolve_owned(t);
+            if recognised_literal(&s, cx).is_some() {
+                Literal::Named
+            } else if literal_value(&s).is_some_and(|r| super::expr::exact_constant(&r)) {
+                Literal::Exact
+            } else {
+                Literal::Arbitrary
+            }
         })
+        .collect();
+    let mut out = vec![false; tokens.len()];
+    // one number, the token spans of its parts: its named literals are read as written where it
+    // holds an arbitrary one
+    let mut number = |parts: &[(usize, usize)]| {
+        let holds = |k: Literal| parts.iter().any(|&(a, b)| class[a..b].contains(&k));
+        if holds(Literal::Named) && holds(Literal::Arbitrary) {
+            for &(a, b) in parts {
+                for (o, c) in out[a..b].iter_mut().zip(&class[a..b]) {
+                    *o |= *c == Literal::Named;
+                }
+            }
+        }
+    };
+    let rational = rational_nodes(tokens, view, &spans);
+    let mut inner = vec![false; tokens.len()];
+    let mut members = Vec::new();
+    for i in 0..tokens.len() {
+        if inner[i] || spans[i].0 == 0 {
+            continue;
+        }
+        let Some(bag) = bag_at(tokens, i, view, &spans) else {
+            continue;
+        };
+        members.clear();
+        bag_members(tokens, i, bag, view, &spans, &mut inner, &mut members);
+        let exact: Vec<(usize, usize)> = members
+            .iter()
+            .filter(|&&m| rational[m])
+            .map(|&m| (m, spans[m].0 as usize))
+            .collect();
+        number(&exact);
+    }
+    out
+}
+
+/// The RATIONAL nodes of a token sequence ([`node_spans`]): a numeric literal, and a sum, a
+/// difference, a product, a quotient, a negation or an inverse of rational nodes, or a rational
+/// node raised to an integer literal, which exact arithmetic makes one number of in every mode.
+fn rational_nodes(tokens: &[Tok], view: &TokenView, spans: &[(u32, bool)]) -> Vec<bool> {
+    let mut out = vec![false; tokens.len()];
+    // in reverse prefix order every operand is decided before its node
+    for i in (0..tokens.len()).rev() {
+        if spans[i].0 == 0 {
+            continue;
+        }
+        let t = tokens[i];
+        let s = view.resolve_owned(t);
+        let first = i + 1;
+        out[i] = match (s.as_str(), view.arity(t)) {
+            ("<mul>" | "<add>", None) => {
+                let closer = if s == "<mul>" { "</mul>" } else { "</add>" };
+                let (mut at, mut all) = (first, true);
+                while at < tokens.len() && !view.tok_is(tokens[at], closer) {
+                    if view.tok_is(tokens[at], "<div>") || view.tok_is(tokens[at], "<sub>") {
+                        at += 1;
+                    } else {
+                        all &= out[at];
+                        at = spans[at].0 as usize;
+                    }
+                }
+                all
+            }
+            (_, None) => crate::utils::looks_numeric(&s),
+            ("*" | "/" | "+" | "-", Some(2)) => out[first] && out[spans[first].0 as usize],
+            ("neg" | "inv", Some(1)) => out[first],
+            ("pow", Some(2)) => {
+                let k = spans[first].0 as usize;
+                out[first]
+                    && k + 1 == spans[k].0 as usize
+                    && literal_value(&view.resolve_owned(tokens[k])).is_some_and(|k| k.is_integer())
+            }
+            _ => false,
+        };
+    }
+    out
+}
+
+/// The two bags whose members [`withheld_literals`] reads together.
+#[derive(Clone, Copy, PartialEq)]
+enum Bag {
+    Product,
+    Sum,
+}
+
+/// The bag spelled at `i`: a product spelling ([`product_head`]), `inv P` or `pow P k` (`k` a
+/// negative integer literal) over one (`product_power`), or a sum (a binary `+` or `-`, a tagged
+/// `<add>` bag); else `None`.
+fn bag_at(tokens: &[Tok], i: usize, view: &TokenView, spans: &[(u32, bool)]) -> Option<Bag> {
+    let t = tokens[i];
+    let s = view.resolve_owned(t);
+    let arity = view.arity(t);
+    if product_head(&s, arity) {
+        return Some(Bag::Product);
+    }
+    if s == "<add>" || (arity == Some(2) && (s == "+" || s == "-")) {
+        return Some(Bag::Sum);
+    }
+    let base = i + 1;
+    let powered = match (s.as_str(), arity) {
+        ("inv", Some(1)) => true,
+        ("pow", Some(2)) => {
+            let k = spans[base].0 as usize;
+            k + 1 == spans[k].0 as usize
+                && literal_value(&view.resolve_owned(tokens[k]))
+                    .is_some_and(|k| k.is_integer() && k.is_negative())
+        }
+        _ => false,
+    };
+    (powered && product_head(&view.resolve_owned(tokens[base]), view.arity(tokens[base])))
+        .then_some(Bag::Product)
+}
+
+/// The members of the bag `bag` spelled at `i` (node indices), pushed to `out`: a member that
+/// spells a bag of the same kind gives its own members, and is marked in `inner`.
+fn bag_members(
+    tokens: &[Tok],
+    i: usize,
+    bag: Bag,
+    view: &TokenView,
+    spans: &[(u32, bool)],
+    inner: &mut [bool],
+    out: &mut Vec<usize>,
+) {
+    inner[i] = true;
+    let member = |j: usize, inner: &mut [bool], out: &mut Vec<usize>| {
+        if bag_at(tokens, j, view, spans) == Some(bag) {
+            bag_members(tokens, j, bag, view, spans, inner, out);
+        } else {
+            out.push(j);
+        }
+    };
+    let t = tokens[i];
+    let s = view.resolve_owned(t);
+    let mut at = i + 1;
+    match s.as_str() {
+        "<mul>" | "<add>" => {
+            let (closer, section) = if s == "<mul>" {
+                ("</mul>", "<div>")
+            } else {
+                ("</add>", "<sub>")
+            };
+            while at < tokens.len() && !view.tok_is(tokens[at], closer) {
+                if !view.tok_is(tokens[at], section) {
+                    member(at, inner, out);
+                    at = spans[at].0 as usize;
+                } else {
+                    at += 1;
+                }
+            }
+        }
+        // `neg a`, and the product of `inv P` and `pow P k`
+        "neg" | "inv" | "pow" => member(at, inner, out),
+        _ => {
+            member(at, inner, out);
+            member(spans[at].0 as usize, inner, out);
+        }
+    }
+}
+
+/// The exact number a numeric literal token spells (a decimal or a fraction, parenthesized or
+/// not) in the thread's number domain; `None` where it spells none there.
+fn literal_value(s: &str) -> Option<Rat> {
+    let s = s
+        .strip_prefix('(')
+        .and_then(|x| x.strip_suffix(')'))
+        .unwrap_or(s);
+    Rat::parse_decimal(s).or_else(|| fraction_literal(s))
 }
 
 /// The list's entry float64 gives exactly the double `d`, checked by evaluation: the entry is
@@ -599,10 +847,11 @@ fn parse_node(tokens: &[Tok], idx: usize, cx: &Cx) -> Option<(Ex, usize)> {
             Some((Ex::Leaf(leaf), idx + 1))
         }
         // the simplify walk's parse reads a literal on the recognition list as its entry
-        // (`Cx::recognise_literals`); a conversion and `complexity`'s reading keep every literal
-        // as written
+        // (`Cx::recognise_literals`) where no arbitrary number is beside it in its product
+        // (`withheld_literals`); a conversion and `complexity`'s reading keep every literal as
+        // written
         None => Some((
-            cx.recognise_literals
+            (cx.recognise_literals && !withheld(idx))
                 .then(|| recognised_literal(&s, cx))
                 .flatten()
                 .unwrap_or_else(|| parse_leaf_token(t, &s, view)),
@@ -2276,6 +2525,46 @@ mod tests {
 
     fn strs(view: &TokenView, t: &[Tok]) -> Vec<String> {
         t.iter().map(|&x| view.resolve_owned(x)).collect()
+    }
+
+    /// A NAMED CONSTANT MEANS NOTHING BESIDE AN ARBITRARY NUMBER (`withheld_literals`): a literal
+    /// on the recognition list is read as written where the number it is part of holds an
+    /// arbitrary number, and only there.
+    #[test]
+    fn a_listed_literal_beside_an_arbitrary_number_is_read_as_written() {
+        with_view(|view| {
+            let mut cx = Cx::bare(view);
+            cx.recognise_literals = true;
+            let (c, pi) = ("0.638550856814101", "3.141592653589793");
+            let withheld = |s: &[&str]| -> Vec<usize> {
+                let marks = withheld_literals(&toks(view, s), &cx);
+                (0..marks.len()).filter(|&i| marks[i]).collect()
+            };
+            // beside an arbitrary number, in any order, over it, raised, or in a sum's number
+            assert_eq!(withheld(&["*", "*", c, pi, "x1"]), [3]);
+            assert_eq!(withheld(&["*", "*", pi, "x1", c]), [2]);
+            assert_eq!(withheld(&["/", "*", c, "x1", pi]), [4]);
+            assert_eq!(withheld(&["*", "*", c, "pow", pi, "2", "x1"]), [4]);
+            assert_eq!(withheld(&["+", "+", "x1", c, pi]), [4]);
+            assert_eq!(withheld(&["+", "+", "x1", c, "*", "2", pi]), [6]);
+            assert_eq!(withheld(&["*", "*", "x1", c, "pow", pi, "-2"]), [5]);
+            // an exact number beside it, a number it is not part of, a power of a variable, a
+            // root of it or a function of the arbitrary number beside it
+            assert!(withheld(&["*", "*", "2", pi, "x1"]).is_empty());
+            assert!(withheld(&["*", "*", "0.5", pi, "x1"]).is_empty());
+            assert!(withheld(&["+", "*", c, "x1", pi]).is_empty());
+            assert!(withheld(&["*", c, "sin", "*", pi, "x1"]).is_empty());
+            assert!(withheld(&["*", c, "pow", pi, "x1"]).is_empty());
+            assert!(withheld(&["/", "*", c, "x1", "rootn", pi, "2"]).is_empty());
+            assert!(withheld(&["*", "*", "sin", c, pi, "x1"]).is_empty());
+            // whatever the bracketing
+            assert_eq!(withheld(&["*", c, "*", "x1", "pow", pi, "2"]), [5]);
+            // the line: 10^6 and 1/1000 are exact numbers, 10^6 + 1 and 1/10000 are not
+            assert!(withheld(&["*", "*", "1000000", pi, "x1"]).is_empty());
+            assert!(withheld(&["*", "*", "0.001", pi, "x1"]).is_empty());
+            assert_eq!(withheld(&["*", "*", "1000001", pi, "x1"]), [3]);
+            assert_eq!(withheld(&["*", "*", "0.0001", pi, "x1"]), [3]);
+        });
     }
 
     /// end-to-end: parse -> canon -> serialize, returning strings.

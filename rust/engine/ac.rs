@@ -2405,29 +2405,6 @@ impl Engine {
         if cx.f64_semantics() {
             pbare.cert_region = Some(&czn);
         }
-        // A RECOGNISED NUMBER PAYS FOR ITSELF: the walk starts from the input as `complexity`
-        // reads it (every literal as written, `certified_reading`) where that state is cheaper
-        // than the one the recognition builds. A recognised `pi` beside another number keeps the
-        // two numbers apart, where the reading folds their product into one number:
-        // `0.638550856814101*3.141592653589793*x1` reads as `2.006066000506606*x1` in
-        // `permissive` (64.833 bits), and with `pi` it is `0.638550856814101*pi*x1` (67.182).
-        // Each start is built in a scope of its own (`expr::CallNumbers`), and the walk parses
-        // the cheaper one again in the call's.
-        if crate::ac::convert::recognises_a_literal(&toks, &pbare) {
-            let recognised = {
-                let _trial = crate::ac::expr::CallNumbers::open();
-                from_prefix(&toks, &pbare)
-                    .map(|e| crate::ac::expr::complexity(&land_root(canon(e, &cx), &cx), &view))
-            };
-            let read = self
-                .certified_reading(tokens, mode, mode, &ctx)
-                .map(|(_, mu)| mu);
-            if let (Some(recognised), Some(read)) = (recognised, read) {
-                if read < recognised {
-                    pbare.recognise_literals = false;
-                }
-            }
-        }
         // THE NUMBERS OF THE CALL: every number the input writes keeps its spelling; every pure
         // number lands once on one of the two doubles around its exact value; a landed number
         // never lands again (`expr::CallNumbers`)

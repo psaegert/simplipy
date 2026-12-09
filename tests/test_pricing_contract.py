@@ -327,32 +327,74 @@ class TestTheSearchNeverReturnsAboveItsStart:
                 abs_inverse_engine.complexity(expression, mode=mode), (expression, got)
 
 
-class TestARecognisedNumberPaysForItself:
-    """The walk reads a literal on the recognition list as its entry (`3.141592653589793` is `pi`),
-    and `complexity` reads every literal as written. Beside another number the recognition kept
-    the two numbers apart where the reading folds their product into one number, so in permissive
-    `0.638550856814101*3.141592653589793*x0` came back as `0.638550856814101*pi*x0`, above its
-    input. The walk starts from the reading wherever that is the cheaper start."""
+class TestANamedConstantMeansNothingBesideAnArbitraryNumber:
+    """The walk reads a literal on the recognition list as its entry (`3.141592653589793` is `pi`)
+    only where the number it is part of holds no arbitrary number: a literal that is neither on the
+    list nor an integer or a small fraction (numerator at most 10^6 in magnitude, denominator at
+    most 1000). An arbitrary number and a named constant make one arbitrary number, and there the
+    literal is read as written, so the answer is that one number, the input's own reading. The
+    number a literal is part of: the one exact arithmetic makes of the rational members of its
+    product, or its sum (literals, and sums, products, quotients and integer powers of them),
+    whatever the bracketing. A root of the literal beside an arbitrary member is no part of that
+    number and keeps the name. A constant written as a name stays as written."""
+
+    _C, _PI, _E = '0.638550856814101', '3.141592653589793', '2.718281828459045'
+
+    @pytest.mark.parametrize('expression, strict, permissive', [
+        # an arbitrary number times a named constant is that one number, in both modes
+        (f'{_C}*{_PI}*x1', '2.0060666807106475*x1', '2.006066680710647*x1'),
+        (f'{_C}*{_E}*x1', '1.7357611906247243*x1', '1.7357611906247243*x1'),
+        (f'{_PI}*x1*{_C}', '2.0060666807106475*x1', '2.006066680710647*x1'),
+        (f'-{_C}*{_PI}*x1', '-2.0060666807106475*x1', '-2.006066680710647*x1'),
+        (f'{_C}*{_PI}*{_E}*x1', '5.453054604852906*x1', '5.453054604852906*x1'),
+        (f'{_C}*{_PI}^2*x1', '6.302244346731832*x1', '6.302244346731831*x1'),
+        (f'56470453368.651*x0/{_PI}', '17975103584.522358*x0', '17975103584.52236*x0'),
+        (f'x1 + {_C} + {_PI}', 'x1 + 3.780143510403894', 'x1 + 3.780143510403894'),
+        (f'x1 + {_C}*{_PI}', 'x1 + 2.0060666807106475', 'x1 + 2.006066680710647'),
+        (f'x1*{_C}*{_PI}^-2', '0.06469872862823366*x1', '0.06469872862823367*x1'),
+        # an exact number beside it keeps the name
+        (f'2*{_PI}*x1', '2*pi*x1', '2*pi*x1'),
+        (f'0.5*{_PI}*x1', 'pi*x1/2', 'pi*x1/2'),
+        (f'1.5*{_PI}*x1', '3*pi*x1/2', '3*pi*x1/2'),
+        (f'0.1*{_PI}*x1', '0.1*pi*x1', '0.1*pi*x1'),
+        (f'2.5*{_PI}*x1', '5*pi*x1/2', '5*pi*x1/2'),
+        (f'1.7*{_PI}*x1', '1.7*pi*x1', '1.7*pi*x1'),
+        (f'4/3*{_PI}*x1', '4*pi*x1/3', '4*pi*x1/3'),
+        (f'{_PI}*{_E}*x1', 'pi*e*x1', 'pi*e*x1'),
+        (f'x1 + 0.5 + {_PI}', 'x1 + 1/2 + pi', 'x1 + 1/2 + pi'),
+        # outside the number an arbitrary number is part of, the name stands
+        (f'{_C}*x1 + {_PI}', '0.638550856814101*x1 + pi', '0.638550856814101*x1 + pi'),
+        (f'{_C}*sin({_PI}*x1)', '0.638550856814101*sin(pi*x1)', '0.638550856814101*sin(pi*x1)'),
+        (f'{_C}*{_PI}^x1', '0.638550856814101*pi^(x1)', '0.638550856814101*pi^(x1)'),
+        (f'{_C}*x1/sqrt({_PI})', '0.638550856814101*x1/pi^(1/2)', '0.638550856814101*x1/pi^(1/2)'),
+        (f'{_C}*sqrt({_PI})*x1', '0.638550856814101*x1*rootn(pi, 2)', '0.638550856814101*x1*rootn(pi, 2)'),
+        (f'x1*{_C}*{_PI}^(3/2)', '0.638550856814101*pi^(3/2)*x1', '0.638550856814101*pi^(3/2)*x1'),
+        # a constant written as a name is no literal
+        (f'{_C}*pi*x1', '0.638550856814101*pi*x1', '0.638550856814101*pi*x1'),
+    ])
+    def test_a_name_is_read_only_where_no_arbitrary_number_is_beside_it(
+            self, engine: SimpliPyEngine, expression: str, strict: str, permissive: str) -> None:
+        for mode, answer in (('strict', strict), ('permissive', permissive)):
+            assert engine.simplify(expression, mode=mode) == answer
+            assert engine.simplify(answer, mode=mode) == answer
+            assert engine.complexity(answer, mode=mode) <= engine.complexity(expression, mode=mode)
+
+    @pytest.mark.parametrize('mode', _MODES)
+    @pytest.mark.parametrize('number, named', [
+        ('0.001', True), ('0.0001', False), ('1000000', True), ('1000001', False), ('3.71649', False),
+    ])
+    def test_the_line_is_the_exact_numbers(
+            self, engine: SimpliPyEngine, mode: str, number: str, named: bool) -> None:
+        assert ('pi' in engine.simplify(f'{number}*{self._PI}*x1', mode=mode)) is named
 
     @pytest.mark.parametrize('mode', _MODES)
     @pytest.mark.parametrize('expression', [
-        '0.638550856814101*3.141592653589793*x0',
-        '0.638550856814101*3.141592653589793*rootn(x0*x1/x2, 2)',
-        '56470453368.651*x0/3.141592653589793',
-        '2.5*1.4142135623730951*x0', '0.7*0.3333333333333333*x0', '2*3.141592653589793*x0',
+        f'{_C}*{_PI}*rootn(x0*x1/x2, 2)', f'sin({_C})*{_PI}*x1', f'x1 + {_C} + 2*{_PI}',
+        f'(x1 + {_C}) - (x2 + {_PI})', f'x1*sin({_PI}/7)*{_C}', '2.5*1.4142135623730951*x0',
+        '0.7*0.3333333333333333*x0', f'{_C}*0.3333333333333333*x1',
     ])
     def test_the_answer_never_prices_above_its_input(
             self, engine: SimpliPyEngine, mode: str, expression: str) -> None:
         got = engine.simplify(expression, mode=mode)
         assert engine.complexity(got, mode=mode) <= engine.complexity(expression, mode=mode)
         assert engine.simplify(got, mode=mode) == got
-
-    @pytest.mark.parametrize('expression, strict, permissive', [
-        ('0.638550856814101*3.141592653589793*x0', '0.638550856814101*pi*x0', '2.006066680710647*x0'),
-        ('56470453368.651*x0/3.141592653589793', '56470453368.651*x0/pi', '17975103584.52236*x0'),
-        ('2*3.141592653589793*x0', '2*pi*x0', '2*pi*x0'),
-    ])
-    def test_a_recognition_stands_where_it_is_the_cheaper_start(
-            self, engine: SimpliPyEngine, expression: str, strict: str, permissive: str) -> None:
-        assert engine.simplify(expression, mode='strict') == strict
-        assert engine.simplify(expression, mode='permissive') == permissive
