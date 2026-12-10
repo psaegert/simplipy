@@ -10,9 +10,9 @@ default engine (`acj-4-llm_0.15` and `acj-4-llm_0.16`). Prices are `complexity` 
 [Upgrading to 0.16](https://simplipy.readthedocs.io/en/latest/upgrading/) lists what to do.
 
 - **The default engine is `acj-4-llm_0.16`.** `SimpliPyEngine.load()` resolves it by the
-  manifest at the commit `a4475b921b313a3396ab43578494c4ba3009d6c5`
+  manifest at the commit `d060100ed656cf0d3720745586fb0c96babeeab6`
   (`simplipy.DEFAULT_ENGINE_REVISION`), whose entry records its files at
-  `398f2bcb81da851d2a8f855dd55a69cdc915dd32`. It is mined under 0.16 with the mine kit of
+  `e217114d1209100f592f1acc346eb24e89eb7de9`. It is mined under 0.16 with the mine kit of
   `acj-4-llm_0.15` (its `mine.yaml` parameters and its 415 proposals), and `verify-mine` passes
   both of its files:
 

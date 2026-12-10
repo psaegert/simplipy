@@ -184,8 +184,8 @@ A name alone resolves by the manifest's current state, and a mine published agai
 same name changes what it resolves to. The default engine does not: `SimpliPyEngine.load()` with
 no engine resolves `simplipy.DEFAULT_ENGINE` by the manifest at the commit
 `simplipy.DEFAULT_ENGINE_REVISION` names, the one the release was tested against (0.16:
-`a4475b921b313a3396ab43578494c4ba3009d6c5`, whose `acj-4-llm_0.16` entry records its files at
-`398f2bcb81da851d2a8f855dd55a69cdc915dd32`). The manifest is
+`d060100ed656cf0d3720745586fb0c96babeeab6`, whose `acj-4-llm_0.16` entry records its files at
+`e217114d1209100f592f1acc346eb24e89eb7de9`). The manifest is
 read at that commit (from its local copy once the cache holds one), the files are installed at
 the revision its entry records and checked against its digests, and an installed copy whose
 files differ from that entry, such as a later mine installed by name or by another simplipy

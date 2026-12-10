@@ -1,5 +1,5 @@
-# Mine kit acj-4-llm_0.15: the complete AC-judged 4->4 mine over the 0.15 vocabulary, LLM and manual
-# proposals on. The default rule set of 0.15. Reproduce with ONE command:
+# Mine kit acj-4-llm_0.16: the complete AC-judged 4->4 mine over the 36-operator vocabulary, LLM and manual
+# proposals on. The default rule set of 0.16. Reproduce with ONE command:
 #   simplipy find-rules -e config.yaml -c mine.yaml -o rules.json -v --reset-rules
 # It writes rules.json (strict) and rules_permissive.json, each with its provenance sidecar.
 #
