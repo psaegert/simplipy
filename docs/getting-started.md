@@ -16,7 +16,7 @@ simplification touches only numpy (all three install as required dependencies).
 ```python
 import simplipy as sp
 
-engine = sp.SimpliPyEngine.load("acj-4-llm_0.15", install=True)   # the published default rule set
+engine = sp.SimpliPyEngine.load("acj-4-llm_0.16", install=True)   # the published default rule set
 
 # Simplify infix expressions: a str in, a str out
 engine.simplify('x3 * sin(<constant> + 1) / (x3 * x3)')
@@ -56,7 +56,7 @@ raises. The
 budget, and the guarantee the engine actually makes.
 
 `strict`'s rules are certified against float64 as the libm of the host that mined them computes
-it; each rule file's provenance sidecar records that host and its libm (for `acj-4-llm_0.15`:
+it; each rule file's provenance sidecar records that host and its libm (for `acj-4-llm_0.16`:
 solomon, glibc 2.39, and `environment.libm_fingerprint`). A host whose libm rounds a function
 differently can disagree with a rule at isolated points: glibc 2.43 gives `acosh(cosh(1.0))` =
 0.9999999999999999, so float64's `floor(acosh(cosh(1)))` is 0 there, while the rule
@@ -73,7 +73,13 @@ line; the descriptions are wrapped here):
 ```python
 sp.list_assets("engine")
 # --- Available engine assets ---
-# - acj-4-llm_0.15  [installed]  Complete AC-judged rule mine of the 36-operator 0.15
+# - acj-4-llm_0.16  [installed]  Complete AC-judged rule mine of the 36-operator vocabulary
+#                                (sources and targets to length 4) plus the LLM and manual
+#                                proposal lane, every number one token: 3,963 strict rules
+#                                (rules.json) and 4,635 permissive rules (rules_permissive.json),
+#                                both files verified by verify-mine. The default engine of
+#                                simplipy 0.16. Pairs with simplipy 0.16.
+# - acj-4-llm_0.15               Complete AC-judged rule mine of the 36-operator 0.15
 #                                vocabulary (sources and targets to length 4) plus the LLM and
 #                                manual proposal lane: 3,963 strict rules (rules.json) and 4,616
 #                                permissive rules (rules_permissive.json), both files verified by
@@ -83,26 +89,26 @@ sp.list_assets("engine")
 #                                acj-4-llm_0.15's operator table and defined functions, the
 #                                starting point for fresh mining. Pairs with simplipy >= 0.15.
 # - ...                          (older assets remain listed for older installs, among them `base`,
-#                                the 23-operator configuration of 0.12 to 0.14; a rule file mined
-#                                before 0.15 refuses to load on >= 0.15, a generation-1 artifact
-#                                on >= 0.12)
+#                                the 23-operator configuration of 0.12 to 0.14; an artifact mined
+#                                for 0.15 refuses to load on 0.16, a rule file mined before 0.15
+#                                on >= 0.15, a generation-1 artifact on >= 0.12)
 ```
 
 `base_0.15` loads with a warning: an engine without rules parses, evaluates and
-returns canonical forms, but no simplification rule ever fires. On 0.15, start a mine of
-your own from `base_0.15`: `base` cannot read the thirteen operators 0.15 added.
+returns canonical forms, but no simplification rule ever fires. On 0.15 and 0.16, start a mine
+of your own from `base_0.15`: `base` cannot read the thirteen operators 0.15 added.
 
 Every published artifact is identity-pinned (a manifest revision plus
 per-file sha256 digests, enforced at install and at cache resolution) — see
 [Artifacts and assets](guides/artifacts.md). The default engine is pinned by the simplipy
 release: `SimpliPyEngine.load()` with no engine reads the manifest at the commit
-`simplipy.DEFAULT_ENGINE_REVISION` names (0.15: `358867dc2d9db9fa93f2eef0af8c44c0b5b7df4b`), so a later mine
+`simplipy.DEFAULT_ENGINE_REVISION` names (0.16: `a4475b921b313a3396ab43578494c4ba3009d6c5`), so a later mine
 published under the same name never replaces it, and an installed copy whose files differ
 from that entry raises instead of loading. A name passed to `load` reads the current manifest.
 
 ## Where next
 
-- [Upgrading to 0.15](upgrading.md) — for users of 0.14: what changes and what to do.
+- [Upgrading to 0.16](upgrading.md) — for users of 0.15 and 0.14: what changes and what to do.
 - [Simplifying expressions](guides/simplify.md) — modes, budget, the μ guarantee.
 - [Masking](guides/masking.md) — literals → `<constant>` for models, done once, done right.
 - [Mining rulesets](rules.md) — build your own artifact.

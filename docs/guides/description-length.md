@@ -16,15 +16,15 @@ length principle.
 ```python
 import simplipy as sp
 
-engine = sp.SimpliPyEngine.load("acj-4-llm_0.15", install=True)
+engine = sp.SimpliPyEngine.load("acj-4-llm_0.16", install=True)
 engine.complexity('pi*x1')           # -> 13000
 engine.written_complexity('pi*x1')   # -> 13000
 ```
 
 An engine is SimpliPy's vocabulary of operators and functions together with its rule sets, the
-rewrites that `simplify` may apply; `install=True` downloads `acj-4-llm_0.15`, SimpliPy's
+rewrites that `simplify` may apply; `install=True` downloads `acj-4-llm_0.16`, SimpliPy's
 default engine. The description length does not depend on the rule sets: an engine without
-rules gives each formula the description length that `acj-4-llm_0.15` gives it.
+rules gives each formula the description length that `acj-4-llm_0.16` gives it.
 `complexity()` depends on the mode, `strict` (the default) or `permissive`, only through
 [reading](#complexity-measures-the-form-a-mode-reads); `written_complexity()` takes no mode.
 Every description length on this page is that of `complexity()`, unless the text or a table
@@ -487,8 +487,8 @@ engine.simplify('x1*(x1 + 1)')                              # -> 'x1 + x1^2'
 engine.written_complexity(engine.simplify('x1*(x1 + 1)'))   # -> 20585
 ```
 
-With `acj-4-llm_0.15` at the default effort, the answer's written price is above the input's on
-665 of srbf's 6,531 ground truths in `strict` and 630 in `permissive`, on 7.60% and 7.37% of a
+With `acj-4-llm_0.16` at the default effort, the answer's written price is above the input's on
+664 of srbf's 6,531 ground truths in `strict` and 629 in `permissive`, on 7.60% and 7.38% of a
 tenth of flash-ansr's training-data inputs (12,949), and on 2.68% and 2.29% of a tenth of srbf's
 model predictions (12,513).
 

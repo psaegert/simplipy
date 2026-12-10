@@ -9,7 +9,7 @@ named by ``--sympy-cores``, each worker pinned to its own core. The SimpliPy arm
 the main process, one after another, pinned to the one core named by ``--simplipy-core``, while
 nothing else of the benchmark runs.
 
-Arms: SimpliPy's default engine, ``acj-4-llm_0.15`` at the manifest revision
+Arms: SimpliPy's default engine, ``acj-4-llm_0.16`` at the manifest revision
 ``simplipy.DEFAULT_ENGINE_REVISION`` pins, installed and loaded as a user does
 (``SimpliPyEngine.load(install=True)``, a fresh engine per arm).
 
@@ -664,7 +664,7 @@ SPEED_TICKS = ([1, 10, 100, 1e3, 1e4, 1e5, 1e6],
                ['1x', '10x', '100x', '1,000x', '10,000x', '100,000x',
                 '1,000,000x'])
 
-ENGINE_NOTE = 'engine acj-4-llm_0.15, default call'
+ENGINE_NOTE = 'engine acj-4-llm_0.16, default call'
 CORPUS_META = {
     'unmasked': dict(
         head='Benchmark — SR prior, unmasked',
@@ -863,7 +863,7 @@ def make_readme(plt, A, S, figdir):
              "'smaller'/'equal'/'bigger' = ratio <1/=1/>1;  SymPy censored "
              f'rows ({cens_pct:.1f}%: timeout/unpriceable)', fs=8.3)
     footnote(fig, 0.055, 0.022,
-             'score ratio 1 and end the curve below 1;  engine acj-4-llm_0.15 '
+             'score ratio 1 and end the curve below 1;  engine acj-4-llm_0.16 '
              '(default call), SymPy 1.14.0', fs=8.3)
 
     # right: wall clock ECDF
@@ -1034,7 +1034,7 @@ def make_sweep(plt, A, S, figdir):
            ('bigger', 0.855), ('median t', 0.965)], rows, fs=8.8, sw=0.012,
           sh=0.020, label_pad=0.020)
     footnote(fig, 0.085, 0.030,
-             'engine acj-4-llm_0.15, unmasked SR leg (v25 prior, seed '
+             'engine acj-4-llm_0.16, unmasked SR leg (v25 prior, seed '
              '20260830); the same protocol and rows as the other panels')
     path = os.path.join(figdir, 'ecdf_effort_sweep.png')
     fig.savefig(path, dpi=DPI, facecolor=BG)

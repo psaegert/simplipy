@@ -2,16 +2,16 @@
 
 Every published engine asset carries `config.yaml` (the operator table and engine
 configuration), the rule sets that config names. A mine produces one file per mode, the strict
-file (`rules.json` in `acj-4-llm_0.15`) and `rules_permissive.json`, and the asset carries its
+file (`rules.json` in `acj-4-llm_0.16`) and `rules_permissive.json`, and the asset carries its
 mine kit:
 `mine.yaml` (the exact mine configuration) and the proposal file it names
-(`acj-4-llm_0.15`: `llm_and_manual_proposals.json`, the 415 proposals the mine read, in its
-order; the sidecars record the sha256 of the mine's own copy, which also carried annotations the
-miner does not read). Each artifact is byte-deterministically reproducible from the config and
+(`acj-4-llm_0.16`: `llm_and_manual_proposals.json`, the 415 proposals the mine read, in its
+order; the sidecars record its sha256). Each artifact is byte-deterministically reproducible from the config and
 its kit with one `simplipy find-rules` command at the recorded environment
 (see [environment qualification](../method/environment-qualification.md)). The rule-free
 `base_0.15` carries its `config.yaml` alone: the operator table and defined functions of
-`acj-4-llm_0.15`, naming no rule files, the starting point for a mine of your own.
+`acj-4-llm_0.15` and `acj-4-llm_0.16`, naming no rule files, the starting point for a mine of your
+own.
 
 
 ## The rule files
@@ -23,7 +23,7 @@ its kit with one `simplipy find-rules` command at the recorded environment
 
 `config.yaml` names its rule files explicitly (`rules:` the strict file, `rules_permissive:`
 the permissive one) and the loader serves whatever the config declares, whatever the files
-are called: `acj-4-llm_0.15` publishes its strict file as `rules.json`, the name artifacts
+are called: `acj-4-llm_0.16` publishes its strict file as `rules.json`, the name artifacts
 carried before 0.15, and a mine of your own writes it where `find-rules -o` says
 (`rules_strict.json` by convention, which names its sibling `rules_permissive.json`). The
 `rules_permissive:` config key is optional (the
@@ -32,25 +32,25 @@ serves the default (strict) set. A config naming a `rules_real:` set is refused:
 is retired.
 
 From 0.15 the loader refuses a rule file mined before 0.15, by the simplipy version its
-provenance sidecar records: 0.15 changed the canonical forms, the measure and the rule judge,
-and serves only the rule sets mined for it (`acj-4-llm_0.15`, the default; `acj-5-4-llm_0.15`
-is coming soon). The error names the version that mined the file. A rule file without a
-sidecar is a hand-made set and loads.
+provenance sidecar records: 0.15 changed the canonical forms, the measure and the rule judge.
+The error names the version that mined the file. A rule file without a sidecar is a hand-made
+set and loads. 0.16 serves the rule sets mined for it (`acj-4-llm_0.16`, the default) and
+refuses those published for 0.15 by their `requires_simplipy` (below).
 
 Loading is per-mode on request: `SimpliPyEngine.load(..., modes=('strict',))` builds only the
 named sets, each compiled before `load` returns — the profile an inference worker runs — and any
 other config-named set builds on its mode's first use, once, announced with one log record. The
-default `modes='all'` builds everything. The peak RSS of a fresh process with `acj-4-llm_0.15`
+default `modes='all'` builds everything. The peak RSS of a fresh process with `acj-4-llm_0.16`
 (Linux x86_64, Python 3.13):
 
 | profile | peak RSS |
 |---|---|
-| `load(..., modes='all')` | about 105 MB |
-| `load(..., modes=('strict',))` | about 90 MB |
+| `load(..., modes='all')` | about 113 MB |
+| `load(..., modes=('strict',))` | about 96 MB |
 | then the first `permissive` call, which builds its set | about 100 MB |
 
 `engine.unload_mode(mode)` is the paired operational RAM knob: it drops that mode's built
-structures (about 15 MB for the permissive set of `acj-4-llm_0.15`) and the mode's next use
+structures (about 17 MB for the permissive set of `acj-4-llm_0.16`) and the mode's next use
 lazily reloads them; the default strict set is always present and refuses to unload.
 
 **The two files are the unit of mining, pinning and distribution.** One mine run writes
@@ -183,9 +183,9 @@ treated as not installed.
 A name alone resolves by the manifest's current state, and a mine published again under the
 same name changes what it resolves to. The default engine does not: `SimpliPyEngine.load()` with
 no engine resolves `simplipy.DEFAULT_ENGINE` by the manifest at the commit
-`simplipy.DEFAULT_ENGINE_REVISION` names, the one the release was tested against (0.15:
-`358867dc2d9db9fa93f2eef0af8c44c0b5b7df4b`, whose `acj-4-llm_0.15` entry records its files at
-`4dd85e456e507dc9b3e8acb3445e835fa4e0e1a1`). The manifest is
+`simplipy.DEFAULT_ENGINE_REVISION` names, the one the release was tested against (0.16:
+`a4475b921b313a3396ab43578494c4ba3009d6c5`, whose `acj-4-llm_0.16` entry records its files at
+`398f2bcb81da851d2a8f855dd55a69cdc915dd32`). The manifest is
 read at that commit (from its local copy once the cache holds one), the files are installed at
 the revision its entry records and checked against its digests, and an installed copy whose
 files differ from that entry, such as a later mine installed by name or by another simplipy
@@ -199,15 +199,15 @@ replaced. Load it by name to use it, or install the pinned copy into another `lo
 ```python
 import simplipy as sp
 
-engine = sp.SimpliPyEngine.load("acj-4-llm_0.15", install=True)   # resolve, installing on demand
+engine = sp.SimpliPyEngine.load("acj-4-llm_0.16", install=True)   # resolve, installing on demand
 ```
 
 <!-- docs-example: skip: cache-mutating -- installs into and removes from the user's shared asset cache -->
 ```python
-sp.install("acj-4-llm_0.15")   # explicit install (alias of asset_manager.install_asset)
-sp.get_path("acj-4-llm_0.15")  # resolve an installed asset to its entrypoint path
+sp.install("acj-4-llm_0.16")   # explicit install (alias of asset_manager.install_asset)
+sp.get_path("acj-4-llm_0.16")  # resolve an installed asset to its entrypoint path
 sp.list_assets("engine")       # list available and installed engine assets
-sp.uninstall("acj-4-llm_0.15") # remove (alias of asset_manager.uninstall_asset)
+sp.uninstall("acj-4-llm_0.16") # remove (alias of asset_manager.uninstall_asset)
 ```
 
 An installed asset resolves without the network: `get_path` (and so `load`) reads the
@@ -230,11 +230,13 @@ generation 1, so already-published legacy artifacts refuse without republishing.
 
 Within a generation, canonical forms change between minor releases, and a rule file
 is minimal and correctly ordered only under the forms it was mined with. A config may
-therefore carry `requires_simplipy`, a PEP 440 specifier such as `">=0.15,<0.16"`: a
+therefore carry `requires_simplipy`, a PEP 440 specifier such as `">=0.16,<0.17"`: a
 version outside it refuses to load the artifact with `IncompatibleArtifactError` and
 names the pin to install. The miner records the specifier for the version that ran
 the mine (its minor series) in the provenance sidecar, and the published config
-carries it: `acj-4-llm_0.15`'s is `">=0.15,<0.16"`, as both its sidecars record. The
+carries it: `acj-4-llm_0.16`'s is `">=0.16,<0.17"`, as both its sidecars record, and
+`acj-4-llm_0.15`'s is `">=0.15,<0.16"`, so 0.16 refuses it and names
+`pip install "simplipy>=0.15,<0.16"`. The
 rule-free `base_0.15` names no rule file, so it has no mined rules to guard and carries
 none: it is a starting point for mines of later versions too. A pre-release counts as the
 release it precedes, and a config without the key loads as before.

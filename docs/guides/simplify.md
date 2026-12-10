@@ -3,7 +3,7 @@
 ```python
 import simplipy as sp
 
-engine = sp.SimpliPyEngine.load("acj-4-llm_0.15", install=True)
+engine = sp.SimpliPyEngine.load("acj-4-llm_0.16", install=True)
 ```
 
 ## The pipeline
@@ -51,8 +51,8 @@ The guarantee is measured in the mode's own reading of the input, not on the inp
 `complexity(e, mode=m)` prices the state mode `m` reads `e` into, and that state can cost more
 than `e` as written (`x1*(x1 + 1)` is written at 20 bits and read as `x1 + x1^2`, 20.585 bits).
 So the answer's written price, [`written_complexity`](#the-written-price), can be above the
-input's: with `acj-4-llm_0.15` at the default effort it is on 665 of srbf's 6,531 ground truths in
-`strict` and 630 in `permissive`, on 7.60% and 7.37% of a tenth of flash-ansr's training-data
+input's: with `acj-4-llm_0.16` at the default effort it is on 664 of srbf's 6,531 ground truths in
+`strict` and 629 in `permissive`, on 7.60% and 7.38% of a tenth of flash-ansr's training-data
 inputs (12,949) and on 2.68% and 2.29% of a tenth of srbf's model predictions (12,513).
 
 A number written as the decimals of a named constant (π's, `e`'s, or another on the
@@ -209,13 +209,13 @@ engine.complexity('x0*x1/(4*np.pi*x2*x3**2)')          # -> 47907
 On a canonical form written as its state is held — one run per bag, one divisor per reciprocal,
 each sign where the state holds it — the two prices agree, but that is measured, not promised:
 the canonical *serializations* write some states otherwise. Over the canonical answers of a
-measurement set from `acj-4-llm_0.15` (31,993 per mode: srbf's 6,531 ground truths and a tenth of flash-ansr's
+measurement set from `acj-4-llm_0.16` (31,993 per mode: srbf's 6,531 ground truths and a tenth of flash-ansr's
 training inputs and of srbf's predictions), the written price of the answer equals `complexity`:
 
 | answer | `strict` | `permissive` |
 |---|---|---|
-| infix print (`simplify(str)`) | 28,720 (89.77%) | 28,463 (88.97%) |
-| prefix tokens | 28,023 (87.59%) | 27,872 (87.12%) |
+| infix print (`simplify(str)`) | 28,720 (89.77%) | 28,464 (88.97%) |
+| prefix tokens | 28,008 (87.54%) | 27,856 (87.07%) |
 
 Every difference is the serializer's (an answer can show more than one cause):
 
@@ -281,7 +281,7 @@ every machine, and whatever any cache holds. Where a limit binds, the search ret
 state it accepted, a certificate asked past it refuses (fails closed), the walk takes no further
 step past the call's ceiling, and the call reports the `'allowance'` cap (`return_status=True`); a
 second call can continue it. On srbf's 6,531 ground truths and 125,127 model predictions the
-allowance binds on 30 rows in `strict` and 380 in `permissive`, and 7 and 190 answers come out
+allowance binds on 30 rows in `strict` and 381 in `permissive`, and 7 and 190 answers come out
 longer than the unbounded search makes them. `effort=simplipy.UNBOUNDED`
 (`math.inf`, so `float('inf')` is the same) searches without it, until a round finds nothing
 however long that takes. `simplify(expr, effort=64)` caps the search at 64
@@ -291,9 +291,9 @@ Pass `effort=0` on throughput-critical paths.
 A cap counts every candidate tried, refused ones included, over the whole expression, so
 the cap a search needs grows with the expression: a sum of copies of an expression needs more
 candidates than the expression alone, so no fixed cap is enough. Capped at 4, the 0.14.7
-default, 730 of srbf's 125,127 model predictions change on a second call in `strict`, because
+default, 731 of srbf's 125,127 model predictions change on a second call in `strict`, because
 the first call stopped between two improvements. At the default, none does wherever the
-allowance does not bind, on any of the three sets. On the predictions 1,486 answers are cheaper
+allowance does not bind, on any of the three sets. On the predictions 1,487 answers are cheaper
 than at cap 4 in `strict`, and 6 are costlier, each one the allowance cut short. The search is one
 walk: it rebuilds each candidate of the current answer into the whole expression it makes,
 tries them cheapest first, steps to the first whose descent ends cheaper than the current
@@ -324,7 +324,7 @@ not the nearest float's `0.46867105279529636`). A written integer is a literal t
 can land on the shorter of its two doubles (`89875517873681764*x1` is `89875517873681760*x1` and
 `10000000000000000001*x1` is `1e19*x1`, where `strict` keeps both as written). A number that already spells
 its nearest float keeps its spelling, written or computed (`x1 + 6.286223954398879` stays, and
-`x1 + 1.000602477555869 + 6.23278492333406` is `x1 + 7.233387400889929`). The limit in 0.15: a number it computes
+`x1 + 1.000602477555869 + 6.23278492333406` is `x1 + 7.233387400889929`). The limit: a number it computes
 through several folds is not always the nearest double of the real value; carrying exact values
 through the walk is coming soon. Its search has one move of its own, joining reciprocal sums
 (`c/(A*B)` is held as `c * A^-1 * B^-1`, and the move proposes `(A*B)^-1` and `(A/c)^-1` with the
@@ -333,7 +333,8 @@ the call's work allowance does not bind, never above its answer at a smaller `ef
 second call returns it unchanged.
 
 What the search buys, on the [published benchmark](#performance)'s unmasked corpus
-(65,536 symbolic-regression inputs; output price over input price, both
+(simplipy 0.15.0 with `acj-4-llm_0.15`; 65,536 symbolic-regression
+inputs; output price over input price, both
 priced by `complexity()`, the one measure of the benchmark): in `strict` the mean ratio is 0.9856 with
 the search off (`effort=0`), 0.9708 with it capped at 4 candidate
 descents (`effort=4`, the default before 0.15) and 0.9695 at the default
@@ -552,7 +553,7 @@ is coming soon: `strict` folds a power of numbers up to 2^1022 to its exact inte
 
 Each mode names one **distinct, complete** rule set — `rules_strict.json` /
 `rules_permissive.json` (a config may name the strict file `rules.json`, as the published
-`acj-4-llm_0.15` and the artifacts before 0.15 do) — so selecting a mode selects a file, and
+`acj-4-llm_0.16` and the artifacts before it do) — so selecting a mode selects a file, and
 what is loaded is what is served.
 
 ```python
@@ -644,7 +645,7 @@ and these points may fill regions near the range's edges: `(0.25*x0)^4` is writt
 1e-150 at (1e-200, 1e150). Collecting numbers is such a step too: `x1 + 1e308 + 1e308` is `inf`,
 where float64 in the written order gives 1e308 at x1 = -1e308. The rule above still binds every
 other step: `exp(-0.1*x0)` is not
-rewritten to `1/exp(x0)^0.1`. The 0.15 judge and monitor do not yet read this exception and
+rewritten to `1/exp(x0)^0.1`. The judge and monitor do not yet read this exception and
 refuse at these points, which is stricter ([the formal semantics](../formal.md)).
 
 A fully numeric part is valued whole, and its value is the cheapest the mode admits: float64's
@@ -697,12 +698,12 @@ compute the same bits. Where they differ from numpy, they differ by name:
 
 **The host's libm.** `strict`'s rules are certified against float64 as the libm of the host
 that mined them computes it. Each rule file's provenance sidecar records that host and its libm:
-both files of `acj-4-llm_0.15` record `host` solomon, `environment.libc` glibc-2.39 and
+both files of `acj-4-llm_0.16` record `host` solomon, `environment.libc` glibc-2.39 and
 `environment.libm_fingerprint`. A host whose libm rounds a function differently can disagree with
 a rule at isolated points: glibc 2.43 gives `acosh(cosh(1.0))` = 0.9999999999999999, so float64's
 `floor(acosh(cosh(1)))` is 0 there, while the rule `floor(acosh(cosh(x))) -> floor(abs(x))`
 gives 1. `verify-mine` on such a host refuses those rules: on glibc 2.43 it refuses 3 of
-`acj-4-llm_0.15`'s 3,963 strict rules, `floor(acosh(cosh(x))) -> floor(abs(x))`,
+`acj-4-llm_0.16`'s 3,963 strict rules, `floor(acosh(cosh(x))) -> floor(abs(x))`,
 `1/cos(atan(x)) -> cosh(asinh(x))` and `max(x, acosh(x)) -> cosh(acosh(x))`. On glibc 2.39, the
 libm the sidecars record, both files pass every gate. Run `verify-mine` on a host with the
 recorded fingerprint. Loading a strict rule file whose sidecar records another
@@ -810,9 +811,9 @@ Each arm is paired per row against SymPy 1.14.0's `simplify()` under a 1 s cap, 
 corpora: a symbolic-regression training prior of flash-ansr (seed 20260830,
 n = 65,536), the same prior under the engine mask policy 'all'
 (n = 65,536), and an external neutral problem set (SOOSE fc/nc/wc,
-n = 600; every row compiles in the engine language). The engine is the
-release's default, `acj-4-llm_0.15` at its pinned revision, loaded with
-`SimpliPyEngine.load(install=True)`: `strict` is `simplify(expr)`, the shipped default, and
+n = 600; every row compiles in the engine language). The published run
+measured simplipy 0.15.0 with that release's default engine, `acj-4-llm_0.15` at its
+pinned revision, loaded with `SimpliPyEngine.load(install=True)`: `strict` is `simplify(expr)`, the shipped default, and
 `permissive` is `simplify(expr, mode='permissive')`, both at the default call. The machine is an
 otherwise idle AMD Ryzen 9 9950X (BLAS and Rayon thread caps at 1). For each corpus SymPy's rows
 run first, on 14 worker processes, each pinned to a core of its own, the

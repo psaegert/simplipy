@@ -385,7 +385,7 @@ before their verdicts are trusted.
 **The monitor does not yet read an arithmetic step's exceptional points.** An arithmetic step
 keeps strict's float64 promise everywhere but at its exceptional points, a range point (E1) or a
 rounding pole (E2), where strict promises nothing about float64's value
-([the formal semantics](../formal.md)). The 0.15 monitor does not tell an arithmetic step or its
+([the formal semantics](../formal.md)). The monitor does not tell an arithmetic step or its
 exceptional points apart, and refuses the events there as it refuses any other: the answer to
 one of srbf's predictions, which leaves float64's range past |x3| ~ 1.3e77 where its input stays
 finite, and another's, whose pole a rounding zero moves, are refused. That is stricter than the formal

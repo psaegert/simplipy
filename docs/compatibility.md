@@ -108,8 +108,8 @@ Signatures changed in 0.15.0:
 
 0.15.0 also changes answers, prices and the rule files without renaming anything: rule files
 mined before 0.15 are refused at load, a fully numeric part is computed exactly, and both
-modes write shared numbers once and polynomials expanded. [Upgrading to 0.15](upgrading.md)
-lists these changes and what to do about each.
+modes write shared numbers once and polynomials expanded. [Upgrading to 0.16](upgrading.md)
+lists these changes, and those of 0.16, and what to do about each.
 
 Behaviour changes in 0.14.0 that are **not** deprecations, because no name changed:
 
@@ -153,7 +153,7 @@ are the core's own, the same on every platform; where a platform's scipy
 divides complex numbers with another routine (LLVM's on macOS), these functions
 differ from that scipy in the last bits (the same page has the details).
 `strict`'s rules are certified against float64 as the libm of the host that mined them computes
-it (the sidecar records the host and its `libm_fingerprint`; `acj-4-llm_0.15`: solomon, glibc
+it (the sidecar records the host and its `libm_fingerprint`; `acj-4-llm_0.16`: solomon, glibc
 2.39), so on a host whose libm rounds a function differently a rule can disagree with float64 at
 isolated points, and `verify-mine` there refuses it
 ([the host's libm](guides/simplify.md#the-hosts-libm)). Run `verify-mine` on a host with the

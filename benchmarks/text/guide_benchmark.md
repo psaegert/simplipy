@@ -3,9 +3,9 @@ Each arm is paired per row against SymPy 1.14.0's `simplify()` under a 1 s cap, 
 corpora: a symbolic-regression training prior of flash-ansr (seed 20260830,
 n = {{meta.rows.unmasked:,}}), the same prior under the engine mask policy 'all'
 (n = {{meta.rows.masked:,}}), and an external neutral problem set (SOOSE fc/nc/wc,
-n = {{meta.rows.external:,}}; every row compiles in the engine language). The engine is the
-release's default, `acj-4-llm_0.15` at its pinned revision, loaded with
-`SimpliPyEngine.load(install=True)`: `strict` is `simplify(expr)`, the shipped default, and
+n = {{meta.rows.external:,}}; every row compiles in the engine language). The published run
+measured simplipy {{meta.simplipy}} with that release's default engine, `{{meta.engine}}` at its
+pinned revision, loaded with `SimpliPyEngine.load(install=True)`: `strict` is `simplify(expr)`, the shipped default, and
 `permissive` is `simplify(expr, mode='permissive')`, both at the default call. The machine is an
 otherwise idle AMD Ryzen 9 9950X (BLAS and Rayon thread caps at 1). For each corpus SymPy's rows
 run first, on {{meta.sympy_workers}} worker processes, each pinned to a core of its own, the

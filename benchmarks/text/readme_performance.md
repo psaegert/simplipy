@@ -1,5 +1,5 @@
 
-On a {{meta.rows.unmasked:,}}-expression symbolic-regression benchmark, paired per row against SymPy's `simplify` (under a 1 s cap), each row timed alone on one pinned core, SimpliPy's default engine and call (`acj-4-llm_0.15`, `strict`):
+On a {{meta.rows.unmasked:,}}-expression symbolic-regression benchmark, paired per row against SymPy's `simplify` (under a 1 s cap), each row timed alone on one pinned core, SimpliPy {{meta.simplipy}}'s default engine and call (`{{meta.engine}}`, `strict`):
 
 | | SimpliPy | SymPy |
 |---|---:|---:|

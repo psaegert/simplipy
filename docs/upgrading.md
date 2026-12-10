@@ -1,21 +1,48 @@
-# Upgrading to 0.15
+# Upgrading to 0.16
 
-This page is for users of SimpliPy 0.14. It lists what changes in 0.15, in the order you are
-likely to meet it, and what to do about each change. The [compatibility policy](compatibility.md)
-has the full tables of removed and renamed names, and the CHANGELOG has every change in detail.
-
-**In short:** install 0.15 with the engine published for it, rename `f64` to `strict`, and
-regenerate anything that stores answers or prices (test expectations, caches, datasets). Every
-mode's answers change, and so do the prices `complexity` returns.
+This page is for users of SimpliPy 0.15 and 0.14. [From 0.15](#from-015) lists what changes in
+0.16 and what to do about it; [From 0.14](#from-014) lists what changed in 0.15, in the order you
+are likely to meet it, and every change there holds in 0.16 too. The
+[compatibility policy](compatibility.md) has the full tables of removed and renamed names, and
+the CHANGELOG has every change in detail.
 
 ```python
 import simplipy as sp
 from simplipy import Mode
 
-engine = sp.SimpliPyEngine.load("acj-4-llm_0.15", install=True)
+engine = sp.SimpliPyEngine.load("acj-4-llm_0.16", install=True)
 ```
 
-## 1. Rule files from 0.14 do not load
+## From 0.15
+
+**In short:** load the engine published for 0.16, `acj-4-llm_0.16`, the default, and regenerate
+anything that stores answers as tokens, or answers whose names run past `x9`.
+
+- **The engine.** `acj-4-llm_0.16` is mined under 0.16 with the mine kit of `acj-4-llm_0.15`.
+  0.16 refuses `acj-4-llm_0.15`: its config declares `requires_simplipy: ">=0.15,<0.16"`, and
+  loading it raises `IncompatibleArtifactError`, naming `pip install "simplipy>=0.15,<0.16"` for
+  those who keep it. A rule set you mined with 0.15 holds 0.15's canonical forms: mine it again
+  with 0.16.
+- **Every number is one token** in the explicit prefix form and in the tagged form, and a
+  coefficient of 1 or -1 writes no literal: `4/9*x1` is `* 4/9 x1` (0.15.1: `/ * 4 x1 9`), and
+  `-1/x1` is `neg inv x1` (0.15.1: `/ -1 x1`). A reader of literal positions sees one literal per
+  number. `simplify` of an infix string writes its numbers as 0.15.1 did; `to_infix` of a token
+  answer follows the tokens (`4/9 * x1`).
+- **Names take their natural order**, a run of digits compared as its number: `x1 + x10 + x2` is
+  `x1 + x2 + x10` (0.15 compared names character by character).
+- **Answers that change.** A named constant's digits beside an arbitrary number are one number
+  (`0.638550856814101*3.141592653589793*x1` is `2.0060666807106475*x1`), `permissive` moves the
+  sign of a nonzero number out of `atan2`, and a power of numbers past 2^1022 stays a power in
+  `permissive`. The CHANGELOG has each with examples.
+
+## From 0.14
+
+**In short:** install 0.16 with the engine published for it, rename `f64` to `strict`, and
+regenerate anything that stores answers or prices (test expectations, caches, datasets). Every
+mode's answers change from 0.14, and so do the prices `complexity` returns. The sections below
+name 0.15, the release that made these changes.
+
+### 1. Rule files from 0.14 do not load
 
 0.15 changed the canonical forms, the price of an expression and the rule judge, so a rule set
 mined by 0.14 is no longer minimal, correctly ordered, or, for some rules, true under 0.15's
@@ -27,16 +54,16 @@ criterion. Loading one raises:
   `acj-5-4-llm` and `acj-4` as published for 0.14 name one, but their rule files' version is
   checked first, so they raise the `IncompatibleArtifactError` above.
 
-What to do: load the engine published for 0.15, `acj-4-llm_0.15`, the default
-(`acj-5-4-llm_0.15`, with sources to length 5, is coming soon), or pin `simplipy<0.15` to
-keep serving a 0.14 artifact. A rule file without a sidecar is treated as hand-written and still
-loads. A 0.15 artifact holds two rule files, the strict file and `rules_permissive.json`, and its
-`config.yaml` names them: `acj-4-llm_0.15` calls its strict file `rules.json`, and a mine of your
-own writes it where `find-rules -o` says (`rules_strict.json` by convention). To mine rules
-of your own, start from `base_0.15`, the operator table and defined functions of 0.15 with no
-rules; `base`, published for 0.12 to 0.14, cannot read the thirteen operators 0.15 added.
+What to do: load the engine published for your version, `acj-4-llm_0.16`, the default of 0.16
+(`acj-4-llm_0.15` on 0.15), or pin `simplipy<0.15` to keep serving a 0.14 artifact. A rule file
+without a sidecar is treated as hand-written and still loads. An artifact of 0.15 or 0.16 holds two
+rule files, the strict file and `rules_permissive.json`, and its `config.yaml` names them:
+`acj-4-llm_0.16` calls its strict file `rules.json`, and a mine of your own writes it where
+`find-rules -o` says (`rules_strict.json` by convention). To mine rules of your own, start from
+`base_0.15`, the operator table and defined functions of 0.15 and 0.16 with no rules; `base`,
+published for 0.12 to 0.14, cannot read the thirteen operators 0.15 added.
 
-## 2. The `f64` mode is now `strict`
+### 2. The `f64` mode is now `strict`
 
 The default mode has a new name and a precise promise.
 
@@ -70,7 +97,7 @@ rule as well: each rule agrees with the reals' values up to float resolution, or
 `strict`; its named simplifications (such as `sqrt(x^2)` becoming `x`) may drop a domain or a
 sign. Use it only to canonicalize training data, never on an inference or scoring path.
 
-## 3. Numbers are exact
+### 3. Numbers are exact
 
 A decimal is the rational number it spells, and `+`, `-`, `*`, `/` and integer powers between
 numbers are computed exactly, in both modes. Other functions of a number are float64's function
@@ -105,7 +132,7 @@ number: `3.141592653589793` is `pi`, `0.3333333333333333` is `1/3`, `0.693147180
 engine.simplify('0.3333333333333333*x0')   # -> 'x0/3'
 ```
 
-## 4. Canonical forms changed
+### 4. Canonical forms changed
 
 Both modes write a number that several terms of a sum share once, and write polynomials
 expanded rather than nested:
@@ -133,12 +160,12 @@ The call counts all of its work in one meter, each kind of work weighted by its 
 may spend `10,000,000 + 150,000 n` units for an input of `n` nodes, and the
 whole call one and a half times that. The meter is counted, not timed, so it binds the same way on
 every machine and whatever any cache holds. On srbf's 6,531 ground truths and 125,127 model
-predictions it binds on 30 rows in `strict` and 380 in `permissive`, and 7 and 190 answers come out
+predictions it binds on 30 rows in `strict` and 381 in `permissive`, and 7 and 190 answers come out
 longer than the unbounded search makes them; where it binds, the call
 reports `'allowance'` in `SimplifyStatus.caps` and a second call can continue. Pass `effort=4` for
 the old cap, or `effort=0` on throughput-critical paths.
 
-## 5. Prices changed, and there is a second price
+### 5. Prices changed, and there is a second price
 
 `complexity(e, mode=m)` prices `e` as mode `m` reads it, and every number costs its own exact
 spelling, so prices change in both modes and are not comparable across modes. The `canon=`
@@ -157,7 +184,7 @@ Both return milli-bits. The [written price](guides/simplify.md#the-written-price
 explains the difference, and the [description-length guide](guides/description-length.md) how
 each part of a formula is priced.
 
-## 6. What the engine reads
+### 6. What the engine reads
 
 - **Named constants.** `<constant_NAME>` (NAME letters and digits) is one unknown shared by every
   occurrence of the name; `<constant>` stays one independent constant per occurrence. 0.14 read
@@ -185,7 +212,7 @@ each part of a formula is priced.
 - **Variable names.** An expression over `v1`, `x_1` or `alpha` now gets the answer it gets over
   `x1`, renamed. In 0.14 some simplifications did not happen over such names.
 
-## 7. Everything else
+### 7. Everything else
 
 - `load` compiles every rule set it is asked for before it returns (0.14 compiled each on its
   first use); as in 0.14, `load(..., modes=('strict',))` builds only the strict set, and
@@ -201,10 +228,10 @@ each part of a formula is priced.
   mine writes one file per mode. See [Creating rulesets](rules.md) and the
   [compatibility tables](compatibility.md).
 
-## A checklist
+### A checklist
 
-1. Install 0.15 and load the engine published for it.
+1. Install 0.16 and load the engine published for it.
 2. Replace `f64` with `strict`, and remove any use of `real`.
 3. Regenerate stored answers, prices and masked datasets.
-4. If you mine your own rules, mine them again with 0.15.
+4. If you mine your own rules, mine them again with 0.16.
 5. If you compared `DEFAULT_EFFORT` with an integer, it is now `None`.
