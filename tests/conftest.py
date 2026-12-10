@@ -20,7 +20,8 @@ the refusal stays total on the public surface and no test downloads a legacy ass
 the nine 0.15 heads floor, ceil, max, min, mod, erf, harmonic, atan2 and besselj: the operators of
 the retired working config acj2-4, unchanged). The suites that need an operator table and no rules
 read it, so their inputs stay where they were pinned when the shipped vocabulary grows; the tests
-of the SHIPPED 0.15 configs read `assets/engines/acj-4-llm_0.15/config.yaml` (36 operators).
+of the SHIPPED configs read `assets/engines/acj-4-llm_0.16/config.yaml` (the 36 operators of 0.15
+and 0.16).
 """
 import os
 import tempfile

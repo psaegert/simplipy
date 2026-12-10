@@ -132,9 +132,9 @@ def engine():
     try:
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            return sp.SimpliPyEngine.load('acj-4-llm_0.15', install=True)
+            return sp.SimpliPyEngine.load('acj-4-llm_0.16', install=True)
     except Exception as error:  # noqa: BLE001 -- an unreachable asset is reported
-        _require(error, 'acj-4-llm_0.15')
+        _require(error, 'acj-4-llm_0.16')
 
 
 @pytest.fixture(scope='module')
@@ -507,10 +507,10 @@ def test_the_prose(engine, bare):
         saturated = np.tanh(20.0) == 1.0 and np.isinf(np.arctanh(np.tanh(20.0)))
     claims = [
         # the introduction
-        ("`install=True` downloads `acj-4-llm_0.15`, SimpliPy's default engine",
-         [DEFAULT_ENGINE == 'acj-4-llm_0.15']),
+        ("`install=True` downloads `acj-4-llm_0.16`, SimpliPy's default engine",
+         [DEFAULT_ENGINE == 'acj-4-llm_0.16']),
         ('The description length does not depend on the rule sets: an engine without rules gives each '
-         'formula the description length that `acj-4-llm_0.15` gives it',
+         'formula the description length that `acj-4-llm_0.16` gives it',
          [bare._core.mode_rules_len(rule_mode='default') == 0,
           engine._core.mode_rules_len(rule_mode='default') > 0]),
         ('`complexity()` depends on the mode, `strict` (the default) or `permissive`',

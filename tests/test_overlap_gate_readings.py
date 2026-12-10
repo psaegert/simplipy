@@ -30,9 +30,9 @@ NAMES = ['x0', 'x1']
 
 @functools.lru_cache(maxsize=1)
 def shipped() -> SimpliPyEngine:
-    """A rule-less engine over the shipped 0.15 operators (`acj-4-llm_0.15`, the 0.15 mines'
-    table: `bessely` is in it)."""
-    path = os.path.join(REPO, 'assets', 'engines', 'acj-4-llm_0.15', 'config.yaml')
+    """A rule-less engine over the shipped operators (`acj-4-llm_0.16`'s, the table of the 0.15
+    and 0.16 mines: `bessely` is in it)."""
+    path = os.path.join(REPO, 'assets', 'engines', 'acj-4-llm_0.16', 'config.yaml')
     return SimpliPyEngine(operators=yaml.safe_load(open(path))['operators'], rules=[],
                           rules_permissive=[])
 

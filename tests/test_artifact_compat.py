@@ -46,8 +46,9 @@ class TestNameAllowlist:
         check_asset_name('acj-4-3')
         check_asset_name('base')
         check_asset_name('base_0.15')
-        check_asset_name('acj-4-llm_0.15')
-        check_asset_name('acj-5-4-llm_0.15')  # coming soon; the gate must let it through
+        check_asset_name('acj-4-llm_0.15')  # refused by its requires_simplipy, not by its name
+        check_asset_name('acj-4-llm_0.16')
+        check_asset_name('acj-5-4-llm_0.15')  # a name the manifest does not list; the gate lets it through
 
 
 class TestConfigGate:
@@ -284,6 +285,18 @@ class TestRequiresSimplipy:
         with pytest.raises(IncompatibleArtifactError,
                            match=r'requires simplipy >=99\.0,<99\.1.*pip install "simplipy>=99\.0,<99\.1"'):
             SimpliPyEngine.from_config(path)
+
+    def test_the_previous_series_refuses_with_its_pin(self, monkeypatch):
+        """A rule set published for 0.15 (`acj-4-llm_0.15` declares `>=0.15,<0.16`) refuses
+        on 0.16 and names the pin that serves it."""
+        from simplipy import compat
+        monkeypatch.setattr(compat, '_package_version', lambda: '0.16.0')
+        config = {'operators': self.OPS, 'engine_generation': 2,
+                  'requires_simplipy': '>=0.15,<0.16'}
+        with pytest.raises(IncompatibleArtifactError,
+                           match=r'requires simplipy >=0\.15,<0\.16, and this is simplipy 0\.16\.0'
+                                 r'.*pip install "simplipy>=0\.15,<0\.16"'):
+            compat.check_config(config, source='acj-4-llm_0.15')
 
     @pytest.mark.parametrize('declared', ['0.15', '>=0.15,<', 15, ['>=0.15'], '', '  '])
     def test_a_malformed_specifier_refuses(self, tmp_path, declared):

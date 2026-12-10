@@ -61,13 +61,12 @@ __all__ = ['SimpliPyEngine', 'Mode', 'SimplifyStatus', 'ARTIFACT_ENV_SWITCHES', 
 #: user without a simplipy release. The manifest still supplies the files; this decides
 #: WHICH ones.
 #:
-#: ONE CONSTANT. 0.15 ships `acj-4-llm_0.15` (sources and targets to length 4) as its
-#: default rule set; `acj-5-4-llm_0.15` (sources to length 5) is coming soon. Switching the
-#: default is this line alone: the refusals that name the engine to load instead
-#: (:mod:`simplipy.compat`) read it.
+#: ONE CONSTANT. 0.16 ships `acj-4-llm_0.16` (sources and targets to length 4) as its
+#: default rule set. Switching the default is this line alone: the refusals that name the
+#: engine to load instead (:mod:`simplipy.compat`) read it.
 #:
 #: WHY A REVISION AND NOT JUST A NAME. A name carries the minor version it was mined for
-#: (`_0.15`), but a patch release that mines a set again keeps its name, so one name can
+#: (`_0.16`), but a patch release that mines a set again keeps its name, so one name can
 #: still mean different rules across simplipy versions (without the suffix, `acj-4` mined
 #: under 0.14's judge and under 0.15's would both be `acj-4`). The manifest is
 #: revision-addressed, so the pair (name, revision) names exactly one artifact, and each
@@ -89,10 +88,10 @@ __all__ = ['SimpliPyEngine', 'Mode', 'SimplifyStatus', 'ARTIFACT_ENV_SWITCHES', 
 #: A load by NAME (`load(engine=...)`) reads the current manifest whatever this pin says. The
 #: measure-fingerprint check remains the safety net for an artifact loaded by name across a
 #: measure change; this pin is what stops that happening by default.
-DEFAULT_ENGINE = 'acj-4-llm_0.15'
-#: The manifest commit that publishes `acj-4-llm_0.15`'s entry; the entry records its files at
-#: 4dd85e456e507dc9b3e8acb3445e835fa4e0e1a1, the commit before it.
-DEFAULT_ENGINE_REVISION: str | None = '358867dc2d9db9fa93f2eef0af8c44c0b5b7df4b'
+DEFAULT_ENGINE = 'acj-4-llm_0.16'
+#: The manifest commit that publishes `acj-4-llm_0.16`'s entry; the entry records its files at
+#: 398f2bcb81da851d2a8f855dd55a69cdc915dd32, the commit before it.
+DEFAULT_ENGINE_REVISION: str | None = 'a4475b921b313a3396ab43578494c4ba3009d6c5'
 
 #: The exploration budget ``simplify()`` runs under when ``effort`` is not given.
 #: ``None``: the default call, whose work is counted in one deterministic meter (``docs/formal.md``,
@@ -196,9 +195,9 @@ class SimpliPyEngine(_Evaluation):
         the tuple is therefore allowed but redundant.
 
         A built set is compiled at construction too, so the first call in a mode
-        pays nothing extra. Measured on the acj-4-llm_0.15 artifact (a fresh process on
-        Linux x86_64, peak RSS directly after ``load``): about 105 MB with both sets and
-        about 90 MB for ``modes=('strict',)``, about 15 MB for the permissive set; a
+        pays nothing extra. Measured on the acj-4-llm_0.16 artifact (a fresh process on
+        Linux x86_64, peak RSS directly after ``load``): about 113 MB with both sets and
+        about 96 MB for ``modes=('strict',)``, about 17 MB for the permissive set; a
         deferred set then costs its build on first use, announced by the log line.
     defined_functions : dict[str, dict] or None, optional
         The DEFINED FUNCTIONS (a config's ``defined_functions:`` section): name ->
@@ -373,7 +372,7 @@ class SimpliPyEngine(_Evaluation):
             a config-named set outside it is not even read here -- its resolved
             path is recorded and the file loads on the mode's first use. See the
             class docstring's ``modes`` entry for the full contract and the peak RSS
-            measured on the acj-4-llm_0.15 artifact, and :meth:`unload_mode` for the
+            measured on the acj-4-llm_0.16 artifact, and :meth:`unload_mode` for the
             explicit drop.
         trusted_modules : list[str] or None, optional
             Extra module roots the config is allowed to import (see
@@ -581,14 +580,14 @@ class SimpliPyEngine(_Evaluation):
         Parameters
         ----------
         engine : str or None, optional
-            The NAME of an official engine artifact (e.g. ``'acj-4-llm_0.15'``), or the path
+            The NAME of an official engine artifact (e.g. ``'acj-4-llm_0.16'``), or the path
             of a local engine config file. Defaults to
             :data:`simplipy.DEFAULT_ENGINE`, the artifact this simplipy version was
             built and tested against; when it is used implicitly, the choice is
             announced (a WARNING record on the ``simplipy`` logger), because a silent
             default is one a user cannot reproduce. When
-            :data:`simplipy.DEFAULT_ENGINE_REVISION` is set (in 0.15 the manifest commit
-            ``358867dc2d9db9fa93f2eef0af8c44c0b5b7df4b``), the implicit default is the
+            :data:`simplipy.DEFAULT_ENGINE_REVISION` is set (in 0.16 the manifest commit
+            ``a4475b921b313a3396ab43578494c4ba3009d6c5``), the implicit default is the
             entry the manifest at that revision records, and an installed copy with other
             files raises instead of loading; a name passed here reads the current manifest.
         install : bool, optional
@@ -605,7 +604,7 @@ class SimpliPyEngine(_Evaluation):
             Which mode rule sets are built eagerly at load; ``'all'`` (the default)
             builds both, a lean selection such as ``modes=('strict',)`` defers the rest to
             first use. See :meth:`from_config` and the class docstring's ``modes`` entry (with
-            the peak RSS measured on the acj-4-llm_0.15 artifact); :meth:`unload_mode` is the
+            the peak RSS measured on the acj-4-llm_0.16 artifact); :meth:`unload_mode` is the
             paired explicit drop.
         trusted_modules : list[str] or None, optional
             Extra module roots the fetched config is allowed to import (see
@@ -779,7 +778,7 @@ class SimpliPyEngine(_Evaluation):
 
         .. note::
             Pair this engine with sort-promoted rulesets, which every published engine
-            (such as ``acj-4-llm_0.15``) is. Generation-1 artifacts (the retired hyper-operator
+            (such as ``acj-4-llm_0.16``) is. Generation-1 artifacts (the retired hyper-operator
             vocabulary, such as ``dev_7-3``) are refused at load; they need
             ``simplipy<0.12``.
 
@@ -1163,8 +1162,7 @@ class SimpliPyEngine(_Evaluation):
         the simplify chain starts from), with the one codebook (the unified measure mu). It
         is the measure :meth:`simplify` descends in that mode, so for every mode
         ``complexity(simplify(e, mode=m), mode=m) <= complexity(e, mode=m)``, measured in the
-        mode's reading of ``e``, not on ``e`` as written (two kinds of answer are known
-        exceptions, listed in the simplification guide; a fix is coming soon). Prices in
+        mode's reading of ``e``, not on ``e`` as written. Prices in
         different modes price different readings and are not comparable across modes;
         :func:`simplipy.mining.cross_mode_complexity` prices answers of every mode on one
         shared scale.
@@ -1198,9 +1196,9 @@ class SimpliPyEngine(_Evaluation):
         other value in pieces
         (``1.2345678901234567e-305`` as written, and its quotient by ``9.876543210987654e-10``
         as that literal times a number), which cost at most what the exact number is priced
-        at; ``permissive`` also holds a ground power's exact integer within the cap
-        (``2^1023`` is priced there as its 308-digit integer, 1,024 bits, a known limit with a
-        fix coming soon). A literal
+        at. No mode holds a number past 2^1022, so ``2^1023`` stays a power in both;
+        ``strict`` folds a ground power up to 2^1022 to its exact integer, which pays every
+        digit (``2^1000`` is a 302-digit integer, a known limit with a fix coming soon). A literal
         beyond the 1,100-bit cap keeps its own price. The price is an integer in milli-bits.
 
         :meth:`written_complexity` is the other half of the pair: the same code book applied to

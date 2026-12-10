@@ -281,15 +281,17 @@ class _Loading:
         its rules were mined under another engine generation's canonical forms, the gate
         :meth:`from_config` applies to the same rule files ("serves only rule files mined by
         simplipy 0.15 or later"). Such a state carries the retired real mode's
-        ``real_simplification_rules`` or no ``_rule_canons``, which every 0.15 engine records.
+        ``real_simplification_rules`` or no ``_rule_canons``, which every engine from 0.15 on
+        records.
         """
         if 'real_simplification_rules' in state or '_rule_canons' not in state:
             from .compat import IncompatibleArtifactError
             raise IncompatibleArtifactError(
                 'this pickled SimpliPyEngine was written by simplipy 0.14 or earlier: its rules '
-                'were mined under another engine generation, and simplipy 0.15 serves only rule '
-                'files mined by 0.15 or later (from_config refuses the same files). Rebuild the '
-                'engine with SimpliPyEngine.load or from_config on a 0.15 asset, and pickle that')
+                'were mined under another engine generation, and from 0.15 simplipy serves only '
+                'rule files mined by 0.15 or later (from_config refuses the same files). Rebuild '
+                'the engine with SimpliPyEngine.load or from_config on an asset of this version, '
+                'and pickle that')
         self.__dict__.update(state)
         self.import_modules()
         # The permissive set travels IN the state (a plain attribute), so the recipe a
@@ -417,8 +419,8 @@ class _Loading:
 
         What is freed depends on the recipe. A CONFIG-NAMED set (built by
         ``from_config``/``load``) drops both the compiled core structures and the
-        wrapper's parsed rule list -- the mode's full footprint, about 15 MB for the
-        permissive set of the acj-4-llm_0.15 artifact (how much of it the allocator
+        wrapper's parsed rule list -- the mode's full footprint, about 17 MB for the
+        permissive set of the acj-4-llm_0.16 artifact (how much of it the allocator
         returns to the OS immediately depends on heap layout). A set handed IN MEMORY
         to ``__init__`` drops the compiled structures only: the wrapper's list is the
         sole recipe, so it stays.

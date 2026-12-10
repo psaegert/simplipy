@@ -1316,12 +1316,12 @@ mod tests {
         assert_eq!(c(&["rootn", "<constant>", "2"]), Linearity::Nonlinear); // C under a root
     }
 
-    /// An engine of the shipped 0.15 config, with no rules: its operators hold the binary heads
-    /// the collapse tests spell (`atan2`, `max`, `min`, `mod`, the Bessel functions), which the
-    /// acj-4 vocabulary lacks.
+    /// An engine of the shipped config (the 36 operators of 0.15), with no rules: its operators
+    /// hold the binary heads the collapse tests spell (`atan2`, `max`, `min`, `mod`, the Bessel
+    /// functions), which the acj-4 vocabulary lacks.
     fn engine_015() -> crate::Engine {
         crate::Engine::from_strs(
-            include_str!("../assets/engines/acj-4-llm_0.15/config.yaml"),
+            include_str!("../assets/engines/acj-4-llm_0.16/config.yaml"),
             "[]",
         )
         .expect("the shipped 0.15 config loads")
