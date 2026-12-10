@@ -41,16 +41,16 @@ Loading is per-mode on request: `SimpliPyEngine.load(..., modes=('strict',))` bu
 named sets, each compiled before `load` returns — the profile an inference worker runs — and any
 other config-named set builds on its mode's first use, once, announced with one log record. The
 default `modes='all'` builds everything. The peak RSS of a fresh process with `acj-4-llm_0.16`
-(Linux x86_64, Python 3.13):
+(the installed wheel, Linux x86_64, Python 3.13):
 
 | profile | peak RSS |
 |---|---|
-| `load(..., modes='all')` | about 113 MB |
-| `load(..., modes=('strict',))` | about 96 MB |
-| then the first `permissive` call, which builds its set | about 100 MB |
+| `load(..., modes='all')` | about 112 MB |
+| `load(..., modes=('strict',))` | about 95 MB |
+| then the first `permissive` call, which builds its set | about 99 MB |
 
 `engine.unload_mode(mode)` is the paired operational RAM knob: it drops that mode's built
-structures (about 17 MB for the permissive set of `acj-4-llm_0.16`) and the mode's next use
+structures (about 18 MB for the permissive set of `acj-4-llm_0.16`) and the mode's next use
 lazily reloads them; the default strict set is always present and refuses to unload.
 
 **The two files are the unit of mining, pinning and distribution.** One mine run writes

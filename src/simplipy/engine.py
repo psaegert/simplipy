@@ -196,8 +196,8 @@ class SimpliPyEngine(_Evaluation):
 
         A built set is compiled at construction too, so the first call in a mode
         pays nothing extra. Measured on the acj-4-llm_0.16 artifact (a fresh process on
-        Linux x86_64, peak RSS directly after ``load``): about 113 MB with both sets and
-        about 96 MB for ``modes=('strict',)``, about 17 MB for the permissive set; a
+        Linux x86_64, peak RSS directly after ``load``): about 112 MB with both sets and
+        about 95 MB for ``modes=('strict',)``, about 18 MB for the permissive set; a
         deferred set then costs its build on first use, announced by the log line.
     defined_functions : dict[str, dict] or None, optional
         The DEFINED FUNCTIONS (a config's ``defined_functions:`` section): name ->
