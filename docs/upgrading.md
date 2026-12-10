@@ -30,6 +30,8 @@ anything that stores answers as tokens, or answers whose names run past `x9`.
   answer follows the tokens (`4/9 * x1`).
 - **Names take their natural order**, a run of digits compared as its number: `x1 + x10 + x2` is
   `x1 + x2 + x10` (0.15 compared names character by character).
+- **The mode's old names are gone.** `Mode.f64`, `mode='f64'` and `mode='default'`, deprecated
+  in 0.15, raise in 0.16: write `Mode.strict` and `mode='strict'`, which 0.15 reads too.
 - **Answers that change.** A named constant's digits beside an arbitrary number are one number
   (`0.638550856814101*3.141592653589793*x1` is `2.0060666807106475*x1`), `permissive` moves the
   sign of a nonzero number out of `atan2`, and a power of numbers past 2^1022 stays a power in
@@ -69,7 +71,7 @@ The default mode has a new name and a precise promise.
 
 | 0.14 | 0.15 |
 |---|---|
-| `Mode.f64`, `mode='f64'` | `Mode.strict`, `mode='strict'` (the old names, and `mode='default'`, still work in 0.15, with a `DeprecationWarning`, and are removed in 0.16) |
+| `Mode.f64`, `mode='f64'` | `Mode.strict`, `mode='strict'` (the old names, and `mode='default'`, work in 0.15 with a `DeprecationWarning` and raise in 0.16) |
 | `Mode.real`, `mode='real'` | removed: `Mode.real` raises `AttributeError`, `mode='real'` raises `ValueError` |
 | `Mode.permissive`, `mode='permissive'` | `Mode.permissive`, `mode='permissive'` |
 

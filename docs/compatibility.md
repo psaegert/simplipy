@@ -37,8 +37,8 @@ artifact semantics.
 **Deprecation policy.** A removal is usually a hard cut, announced in the release that makes
 it: the removed name or keyword raises from that release on, and the CHANGELOG's "Removed"
 section and the tables below name the replacement. A rename may instead keep the old name
-working for one minor release with a `DeprecationWarning`; the one running now is the
-`f64` → `strict` rename, in the table below.
+working for one minor release with a `DeprecationWarning`, as the `f64` → `strict` rename
+did in 0.15 (removed in 0.16.0, below). No deprecation is running now.
 
 Removed in 0.14.0:
 
@@ -55,15 +55,15 @@ Removed in 0.14.0:
   helper approximated. Unaffected: `read_infix(..., mask_numbers=True)`,
   which shares the name but not the surface.
 
-One deprecation is running. The default mode, for outputs evaluated in float64, is named
-`strict` from 0.15.0 (it was `f64`); its earlier names select it with a
-`DeprecationWarning` and are removed in 0.16.0:
+The default mode, for outputs evaluated in float64, is named `strict` from 0.15.0 (it was
+`f64`). 0.15 read its earlier names with a `DeprecationWarning`; 0.16.0 removed them, and each
+raises as an unknown name does:
 
 | deprecated in 0.15.0, removed in 0.16.0 | replacement |
 |---|---|
 | `Mode.f64`, `Mode('f64')`, `Mode['f64']` | `Mode.strict` |
 | the mode names `'f64'` and `'default'` (every entry that takes a mode, the CLI's `--modes`) | `'strict'` |
-| a provenance sidecar recording the mode `'f64'` | read as `'strict'`; a new mine records `'strict'` |
+| a provenance sidecar recording the mode `'f64'` | a mine by 0.16, which records `'strict'` |
 
 0.14.0 retired every alias that was outstanding then, so a name it retired raises rather
 than warning:

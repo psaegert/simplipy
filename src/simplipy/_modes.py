@@ -3,36 +3,10 @@ every entry that takes a mode uses."""
 
 import json
 import os
-import warnings
-from enum import Enum, EnumType
-from typing import Any
+from enum import Enum
 
 
-def _warn_deprecated_mode(spelling: str, stacklevel: int = 3) -> None:
-    """The one warning of the mode's pre-0.15 names (``f64``, ``'default'``), removed in 0.16."""
-    warnings.warn(
-        f"{spelling} is deprecated and will be removed in simplipy 0.16: the mode is named "
-        f"'strict' (Mode.strict)", DeprecationWarning, stacklevel=stacklevel)
-
-
-class _ModeType(EnumType):
-    """:class:`Mode`'s metaclass: the pre-0.15 member name ``f64`` answers with ``Mode.strict``
-    and a ``DeprecationWarning``, as an attribute and as an item, until 0.16."""
-
-    def __getattr__(cls, name: str) -> Any:
-        if name == 'f64':
-            _warn_deprecated_mode('Mode.f64')
-            return cls._member_map_['strict']
-        raise AttributeError(f"type object {cls.__name__!r} has no attribute {name!r}")
-
-    def __getitem__(cls, name: str) -> Any:
-        if name == 'f64':
-            _warn_deprecated_mode("Mode['f64']")
-            name = 'strict'
-        return super().__getitem__(name)
-
-
-class Mode(Enum, metaclass=_ModeType):
+class Mode(Enum):
     """What a simplification preserves.
 
     - ``strict`` (the default): every step is reproduced by the deployed float64 evaluator
@@ -58,9 +32,9 @@ class Mode(Enum, metaclass=_ModeType):
     ``rules_permissive.json``; configs name their files -- so selecting a mode selects a file,
     and what is loaded is what is served.
 
-    ``strict`` was named ``f64`` before 0.15: ``Mode.f64``, ``Mode('f64')`` and the names
-    ``'f64'`` and ``'default'`` select it with a ``DeprecationWarning`` and are removed in 0.16.
-    The ``real`` mode is retired: asking for it raises ``ValueError``.
+    ``strict`` was named ``f64`` before 0.15; that name and ``'default'`` were removed in 0.16
+    and raise, as any unknown name does. The ``real`` mode is retired: asking for it raises
+    ``ValueError``.
     """
 
     strict = 'strict'
@@ -70,9 +44,6 @@ class Mode(Enum, metaclass=_ModeType):
     def _missing_(cls, value: object) -> 'Mode':
         if isinstance(value, str) and value.strip().lower() == 'real':
             raise ValueError(_REAL_MODE_RETIRED)
-        if isinstance(value, str) and value.strip().lower() == 'f64':
-            _warn_deprecated_mode("Mode('f64')", stacklevel=5)
-            return cls.strict
         return None  # type: ignore[return-value]
 
 
@@ -84,9 +55,6 @@ _RULE_MODE: dict[Mode, str] = {Mode.strict: 'default', Mode.permissive: 'permiss
 
 #: Every name a mode answers to, matched case-insensitively.
 _MODE_NAMES: dict[str, Mode] = {'strict': Mode.strict, 'permissive': Mode.permissive}
-#: The strict mode's pre-0.15 names, read with a ``DeprecationWarning`` until 0.16:
-#: ``'f64'``, and ``'default'``, the name its rule-file entries (``rule_mode=``) used.
-_DEPRECATED_MODE_NAMES: dict[str, Mode] = {'f64': Mode.strict, 'default': Mode.strict}
 _MODE_CHOICES = "'strict' or 'permissive'"
 
 #: The one refusal of the retired mode, raised wherever a mode is named (every mode argument,
@@ -101,9 +69,7 @@ def _canon_of_record(rules_path: str) -> str:
     """The canon the rule file at ``rules_path`` was certified in, as its provenance sidecar
     records it: the mode of a per-mode mine (``'strict'``, ``'permissive'``), else
     ``'legacy'``. Mines before per-mode mines (simplipy 0.14 and earlier) mined all three files
-    in one canon and recorded no mode: they wrote one sidecar, beside the strict file. A sidecar
-    recording the mode's pre-0.15 name ``'f64'`` reads as ``'strict'``, with a
-    ``DeprecationWarning`` until 0.16."""
+    in one canon and recorded no mode: they wrote one sidecar, beside the strict file."""
     sidecar = rules_path + '.provenance.json'
     if not os.path.exists(sidecar):
         return 'legacy'
@@ -114,9 +80,6 @@ def _canon_of_record(rules_path: str) -> str:
         return 'legacy'
     if mode == 'real':
         raise ValueError(f"the sidecar '{sidecar}' records the mode 'real': {_REAL_MODE_RETIRED}")
-    if mode == 'f64':
-        _warn_deprecated_mode(f"the sidecar '{sidecar}' records the mode 'f64', which")
-        return Mode.strict.name
     if mode not in {m.name for m in Mode}:
         raise ValueError(f"the sidecar '{sidecar}' records the mode {mode!r}, which this "
                          f"simplipy does not know: expected one of {[m.name for m in Mode]}")
@@ -127,19 +90,15 @@ def _coerce_mode(mode: 'Mode | str') -> Mode:
     """A :class:`Mode` member, or one of its names in any case; anything else raises.
 
     The one coercion every entry that takes a mode uses (``mode=``, ``modes=``,
-    ``rule_mode=``): the strict mode's pre-0.15 names ``'f64'`` and ``'default'`` select it
-    with a ``DeprecationWarning`` until 0.16, and the retired ``'real'`` raises the retirement
-    message. A bare int does not bind: only members and their names select a mode.
+    ``rule_mode=``): an unknown name raises naming the modes (the strict mode's pre-0.15 names
+    ``'f64'`` and ``'default'`` too, removed in 0.16), and the retired ``'real'`` raises the
+    retirement message. A bare int does not bind: only members and their names select a mode.
     """
     if isinstance(mode, Mode):
         return mode
     if isinstance(mode, str):
         if mode.strip().lower() == 'real':
             raise ValueError(_REAL_MODE_RETIRED)
-        old = _DEPRECATED_MODE_NAMES.get(mode.strip().lower())
-        if old is not None:
-            _warn_deprecated_mode(f"the mode name {mode!r}", stacklevel=4)
-            return old
         match = _MODE_NAMES.get(mode.strip().lower())
         if match is None:
             raise ValueError(

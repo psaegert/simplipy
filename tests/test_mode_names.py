@@ -4,8 +4,8 @@
 (``prune_covered_rules``, ``utils.deduplicate_rules``, ``promotion.promote``),
 ``verify_ruleset(mode=)``, ``mining.verify_mine`` and ``mining.cross_mode_complexity`` all
 read a mode through one coercion, and an unknown name raises ``ValueError`` naming the modes.
-The strict mode's pre-0.15 names, ``'f64'`` and ``'default'`` (and ``Mode.f64``), select it with
-a ``DeprecationWarning`` until 0.16.
+The strict mode's pre-0.15 names, ``'f64'`` and ``'default'`` (and ``Mode.f64``), were removed in
+0.16: every entry refuses them as it refuses any unknown name.
 """
 import json
 import warnings
@@ -23,7 +23,7 @@ _OPS = {
 }
 
 _CHOICES = r"'strict' or 'permissive'"
-_OLD = 'removed in simplipy 0.16'
+_PRE_015 = ['f64', 'default', 'F64', 'Default', ' default ']
 
 
 @pytest.fixture(scope='module')
@@ -39,21 +39,21 @@ def test_strict_is_the_mode_without_a_warning(name) -> None:
         assert _coerce_rule_mode(name) == 'default'
 
 
-@pytest.mark.parametrize('name', ['f64', 'default', 'F64', 'Default', ' default '])
-def test_the_pre_015_names_select_strict_with_a_warning(name) -> None:
-    with pytest.warns(DeprecationWarning, match=_OLD):
-        assert _coerce_mode(name) is Mode.strict
-    with pytest.warns(DeprecationWarning, match=_OLD):
-        assert _coerce_rule_mode(name) == 'default'
+@pytest.mark.parametrize('name', _PRE_015)
+def test_the_pre_015_names_are_refused(name) -> None:
+    with pytest.raises(ValueError, match=_CHOICES):
+        _coerce_mode(name)
+    with pytest.raises(ValueError, match=_CHOICES):
+        _coerce_rule_mode(name)
 
 
-def test_the_pre_015_member_selects_strict_with_a_warning() -> None:
-    with pytest.warns(DeprecationWarning, match=_OLD):
-        assert Mode.f64 is Mode.strict
-    with pytest.warns(DeprecationWarning, match=_OLD):
-        assert Mode['f64'] is Mode.strict
-    with pytest.warns(DeprecationWarning, match=_OLD):
-        assert Mode('f64') is Mode.strict
+def test_the_pre_015_member_is_gone() -> None:
+    with pytest.raises(AttributeError):
+        Mode.f64  # noqa: B018
+    with pytest.raises(KeyError):
+        Mode['f64']  # noqa: B018
+    with pytest.raises(ValueError):
+        Mode('f64')
     assert [m.name for m in Mode] == ['strict', 'permissive']
     with pytest.raises(AttributeError):
         Mode.nope  # noqa: B018
@@ -82,13 +82,13 @@ def test_an_unknown_name_names_the_modes() -> None:
         _coerce_mode(3)
 
 
-def test_simplify_and_complexity_read_the_pre_015_names(engine) -> None:
+def test_simplify_and_complexity_refuse_the_pre_015_names(engine) -> None:
     expr = ['+', 'x0', 'x0']
     for old in ('f64', 'default'):
-        with pytest.warns(DeprecationWarning, match=_OLD):
-            assert engine.simplify(expr, mode=old) == engine.simplify(expr, mode='strict')
-        with pytest.warns(DeprecationWarning, match=_OLD):
-            assert engine.complexity(expr, mode=old) == engine.complexity(expr, mode='strict')
+        with pytest.raises(ValueError, match=_CHOICES):
+            engine.simplify(expr, mode=old)
+        with pytest.raises(ValueError, match=_CHOICES):
+            engine.complexity(expr, mode=old)
     assert engine.simplify(expr) == engine.simplify(expr, mode=Mode.strict)
     with pytest.raises(ValueError, match=_CHOICES):
         engine.simplify(expr, mode='nope')
@@ -112,11 +112,10 @@ def test_deduplicate_rules_reads_every_name(engine) -> None:
              (('*', 'sin', 'x0', '(-1)'), ('neg', 'sin', 'x0'))]
     out = {name: deduplicate_rules(rules, ['x0'], engine=engine, rule_mode=name)
            for name in ('strict', Mode.strict)}
-    with pytest.warns(DeprecationWarning, match=_OLD):
-        out['f64'] = deduplicate_rules(rules, ['x0'], engine=engine, rule_mode='f64')
-    assert out['strict'] == out[Mode.strict] == out['f64']
-    with pytest.raises(ValueError, match=_CHOICES):
-        deduplicate_rules(rules, ['x0'], engine=engine, rule_mode='nope')
+    assert out['strict'] == out[Mode.strict]
+    for name in ('nope', 'f64', 'default'):
+        with pytest.raises(ValueError, match=_CHOICES):
+            deduplicate_rules(rules, ['x0'], engine=engine, rule_mode=name)
 
 
 def test_promote_refuses_an_unknown_mode_before_any_work(engine) -> None:
@@ -131,26 +130,24 @@ def test_verify_mine_refuses_an_unknown_mode_before_reading(tmp_path) -> None:
         verify_mine(str(tmp_path / 'absent.json'), 'nope', _OPS)
 
 
-def test_verify_mine_reads_the_pre_015_name_as_strict(tmp_path) -> None:
+def test_verify_mine_refuses_the_pre_015_name(tmp_path) -> None:
     from simplipy.mining import verify_mine
     path = tmp_path / 'rules_strict.json'
     path.write_text('[]')
 
     def judge(pairs):
         return ['core'] * len(pairs)
-    reports = {'strict': verify_mine(str(path), 'strict', _OPS, judge=judge)}
-    with pytest.warns(DeprecationWarning, match=_OLD):
-        reports['f64'] = verify_mine(str(path), 'f64', _OPS, judge=judge)
-    assert reports['f64']['mode'] == reports['strict']['mode'] == 'strict'
-    assert reports['f64']['gates'] == reports['strict']['gates']
+    assert verify_mine(str(path), 'strict', _OPS, judge=judge)['mode'] == 'strict'
+    with pytest.raises(ValueError, match=_CHOICES):
+        verify_mine(str(path), 'f64', _OPS, judge=judge)
 
 
-def test_a_sidecar_recording_the_pre_015_name_reads_as_strict(tmp_path) -> None:
+def test_a_sidecar_recording_the_pre_015_name_is_refused(tmp_path) -> None:
     path = tmp_path / 'rules_strict.json'
     path.write_text('[]')
     (tmp_path / 'rules_strict.json.provenance.json').write_text(json.dumps({'mode': 'f64'}))
-    with pytest.warns(DeprecationWarning, match=_OLD):
-        assert _canon_of_record(str(path)) == 'strict'
+    with pytest.raises(ValueError, match="records the mode 'f64', which this simplipy does not know"):
+        _canon_of_record(str(path))
     (tmp_path / 'rules_strict.json.provenance.json').write_text(json.dumps({'mode': 'strict'}))
     with warnings.catch_warnings():
         warnings.simplefilter('error')
@@ -164,13 +161,14 @@ def test_a_mine_writes_its_strict_file_and_the_permissive_sibling() -> None:
     assert _mode_paths('out/rules.json')['permissive'] == 'out/rules_permissive.json'
 
 
-def test_the_cli_mines_strict_and_permissive_and_reads_the_pre_015_name() -> None:
+def test_the_cli_mines_strict_and_permissive_and_refuses_the_pre_015_name() -> None:
+    import argparse
     from simplipy.__main__ import _mode_names
     with warnings.catch_warnings():
         warnings.simplefilter('error')
         assert _mode_names('strict,permissive') == ['strict', 'permissive']
-    with pytest.warns(DeprecationWarning, match=_OLD):
-        assert _mode_names('f64') == ['strict']
+    with pytest.raises(argparse.ArgumentTypeError, match=_CHOICES):
+        _mode_names('f64')
 
 
 def test_verify_ruleset_refuses_an_unknown_mode() -> None:
@@ -182,9 +180,9 @@ def test_verify_ruleset_refuses_an_unknown_mode() -> None:
 def test_cross_mode_complexity_reads_strict(engine) -> None:
     from simplipy.mining import cross_mode_complexity
     expr = ['+', 'x0', 'x0']
-    with pytest.warns(DeprecationWarning, match=_OLD):
-        old = cross_mode_complexity(engine, expr, 'default')
-    assert old == cross_mode_complexity(engine, expr, 'strict')
+    assert cross_mode_complexity(engine, expr, 'strict') == cross_mode_complexity(engine, expr, Mode.strict)
+    with pytest.raises(ValueError, match=_CHOICES):
+        cross_mode_complexity(engine, expr, 'default')
 
 
 def test_the_mining_surface_declares_its_entries() -> None:

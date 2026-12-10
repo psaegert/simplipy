@@ -142,6 +142,19 @@ default engine (`acj-4-llm_0.15` and `acj-4-llm_0.16`). Prices are `complexity` 
   2^1000*x1    permissive  1.0715086071862673e301*x1 1.0715086071862673e301*x1
   ```
 
+### Removed
+
+- **The strict mode's names before 0.15**, deprecated in 0.15.0 as announced: `Mode.f64`,
+  `Mode['f64']`, `Mode('f64')`, the mode names `'f64'` and `'default'` at every entry that takes a
+  mode (`mode=`, `modes=`, `rule_mode=`, the CLI's `--modes`), and a provenance sidecar recording
+  the mode `'f64'`. Each raises as an unknown name does; use `Mode.strict` and `'strict'`.
+
+  ```python
+  engine.simplify('x0 + x0', mode='f64')
+  # 0.15.1: '2*x0', with a DeprecationWarning
+  # 0.16.0: ValueError: unknown mode 'f64': expected 'strict' or 'permissive' (or a simplipy.Mode)
+  ```
+
 ## 0.15.2 (2026-12-07)
 
 Every number is one token, in both token forms. What changes is how the explicit prefix form and

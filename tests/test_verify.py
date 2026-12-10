@@ -2561,7 +2561,7 @@ def test_the_monitor_pairs_changed_factors_one_to_one() -> None:
     assert verdict == 'VIOLATION'
 
 
-def test_the_judge_names_the_strict_mode_and_reads_its_old_names_with_a_warning() -> None:
+def test_the_judge_names_the_strict_mode_and_refuses_its_old_names() -> None:
     import warnings
     import yaml
     from simplipy.verify import _contract
@@ -2573,14 +2573,14 @@ def test_the_judge_names_the_strict_mode_and_reads_its_old_names_with_a_warning(
         assert _contract.judge_mode('Strict') == 'strict'
         assert _contract.judge_mode('permissive') == 'permissive'
         assert v.MODE_TIERS['strict'] == frozenset({'core', 'strict'}) and d['basis'].get('permissive')
-    # the strict mode's pre-0.15 names: the same entries, with a DeprecationWarning until 0.16
+    # the strict mode's pre-0.15 names were removed in 0.16: the tables hold the two modes only
+    assert set(v.MODE_TIERS) == {'strict', 'permissive'}
     for old in ('f64', 'default', 'F64'):
-        with pytest.warns(DeprecationWarning, match="the mode is named 'strict'"):
-            assert v.MODE_TIERS[old] == v.MODE_TIERS['strict']
-        with pytest.warns(DeprecationWarning, match="the mode is named 'strict'"):
-            assert d['basis'][old] == d['basis']['strict'] == d['basis'].get(old)
-        with pytest.warns(DeprecationWarning, match="the mode is named 'strict'"):
-            assert _contract.judged_reading(d, old) is _contract.judged_reading(d, 'strict')
+        assert old not in v.MODE_TIERS and old not in d['basis']
+        with pytest.raises(ValueError, match="expected 'strict' or 'permissive'"):
+            _contract.judge_mode(old)
+        with pytest.raises(ValueError, match="expected 'strict' or 'permissive'"):
+            _contract.judged_reading(d, old)
     with pytest.raises(ValueError):
         _contract.judge_mode('real')
     # the monitor's strict branches read a zero's sign under every spelling of the mode
@@ -2590,8 +2590,8 @@ def test_the_judge_names_the_strict_mode_and_reads_its_old_names_with_a_warning(
     pair = ('atan2 * 0 x0 -1'.split(), ['np.pi'])
     assert judge_pair(*pair, engine=bare)[0] == 'VIOLATION'
     assert judge_pair(*pair, mode='strict', engine=bare)[0] == 'VIOLATION'
-    with pytest.warns(DeprecationWarning):
-        assert judge_pair(*pair, mode='f64', engine=bare)[0] == 'VIOLATION'
+    with pytest.raises(ValueError, match="expected 'strict' or 'permissive'"):
+        judge_pair(*pair, mode='f64', engine=bare)
     assert judge_pair(*pair, mode='permissive', engine=bare)[0] == 'OK'
 
 

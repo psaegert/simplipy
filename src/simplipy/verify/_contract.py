@@ -59,7 +59,7 @@ from mpmath import isnan as misnan, isinf as misinf
 from mpmath.libmp import from_rational as _from_rational
 
 from . import _exact
-from ._modes import MODES, ModeKeyed, judge_mode
+from ._modes import MODES, judge_mode
 from .. import operators as _operators
 
 
@@ -3911,7 +3911,7 @@ def judge_rule(lhs, rhs, deployed_check=True):
         if r.get('verdict') != 'UNSUPPORTED-SHAPE':
             r = _with_exact_routes(lhs, rhs, r, deployed_check)
     r = _with_named_steps(lhs, rhs, r, deployed_check)
-    return dict(r, basis=ModeKeyed({mode: _basis(r, mode) for mode in MODES}))
+    return dict(r, basis={mode: _basis(r, mode) for mode in MODES})
 
 
 #: What a verdict rests on in a mode.
@@ -6828,7 +6828,7 @@ def _judge_contract(lhs, rhs, deployed_check=True, coincide=True):
     if collapse is not None:
         base['collapse'] = sorted(collapse)
     if unread_owed['strict'] or unread_owed['permissive']:
-        base['unread_owed'] = ModeKeyed({m: pts[:3] for m, pts in unread_owed.items() if pts})
+        base['unread_owed'] = {m: pts[:3] for m, pts in unread_owed.items() if pts}
     if perm_left:
         base['permissive_points'] = [p for _, p, _ in perm_left[:3]]
     if correlated_f64 is not None:

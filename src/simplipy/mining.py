@@ -4086,7 +4086,7 @@ def _verify_mine(rules_path: str, mode: Any, operators: dict, *,
         [['no provenance sidecar', sidecar_path]] if not sidecar else
         ([['not final', progress.get('final')]] if progress.get('final') is not True else [])
         + ([['interrupted', True]] if progress.get('interrupted') else [])
-        + ([['mode', sidecar.get('mode'), mode]] if _recorded_mode(sidecar.get('mode')) != mode
+        + ([['mode', sidecar.get('mode'), mode]] if sidecar.get('mode') != mode
            else []))
     gates['rules'] = [] if rules else [['the file holds no rules', rules_path]]
     # The file is the one its sidecar describes: its bytes' sha256 is the one the mine recorded
@@ -4142,7 +4142,7 @@ def _verify_mine(rules_path: str, mode: Any, operators: dict, *,
             [[probe, old, now] for probe, (old, now) in sorted(moved.items())]
             + [[probe, None, 'unrecorded'] for probe in unrecorded]
             + ([['the measure record is of mode', recorded.get('mode'), mode]]
-               if _recorded_mode(recorded.get('mode')) != mode else []))
+               if recorded.get('mode') != mode else []))
     else:
         gates['fingerprint'] = [['no measure record in the sidecar', None, None]]
     recorded_env = (sidecar.get('soundness') or {}).get('env_overrides')
@@ -4202,12 +4202,6 @@ def _verify_mine(rules_path: str, mode: Any, operators: dict, *,
             'overlaps_beyond_cell': len(beyond),
             'basis': ({b: labels.count(b) for b in ('proved', 'evidence')}
                       if isinstance(labels, list) else None)}
-
-
-def _recorded_mode(mode: Any) -> Any:
-    """A sidecar's recorded mode, the strict mode's pre-0.15 name ``'f64'`` read as
-    ``'strict'``."""
-    return 'strict' if mode == 'f64' else mode
 
 
 def _sidecar_prefilter(engine: Any, sidecar: dict) -> Callable | None:
