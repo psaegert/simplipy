@@ -39,8 +39,9 @@ panels the censored curves end below 1.
 Timing: the SimpliPy arms run in-process, single-threaded, gc off, wall clock per call, median
 of REPS = 3 calls per row after a 20-row warm-up (the first call's time is kept too, as
 ``t_first``). The SymPy workers cap their address space at 4 GB; each row is timed inside its
-worker around ``simplify()`` alone, under an in-worker 1 s SIGALRM cap with a hard pool-side
-timeout as backstop. After the timed calls, each default-call arm makes one untimed call per row
+worker from building the SymPy expression through ``simplify()`` (SymPy already simplifies while
+it builds, and SimpliPy's clock includes reading its input), under an in-worker 1 s SIGALRM cap
+over the same span with a hard pool-side timeout as backstop. After the timed calls, each default-call arm makes one untimed call per row
 with ``return_status=True``: its answer must equal the timed answer, and the call says whether
 the work allowance bound (``allowance_bound``).
 
@@ -381,17 +382,21 @@ def _alarm(signum, frame):
 
 def _sympy_worker(tokens):
     """Returns (seconds_or_None, out_tokens_or_None, status, named_out_tokens_or_None): the
-    answer twice, its constants as `<constant>` (scored) and by name (judged). Only
-    ``simplify()`` is inside the clock."""
+    answer twice, its constants as `<constant>` (scored) and by name (judged). The clock and
+    the 1 s cap cover building the SymPy expression and ``simplify()``: SymPy already
+    simplifies while it builds, and SimpliPy's clock includes reading its input. Writing the
+    answer back as tokens is outside both."""
     import sympy as sp
     signal.signal(signal.SIGALRM, _alarm)
-    try:
-        e = _to_sympy(tokens)
-    except Exception:
-        return (None, None, 'build_fail', None)
     signal.setitimer(signal.ITIMER_REAL, SYMPY_TIMEOUT_S)
     try:
         t0 = time.perf_counter()
+        try:
+            e = _to_sympy(tokens)
+        except _Timeout:
+            raise
+        except Exception:
+            return (None, None, 'build_fail', None)
         s = sp.simplify(e)
         dt = time.perf_counter() - t0
     except _Timeout:
@@ -1770,7 +1775,8 @@ def engine_meta():
             'tree_commit': os.environ.get('SIMPLIPY_TREE_COMMIT'),
             'sympy': sympy.__version__, 'numpy': np.__version__,
             'python': platform.python_version(), 'reps': REPS,
-            'sympy_timeout_s': SYMPY_TIMEOUT_S}
+            'sympy_timeout_s': SYMPY_TIMEOUT_S,
+            'sympy_timed': 'building the SymPy expression and simplify(), under the cap'}
 
 
 def main():

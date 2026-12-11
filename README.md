@@ -116,20 +116,20 @@ changes (rule files, mode names, answers and prices) and what to do about each.
 
 # Performance
 
-On a 65,536-expression symbolic-regression benchmark, paired per row against SymPy's `simplify` (under a 1 s cap), each row timed alone on one pinned core, SimpliPy 0.16.0's default engine and call (`acj-4-llm_0.16`, `strict`):
+On a 65,536-expression symbolic-regression benchmark, paired per row against SymPy's `simplify` (under a 1 s cap, timed from building the SymPy expression), each row timed alone on one pinned core, SimpliPy 0.16.0's default engine and call (`acj-4-llm_0.16`, `strict`):
 
-| | SimpliPy | SymPy |
+| Measure (↓ lower is better, ↑ higher is better) | SimpliPy (the row's objective) | SymPy (the row's objective) |
 |---|---:|---:|
-| Mean size ratio (lower is better) | 0.969 | 1.110 |
-| Expressions strictly simplified | 31.2% | 18.1% |
-| Expressions made bigger | 0.0% | 45.4% |
-| Median time per expression | 335 µs | 63.3 ms |
-| Median per-row speedup | 199× | 1× |
-| Answers refused by SimpliPy's `strict` judge¹ | 6.7% | 19.3% |
-| Refused, and the value changes at a point the judge names² | 2.0% | 7.9% |
-| Answers the judge does not decide³ | 61.1% | 55.9% |
+| Mean size ratio ↓ | 0.969 | 1.110 |
+| Expressions strictly simplified ↑ | 31.2% | 18.1% |
+| Expressions made bigger ↓ | 0.0% | 45.3% |
+| Median time per expression ↓ | 335 µs | 65.9 ms |
+| Median per-row speedup over SymPy ↑ | 208× | 1× |
+| Answers refused by SimpliPy's `strict` judge¹ ↓ | 6.7% | 19.3% |
+| Refused, and the value changes at a point the judge names² ↓ | 2.0% | 7.9% |
+| Answers the judge does not decide³ (info only) | 61.1% | 55.8% |
 
-SymPy's rows that hit the cap or answer outside SimpliPy's language (10.8%) score a ratio of 1 and are not judged; its median time covers the rows it finished.
+SymPy's rows that hit the cap or answer outside SimpliPy's language (10.9%) score a ratio of 1 and are not judged; its median time covers the rows it finished.
 
 ¹ The share of the answers (on a random sample drawn before the judgment (seed 20261202, the same rows for every arm): 2,048 of the 65,536 rows of the unmasked SR prior, 2,048 of the 65,536 rows of the masked SR prior, all 600 rows of the external set; an answer equal to its input is no rewrite and is not judged) that SimpliPy's rule judge refuses in its `strict` reading of the rewrite input → answer; SymPy's rewrite is judged from the input as SymPy received it (a root as the power `x**(1/n)`). It allows a rewrite where float64's values of the two sides agree within rounding, or where the identity holds over the reals and float64 gives both sides the same kind of value (both finite, the same infinity, or both undefined); each number is read as the exact value of its double. Where the judge reaches no decision, the answer is undecided, not refused. This is SimpliPy's float64 reading over the reals, not SymPy's own semantics, and it refuses some of SimpliPy's own answers too.
 

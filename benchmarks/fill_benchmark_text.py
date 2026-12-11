@@ -90,8 +90,9 @@ def fmt(value, spec):
 def judge_table(summary):
     """The judge's counts per corpus, answers and mode: every cell a value."""
     counts = lookup(summary, 'judge.counts')
-    rows = ['| corpus | answers by | reading | answers | unchanged | allowed | refused | refused, '
-            'value changed at a named point¹ | undecided | censored (not judged) |',
+    rows = ['| corpus (info only) | answers by (info only) | reading (info only) | answers (info only) '
+            '| unchanged (info only) | allowed ↑ | refused ↓ | refused, value changed at a named point¹ ↓ '
+            '| undecided (info only) | censored, not judged (info only) |',
             '|---|---|---|---:|---:|---:|---:|---:|---:|---:|']
     for corpus in ('unmasked', 'masked', 'external'):
         for arm in ('sympy', 'strict', 'permissive'):
@@ -136,8 +137,9 @@ def undecided_groups(c):
 def judge_undecided_table(summary):
     """The undecided answers per corpus, answers and mode, by reason: every cell a value."""
     counts = lookup(summary, 'judge.counts')
-    head = ' | '.join(label for _, label in UNDECIDED_GROUPS)
-    rows = [f'| corpus | answers by | reading | undecided | {head} |',
+    head = ' | '.join(f'{label} (info only)' for _, label in UNDECIDED_GROUPS)
+    rows = [f'| corpus (info only) | answers by (info only) | reading (info only) | undecided (info only) '
+            f'| {head} |',
             '|---|---|---|---:|' + '---:|' * len(UNDECIDED_GROUPS)]
     for corpus in ('unmasked', 'masked', 'external'):
         for arm in ('sympy', 'strict', 'permissive'):

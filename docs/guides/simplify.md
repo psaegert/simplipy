@@ -345,7 +345,7 @@ call, and the strictly simplified answers are 7.8%,
 ratio from 0.9551 to 0.9399 and the
 strictly simplified answers from 17.5% to
 38.4%, at a median of 215
-and 576 µs per call. The default call's allowance binds on
+and 578 µs per call. The default call's allowance binds on
 7 of these inputs in `strict` and
 26 in `permissive`
 ([figure](../assets/benchmarks/ecdf_effort_sweep.png)).
@@ -817,8 +817,9 @@ pinned revision, loaded with `SimpliPyEngine.load(install=True)`: `strict` is `s
 `permissive` is `simplify(expr, mode='permissive')`, both at the default call. The machine is an
 otherwise idle AMD Ryzen 9 9950X (BLAS and Rayon thread caps at 1). For each corpus SymPy's rows
 run first, on 14 worker processes, each pinned to a core of its own, the
-core's second hardware thread idle, and each row is timed in its worker around `simplify()`
-alone; SimpliPy's arms then run one after another on one pinned core, timed as the median of 3
+core's second hardware thread idle, and each row is timed in its worker from building the SymPy
+expression through `simplify()`, the 1 s cap covering the same span (SymPy already simplifies
+while it builds, and SimpliPy's clock includes reading its input); SimpliPy's arms then run one after another on one pinned core, timed as the median of 3
 calls per row after a 20-row warm-up. Scoring: ratio = `complexity(output)` /
 `complexity(input)`, every arm's answers, SymPy's included, priced in one measure, `strict`'s
 (the default of `complexity`), so every arm's ratio on a row has the same denominator; lower is
@@ -831,31 +832,31 @@ measure, the one its `simplify` descends, `permissive`'s mean ratio is
 0.963 across the corpora (`strict`'s own measure is the
 one used here). SymPy
 is censored (a 1 s timeout, or an answer with no spelling in the engine's language) on
-7,082 / 4,752 /
+7,116 / 4,790 /
 8 rows of the three corpora
-(10.8% / 7.3% /
+(10.9% / 7.3% /
 1.3%); censored rows score ratio 1.0 in every mean and
 table stat, the charitable choice, and end the ratio ECDFs below 1.
-4,508 / 4,341 /
+4,545 / 4,380 /
 8 rows (6.9% /
-6.6% / 1.3%) hit
+6.7% / 1.3%) hit
 the cap and end the wall-clock ECDFs below 1.
 
-| corpus | arm | mean ratio [95% CI] | strictly simplified | made bigger | median time |
+| corpus (info only) | arm (info only) | mean ratio [95% CI] ↓ | strictly simplified ↑ | made bigger ↓ | median time ↓ |
 |---|---|---|---|---|---|
 | SR prior, unmasked | SimpliPy strict (default) | 0.969 [0.969, 0.970] | 31.2% | 0.0% | 335 µs |
-| SR prior, unmasked | SimpliPy permissive | 0.940 [0.938, 0.941] | 38.4% | 0.8% | 576 µs |
-| SR prior, unmasked | SymPy simplify | 1.110 [1.105, 1.115] | 18.1% | 45.4% | 63.3 ms |
-| SR prior, masked | SimpliPy strict (default) | 0.980 | 30.4% | 0.002% | 188 µs |
+| SR prior, unmasked | SimpliPy permissive | 0.940 [0.938, 0.941] | 38.4% | 0.8% | 578 µs |
+| SR prior, unmasked | SymPy simplify | 1.110 [1.105, 1.115] | 18.1% | 45.3% | 65.9 ms |
+| SR prior, masked | SimpliPy strict (default) | 0.980 | 30.4% | 0.002% | 187 µs |
 | SR prior, masked | SimpliPy permissive | 0.951 | 47.0% | 0.5% | 289 µs |
-| SR prior, masked | SymPy simplify | 1.074 | 18.8% | 43.3% | 54.8 ms |
-| external set | SimpliPy strict (default) | 0.975 | 21.5% | 0.0% | 68 µs |
-| external set | SimpliPy permissive | 0.962 | 33.2% | 0.0% | 98 µs |
-| external set | SymPy simplify | 1.009 | 15.2% | 15.2% | 20.0 ms |
+| SR prior, masked | SymPy simplify | 1.074 | 18.8% | 43.3% | 56.9 ms |
+| external set | SimpliPy strict (default) | 0.975 | 21.5% | 0.0% | 67 µs |
+| external set | SimpliPy permissive | 0.962 | 33.2% | 0.0% | 99 µs |
+| external set | SymPy simplify | 1.009 | 15.2% | 15.2% | 19.9 ms |
 
 Rows made bigger: 1 of the 131,072 SR
 rows in `strict`, 844 in `permissive`, and
-58,122 for SymPy's `simplify`; on the external set
+58,079 for SymPy's `simplify`; on the external set
 0, 0 and
 91 of 600. A `permissive` answer prices above
 its input in `strict`'s measure where `permissive` reads the input differently from `strict`: an
@@ -866,10 +867,10 @@ input that divides by an exact zero (`pow(x8 - x8, -2)`), which `strict` reads b
 SR rows are made bigger, and 0 and
 0 of the external ones. SymPy's medians cover the
 rows it finished. Paired wall clock on the same rows: median speedup
-199× / 286× /
-316× across the corpora (`strict` against SymPy,
+208× / 298× /
+324× across the corpora (`strict` against SymPy,
 over the rows SymPy finished), and the slowest `strict` row took
-18.6 / 16.6 /
+18.5 / 16.5 /
 1.1 ms.
 
 **SymPy's answers in SimpliPy's reading.** On a random sample drawn before the judgment (seed 20261202, the same rows for every arm): 2,048 of the 65,536 rows of the unmasked SR prior, 2,048 of the 65,536 rows of the masked SR prior, all 600 rows of the external set, each rewrite SymPy made (its
@@ -885,7 +886,7 @@ in float64 over the reals, not SymPy's own semantics: SymPy reads its symbols as
 too, but makes its own choices where an expression has no value. SymPy's rewrite is judged from
 the input as SymPy received it: the benchmark hands SymPy each root `rootn(x, n)` as the power
 `x**(1/n)`, which SymPy reads as the principal root (not real for `x < 0` and odd `n`), so in the
-451 / 976 /
+451 / 977 /
 0 judged rows whose input holds a root of odd
 index or of an index that is no integer, the judged input writes every root as that power,
 `pow(x, 1/n)`; every other input is judged as it stands. One reading of constants holds for
@@ -927,19 +928,19 @@ a gate runs through the same pipeline: `sqrt(x0^2) -> x0` must be refused in `st
 `x0 + x0 -> 2*x0` and `C1*x0 + C2*x0 -> C*x0` allowed in both; any other verdict voids the
 measurement.
 
-| corpus | answers by | reading | answers | unchanged | allowed | refused | refused, value changed at a named point¹ | undecided | censored (not judged) |
+| corpus (info only) | answers by (info only) | reading (info only) | answers (info only) | unchanged (info only) | allowed ↑ | refused ↓ | refused, value changed at a named point¹ ↓ | undecided (info only) | censored, not judged (info only) |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|
-| SR prior, unmasked | SymPy | `strict` | 1,820 | 3 (0.2%) | 448 (24.6%) | 351 (19.3%) | 144 (7.9%) | 1,018 (55.9%) | 228 |
-| SR prior, unmasked | SymPy | `permissive` | 1,820 | 3 (0.2%) | 1,516 (83.3%) | 164 (9.0%) | 105 (5.8%) | 137 (7.5%) | 228 |
+| SR prior, unmasked | SymPy | `strict` | 1,821 | 3 (0.2%) | 451 (24.8%) | 351 (19.3%) | 144 (7.9%) | 1,016 (55.8%) | 227 |
+| SR prior, unmasked | SymPy | `permissive` | 1,821 | 3 (0.2%) | 1,521 (83.5%) | 164 (9.0%) | 105 (5.8%) | 133 (7.3%) | 227 |
 | SR prior, unmasked | SimpliPy strict (default) | `strict` | 2,048 | 6 (0.3%) | 653 (31.9%) | 138 (6.7%) | 40 (2.0%) | 1,251 (61.1%) | 0 |
-| SR prior, unmasked | SimpliPy strict (default) | `permissive` | 2,048 | 6 (0.3%) | 1,894 (92.5%) | 35 (1.7%) | 12 (0.6%) | 113 (5.5%) | 0 |
+| SR prior, unmasked | SimpliPy strict (default) | `permissive` | 2,048 | 6 (0.3%) | 1,896 (92.6%) | 35 (1.7%) | 12 (0.6%) | 111 (5.4%) | 0 |
 | SR prior, unmasked | SimpliPy permissive | `strict` | 2,048 | 6 (0.3%) | 603 (29.4%) | 244 (11.9%) | 89 (4.3%) | 1,195 (58.3%) | 0 |
-| SR prior, unmasked | SimpliPy permissive | `permissive` | 2,048 | 6 (0.3%) | 1,873 (91.5%) | 56 (2.7%) | 44 (2.1%) | 113 (5.5%) | 0 |
-| SR prior, masked | SymPy | `strict` | 1,911 | 7 (0.4%) | 166 (8.7%) | 90 (4.7%) | 25 (1.3%) | 1,648 (86.2%) | 137 |
-| SR prior, masked | SymPy | `permissive` | 1,911 | 7 (0.4%) | 428 (22.4%) | 17 (0.9%) | 15 (0.8%) | 1,459 (76.3%) | 137 |
-| SR prior, masked | SimpliPy strict (default) | `strict` | 2,048 | 434 (21.2%) | 369 (18.0%) | 63 (3.1%) | 8 (0.4%) | 1,182 (57.7%) | 0 |
+| SR prior, unmasked | SimpliPy permissive | `permissive` | 2,048 | 6 (0.3%) | 1,874 (91.5%) | 56 (2.7%) | 44 (2.1%) | 112 (5.5%) | 0 |
+| SR prior, masked | SymPy | `strict` | 1,912 | 7 (0.4%) | 166 (8.7%) | 90 (4.7%) | 25 (1.3%) | 1,649 (86.2%) | 136 |
+| SR prior, masked | SymPy | `permissive` | 1,912 | 7 (0.4%) | 430 (22.5%) | 17 (0.9%) | 15 (0.8%) | 1,458 (76.3%) | 136 |
+| SR prior, masked | SimpliPy strict (default) | `strict` | 2,048 | 434 (21.2%) | 368 (18.0%) | 63 (3.1%) | 8 (0.4%) | 1,183 (57.8%) | 0 |
 | SR prior, masked | SimpliPy strict (default) | `permissive` | 2,048 | 434 (21.2%) | 633 (30.9%) | 10 (0.5%) | 1 (0.05%) | 971 (47.4%) | 0 |
-| SR prior, masked | SimpliPy permissive | `strict` | 2,048 | 303 (14.8%) | 355 (17.3%) | 87 (4.2%) | 12 (0.6%) | 1,303 (63.6%) | 0 |
+| SR prior, masked | SimpliPy permissive | `strict` | 2,048 | 303 (14.8%) | 354 (17.3%) | 87 (4.2%) | 12 (0.6%) | 1,304 (63.7%) | 0 |
 | SR prior, masked | SimpliPy permissive | `permissive` | 2,048 | 303 (14.8%) | 635 (31.0%) | 9 (0.4%) | 0 (0.0%) | 1,101 (53.8%) | 0 |
 | external set | SymPy | `strict` | 592 | 17 (2.9%) | 346 (58.4%) | 186 (31.4%) | 85 (14.4%) | 43 (7.3%) | 8 |
 | external set | SymPy | `permissive` | 592 | 17 (2.9%) | 418 (70.6%) | 157 (26.5%) | 71 (12.0%) | 0 (0.0%) | 8 |
@@ -952,19 +953,19 @@ measurement.
 
 Why answers are undecided, by reason (each undecided answer counted once):
 
-| corpus | answers by | reading | undecided | ran past the time limit | no values found for the answer's constants | region check not finished | other |
+| corpus (info only) | answers by (info only) | reading (info only) | undecided (info only) | ran past the time limit (info only) | no values found for the answer's constants (info only) | region check not finished (info only) | other (info only) |
 |---|---|---|---:|---:|---:|---:|---:|
-| SR prior, unmasked | SymPy | `strict` | 1,018 | 87 | 0 | 929 | 2 |
-| SR prior, unmasked | SymPy | `permissive` | 137 | 87 | 0 | 45 | 5 |
-| SR prior, unmasked | SimpliPy strict (default) | `strict` | 1,251 | 70 | 0 | 1,178 | 3 |
-| SR prior, unmasked | SimpliPy strict (default) | `permissive` | 113 | 70 | 0 | 40 | 3 |
-| SR prior, unmasked | SimpliPy permissive | `strict` | 1,195 | 70 | 0 | 1,123 | 2 |
-| SR prior, unmasked | SimpliPy permissive | `permissive` | 113 | 70 | 0 | 40 | 3 |
-| SR prior, masked | SymPy | `strict` | 1,648 | 312 | 1,123 | 196 | 17 |
-| SR prior, masked | SymPy | `permissive` | 1,459 | 312 | 1,121 | 16 | 10 |
-| SR prior, masked | SimpliPy strict (default) | `strict` | 1,182 | 297 | 656 | 211 | 18 |
+| SR prior, unmasked | SymPy | `strict` | 1,016 | 83 | 0 | 931 | 2 |
+| SR prior, unmasked | SymPy | `permissive` | 133 | 83 | 0 | 45 | 5 |
+| SR prior, unmasked | SimpliPy strict (default) | `strict` | 1,251 | 68 | 0 | 1,180 | 3 |
+| SR prior, unmasked | SimpliPy strict (default) | `permissive` | 111 | 68 | 0 | 40 | 3 |
+| SR prior, unmasked | SimpliPy permissive | `strict` | 1,195 | 69 | 0 | 1,124 | 2 |
+| SR prior, unmasked | SimpliPy permissive | `permissive` | 112 | 69 | 0 | 40 | 3 |
+| SR prior, masked | SymPy | `strict` | 1,649 | 310 | 1,124 | 198 | 17 |
+| SR prior, masked | SymPy | `permissive` | 1,458 | 310 | 1,122 | 16 | 10 |
+| SR prior, masked | SimpliPy strict (default) | `strict` | 1,183 | 297 | 656 | 212 | 18 |
 | SR prior, masked | SimpliPy strict (default) | `permissive` | 971 | 297 | 652 | 13 | 9 |
-| SR prior, masked | SimpliPy permissive | `strict` | 1,303 | 272 | 814 | 199 | 18 |
+| SR prior, masked | SimpliPy permissive | `strict` | 1,304 | 272 | 814 | 200 | 18 |
 | SR prior, masked | SimpliPy permissive | `permissive` | 1,101 | 272 | 808 | 12 | 9 |
 | external set | SymPy | `strict` | 43 | 0 | 0 | 43 | 0 |
 | external set | SymPy | `permissive` | 0 | 0 | 0 | 0 | 0 |
