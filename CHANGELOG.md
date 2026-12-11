@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.16.0 (2026-12-10)
+## 0.16.0 (2026-12-11)
 
 0.16.0 writes every number as one token, as 0.15.2 did: the 0.15.2 section below describes that
 spelling. 0.15.2 is yanked from PyPI, since projects that pin `<0.16` would have taken its new
