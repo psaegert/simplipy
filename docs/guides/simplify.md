@@ -333,20 +333,20 @@ the call's work allowance does not bind, never above its answer at a smaller `ef
 second call returns it unchanged.
 
 What the search buys, on the [published benchmark](#performance)'s unmasked corpus
-(simplipy 0.15.0 with `acj-4-llm_0.15`; 65,536 symbolic-regression
+(simplipy 0.16.0 with `acj-4-llm_0.16`; 65,536 symbolic-regression
 inputs; output price over input price, both
 priced by `complexity()`, the one measure of the benchmark): in `strict` the mean ratio is 0.9856 with
 the search off (`effort=0`), 0.9708 with it capped at 4 candidate
 descents (`effort=4`, the default before 0.15) and 0.9695 at the default
 call, and the strictly simplified answers are 7.8%,
 30.5% and 31.2%, at a median of
-140, 306 and
-320 µs per call. In `permissive` the search moves the mean
+146, 322 and
+335 µs per call. In `permissive` the search moves the mean
 ratio from 0.9551 to 0.9399 and the
 strictly simplified answers from 17.5% to
-38.4%, at a median of 208
-and 563 µs per call. The default call's allowance binds on
-5 of these inputs in `strict` and
+38.4%, at a median of 215
+and 576 µs per call. The default call's allowance binds on
+7 of these inputs in `strict` and
 26 in `permissive`
 ([figure](../assets/benchmarks/ecdf_effort_sweep.png)).
 
@@ -812,7 +812,7 @@ corpora: a symbolic-regression training prior of flash-ansr (seed 20260830,
 n = 65,536), the same prior under the engine mask policy 'all'
 (n = 65,536), and an external neutral problem set (SOOSE fc/nc/wc,
 n = 600; every row compiles in the engine language). The published run
-measured simplipy 0.15.0 with that release's default engine, `acj-4-llm_0.15` at its
+measured simplipy 0.16.0 with that release's default engine, `acj-4-llm_0.16` at its
 pinned revision, loaded with `SimpliPyEngine.load(install=True)`: `strict` is `simplify(expr)`, the shipped default, and
 `permissive` is `simplify(expr, mode='permissive')`, both at the default call. The machine is an
 otherwise idle AMD Ryzen 9 9950X (BLAS and Rayon thread caps at 1). For each corpus SymPy's rows
@@ -831,31 +831,31 @@ measure, the one its `simplify` descends, `permissive`'s mean ratio is
 0.963 across the corpora (`strict`'s own measure is the
 one used here). SymPy
 is censored (a 1 s timeout, or an answer with no spelling in the engine's language) on
-7,056 / 4,769 /
+7,082 / 4,752 /
 8 rows of the three corpora
 (10.8% / 7.3% /
 1.3%); censored rows score ratio 1.0 in every mean and
 table stat, the charitable choice, and end the ratio ECDFs below 1.
-4,486 / 4,358 /
-8 rows (6.8% /
+4,508 / 4,341 /
+8 rows (6.9% /
 6.6% / 1.3%) hit
 the cap and end the wall-clock ECDFs below 1.
 
 | corpus | arm | mean ratio [95% CI] | strictly simplified | made bigger | median time |
 |---|---|---|---|---|---|
-| SR prior, unmasked | SimpliPy strict (default) | 0.969 [0.969, 0.970] | 31.2% | 0.0% | 320 µs |
-| SR prior, unmasked | SimpliPy permissive | 0.940 [0.938, 0.941] | 38.4% | 0.8% | 563 µs |
-| SR prior, unmasked | SymPy simplify | 1.110 [1.105, 1.115] | 18.1% | 45.4% | 63.2 ms |
-| SR prior, masked | SimpliPy strict (default) | 0.980 | 30.4% | 0.002% | 179 µs |
-| SR prior, masked | SimpliPy permissive | 0.951 | 47.0% | 0.5% | 280 µs |
-| SR prior, masked | SymPy simplify | 1.074 | 18.8% | 43.3% | 55.0 ms |
-| external set | SimpliPy strict (default) | 0.975 | 21.5% | 0.0% | 63 µs |
-| external set | SimpliPy permissive | 0.962 | 33.2% | 0.0% | 94 µs |
-| external set | SymPy simplify | 1.009 | 15.2% | 15.2% | 19.6 ms |
+| SR prior, unmasked | SimpliPy strict (default) | 0.969 [0.969, 0.970] | 31.2% | 0.0% | 335 µs |
+| SR prior, unmasked | SimpliPy permissive | 0.940 [0.938, 0.941] | 38.4% | 0.8% | 576 µs |
+| SR prior, unmasked | SymPy simplify | 1.110 [1.105, 1.115] | 18.1% | 45.4% | 63.3 ms |
+| SR prior, masked | SimpliPy strict (default) | 0.980 | 30.4% | 0.002% | 188 µs |
+| SR prior, masked | SimpliPy permissive | 0.951 | 47.0% | 0.5% | 289 µs |
+| SR prior, masked | SymPy simplify | 1.074 | 18.8% | 43.3% | 54.8 ms |
+| external set | SimpliPy strict (default) | 0.975 | 21.5% | 0.0% | 68 µs |
+| external set | SimpliPy permissive | 0.962 | 33.2% | 0.0% | 98 µs |
+| external set | SymPy simplify | 1.009 | 15.2% | 15.2% | 20.0 ms |
 
 Rows made bigger: 1 of the 131,072 SR
 rows in `strict`, 844 in `permissive`, and
-58,125 for SymPy's `simplify`; on the external set
+58,122 for SymPy's `simplify`; on the external set
 0, 0 and
 91 of 600. A `permissive` answer prices above
 its input in `strict`'s measure where `permissive` reads the input differently from `strict`: an
@@ -866,11 +866,11 @@ input that divides by an exact zero (`pow(x8 - x8, -2)`), which `strict` reads b
 SR rows are made bigger, and 0 and
 0 of the external ones. SymPy's medians cover the
 rows it finished. Paired wall clock on the same rows: median speedup
-208× / 302× /
-333× across the corpora (`strict` against SymPy,
+199× / 286× /
+316× across the corpora (`strict` against SymPy,
 over the rows SymPy finished), and the slowest `strict` row took
-18.8 / 16.9 /
-1.0 ms.
+18.6 / 16.6 /
+1.1 ms.
 
 **SymPy's answers in SimpliPy's reading.** On a random sample drawn before the judgment (seed 20261202, the same rows for every arm): 2,048 of the 65,536 rows of the unmasked SR prior, 2,048 of the 65,536 rows of the masked SR prior, all 600 rows of the external set, each rewrite SymPy made (its
 censored rows aside) is judged by SimpliPy's rule judge as a whole answer, as SimpliPy's own
@@ -885,7 +885,7 @@ in float64 over the reals, not SymPy's own semantics: SymPy reads its symbols as
 too, but makes its own choices where an expression has no value. SymPy's rewrite is judged from
 the input as SymPy received it: the benchmark hands SymPy each root `rootn(x, n)` as the power
 `x**(1/n)`, which SymPy reads as the principal root (not real for `x < 0` and odd `n`), so in the
-450 / 976 /
+451 / 976 /
 0 judged rows whose input holds a root of odd
 index or of an index that is no integer, the judged input writes every root as that power,
 `pow(x, 1/n)`; every other input is judged as it stands. One reading of constants holds for
@@ -929,24 +929,24 @@ measurement.
 
 | corpus | answers by | reading | answers | unchanged | allowed | refused | refused, value changed at a named point¹ | undecided | censored (not judged) |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|
-| SR prior, unmasked | SymPy | `strict` | 1,822 | 3 (0.2%) | 450 (24.7%) | 350 (19.2%) | 144 (7.9%) | 1,019 (55.9%) | 226 |
-| SR prior, unmasked | SymPy | `permissive` | 1,822 | 3 (0.2%) | 1,523 (83.6%) | 164 (9.0%) | 104 (5.7%) | 132 (7.2%) | 226 |
-| SR prior, unmasked | SimpliPy strict (default) | `strict` | 2,048 | 6 (0.3%) | 650 (31.7%) | 138 (6.7%) | 41 (2.0%) | 1,254 (61.2%) | 0 |
-| SR prior, unmasked | SimpliPy strict (default) | `permissive` | 2,048 | 6 (0.3%) | 1,894 (92.5%) | 36 (1.8%) | 13 (0.6%) | 112 (5.5%) | 0 |
-| SR prior, unmasked | SimpliPy permissive | `strict` | 2,048 | 6 (0.3%) | 600 (29.3%) | 244 (11.9%) | 90 (4.4%) | 1,198 (58.5%) | 0 |
-| SR prior, unmasked | SimpliPy permissive | `permissive` | 2,048 | 6 (0.3%) | 1,873 (91.5%) | 57 (2.8%) | 45 (2.2%) | 112 (5.5%) | 0 |
-| SR prior, masked | SymPy | `strict` | 1,911 | 7 (0.4%) | 164 (8.6%) | 91 (4.8%) | 26 (1.4%) | 1,649 (86.3%) | 137 |
-| SR prior, masked | SymPy | `permissive` | 1,911 | 7 (0.4%) | 428 (22.4%) | 18 (0.9%) | 16 (0.8%) | 1,458 (76.3%) | 137 |
-| SR prior, masked | SimpliPy strict (default) | `strict` | 2,048 | 814 (39.7%) | 302 (14.7%) | 58 (2.8%) | 7 (0.3%) | 874 (42.7%) | 0 |
-| SR prior, masked | SimpliPy strict (default) | `permissive` | 2,048 | 814 (39.7%) | 547 (26.7%) | 7 (0.3%) | 1 (0.05%) | 680 (33.2%) | 0 |
-| SR prior, masked | SimpliPy permissive | `strict` | 2,048 | 590 (28.8%) | 302 (14.7%) | 83 (4.1%) | 11 (0.5%) | 1,073 (52.4%) | 0 |
-| SR prior, masked | SimpliPy permissive | `permissive` | 2,048 | 590 (28.8%) | 563 (27.5%) | 7 (0.3%) | 0 (0.0%) | 888 (43.4%) | 0 |
+| SR prior, unmasked | SymPy | `strict` | 1,820 | 3 (0.2%) | 448 (24.6%) | 351 (19.3%) | 144 (7.9%) | 1,018 (55.9%) | 228 |
+| SR prior, unmasked | SymPy | `permissive` | 1,820 | 3 (0.2%) | 1,516 (83.3%) | 164 (9.0%) | 105 (5.8%) | 137 (7.5%) | 228 |
+| SR prior, unmasked | SimpliPy strict (default) | `strict` | 2,048 | 6 (0.3%) | 653 (31.9%) | 138 (6.7%) | 40 (2.0%) | 1,251 (61.1%) | 0 |
+| SR prior, unmasked | SimpliPy strict (default) | `permissive` | 2,048 | 6 (0.3%) | 1,894 (92.5%) | 35 (1.7%) | 12 (0.6%) | 113 (5.5%) | 0 |
+| SR prior, unmasked | SimpliPy permissive | `strict` | 2,048 | 6 (0.3%) | 603 (29.4%) | 244 (11.9%) | 89 (4.3%) | 1,195 (58.3%) | 0 |
+| SR prior, unmasked | SimpliPy permissive | `permissive` | 2,048 | 6 (0.3%) | 1,873 (91.5%) | 56 (2.7%) | 44 (2.1%) | 113 (5.5%) | 0 |
+| SR prior, masked | SymPy | `strict` | 1,911 | 7 (0.4%) | 166 (8.7%) | 90 (4.7%) | 25 (1.3%) | 1,648 (86.2%) | 137 |
+| SR prior, masked | SymPy | `permissive` | 1,911 | 7 (0.4%) | 428 (22.4%) | 17 (0.9%) | 15 (0.8%) | 1,459 (76.3%) | 137 |
+| SR prior, masked | SimpliPy strict (default) | `strict` | 2,048 | 434 (21.2%) | 369 (18.0%) | 63 (3.1%) | 8 (0.4%) | 1,182 (57.7%) | 0 |
+| SR prior, masked | SimpliPy strict (default) | `permissive` | 2,048 | 434 (21.2%) | 633 (30.9%) | 10 (0.5%) | 1 (0.05%) | 971 (47.4%) | 0 |
+| SR prior, masked | SimpliPy permissive | `strict` | 2,048 | 303 (14.8%) | 355 (17.3%) | 87 (4.2%) | 12 (0.6%) | 1,303 (63.6%) | 0 |
+| SR prior, masked | SimpliPy permissive | `permissive` | 2,048 | 303 (14.8%) | 635 (31.0%) | 9 (0.4%) | 0 (0.0%) | 1,101 (53.8%) | 0 |
 | external set | SymPy | `strict` | 592 | 17 (2.9%) | 346 (58.4%) | 186 (31.4%) | 85 (14.4%) | 43 (7.3%) | 8 |
 | external set | SymPy | `permissive` | 592 | 17 (2.9%) | 418 (70.6%) | 157 (26.5%) | 71 (12.0%) | 0 (0.0%) | 8 |
-| external set | SimpliPy strict (default) | `strict` | 600 | 125 (20.8%) | 305 (50.8%) | 147 (24.5%) | 52 (8.7%) | 23 (3.8%) | 0 |
-| external set | SimpliPy strict (default) | `permissive` | 600 | 125 (20.8%) | 376 (62.7%) | 99 (16.5%) | 34 (5.7%) | 0 (0.0%) | 0 |
-| external set | SimpliPy permissive | `strict` | 600 | 110 (18.3%) | 272 (45.3%) | 197 (32.8%) | 108 (18.0%) | 21 (3.5%) | 0 |
-| external set | SimpliPy permissive | `permissive` | 600 | 110 (18.3%) | 334 (55.7%) | 156 (26.0%) | 96 (16.0%) | 0 (0.0%) | 0 |
+| external set | SimpliPy strict (default) | `strict` | 600 | 121 (20.2%) | 309 (51.5%) | 147 (24.5%) | 52 (8.7%) | 23 (3.8%) | 0 |
+| external set | SimpliPy strict (default) | `permissive` | 600 | 121 (20.2%) | 380 (63.3%) | 99 (16.5%) | 34 (5.7%) | 0 (0.0%) | 0 |
+| external set | SimpliPy permissive | `strict` | 600 | 106 (17.7%) | 276 (46.0%) | 197 (32.8%) | 108 (18.0%) | 21 (3.5%) | 0 |
+| external set | SimpliPy permissive | `permissive` | 600 | 106 (17.7%) | 338 (56.3%) | 156 (26.0%) | 96 (16.0%) | 0 (0.0%) | 0 |
 
 ¹ Refusals of a computed number's spelling alone (below) not counted.
 
@@ -954,18 +954,18 @@ Why answers are undecided, by reason (each undecided answer counted once):
 
 | corpus | answers by | reading | undecided | ran past the time limit | no values found for the answer's constants | region check not finished | other |
 |---|---|---|---:|---:|---:|---:|---:|
-| SR prior, unmasked | SymPy | `strict` | 1,019 | 82 | 0 | 935 | 2 |
-| SR prior, unmasked | SymPy | `permissive` | 132 | 82 | 0 | 45 | 5 |
-| SR prior, unmasked | SimpliPy strict (default) | `strict` | 1,254 | 68 | 0 | 1,184 | 2 |
-| SR prior, unmasked | SimpliPy strict (default) | `permissive` | 112 | 68 | 0 | 41 | 3 |
-| SR prior, unmasked | SimpliPy permissive | `strict` | 1,198 | 68 | 0 | 1,129 | 1 |
-| SR prior, unmasked | SimpliPy permissive | `permissive` | 112 | 68 | 0 | 41 | 3 |
-| SR prior, masked | SymPy | `strict` | 1,649 | 307 | 1,127 | 198 | 17 |
-| SR prior, masked | SymPy | `permissive` | 1,458 | 307 | 1,125 | 16 | 10 |
-| SR prior, masked | SimpliPy strict (default) | `strict` | 874 | 140 | 523 | 196 | 15 |
-| SR prior, masked | SimpliPy strict (default) | `permissive` | 680 | 140 | 519 | 14 | 7 |
-| SR prior, masked | SimpliPy permissive | `strict` | 1,073 | 161 | 713 | 184 | 15 |
-| SR prior, masked | SimpliPy permissive | `permissive` | 888 | 161 | 707 | 13 | 7 |
+| SR prior, unmasked | SymPy | `strict` | 1,018 | 87 | 0 | 929 | 2 |
+| SR prior, unmasked | SymPy | `permissive` | 137 | 87 | 0 | 45 | 5 |
+| SR prior, unmasked | SimpliPy strict (default) | `strict` | 1,251 | 70 | 0 | 1,178 | 3 |
+| SR prior, unmasked | SimpliPy strict (default) | `permissive` | 113 | 70 | 0 | 40 | 3 |
+| SR prior, unmasked | SimpliPy permissive | `strict` | 1,195 | 70 | 0 | 1,123 | 2 |
+| SR prior, unmasked | SimpliPy permissive | `permissive` | 113 | 70 | 0 | 40 | 3 |
+| SR prior, masked | SymPy | `strict` | 1,648 | 312 | 1,123 | 196 | 17 |
+| SR prior, masked | SymPy | `permissive` | 1,459 | 312 | 1,121 | 16 | 10 |
+| SR prior, masked | SimpliPy strict (default) | `strict` | 1,182 | 297 | 656 | 211 | 18 |
+| SR prior, masked | SimpliPy strict (default) | `permissive` | 971 | 297 | 652 | 13 | 9 |
+| SR prior, masked | SimpliPy permissive | `strict` | 1,303 | 272 | 814 | 199 | 18 |
+| SR prior, masked | SimpliPy permissive | `permissive` | 1,101 | 272 | 808 | 12 | 9 |
 | external set | SymPy | `strict` | 43 | 0 | 0 | 43 | 0 |
 | external set | SymPy | `permissive` | 0 | 0 | 0 | 0 | 0 |
 | external set | SimpliPy strict (default) | `strict` | 23 | 0 | 0 | 23 | 0 |
@@ -981,16 +981,16 @@ whether the two sides differ on a region of inputs rather than at isolated point
 search reached its depth or work limit). "Other": the judge could not read the rewrite, or
 reached no answer for another reason.
 
-Of SymPy's answers `strict` refuses, 74 /
+Of SymPy's answers `strict` refuses, 75 /
 25 / 0
 are judged from an input whose roots are written as powers
 (40 /
 8 /
 0 of them in the column
-above), and 331 /
+above), and 332 /
 72 / 166
 spell a number the input does not (109 /
-35 / 111
+36 / 111
 of SimpliPy's `strict` refusals). Each refused answer is judged again with every number it
 computed written back as the part of the input made of numbers alone that has the same double
 (`0.30000000000000004` as `0.1*3`, a 17-digit literal of the input as written there):
@@ -1000,13 +1000,13 @@ computed written back as the part of the input made of numbers alone that has th
 32 of SimpliPy's are then allowed: the
 number's spelling alone was refused. Without them, the refusals whose value changes at a named
 point are 7.9% /
-1.4% /
+1.3% /
 14.4% of SymPy's answers
 and 2.0% /
-0.3% /
+0.4% /
 8.7% of SimpliPy's in
 `strict`. Among the rows SymPy made smaller, `strict` refuses
-22.2% / 5.3% /
+22.5% / 5.3% /
 74.7%. Some of SymPy's answers `strict`
 refuses whose value changes at a point the judge names, each with the input as judged, that
 point and both sides' doubles there, evaluated by SimpliPy's evaluator:
