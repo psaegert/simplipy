@@ -367,6 +367,39 @@ def test_the_cli_exit_code(tmp_path, mine) -> None:
     assert done.value.code != 0
 
 
+def _another_libm(side):
+    side['environment']['libm_fingerprint'] = 'f' * 64
+
+
+def test_the_report_sets_the_hosts_libm_beside_the_mines(tmp_path, mine) -> None:
+    """A mine's sidecar records the fingerprint of the libm it read, and the report compares it
+    with this host's. A mismatch is no gate: a file whose gates hold still passes."""
+    rules = json.load(open(mine / FILES['strict']))
+    report = verify_mine(_plant(tmp_path, mine, 'strict', rules), 'strict', _OPERATORS,
+                         judge=core_judge)
+    assert report['libm']['match'] is True and report['libm']['recorded'] == report['libm']['host']
+    report = verify_mine(_plant(tmp_path, mine, 'strict', rules, _another_libm), 'strict',
+                         _OPERATORS, judge=core_judge)
+    assert report['libm']['match'] is False and report['libm']['recorded'] == 'f' * 64
+    assert report['ok'], report['gates']
+
+
+def test_the_cli_names_both_fingerprints_before_the_gate_lines(tmp_path, mine, capsys) -> None:
+    """A reader of a failing gate sees a host difference first."""
+    from simplipy.__main__ import main
+    rules = json.load(open(mine / FILES['strict']))
+    path = _plant(tmp_path, mine, 'strict', rules, _another_libm)
+    with pytest.raises(SystemExit) as done:
+        main(['verify-mine', path, '--mode', 'strict', '-e', str(mine / 'config.yaml'),
+              '--judge-processes', '1'])
+    assert done.value.code == 0
+    lines = capsys.readouterr().out.splitlines()
+    first_gate = next(i for i, line in enumerate(lines) if line.startswith(('ok  ', 'FAIL')))
+    libm = [line for line in lines[:first_gate] if line.startswith('libm: ')]
+    assert len(libm) == 1, lines[:first_gate + 1]
+    assert "differs from the sidecar's, ffffffff" in libm[0], libm[0]
+
+
 def test_a_sidecar_records_the_acceptance_and_the_code(mine) -> None:
     side = json.load(open(mine / (FILES['permissive'] + '.provenance.json')))
     assert side['acceptance']['rescue'] is True

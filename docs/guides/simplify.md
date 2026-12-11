@@ -3,7 +3,7 @@
 ```python
 import simplipy as sp
 
-engine = sp.SimpliPyEngine.load("acj-4-llm_0.15", install=True)
+engine = sp.SimpliPyEngine.load("acj-4-llm_0.16", install=True)
 ```
 
 ## The pipeline
@@ -42,8 +42,7 @@ evaluator, so `atanh(tanh(x))` is not `x`, as `tanh` saturates to `1` in floats;
 follows the reals, so it is, and also what holds only up to sign or domain, so `(x^2)^(1/2)`
 is `x`, where `strict` gives `abs(x)`), and prices
 that form. So
-`complexity(simplify(e, mode=m), mode=m) ≤ complexity(e, mode=m)` in every mode (three known
-answers are exceptions, below), and
+`complexity(simplify(e, mode=m), mode=m) ≤ complexity(e, mode=m)` in every mode, and
 prices of different modes are prices of different readings, not comparable across
 modes. Two *different spellings* of the same value may still settle at different
 fixpoints; each obeys its own bound.
@@ -52,22 +51,31 @@ The guarantee is measured in the mode's own reading of the input, not on the inp
 `complexity(e, mode=m)` prices the state mode `m` reads `e` into, and that state can cost more
 than `e` as written (`x1*(x1 + 1)` is written at 20 bits and read as `x1 + x1^2`, 20.585 bits).
 So the answer's written price, [`written_complexity`](#the-written-price), can be above the
-input's: with `acj-4-llm_0.15` at the default effort it is on 665 of srbf's 6,531 ground truths in
-`strict` and 630 in `permissive`, on 7.60% and 7.37% of a tenth of flash-ansr's training-data
+input's: with `acj-4-llm_0.16` at the default effort it is on 664 of srbf's 6,531 ground truths in
+`strict` and 629 in `permissive`, on 7.60% and 7.38% of a tenth of flash-ansr's training-data
 inputs (12,949) and on 2.68% and 2.29% of a tenth of srbf's model predictions (12,513).
 
-Three known answers break a cost guarantee in 0.15, and a fix is coming soon:
-{: #known-exceptions }
-
-- in `strict`, 2 of srbf's 125,127 model predictions come back 1 bit dearer than their input
-  (none of srbf's ground truths or of flash-ansr's 129,490 training-data inputs does);
-- in `permissive`, 2 of srbf's 6,531 ground truths, where a recognised π stands beside another
-  number, price above their input: `0.638550856814101*3.141592653589793*x1` is
-  `0.638550856814101*pi*x1`, 64,833 against 67,182 milli-bits (none of a tenth of the
-  training-data inputs or of the predictions does);
-- `permissive` leaves `cos(atan2(-1, x0))` as written, where `strict` answers `sin(atan(x0))`:
-  not above its input, but dearer than `strict`'s answer on `strict`'s yardstick (22 against 20
-  bits).
+A number written as the decimals of a named constant (π's, `e`'s, or another on the
+[recognition list](#what-strict-mode-does-and-does-not-promise)) is read as that constant only
+where the number it is part of holds no arbitrary number. An arbitrary number is a literal that
+is neither on the list nor an exact number. An exact number is an integer or a small fraction (a
+numerator of at most 10^6 in magnitude over a denominator of at most 1000), or an integer of at
+most 10^6 in magnitude times a power of ten: a power of ten makes no number arbitrary, so
+`0.0001`, `2.0e-7` and `3.71649` are exact, while `1000001` and `6.62607015e-34` are arbitrary.
+An arbitrary number times π is one arbitrary number, and the π in it means nothing.
+`2*3.141592653589793*x1` is `2*pi*x1`, `0.5*3.141592653589793*x1` is `pi*x1/2` and
+`0.0001*3.141592653589793*x1` is `0.0001*pi*x1` in both modes. `0.638550856814101*3.141592653589793*x1`
+is the one number the two make: `2.006066680710647*x1` in `permissive`, and float64's product
+`2.0060666807106475*x1` in `strict`, which is the input's own reading (68,242 milli-bits, about
+one bit above `0.638550856814101*pi*x1`). The number a literal is part of is the one that exact
+arithmetic makes, in both modes, of the numbers of the product or sum around it: its literals,
+and sums, products, quotients and integer powers of literals, however the product or sum is
+bracketed. So `0.638550856814101*x1 + 3.141592653589793` is `0.638550856814101*x1 + pi`, and
+`x1 + 0.638550856814101 + 3.141592653589793` is `x1 + 3.780143510403894`. A root or a function
+of the literal keeps the name beside an arbitrary number, because exact arithmetic does not make
+one number of the two: `0.638550856814101*x1/sqrt(3.141592653589793)` is
+`0.638550856814101*x1/pi^(1/2)`. A constant written as a name stays as written:
+`0.638550856814101*pi*x1` is its own answer.
 
 The chain itself does not search: **cancellation IS canonicalization** — like-term
 collection in flat bags, computed by one deterministic function, so inside a pass there
@@ -116,7 +124,7 @@ it applies:
     3. no match: the exact fold with the `<constant>` collapse (positive-measure
        licence; relaxed in permissive mode);
     4. still nothing: recurse into the operands and re-check the rebuilt node.
-4. **Serialize** back out: μ ≤ input ([three known exceptions](#known-exceptions)), sound,
+4. **Serialize** back out: μ ≤ input, sound,
    idempotent where the call reaches its fixpoint. Callers that need
    placeholders then run `mask()` — the separate call above.
 
@@ -201,13 +209,13 @@ engine.complexity('x0*x1/(4*np.pi*x2*x3**2)')          # -> 47907
 On a canonical form written as its state is held — one run per bag, one divisor per reciprocal,
 each sign where the state holds it — the two prices agree, but that is measured, not promised:
 the canonical *serializations* write some states otherwise. Over the canonical answers of a
-measurement set from `acj-4-llm_0.15` (31,993 per mode: srbf's 6,531 ground truths and a tenth of flash-ansr's
+measurement set from `acj-4-llm_0.16` (31,993 per mode: srbf's 6,531 ground truths and a tenth of flash-ansr's
 training inputs and of srbf's predictions), the written price of the answer equals `complexity`:
 
 | answer | `strict` | `permissive` |
 |---|---|---|
-| infix print (`simplify(str)`) | 28,720 (89.77%) | 28,463 (88.97%) |
-| prefix tokens | 28,023 (87.59%) | 27,872 (87.12%) |
+| infix print (`simplify(str)`) | 28,720 (89.77%) | 28,464 (88.97%) |
+| prefix tokens | 28,008 (87.54%) | 27,856 (87.07%) |
 
 Every difference is the serializer's (an answer can show more than one cause):
 
@@ -273,7 +281,7 @@ every machine, and whatever any cache holds. Where a limit binds, the search ret
 state it accepted, a certificate asked past it refuses (fails closed), the walk takes no further
 step past the call's ceiling, and the call reports the `'allowance'` cap (`return_status=True`); a
 second call can continue it. On srbf's 6,531 ground truths and 125,127 model predictions the
-allowance binds on 30 rows in `strict` and 380 in `permissive`, and 7 and 190 answers come out
+allowance binds on 30 rows in `strict` and 381 in `permissive`, and 7 and 190 answers come out
 longer than the unbounded search makes them. `effort=simplipy.UNBOUNDED`
 (`math.inf`, so `float('inf')` is the same) searches without it, until a round finds nothing
 however long that takes. `simplify(expr, effort=64)` caps the search at 64
@@ -283,9 +291,9 @@ Pass `effort=0` on throughput-critical paths.
 A cap counts every candidate tried, refused ones included, over the whole expression, so
 the cap a search needs grows with the expression: a sum of copies of an expression needs more
 candidates than the expression alone, so no fixed cap is enough. Capped at 4, the 0.14.7
-default, 730 of srbf's 125,127 model predictions change on a second call in `strict`, because
+default, 731 of srbf's 125,127 model predictions change on a second call in `strict`, because
 the first call stopped between two improvements. At the default, none does wherever the
-allowance does not bind, on any of the three sets. On the predictions 1,486 answers are cheaper
+allowance does not bind, on any of the three sets. On the predictions 1,487 answers are cheaper
 than at cap 4 in `strict`, and 6 are costlier, each one the allowance cut short. The search is one
 walk: it rebuilds each candidate of the current answer into the whole expression it makes,
 tries them cheapest first, steps to the first whose descent ends cheaper than the current
@@ -316,35 +324,36 @@ not the nearest float's `0.46867105279529636`). A written integer is a literal t
 can land on the shorter of its two doubles (`89875517873681764*x1` is `89875517873681760*x1` and
 `10000000000000000001*x1` is `1e19*x1`, where `strict` keeps both as written). A number that already spells
 its nearest float keeps its spelling, written or computed (`x1 + 6.286223954398879` stays, and
-`x1 + 1.000602477555869 + 6.23278492333406` is `x1 + 7.233387400889929`). The limit in 0.15: a number it computes
+`x1 + 1.000602477555869 + 6.23278492333406` is `x1 + 7.233387400889929`). The limit: a number it computes
 through several folds is not always the nearest double of the real value; carrying exact values
 through the walk is coming soon. Its search has one move of its own, joining reciprocal sums
 (`c/(A*B)` is held as `c * A^-1 * B^-1`, and the move proposes `(A*B)^-1` and `(A/c)^-1` with the
-inside distributed). So, as in every mode, its answer never prices above the input (two known
-ground truths aside, [above](#known-exceptions)) and, wherever the call's work allowance does not
-bind, never above its answer at a smaller `effort`, and a second call returns it unchanged.
+inside distributed). So, as in every mode, its answer never prices above the input and, wherever
+the call's work allowance does not bind, never above its answer at a smaller `effort`, and a
+second call returns it unchanged.
 
 What the search buys, on the [published benchmark](#performance)'s unmasked corpus
-(65,536 symbolic-regression inputs; output price over input price, both
+(simplipy 0.16.0 with `acj-4-llm_0.16`; 65,536 symbolic-regression
+inputs; output price over input price, both
 priced by `complexity()`, the one measure of the benchmark): in `strict` the mean ratio is 0.9856 with
 the search off (`effort=0`), 0.9708 with it capped at 4 candidate
 descents (`effort=4`, the default before 0.15) and 0.9695 at the default
 call, and the strictly simplified answers are 7.8%,
 30.5% and 31.2%, at a median of
-140, 306 and
-320 µs per call. In `permissive` the search moves the mean
+146, 322 and
+335 µs per call. In `permissive` the search moves the mean
 ratio from 0.9551 to 0.9399 and the
 strictly simplified answers from 17.5% to
-38.4%, at a median of 208
-and 563 µs per call. The default call's allowance binds on
-5 of these inputs in `strict` and
+38.4%, at a median of 215
+and 576 µs per call. The default call's allowance binds on
+7 of these inputs in `strict` and
 26 in `permissive`
 ([figure](../assets/benchmarks/ecdf_effort_sweep.png)).
 
 Every guarantee above survives any budget: candidates are built under the same
 certificates (soundness), the incumbent is only ever replaced by something strictly
 below it (the result is never worse than the fixpoint, hence never costlier than the
-input, the [known exceptions](#known-exceptions) aside), both
+input), both
 phases move only on strict descent of a well-founded ordering
 (termination, independent of the budget), and the walk order is deterministic
 (reproducibility). Idempotence needs the search to run
@@ -365,7 +374,7 @@ A name's uses are counted on the answer, after simplification, in both modes:
   name. `<constant_a> + 1` is `<constant_a>`, and so are the uses that cancel or divide out:
   `x1 + <constant_a>*x2 - <constant_a>*x2 + <constant_a> + 1` and
   `(<constant_a>*x1 + 1)/<constant_a>` are both `x1 + <constant_a>`. Where fitted constants
-  become one, the one keeps a name if any of them had one, the least in string order. A name the
+  become one, the one keeps a name if any of them had one, the least in natural order. A name the
   answer uses once is read as a fitted constant too, so an answer simplifies to itself.
 - While a name's uses survive in **more than one** part, the tie between them stays: the name is
   read as a variable, and nothing is absorbed into it or folded with it.
@@ -457,10 +466,7 @@ takes out. A coefficient of magnitude one is no number to share, and a term hold
 constant keeps its own. In `strict` each group is the factoring of a whole sum, which float64 only
 rounds otherwise (`c*a + c*b` against `c*(a + b)`), with that factoring's premise: a sign leaves
 a group only where nothing reads the zero of the group's sum. Where two spellings of a sum then
-cost the same in `permissive`, the one `strict` prices lower is taken. One known input still
-answers dearer in `permissive` than in `strict` on `strict`'s yardstick: `permissive` leaves
-`cos(atan2(-1, x0))` as written (22 bits), where `strict` writes `sin(atan(x0))` (20 bits); a fix
-is coming soon.
+cost the same in `permissive`, the one `strict` prices lower is taken.
 `prettify` displays the groups.
 
 ```python
@@ -542,12 +548,12 @@ token answers, so one fixed spelling serves them, one literal per number.
 A power of numbers that a mode reads as its exact value is written as that value, and the price
 has no code for a power, so a large one pays every digit. This is a known limitation, and a fix
 is coming soon: `strict` folds a power of numbers up to 2^1022 to its exact integer, so
-`2^1000*x1` is a 302-digit integer times `x1` (0.14.7 kept `2^1000*x1`); `2^1023*x1` stays a
-power in `strict`, and `permissive` writes it as a 308-digit integer.
+`2^1000*x1` is a 302-digit integer times `x1` (0.14.7 kept `2^1000*x1`); `2^1023*x1` and
+`2^-1074`, past 2^1022, stay powers in both modes.
 
 Each mode names one **distinct, complete** rule set — `rules_strict.json` /
 `rules_permissive.json` (a config may name the strict file `rules.json`, as the published
-`acj-4-llm_0.15` and the artifacts before 0.15 do) — so selecting a mode selects a file, and
+`acj-4-llm_0.16` and the artifacts before it do) — so selecting a mode selects a file, and
 what is loaded is what is served.
 
 ```python
@@ -603,7 +609,8 @@ rounding, though never in kind (arithmetic aside, below, and a recognized litera
 answer is then the closer of the two to the real value.
 
 A literal that float64 reads as the double of a number on the recognition list is that number
-from then on, so the identities of that number apply to it. `1/(atan(x1) - 1.5707963267948966)`
+from then on, so the identities of that number apply to it, wherever the number it is part of
+holds no arbitrary number ([above](#the-pipeline)). `1/(atan(x1) - 1.5707963267948966)`
 is `-1/atan2(1, x1)`: the literal is read as π/2, and `π/2 - atan(x) = atan2(1, x)` holds in the
 reals. At x1 = 1e16 float64 gives the input `+inf`, the input's exact value (its literal read as
 its double) is -2.58e16, and the answer gives -1e16, the value with the literal read as π/2. The
@@ -638,7 +645,7 @@ and these points may fill regions near the range's edges: `(0.25*x0)^4` is writt
 1e-150 at (1e-200, 1e150). Collecting numbers is such a step too: `x1 + 1e308 + 1e308` is `inf`,
 where float64 in the written order gives 1e308 at x1 = -1e308. The rule above still binds every
 other step: `exp(-0.1*x0)` is not
-rewritten to `1/exp(x0)^0.1`. The 0.15 judge and monitor do not yet read this exception and
+rewritten to `1/exp(x0)^0.1`. The judge and monitor do not yet read this exception and
 refuse at these points, which is stricter ([the formal semantics](../formal.md)).
 
 A fully numeric part is valued whole, and its value is the cheapest the mode admits: float64's
@@ -691,16 +698,18 @@ compute the same bits. Where they differ from numpy, they differ by name:
 
 **The host's libm.** `strict`'s rules are certified against float64 as the libm of the host
 that mined them computes it. Each rule file's provenance sidecar records that host and its libm:
-both files of `acj-4-llm_0.15` record `host` solomon, `environment.libc` glibc-2.39 and
+both files of `acj-4-llm_0.16` record `host` solomon, `environment.libc` glibc-2.39 and
 `environment.libm_fingerprint`. A host whose libm rounds a function differently can disagree with
 a rule at isolated points: glibc 2.43 gives `acosh(cosh(1.0))` = 0.9999999999999999, so float64's
 `floor(acosh(cosh(1)))` is 0 there, while the rule `floor(acosh(cosh(x))) -> floor(abs(x))`
 gives 1. `verify-mine` on such a host refuses those rules: on glibc 2.43 it refuses 3 of
-`acj-4-llm_0.15`'s 3,963 strict rules, `floor(acosh(cosh(x))) -> floor(abs(x))`,
+`acj-4-llm_0.16`'s 3,963 strict rules, `floor(acosh(cosh(x))) -> floor(abs(x))`,
 `1/cos(atan(x)) -> cosh(asinh(x))` and `max(x, acosh(x)) -> cosh(acosh(x))`. On glibc 2.39, the
 libm the sidecars record, both files pass every gate. Run `verify-mine` on a host with the
-recorded fingerprint. Comparing the fingerprint at load and in `verify-mine` is
-coming soon.
+recorded fingerprint. Loading a strict rule file whose sidecar records another
+fingerprint than the host's warns (a `RuntimeWarning`, once per process and file; the engine
+loads), and `verify-mine` prints both fingerprints and whether they match before its gate
+lines.
 {: #the-hosts-libm }
 
 It does **not** promise to preserve your evaluation order. The canonical form flattens sums
@@ -802,9 +811,9 @@ Each arm is paired per row against SymPy 1.14.0's `simplify()` under a 1 s cap, 
 corpora: a symbolic-regression training prior of flash-ansr (seed 20260830,
 n = 65,536), the same prior under the engine mask policy 'all'
 (n = 65,536), and an external neutral problem set (SOOSE fc/nc/wc,
-n = 600; every row compiles in the engine language). The engine is the
-release's default, `acj-4-llm_0.15` at its pinned revision, loaded with
-`SimpliPyEngine.load(install=True)`: `strict` is `simplify(expr)`, the shipped default, and
+n = 600; every row compiles in the engine language). The published run
+measured simplipy 0.16.0 with that release's default engine, `acj-4-llm_0.16` at its
+pinned revision, loaded with `SimpliPyEngine.load(install=True)`: `strict` is `simplify(expr)`, the shipped default, and
 `permissive` is `simplify(expr, mode='permissive')`, both at the default call. The machine is an
 otherwise idle AMD Ryzen 9 9950X (BLAS and Rayon thread caps at 1). For each corpus SymPy's rows
 run first, on 14 worker processes, each pinned to a core of its own, the
@@ -822,31 +831,31 @@ measure, the one its `simplify` descends, `permissive`'s mean ratio is
 0.963 across the corpora (`strict`'s own measure is the
 one used here). SymPy
 is censored (a 1 s timeout, or an answer with no spelling in the engine's language) on
-7,056 / 4,769 /
+7,082 / 4,752 /
 8 rows of the three corpora
 (10.8% / 7.3% /
 1.3%); censored rows score ratio 1.0 in every mean and
 table stat, the charitable choice, and end the ratio ECDFs below 1.
-4,486 / 4,358 /
-8 rows (6.8% /
+4,508 / 4,341 /
+8 rows (6.9% /
 6.6% / 1.3%) hit
 the cap and end the wall-clock ECDFs below 1.
 
 | corpus | arm | mean ratio [95% CI] | strictly simplified | made bigger | median time |
 |---|---|---|---|---|---|
-| SR prior, unmasked | SimpliPy strict (default) | 0.969 [0.969, 0.970] | 31.2% | 0.0% | 320 µs |
-| SR prior, unmasked | SimpliPy permissive | 0.940 [0.938, 0.941] | 38.4% | 0.8% | 563 µs |
-| SR prior, unmasked | SymPy simplify | 1.110 [1.105, 1.115] | 18.1% | 45.4% | 63.2 ms |
-| SR prior, masked | SimpliPy strict (default) | 0.980 | 30.4% | 0.002% | 179 µs |
-| SR prior, masked | SimpliPy permissive | 0.951 | 47.0% | 0.5% | 280 µs |
-| SR prior, masked | SymPy simplify | 1.074 | 18.8% | 43.3% | 55.0 ms |
-| external set | SimpliPy strict (default) | 0.975 | 21.5% | 0.0% | 63 µs |
-| external set | SimpliPy permissive | 0.962 | 33.2% | 0.0% | 94 µs |
-| external set | SymPy simplify | 1.009 | 15.2% | 15.2% | 19.6 ms |
+| SR prior, unmasked | SimpliPy strict (default) | 0.969 [0.969, 0.970] | 31.2% | 0.0% | 335 µs |
+| SR prior, unmasked | SimpliPy permissive | 0.940 [0.938, 0.941] | 38.4% | 0.8% | 576 µs |
+| SR prior, unmasked | SymPy simplify | 1.110 [1.105, 1.115] | 18.1% | 45.4% | 63.3 ms |
+| SR prior, masked | SimpliPy strict (default) | 0.980 | 30.4% | 0.002% | 188 µs |
+| SR prior, masked | SimpliPy permissive | 0.951 | 47.0% | 0.5% | 289 µs |
+| SR prior, masked | SymPy simplify | 1.074 | 18.8% | 43.3% | 54.8 ms |
+| external set | SimpliPy strict (default) | 0.975 | 21.5% | 0.0% | 68 µs |
+| external set | SimpliPy permissive | 0.962 | 33.2% | 0.0% | 98 µs |
+| external set | SymPy simplify | 1.009 | 15.2% | 15.2% | 20.0 ms |
 
 Rows made bigger: 1 of the 131,072 SR
 rows in `strict`, 844 in `permissive`, and
-58,125 for SymPy's `simplify`; on the external set
+58,122 for SymPy's `simplify`; on the external set
 0, 0 and
 91 of 600. A `permissive` answer prices above
 its input in `strict`'s measure where `permissive` reads the input differently from `strict`: an
@@ -857,11 +866,11 @@ input that divides by an exact zero (`pow(x8 - x8, -2)`), which `strict` reads b
 SR rows are made bigger, and 0 and
 0 of the external ones. SymPy's medians cover the
 rows it finished. Paired wall clock on the same rows: median speedup
-208× / 302× /
-333× across the corpora (`strict` against SymPy,
+199× / 286× /
+316× across the corpora (`strict` against SymPy,
 over the rows SymPy finished), and the slowest `strict` row took
-18.8 / 16.9 /
-1.0 ms.
+18.6 / 16.6 /
+1.1 ms.
 
 **SymPy's answers in SimpliPy's reading.** On a random sample drawn before the judgment (seed 20261202, the same rows for every arm): 2,048 of the 65,536 rows of the unmasked SR prior, 2,048 of the 65,536 rows of the masked SR prior, all 600 rows of the external set, each rewrite SymPy made (its
 censored rows aside) is judged by SimpliPy's rule judge as a whole answer, as SimpliPy's own
@@ -876,7 +885,7 @@ in float64 over the reals, not SymPy's own semantics: SymPy reads its symbols as
 too, but makes its own choices where an expression has no value. SymPy's rewrite is judged from
 the input as SymPy received it: the benchmark hands SymPy each root `rootn(x, n)` as the power
 `x**(1/n)`, which SymPy reads as the principal root (not real for `x < 0` and odd `n`), so in the
-450 / 976 /
+451 / 976 /
 0 judged rows whose input holds a root of odd
 index or of an index that is no integer, the judged input writes every root as that power,
 `pow(x, 1/n)`; every other input is judged as it stands. One reading of constants holds for
@@ -920,24 +929,24 @@ measurement.
 
 | corpus | answers by | reading | answers | unchanged | allowed | refused | refused, value changed at a named point¹ | undecided | censored (not judged) |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|
-| SR prior, unmasked | SymPy | `strict` | 1,822 | 3 (0.2%) | 450 (24.7%) | 350 (19.2%) | 144 (7.9%) | 1,019 (55.9%) | 226 |
-| SR prior, unmasked | SymPy | `permissive` | 1,822 | 3 (0.2%) | 1,523 (83.6%) | 164 (9.0%) | 104 (5.7%) | 132 (7.2%) | 226 |
-| SR prior, unmasked | SimpliPy strict (default) | `strict` | 2,048 | 6 (0.3%) | 650 (31.7%) | 138 (6.7%) | 41 (2.0%) | 1,254 (61.2%) | 0 |
-| SR prior, unmasked | SimpliPy strict (default) | `permissive` | 2,048 | 6 (0.3%) | 1,894 (92.5%) | 36 (1.8%) | 13 (0.6%) | 112 (5.5%) | 0 |
-| SR prior, unmasked | SimpliPy permissive | `strict` | 2,048 | 6 (0.3%) | 600 (29.3%) | 244 (11.9%) | 90 (4.4%) | 1,198 (58.5%) | 0 |
-| SR prior, unmasked | SimpliPy permissive | `permissive` | 2,048 | 6 (0.3%) | 1,873 (91.5%) | 57 (2.8%) | 45 (2.2%) | 112 (5.5%) | 0 |
-| SR prior, masked | SymPy | `strict` | 1,911 | 7 (0.4%) | 164 (8.6%) | 91 (4.8%) | 26 (1.4%) | 1,649 (86.3%) | 137 |
-| SR prior, masked | SymPy | `permissive` | 1,911 | 7 (0.4%) | 428 (22.4%) | 18 (0.9%) | 16 (0.8%) | 1,458 (76.3%) | 137 |
-| SR prior, masked | SimpliPy strict (default) | `strict` | 2,048 | 814 (39.7%) | 302 (14.7%) | 58 (2.8%) | 7 (0.3%) | 874 (42.7%) | 0 |
-| SR prior, masked | SimpliPy strict (default) | `permissive` | 2,048 | 814 (39.7%) | 547 (26.7%) | 7 (0.3%) | 1 (0.05%) | 680 (33.2%) | 0 |
-| SR prior, masked | SimpliPy permissive | `strict` | 2,048 | 590 (28.8%) | 302 (14.7%) | 83 (4.1%) | 11 (0.5%) | 1,073 (52.4%) | 0 |
-| SR prior, masked | SimpliPy permissive | `permissive` | 2,048 | 590 (28.8%) | 563 (27.5%) | 7 (0.3%) | 0 (0.0%) | 888 (43.4%) | 0 |
+| SR prior, unmasked | SymPy | `strict` | 1,820 | 3 (0.2%) | 448 (24.6%) | 351 (19.3%) | 144 (7.9%) | 1,018 (55.9%) | 228 |
+| SR prior, unmasked | SymPy | `permissive` | 1,820 | 3 (0.2%) | 1,516 (83.3%) | 164 (9.0%) | 105 (5.8%) | 137 (7.5%) | 228 |
+| SR prior, unmasked | SimpliPy strict (default) | `strict` | 2,048 | 6 (0.3%) | 653 (31.9%) | 138 (6.7%) | 40 (2.0%) | 1,251 (61.1%) | 0 |
+| SR prior, unmasked | SimpliPy strict (default) | `permissive` | 2,048 | 6 (0.3%) | 1,894 (92.5%) | 35 (1.7%) | 12 (0.6%) | 113 (5.5%) | 0 |
+| SR prior, unmasked | SimpliPy permissive | `strict` | 2,048 | 6 (0.3%) | 603 (29.4%) | 244 (11.9%) | 89 (4.3%) | 1,195 (58.3%) | 0 |
+| SR prior, unmasked | SimpliPy permissive | `permissive` | 2,048 | 6 (0.3%) | 1,873 (91.5%) | 56 (2.7%) | 44 (2.1%) | 113 (5.5%) | 0 |
+| SR prior, masked | SymPy | `strict` | 1,911 | 7 (0.4%) | 166 (8.7%) | 90 (4.7%) | 25 (1.3%) | 1,648 (86.2%) | 137 |
+| SR prior, masked | SymPy | `permissive` | 1,911 | 7 (0.4%) | 428 (22.4%) | 17 (0.9%) | 15 (0.8%) | 1,459 (76.3%) | 137 |
+| SR prior, masked | SimpliPy strict (default) | `strict` | 2,048 | 434 (21.2%) | 369 (18.0%) | 63 (3.1%) | 8 (0.4%) | 1,182 (57.7%) | 0 |
+| SR prior, masked | SimpliPy strict (default) | `permissive` | 2,048 | 434 (21.2%) | 633 (30.9%) | 10 (0.5%) | 1 (0.05%) | 971 (47.4%) | 0 |
+| SR prior, masked | SimpliPy permissive | `strict` | 2,048 | 303 (14.8%) | 355 (17.3%) | 87 (4.2%) | 12 (0.6%) | 1,303 (63.6%) | 0 |
+| SR prior, masked | SimpliPy permissive | `permissive` | 2,048 | 303 (14.8%) | 635 (31.0%) | 9 (0.4%) | 0 (0.0%) | 1,101 (53.8%) | 0 |
 | external set | SymPy | `strict` | 592 | 17 (2.9%) | 346 (58.4%) | 186 (31.4%) | 85 (14.4%) | 43 (7.3%) | 8 |
 | external set | SymPy | `permissive` | 592 | 17 (2.9%) | 418 (70.6%) | 157 (26.5%) | 71 (12.0%) | 0 (0.0%) | 8 |
-| external set | SimpliPy strict (default) | `strict` | 600 | 125 (20.8%) | 305 (50.8%) | 147 (24.5%) | 52 (8.7%) | 23 (3.8%) | 0 |
-| external set | SimpliPy strict (default) | `permissive` | 600 | 125 (20.8%) | 376 (62.7%) | 99 (16.5%) | 34 (5.7%) | 0 (0.0%) | 0 |
-| external set | SimpliPy permissive | `strict` | 600 | 110 (18.3%) | 272 (45.3%) | 197 (32.8%) | 108 (18.0%) | 21 (3.5%) | 0 |
-| external set | SimpliPy permissive | `permissive` | 600 | 110 (18.3%) | 334 (55.7%) | 156 (26.0%) | 96 (16.0%) | 0 (0.0%) | 0 |
+| external set | SimpliPy strict (default) | `strict` | 600 | 121 (20.2%) | 309 (51.5%) | 147 (24.5%) | 52 (8.7%) | 23 (3.8%) | 0 |
+| external set | SimpliPy strict (default) | `permissive` | 600 | 121 (20.2%) | 380 (63.3%) | 99 (16.5%) | 34 (5.7%) | 0 (0.0%) | 0 |
+| external set | SimpliPy permissive | `strict` | 600 | 106 (17.7%) | 276 (46.0%) | 197 (32.8%) | 108 (18.0%) | 21 (3.5%) | 0 |
+| external set | SimpliPy permissive | `permissive` | 600 | 106 (17.7%) | 338 (56.3%) | 156 (26.0%) | 96 (16.0%) | 0 (0.0%) | 0 |
 
 ¹ Refusals of a computed number's spelling alone (below) not counted.
 
@@ -945,18 +954,18 @@ Why answers are undecided, by reason (each undecided answer counted once):
 
 | corpus | answers by | reading | undecided | ran past the time limit | no values found for the answer's constants | region check not finished | other |
 |---|---|---|---:|---:|---:|---:|---:|
-| SR prior, unmasked | SymPy | `strict` | 1,019 | 82 | 0 | 935 | 2 |
-| SR prior, unmasked | SymPy | `permissive` | 132 | 82 | 0 | 45 | 5 |
-| SR prior, unmasked | SimpliPy strict (default) | `strict` | 1,254 | 68 | 0 | 1,184 | 2 |
-| SR prior, unmasked | SimpliPy strict (default) | `permissive` | 112 | 68 | 0 | 41 | 3 |
-| SR prior, unmasked | SimpliPy permissive | `strict` | 1,198 | 68 | 0 | 1,129 | 1 |
-| SR prior, unmasked | SimpliPy permissive | `permissive` | 112 | 68 | 0 | 41 | 3 |
-| SR prior, masked | SymPy | `strict` | 1,649 | 307 | 1,127 | 198 | 17 |
-| SR prior, masked | SymPy | `permissive` | 1,458 | 307 | 1,125 | 16 | 10 |
-| SR prior, masked | SimpliPy strict (default) | `strict` | 874 | 140 | 523 | 196 | 15 |
-| SR prior, masked | SimpliPy strict (default) | `permissive` | 680 | 140 | 519 | 14 | 7 |
-| SR prior, masked | SimpliPy permissive | `strict` | 1,073 | 161 | 713 | 184 | 15 |
-| SR prior, masked | SimpliPy permissive | `permissive` | 888 | 161 | 707 | 13 | 7 |
+| SR prior, unmasked | SymPy | `strict` | 1,018 | 87 | 0 | 929 | 2 |
+| SR prior, unmasked | SymPy | `permissive` | 137 | 87 | 0 | 45 | 5 |
+| SR prior, unmasked | SimpliPy strict (default) | `strict` | 1,251 | 70 | 0 | 1,178 | 3 |
+| SR prior, unmasked | SimpliPy strict (default) | `permissive` | 113 | 70 | 0 | 40 | 3 |
+| SR prior, unmasked | SimpliPy permissive | `strict` | 1,195 | 70 | 0 | 1,123 | 2 |
+| SR prior, unmasked | SimpliPy permissive | `permissive` | 113 | 70 | 0 | 40 | 3 |
+| SR prior, masked | SymPy | `strict` | 1,648 | 312 | 1,123 | 196 | 17 |
+| SR prior, masked | SymPy | `permissive` | 1,459 | 312 | 1,121 | 16 | 10 |
+| SR prior, masked | SimpliPy strict (default) | `strict` | 1,182 | 297 | 656 | 211 | 18 |
+| SR prior, masked | SimpliPy strict (default) | `permissive` | 971 | 297 | 652 | 13 | 9 |
+| SR prior, masked | SimpliPy permissive | `strict` | 1,303 | 272 | 814 | 199 | 18 |
+| SR prior, masked | SimpliPy permissive | `permissive` | 1,101 | 272 | 808 | 12 | 9 |
 | external set | SymPy | `strict` | 43 | 0 | 0 | 43 | 0 |
 | external set | SymPy | `permissive` | 0 | 0 | 0 | 0 | 0 |
 | external set | SimpliPy strict (default) | `strict` | 23 | 0 | 0 | 23 | 0 |
@@ -972,16 +981,16 @@ whether the two sides differ on a region of inputs rather than at isolated point
 search reached its depth or work limit). "Other": the judge could not read the rewrite, or
 reached no answer for another reason.
 
-Of SymPy's answers `strict` refuses, 74 /
+Of SymPy's answers `strict` refuses, 75 /
 25 / 0
 are judged from an input whose roots are written as powers
 (40 /
 8 /
 0 of them in the column
-above), and 331 /
+above), and 332 /
 72 / 166
 spell a number the input does not (109 /
-35 / 111
+36 / 111
 of SimpliPy's `strict` refusals). Each refused answer is judged again with every number it
 computed written back as the part of the input made of numbers alone that has the same double
 (`0.30000000000000004` as `0.1*3`, a 17-digit literal of the input as written there):
@@ -991,13 +1000,13 @@ computed written back as the part of the input made of numbers alone that has th
 32 of SimpliPy's are then allowed: the
 number's spelling alone was refused. Without them, the refusals whose value changes at a named
 point are 7.9% /
-1.4% /
+1.3% /
 14.4% of SymPy's answers
 and 2.0% /
-0.3% /
+0.4% /
 8.7% of SimpliPy's in
 `strict`. Among the rows SymPy made smaller, `strict` refuses
-22.2% / 5.3% /
+22.5% / 5.3% /
 74.7%. Some of SymPy's answers `strict`
 refuses whose value changes at a point the judge names, each with the input as judged, that
 point and both sides' doubles there, evaluated by SimpliPy's evaluator:

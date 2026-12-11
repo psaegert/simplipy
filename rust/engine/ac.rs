@@ -1274,6 +1274,26 @@ impl Engine {
             let written = Self::float_literal(d, true, &view)?;
             return (complexity(&written, &view) < complexity(e, &view)).then_some(written);
         }
+        // A NEGATIVE LITERAL HELD AS WRITTEN is that leaf with its sign as structure, `-1` times
+        // the unsigned leaf (`parse.signed_literal`). It stays as written for the reason the leaf
+        // does: a value with no normal double has no faithful float (`-1e-400`, as `1e-400`;
+        // `-1e400`, as `1e400`), where the ground fold below would write float64's double of the
+        // negation (`-0.0`, `-inf`).
+        if let Ex::Mul(v) = e {
+            if let [Ex::Num(m), Ex::Leaf(t)] = v.as_slice() {
+                let view = self.view(ctx);
+                let d = view.with_str(*t, |s| {
+                    (*m == crate::ac::rat::Rat::NEG_ONE
+                        && s != crate::ac::expr::NEG_ZERO
+                        && crate::ac::expr::numeric_leaf(s))
+                    .then(|| s.parse::<f64>().ok())
+                    .flatten()
+                });
+                if d.is_some_and(|d| !d.is_normal()) {
+                    return None;
+                }
+            }
+        }
         let children: Vec<&Ex> = match e {
             Ex::Add(v) | Ex::Mul(v) | Ex::Fun(_, v) => v.iter().collect(),
             Ex::Pow(b, ex) => vec![b, ex],

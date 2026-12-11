@@ -153,7 +153,7 @@ operators:
 
 A rule may bring a slow operator into its right side only where its left side holds an operator
 of the same family (the named policy `slow_operator`). An operator without a `family` is a family
-of its own, and a config that declares nothing slow refuses nothing. The 0.15 engines declare the
+of its own, and a config that declares nothing slow refuses nothing. The engines of 0.15 and 0.16 declare the
 four Bessel functions slow, one family: `besselk(0, x0)` may be rewritten with `besselj`, and
 `log(x0)` may not, however true the rule. The scan never fits a candidate the policy refuses,
 which is most of what a mine of the Bessel functions spends, the mint's licence refuses such a
@@ -217,14 +217,15 @@ simplipy find-rules -e "path/to/my_config.yaml" -c "path/to/create_my_config.yam
 - `--reset-rules` will start with an empty rule set, otherwise it will append to the existing rules loaded with the engine
 - `--modes strict` mines only the listed modes (default: both) and leaves the other file as it is; a mode mined beside an existing file reads it (`permissive` mines beside the strict file and is offered it)
 
-The published `acj-4-llm_0.15` artifact, the default rule set of 0.15, is this machinery at
+The published `acj-4-llm_0.16` artifact, the default rule set of 0.16, is this machinery at
 its shipped scale: complete sources and targets through length 4 over the 36-operator
 vocabulary, plus the LLM and manual proposal lane, certified by the same gates as the mined
-rules. It holds 3,963 rules in its strict file (`rules.json`) and 4,616 in its permissive file
-(`rules_permissive.json`), from one run of its mine kit at commit `cfc646e` on solomon, the
-host its sidecars record, and `verify-mine` passes both files on that host (glibc
-2.39; on a host whose libm differs it can refuse a rule, below). `acj-5-4-llm_0.15`,
-the same mine with sources through length 5, is coming soon.
+rules. It holds 3,963 rules in its strict file (`rules.json`) and 4,635 in its permissive file
+(`rules_permissive.json`), from one run of its mine kit at commit `f105c63` (simplipy
+0.16.0.dev1) on solomon, the host its sidecars record, and `verify-mine` passes both files on
+that host (glibc 2.39; on a host whose libm differs it can refuse a rule, below). Its mine kit is
+the one `acj-4-llm_0.15`, the default rule set of 0.15, was mined with (4,616 permissive rules
+there).
 The 0.14 artifact `acj-5-4-llm`, as mined by simplipy 0.14.0, held 138,651 rules in its f64 file
 (`rules.json`) and 139,299 in its permissive file (`rules_corpus.json`); 0.15 refuses those files.
 The exact mine configuration ships with the asset as `mine.yaml`, and `simplipy find-rules -e config.yaml -c mine.yaml -o rules.json -v --reset-rules`
@@ -299,7 +300,7 @@ offer_final_rules: true
 # sources and candidates of at most that many tokens (here: three mined through
 # length 4 and not at length 5); the others appear at every length. An operator
 # bounded at 0 is supported and not mined: the engine reads, evaluates, prices and
-# writes it, and no rule mentions it, so no answer introduces it (the 0.15 mines
+# writes it, and no rule mentions it, so no answer introduces it (the 0.15 and 0.16 mines
 # leave out erfc, whose 1 - erf(u) spelling loses its digits past u = 6, and
 # harmonic, which no expression over the other operators spells). The mine's
 # cell, where overlaps are completed and demanded, is the universe this gives.
@@ -318,7 +319,7 @@ With these leaves and acj-4's 23-operator set (17 unary and 6 binary operators) 
 complete universes through length 4 hold 413,772 sources
 (29 / 493 / 13,427 / 399,823 at lengths 1–4), the enumeration is cross-checked
 against the counting recurrence, and the length-4 tier dominates the cost of a full mine of
-this cell. The 0.15 vocabulary
+this cell. The 36-operator vocabulary of 0.15 and 0.16
 has more operators, so its universes, and its mines, are larger. Cost climbs
 steeply with either cap. Length 5 — the source tier of `acj-5-4-llm` — adds
 roughly 13 million sources, and the target cap sizes the candidate library every
@@ -407,12 +408,14 @@ The verdict is the host's: the judge reads float64 through the libm of the host 
 the file's rules are certified against the libm of the host that mined them, which the sidecar
 records (`host`, `environment.libc`, `environment.libm_fingerprint`). On a host whose libm rounds
 a function differently, `verify-mine` refuses the rules that disagree there: on glibc 2.43 it
-refuses 3 of `acj-4-llm_0.15`'s 3,963 strict rules, mined on glibc 2.39, `floor(acosh(cosh(x))) -> floor(abs(x))`, `1/cos(atan(x)) -> cosh(asinh(x))` and
+refuses 3 of `acj-4-llm_0.16`'s 3,963 strict rules, mined on glibc 2.39, `floor(acosh(cosh(x))) -> floor(abs(x))`, `1/cos(atan(x)) -> cosh(asinh(x))` and
 `max(x, acosh(x)) -> cosh(acosh(x))`
 (glibc 2.43 gives `acosh(cosh(1.0))` = 0.9999999999999999, so float64's `floor(acosh(cosh(1)))` is
 0 there, and the rule gives 1). On glibc 2.39, the libm the sidecars record, both files pass every
-gate. Run `verify-mine` on a host with the recorded fingerprint.
-Comparing the fingerprint at load and in `verify-mine` is coming soon.
+gate. Run `verify-mine` on a host with the recorded fingerprint; it prints both fingerprints and
+whether they match before its gate lines, so a reader of a failing gate sees a host difference
+first. Loading a strict rule file whose sidecar records another fingerprint than the host's
+warns (a `RuntimeWarning`, once per process and file; the engine loads).
 
 ## LLM-proposed rules
 
@@ -484,7 +487,7 @@ To certify proposals against an already-built engine without re-mining, use the
 import simplipy as sp
 from simplipy.utils import deduplicate_rules
 
-engine = sp.SimpliPyEngine.load("acj-4-llm_0.15", install=True)
+engine = sp.SimpliPyEngine.load("acj-4-llm_0.16", install=True)
 
 proposals = [
     ["+", "pow", "sin", "x0", "2", "pow", "cos", "x0", "2"],           # sin^2 + cos^2
@@ -558,7 +561,7 @@ mine's enumerated horizon.
 2. **Mine + certify** with the configuration above, including its `proposals:` key —
    one command (`simplipy find-rules ...`) runs the mine and then certifies every
    proposal against the freshly mined state. Each sidecar records the wall time of each
-   length of the published 4→4 mine over 0.15's 36 operators; the provenance
+   length of the published 4→4 mine over the 36 operators; the provenance
    sidecar records everything needed to reproduce the run from its seed,
    including the proposal file's sha256 and per-outcome counts.
 3. **Post-process** (optional): `prune-covered-rules` / `resolve-rules`, below.
@@ -574,13 +577,13 @@ result to a JSON file (they do not modify the installed asset in place):
 
 ```sh
 # Remove rules that the remaining rules already cover compositionally
-simplipy prune-covered-rules -e "acj-4-llm_0.15" -o "path/to/pruned_rules.json" -v
+simplipy prune-covered-rules -e "acj-4-llm_0.16" -o "path/to/pruned_rules.json" -v
 
 # Replace <constant> placeholders with concrete numeric values in all-numeric rules
-simplipy resolve-rules -e "acj-4-llm_0.15" -o "path/to/resolved_rules.json" -v
+simplipy resolve-rules -e "acj-4-llm_0.16" -o "path/to/resolved_rules.json" -v
 ```
 
-- `-e` is the engine name (e.g. `acj-4-llm_0.15`) or a path to an engine configuration file
+- `-e` is the engine name (e.g. `acj-4-llm_0.16`) or a path to an engine configuration file
 - `-o` is the output path for the post-processed rules
 - `-v` enables verbose progress output
 
@@ -621,7 +624,13 @@ already installed locally:
 ```sh
 simplipy list --type engine    # one line per asset; the descriptions are wrapped here
 # --- Available engine assets ---
-# - acj-4-llm_0.15  [installed]  Complete AC-judged rule mine of the 36-operator 0.15
+# - acj-4-llm_0.16  [installed]  Complete AC-judged rule mine of the 36-operator vocabulary
+#                                (sources and targets to length 4) plus the LLM and manual
+#                                proposal lane, every number one token: 3,963 strict rules
+#                                (rules.json) and 4,635 permissive rules (rules_permissive.json),
+#                                both files verified by verify-mine. The default engine of
+#                                simplipy 0.16. Pairs with simplipy 0.16.
+# - acj-4-llm_0.15               Complete AC-judged rule mine of the 36-operator 0.15
 #                                vocabulary (sources and targets to length 4) plus the LLM and
 #                                manual proposal lane: 3,963 strict rules (rules.json) and 4,616
 #                                permissive rules (rules_permissive.json), both files verified by
@@ -631,9 +640,9 @@ simplipy list --type engine    # one line per asset; the descriptions are wrappe
 #                                acj-4-llm_0.15's operator table and defined functions, the
 #                                starting point for fresh mining. Pairs with simplipy >= 0.15.
 # - ...                          (older assets remain listed for older installs, among them `base`,
-#                                the 23-operator configuration of 0.12 to 0.14; a rule file mined
-#                                before 0.15 refuses to load on >= 0.15, a generation-1 artifact
-#                                on >= 0.12)
+#                                the 23-operator configuration of 0.12 to 0.14; an artifact mined
+#                                for 0.15 refuses to load on 0.16, a rule file mined before 0.15
+#                                on >= 0.15, a generation-1 artifact on >= 0.12)
 
 simplipy list --installed        # only assets already downloaded
 ```
@@ -641,8 +650,8 @@ simplipy list --installed        # only assets already downloaded
 Install or remove an asset by name:
 
 ```sh
-simplipy install acj-4-llm_0.15  # download an asset from Hugging Face (--force to reinstall)
-simplipy remove acj-4-llm_0.15   # remove a locally installed asset
+simplipy install acj-4-llm_0.16  # download an asset from Hugging Face (--force to reinstall)
+simplipy remove acj-4-llm_0.16   # remove a locally installed asset
 ```
 
 The same operations are available from Python (this is also what the engine loader uses under the hood):
@@ -651,10 +660,10 @@ The same operations are available from Python (this is also what the engine load
 ```python
 import simplipy as sp
 
-sp.install("acj-4-llm_0.15")    # download an asset from Hugging Face
-sp.uninstall("acj-4-llm_0.15")  # remove a locally installed asset
-sp.get_path("acj-4-llm_0.15", install=True)  # resolve a local path, installing if needed
+sp.install("acj-4-llm_0.16")    # download an asset from Hugging Face
+sp.uninstall("acj-4-llm_0.16")  # remove a locally installed asset
+sp.get_path("acj-4-llm_0.16", install=True)  # resolve a local path, installing if needed
 ```
 
-`sp.SimpliPyEngine.load("acj-4-llm_0.15", install=True)` installs the engine
+`sp.SimpliPyEngine.load("acj-4-llm_0.16", install=True)` installs the engine
 on demand as part of loading.

@@ -1,8 +1,8 @@
 # vocab32: a TEST FIXTURE, never published. The 32-operator vocabulary of 0.15 before erfc,
 # bessely, besseli and besselk joined it (acj-4's operators plus floor, ceil, max, min, mod, erf,
 # harmonic, atan2 and besselj), the operators of the retired working config acj2-4 unchanged, so
-# that the suites reading an operator table keep their inputs. The shipped 0.15 vocabulary is
-# assets/engines/acj-4-llm_0.15/config.yaml.
+# that the suites reading an operator table keep their inputs. The shipped vocabulary (0.15's,
+# which 0.16 keeps) is assets/engines/acj-4-llm_0.16/config.yaml.
 operators:
   "+":
     realization: "simplipy.operators.add"

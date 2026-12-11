@@ -5,7 +5,7 @@ in the hosted manifest, so that "what do I get by default" is answerable offline
 cannot change under a user without a simplipy release.
 
 The revision is what disambiguates one NAME across simplipy versions: a name carries
-the minor version it was mined for (`acj-4-llm_0.15`), but a patch release that mines
+the minor version it was mined for (`acj-4-llm_0.16`), but a patch release that mines
 a set again keeps its name, and only (name, revision) picks one. The measure-fingerprint
 check stays the safety net for an artifact loaded by name across a measure change; this pin is what
 stops that happening on the path the user did not choose.
@@ -84,7 +84,7 @@ class TestTheDefaultIsPinnedAndAnnounced:
 
     def test_the_default_is_a_rule_set_the_repository_carries(self):
         # Its config and mine kit ship under assets/engines/ (its rule files on the manifest),
-        # so switching the default to another 0.15 rule set is the one constant.
+        # so switching the default to another rule set of this minor series is the one constant.
         import os
         root = os.path.join(os.path.dirname(__file__), '..', 'assets', 'engines',
                             simplipy.DEFAULT_ENGINE)

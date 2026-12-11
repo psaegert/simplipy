@@ -30,6 +30,8 @@ from simplipy._schema import (  # noqa: F401 (simplipy.engine keeps the names it
     _CORE_SERIALIZATION_ARITIES, _TAGGED_DIALECT_TOKENS, _coverage_variants,
     _normalized_operator_specs, _reaches_promise)
 from simplipy._evaluation import _Evaluation
+from simplipy._loading import _sidecar_record
+from simplipy._reading import _placeholder
 
 
 #: The library's announcements (the implicit default engine, a deferred set's first-use
@@ -59,13 +61,12 @@ __all__ = ['SimpliPyEngine', 'Mode', 'SimplifyStatus', 'ARTIFACT_ENV_SWITCHES', 
 #: user without a simplipy release. The manifest still supplies the files; this decides
 #: WHICH ones.
 #:
-#: ONE CONSTANT. 0.15 ships `acj-4-llm_0.15` (sources and targets to length 4) as its
-#: default rule set; `acj-5-4-llm_0.15` (sources to length 5) is coming soon. Switching the
-#: default is this line alone: the refusals that name the engine to load instead
-#: (:mod:`simplipy.compat`) read it.
+#: ONE CONSTANT. 0.16 ships `acj-4-llm_0.16` (sources and targets to length 4) as its
+#: default rule set. Switching the default is this line alone: the refusals that name the
+#: engine to load instead (:mod:`simplipy.compat`) read it.
 #:
 #: WHY A REVISION AND NOT JUST A NAME. A name carries the minor version it was mined for
-#: (`_0.15`), but a patch release that mines a set again keeps its name, so one name can
+#: (`_0.16`), but a patch release that mines a set again keeps its name, so one name can
 #: still mean different rules across simplipy versions (without the suffix, `acj-4` mined
 #: under 0.14's judge and under 0.15's would both be `acj-4`). The manifest is
 #: revision-addressed, so the pair (name, revision) names exactly one artifact, and each
@@ -87,10 +88,10 @@ __all__ = ['SimpliPyEngine', 'Mode', 'SimplifyStatus', 'ARTIFACT_ENV_SWITCHES', 
 #: A load by NAME (`load(engine=...)`) reads the current manifest whatever this pin says. The
 #: measure-fingerprint check remains the safety net for an artifact loaded by name across a
 #: measure change; this pin is what stops that happening by default.
-DEFAULT_ENGINE = 'acj-4-llm_0.15'
-#: The manifest commit that publishes `acj-4-llm_0.15`'s entry; the entry records its files at
-#: 4dd85e456e507dc9b3e8acb3445e835fa4e0e1a1, the commit before it.
-DEFAULT_ENGINE_REVISION: str | None = '358867dc2d9db9fa93f2eef0af8c44c0b5b7df4b'
+DEFAULT_ENGINE = 'acj-4-llm_0.16'
+#: The manifest commit that publishes `acj-4-llm_0.16`'s entry; the entry records its files at
+#: e217114d1209100f592f1acc346eb24e89eb7de9, the commit before it.
+DEFAULT_ENGINE_REVISION: str | None = 'd060100ed656cf0d3720745586fb0c96babeeab6'
 
 #: The exploration budget ``simplify()`` runs under when ``effort`` is not given.
 #: ``None``: the default call, whose work is counted in one deterministic meter (``docs/formal.md``,
@@ -119,8 +120,7 @@ class SimplifyStatus(NamedTuple):
     called with ``return_status=True``.
 
     ``interrupted`` is true where a resource cap stopped the call. Its answer is then the state
-    the walk reached by sound steps, never costlier than the input (the known exceptions of the
-    simplification guide aside), but possibly not where the
+    the walk reached by sound steps, never costlier than the input, but possibly not where the
     walk ends: a second call may simplify it further. ``caps`` names the caps that bound:
     ``'steps'`` (the step cap, 10^6 accepted rewrite steps per call), ``'max_passes'`` (the passes
     ran out before one confirmed the fixpoint), ``'effort'`` (the search budget ran out with
@@ -195,9 +195,9 @@ class SimpliPyEngine(_Evaluation):
         the tuple is therefore allowed but redundant.
 
         A built set is compiled at construction too, so the first call in a mode
-        pays nothing extra. Measured on the acj-4-llm_0.15 artifact (a fresh process on
-        Linux x86_64, peak RSS directly after ``load``): about 105 MB with both sets and
-        about 90 MB for ``modes=('strict',)``, about 15 MB for the permissive set; a
+        pays nothing extra. Measured on the acj-4-llm_0.16 artifact (a fresh process on
+        Linux x86_64, peak RSS directly after ``load``): about 112 MB with both sets and
+        about 95 MB for ``modes=('strict',)``, about 18 MB for the permissive set; a
         deferred set then costs its build on first use, announced by the log line.
     defined_functions : dict[str, dict] or None, optional
         The DEFINED FUNCTIONS (a config's ``defined_functions:`` section): name ->
@@ -372,7 +372,7 @@ class SimpliPyEngine(_Evaluation):
             a config-named set outside it is not even read here -- its resolved
             path is recorded and the file loads on the mode's first use. See the
             class docstring's ``modes`` entry for the full contract and the peak RSS
-            measured on the acj-4-llm_0.15 artifact, and :meth:`unload_mode` for the
+            measured on the acj-4-llm_0.16 artifact, and :meth:`unload_mode` for the
             explicit drop.
         trusted_modules : list[str] or None, optional
             Extra module roots the config is allowed to import (see
@@ -393,6 +393,14 @@ class SimpliPyEngine(_Evaluation):
         ValueError
             The file is not an engine config (a mapping with an ``operators`` mapping), or
             the config names a ``rules_real`` set: the real mode is retired.
+
+        Warns
+        -----
+        RuntimeWarning
+            The strict rule file's provenance sidecar records the fingerprint of another libm
+            than this host's (:meth:`libm_fingerprint`): its rules were certified against that
+            libm's float64 values, so a few strict answers may differ from this host's float64
+            evaluation. Once per process and rule file; the engine loads.
         """
         return cls._from_config(config_path, modes=modes, trusted_modules=trusted_modules)
 
@@ -546,9 +554,16 @@ class SimpliPyEngine(_Evaluation):
         # under a different measure stays sound, but its minimality and ordering were
         # decided under the other one, so a probe that moved warns (it never refuses).
         # Every sidecar present is read, one per rule file, each compared probe by probe.
-        for checked_path in [rules_path, *mode_sources.values()]:
-            if checked_path is not None:
-                engine._warn_on_measure_drift(checked_path)
+        sidecars = {path: _sidecar_record(path)
+                    for path in [rules_path, *mode_sources.values()] if path is not None}
+        for checked_path, sidecar in sidecars.items():
+            engine._warn_on_measure_drift(checked_path, sidecar)
+        # THE LIBM CHECK. The strict file's rules are certified against the float64 values of
+        # the libm the mining host ran, whose fingerprint its sidecar records: on a host whose
+        # libm gives another fingerprint, a few strict answers may differ from that host's
+        # float64 evaluation, so the load warns (once per process and file; it never refuses).
+        if rules_path is not None:
+            engine._warn_on_libm_mismatch(rules_path, sidecars[rules_path])
         return engine
 
     @classmethod
@@ -565,14 +580,14 @@ class SimpliPyEngine(_Evaluation):
         Parameters
         ----------
         engine : str or None, optional
-            The NAME of an official engine artifact (e.g. ``'acj-4-llm_0.15'``), or the path
+            The NAME of an official engine artifact (e.g. ``'acj-4-llm_0.16'``), or the path
             of a local engine config file. Defaults to
             :data:`simplipy.DEFAULT_ENGINE`, the artifact this simplipy version was
             built and tested against; when it is used implicitly, the choice is
             announced (a WARNING record on the ``simplipy`` logger), because a silent
             default is one a user cannot reproduce. When
-            :data:`simplipy.DEFAULT_ENGINE_REVISION` is set (in 0.15 the manifest commit
-            ``358867dc2d9db9fa93f2eef0af8c44c0b5b7df4b``), the implicit default is the
+            :data:`simplipy.DEFAULT_ENGINE_REVISION` is set (in 0.16 the manifest commit
+            ``d060100ed656cf0d3720745586fb0c96babeeab6``), the implicit default is the
             entry the manifest at that revision records, and an installed copy with other
             files raises instead of loading; a name passed here reads the current manifest.
         install : bool, optional
@@ -589,7 +604,7 @@ class SimpliPyEngine(_Evaluation):
             Which mode rule sets are built eagerly at load; ``'all'`` (the default)
             builds both, a lean selection such as ``modes=('strict',)`` defers the rest to
             first use. See :meth:`from_config` and the class docstring's ``modes`` entry (with
-            the peak RSS measured on the acj-4-llm_0.15 artifact); :meth:`unload_mode` is the
+            the peak RSS measured on the acj-4-llm_0.16 artifact); :meth:`unload_mode` is the
             paired explicit drop.
         trusted_modules : list[str] or None, optional
             Extra module roots the fetched config is allowed to import (see
@@ -614,6 +629,12 @@ class SimpliPyEngine(_Evaluation):
         IncompatibleArtifactError
             The artifact is not served by this version (:meth:`from_config`); a known
             generation-1 name is refused before any download.
+
+        Warns
+        -----
+        RuntimeWarning
+            The strict rules were certified against another libm's float64 values than this
+            host's, as in :meth:`from_config`. Once per process and rule file; the engine loads.
         """
         # The manifest revision the asset is resolved by: the release's pin for the implicit
         # default, the current manifest for a name the caller passes.
@@ -757,7 +778,7 @@ class SimpliPyEngine(_Evaluation):
 
         .. note::
             Pair this engine with sort-promoted rulesets, which every published engine
-            (such as ``acj-4-llm_0.15``) is. Generation-1 artifacts (the retired hyper-operator
+            (such as ``acj-4-llm_0.16``) is. Generation-1 artifacts (the retired hyper-operator
             vocabulary, such as ``dev_7-3``) are refused at load; they need
             ``simplipy<0.12``.
 
@@ -810,9 +831,8 @@ class SimpliPyEngine(_Evaluation):
             a second call can continue it; ``0`` never enters the phase and is byte-identical to the plain chain
             (rules and constructors), which does not factor.
             Every guarantee survives any budget: soundness (same certificates), never-worse
-            (strictly-below acceptance: never above the input, the known exceptions of the
-            simplification guide aside, and, where the allowance does not bind, never above the
-            answer at a smaller ``effort``), termination (well-founded ordering,
+            (strictly-below acceptance: never above the input, and, where the allowance does not
+            bind, never above the answer at a smaller ``effort``), termination (well-founded ordering,
             independent of the budget) and deterministic output.
         return_status : bool, optional
             Return ``(answer, status)``, where ``status`` is a :class:`SimplifyStatus` that says
@@ -1142,8 +1162,7 @@ class SimpliPyEngine(_Evaluation):
         the simplify chain starts from), with the one codebook (the unified measure mu). It
         is the measure :meth:`simplify` descends in that mode, so for every mode
         ``complexity(simplify(e, mode=m), mode=m) <= complexity(e, mode=m)``, measured in the
-        mode's reading of ``e``, not on ``e`` as written (two kinds of answer are known
-        exceptions, listed in the simplification guide; a fix is coming soon). Prices in
+        mode's reading of ``e``, not on ``e`` as written. Prices in
         different modes price different readings and are not comparable across modes;
         :func:`simplipy.mining.cross_mode_complexity` prices answers of every mode on one
         shared scale.
@@ -1177,9 +1196,9 @@ class SimpliPyEngine(_Evaluation):
         other value in pieces
         (``1.2345678901234567e-305`` as written, and its quotient by ``9.876543210987654e-10``
         as that literal times a number), which cost at most what the exact number is priced
-        at; ``permissive`` also holds a ground power's exact integer within the cap
-        (``2^1023`` is priced there as its 308-digit integer, 1,024 bits, a known limit with a
-        fix coming soon). A literal
+        at. No mode holds a number past 2^1022, so ``2^1023`` stays a power in both;
+        ``strict`` folds a ground power up to 2^1022 to its exact integer, which pays every
+        digit (``2^1000`` is a 302-digit integer, a known limit with a fix coming soon). A literal
         beyond the 1,100-bit cap keeps its own price. The price is an integer in milli-bits.
 
         :meth:`written_complexity` is the other half of the pair: the same code book applied to
@@ -1274,7 +1293,7 @@ class SimpliPyEngine(_Evaluation):
         Measured over 31,993 canonical answers per mode (srbf's 6,531 ground truths and a tenth
         of flash-ansr's training inputs and of srbf's predictions), the written price of the
         answer equals ``complexity`` on 89.77% (``strict``) and 88.97% (``permissive``) of the
-        infix answers, and on 87.59% and 87.12% of the prefix answers.
+        infix answers, and on 87.54% and 87.07% of the prefix answers (``acj-4-llm_0.16``).
         Every difference is a serializer's: a fraction the state holds as one number, printed
         ``p/q``, which costs its division written and its value canonical (``3/4``, 10.322 bits
         against 5.322; ``x0^(3/2)``, 18.585 against 13.585), a negation distributed over a sum
@@ -1290,7 +1309,8 @@ class SimpliPyEngine(_Evaluation):
             form, tokens = self._read_input(expression)
             if form == 'tagged':
                 tokens = self._core.to_prefix_syntactic(tokens)
-        return self._core.written_complexity(list(tokens))
+        # `<c>` is the placeholder written short: it is charged as the placeholder
+        return self._core.written_complexity(_placeholder(list(tokens)))
 
     def _denormalize(
             self,

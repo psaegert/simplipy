@@ -127,8 +127,9 @@ ROWS = [
     ('parse.div', '/ x0 / x1 x2', '/ * x0 x2 x1', '/ * x0 x2 x1'),
     ('parse.neg_inv', 'neg neg x0', 'x0', 'x0'),
     ('parse.neg_inv', 'inv inv x0', 'x0', 'x0'),
-    # a numeral beyond the exact reader: float64 reads `1e309` as an infinity
-    ('parse.signed_literal', '+ x0 -1e309', NINF, '- x0 1e309'),
+    # a numeral beyond the exact reader: float64 reads `1e309` as an infinity, and the literal
+    # stays as written in each mode, its sign as structure, as the unsigned `1e309` does
+    ('parse.signed_literal', '+ x0 -1e309', '- x0 1e309', '- x0 1e309'),
     # the bags: one flat sum, product or lattice bag in the canonical order
     ('add.flatten', '+ + x0 x1 x2', '+ x0 + x1 x2', '+ x0 + x1 x2'),
     ('add.flatten', '+ x2 + x1 x0', '+ x0 + x1 x2', '+ x0 + x1 x2'),
@@ -571,8 +572,12 @@ SIGN_ROWS = [
     ('fun.even', 'cos - x1 x0', 'cos - x0 x1', 'cos - x0 x1'),
     ('fun.odd_sign', 'sin neg x0', 'neg sin x0', 'neg sin x0'),
     ('fun.odd_sign', 'sin * -2 x0', 'neg sin * 2 x0', 'neg sin * 2 x0'),
-    # f64 alone: permissive's one zero gives atan2(0, -1) = pi
+    # permissive's one zero gives atan2(0, -1) = pi: it moves the sign of a nonzero number alone
     ('fun.atan2_sign', 'atan2 neg x0 x1', 'neg atan2 x0 x1', 'atan2 neg x0 x1'),
+    ('fun.atan2_sign', 'atan2 -1 x0', 'neg atan2 1 x0', 'neg atan2 1 x0'),
+    ('fun.atan2_sign', 'cos atan2 -1 x0', 'cos atan2 1 x0', 'cos atan2 1 x0'),
+    ('fun.atan2_sign', 'atan2 -2.5 x0', 'neg atan2 5/2 x0', 'neg atan2 5/2 x0'),
+    ('fun.atan2_sign', 'atan2 neg * 2 x0 x1', 'neg atan2 * 2 x0 x1', 'atan2 * -2 x0 x1'),
 ]
 
 #: (law, input, f64 answer, permissive answer) over the scipy heads (`scipy_engine`). An odd

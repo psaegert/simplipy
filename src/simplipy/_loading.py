@@ -27,6 +27,20 @@ from simplipy.utils import is_numeric_string
 _log = logging.getLogger('simplipy.engine')
 
 
+def _sidecar_record(rules_path: str) -> dict | None:
+    """The provenance sidecar beside ``rules_path`` (``<rules_path>.provenance.json``), read once
+    for the load's checks of it; ``None`` where there is none, or none that reads as a record."""
+    sidecar_path = rules_path + '.provenance.json'
+    if not os.path.exists(sidecar_path):
+        return None
+    try:
+        with open(sidecar_path, 'r') as f:
+            record = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return record if isinstance(record, dict) else None
+
+
 class _Loading:
     """The rule sets an engine serves and the core it serves them from."""
 
@@ -267,15 +281,17 @@ class _Loading:
         its rules were mined under another engine generation's canonical forms, the gate
         :meth:`from_config` applies to the same rule files ("serves only rule files mined by
         simplipy 0.15 or later"). Such a state carries the retired real mode's
-        ``real_simplification_rules`` or no ``_rule_canons``, which every 0.15 engine records.
+        ``real_simplification_rules`` or no ``_rule_canons``, which every engine from 0.15 on
+        records.
         """
         if 'real_simplification_rules' in state or '_rule_canons' not in state:
             from .compat import IncompatibleArtifactError
             raise IncompatibleArtifactError(
                 'this pickled SimpliPyEngine was written by simplipy 0.14 or earlier: its rules '
-                'were mined under another engine generation, and simplipy 0.15 serves only rule '
-                'files mined by 0.15 or later (from_config refuses the same files). Rebuild the '
-                'engine with SimpliPyEngine.load or from_config on a 0.15 asset, and pickle that')
+                'were mined under another engine generation, and from 0.15 simplipy serves only '
+                'rule files mined by 0.15 or later (from_config refuses the same files). Rebuild '
+                'the engine with SimpliPyEngine.load or from_config on an asset of this version, '
+                'and pickle that')
         self.__dict__.update(state)
         self.import_modules()
         # The permissive set travels IN the state (a plain attribute), so the recipe a
@@ -403,8 +419,8 @@ class _Loading:
 
         What is freed depends on the recipe. A CONFIG-NAMED set (built by
         ``from_config``/``load``) drops both the compiled core structures and the
-        wrapper's parsed rule list -- the mode's full footprint, about 15 MB for the
-        permissive set of the acj-4-llm_0.15 artifact (how much of it the allocator
+        wrapper's parsed rule list -- the mode's full footprint, about 18 MB for the
+        permissive set of the acj-4-llm_0.16 artifact (how much of it the allocator
         returns to the OS immediately depends on heap layout). A set handed IN MEMORY
         to ``__init__`` drops the compiled structures only: the wrapper's list is the
         sole recipe, so it stays.
@@ -816,17 +832,11 @@ class _Loading:
         unrecorded = [key for key in current if key not in held]
         return moved, unrecorded
 
-    def _warn_on_measure_drift(self, rules_path: str) -> None:
-        """Warn when the sidecar beside ``rules_path`` records a probe the measure now prices
-        differently. No sidecar, or one without a measure record, has nothing to compare."""
-        sidecar_path = rules_path + '.provenance.json'
-        if not os.path.exists(sidecar_path):
-            return
-        try:
-            with open(sidecar_path, 'r') as f:
-                recorded = json.load(f).get('measure')
-        except (OSError, ValueError):
-            return
+    def _warn_on_measure_drift(self, rules_path: str, sidecar: dict | None) -> None:
+        """Warn when ``sidecar``, the provenance sidecar beside ``rules_path``
+        (:func:`_sidecar_record`), records a probe the measure now prices differently. No
+        sidecar, or one without a measure record, has nothing to compare."""
+        recorded = (sidecar or {}).get('measure')
         if not isinstance(recorded, dict):
             return
         moved, _ = self._measure_drift(recorded)

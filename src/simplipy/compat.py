@@ -38,7 +38,7 @@ mined with. A config therefore may also carry ``requires_simplipy``, a PEP 440
 specifier naming the simplipy versions that serve it. The miner derives it from the
 version that ran the mine (:func:`requires_simplipy_specifier`: that version's minor
 series, ``>=X.Y,<X.(Y+1)``) and records it in the provenance sidecar, and the
-published config carries it (``acj-4-llm_0.15``: ``>=0.15,<0.16``). A config that names
+published config carries it (``acj-4-llm_0.16``: ``>=0.16,<0.17``). A config that names
 no rule file has no mined rules to guard and carries none (``base_0.15``, a starting point
 for mines of later versions too). A pre-release is judged as the release it precedes, so
 the development builds of a release serve the artifacts mined for it. A config
@@ -46,9 +46,10 @@ without the key predates it, or names no rule file, and loads.
 
 From 0.15 a rule FILE mined before :data:`RULES_MINED_SINCE` is refused at the same
 boundary, by the version its provenance sidecar records (:func:`check_rule_file`): 0.15
-changed the canonical forms, the measure and the rule judge, and serves only the rule sets
-mined for it (``acj-4-llm_0.15``, the default; ``acj-5-4-llm_0.15`` is coming soon). A rule
-file without a sidecar is a hand-made set and loads.
+changed the canonical forms, the measure and the rule judge. A rule file without a sidecar is
+a hand-made set and loads. The rule sets published for 0.15 (``acj-4-llm_0.15``) declare
+``>=0.15,<0.16`` and are refused by this version through that key; 0.16 serves the rule sets
+mined for it (``acj-4-llm_0.16``, the default).
 """
 
 from typing import Any
@@ -203,7 +204,7 @@ RULES_MINED_SINCE = "0.15"
 
 
 def _rules_successor() -> str:
-    """The engine mined for :data:`RULES_MINED_SINCE` that the refusals name: the default
+    """The engine the refusals name, mined for this version: the default
     engine, :data:`simplipy.engine.DEFAULT_ENGINE`, read here so that switching the default
     switches the name the refusals give (one constant)."""
     from .engine import DEFAULT_ENGINE
@@ -217,7 +218,7 @@ def check_rule_file(rules_path: str, source: str) -> None:
 
     0.15 changed the canonical forms, the measure and the rule judge, so a rule set mined
     before it is neither minimal nor correctly ordered here, and some of its rules do not
-    hold under 0.15's criterion: 0.15 serves only the rule sets mined for it."""
+    hold under 0.15's criterion: from 0.15, simplipy serves only the rule sets mined for it."""
     import json
     import os
     sidecar = rules_path + ".provenance.json"
@@ -240,7 +241,7 @@ def check_rule_file(rules_path: str, source: str) -> None:
         f"{source}: the rule file '{rules_path}' was mined by simplipy {mined}, and simplipy "
         f"{_package_version()} serves only rule files mined by simplipy {RULES_MINED_SINCE} or "
         f"later (0.15 changed the canonical forms, the measure and the rule judge). Load the "
-        f"engine mined for {RULES_MINED_SINCE}, SimpliPyEngine.load('{_rules_successor()}'), or "
+        f"engine mined for this version, SimpliPyEngine.load('{_rules_successor()}'), or "
         f"install the version that mined this file: pip install \"simplipy=={mined}\"")
 
 

@@ -10,6 +10,13 @@ from simplipy._schema import _TAGGED_DIALECT_TOKENS, _token_of
 from simplipy.utils import is_numeric_string
 
 
+def _placeholder(tokens: list[str]) -> list[str]:
+    """`tokens` with `<c>`, the short spelling of the constant placeholder, read as the placeholder
+    `<constant>`: two spellings of one fitted constant, so `x0*(<c> - <c>)` is a constant times
+    `x0` and its price is the placeholder's."""
+    return ['<constant>' if t == '<c>' else t for t in tokens]
+
+
 class _Reading(_Loading):
     """Validation and conversion of expressions."""
 
@@ -176,6 +183,11 @@ class _Reading(_Loading):
     def prefix_to_infix(self, tokens: list[str], power: Literal['func', '**'] = 'func', realization: bool = False) -> str:
         """Converts a prefix expression to an infix string with minimal parentheses.
 
+        A literal renders as written, except the integer zero with a sign: the token ``-0``
+        is the integer 0, while the infix text ``-0`` reads as the negation of 0 (float64's
+        -0 in ``strict``), so it renders as ``0`` and the string reads back as its token
+        list: ``['inv', '-0']`` renders as ``1/0``. The float ``-0.0`` keeps its sign.
+
         Parameters
         ----------
         tokens : list[str]
@@ -244,7 +256,11 @@ class _Reading(_Loading):
 
         It resolves operator aliases, spells ``**`` as the engine's ``pow``
         (``** x0 2`` becomes ``pow x0 2``), and applies a unary negation of a numeric
-        literal to the literal (``neg 3`` becomes ``-3``).
+        literal to the literal (``neg 3`` becomes ``-3``) where the literal so written is
+        the negation: an integer has one zero (``-0`` is the integer 0, as ``0`` is), so
+        ``neg 0`` stays ``neg 0``, which ``strict`` answers with float64's ``-0.0``, while
+        ``neg 0.0`` becomes ``-0.0``. The infix reader applies it, so ``-(0)`` and ``-0``
+        read as ``neg 0``.
 
         Parameters
         ----------
@@ -307,13 +323,18 @@ class _Reading(_Loading):
         product inside such an argument (``sin 2x0``: ``sin(2*x0)`` or ``sin(2)*x0``?).
 
         A character the reader has no token for (anything but ASCII letters, digits, ``_``,
-        ``.``, ``+ - * / ^ ( ) ,``, whitespace and the spellings ``<constant>``,
+        ``.``, ``+ - * / ^ ( ) ,``, whitespace and the spellings ``<constant>``, ``<c>``,
         ``<constant_NAME>`` and ``float("inf")``) raises ``ValueError`` naming the character and
         its position: ``'|x0|'``, ``'x0!'``, ``'?0 + x1'`` and a fullwidth ``'ｘ０'`` are
         refused. (Before 0.15 such a character was dropped, and the text around it read as if
         it were absent: ``'|x0|'`` read as ``['x0']``.) A hexadecimal spelling is no numeral
         but an implicit product: ``'0x1F'`` reads as ``['*', '0', 'x1F']``. Every infix reader
-        shares this tokenizer, :meth:`simplify` and the conversions included.
+        shares this tokenizer, :meth:`simplify` and the conversions included. ``<c>`` is one
+        token, kept as written, as a token list holds it: ``'x0*(<c> - <c>)'`` reads as
+        ``['*', 'x0', '-', '<c>', '<c>']``. It is the short spelling of the placeholder:
+        :meth:`simplify`, :meth:`complexity`, :meth:`written_complexity` and
+        :func:`simplipy.normalization.to_expression` read it as ``<constant>``, so
+        ``simplify('x0*(<c> - <c>)')`` is ``<constant>*x0``, as for ``<constant>``.
 
         Mechanically it is :meth:`infix_to_prefix` plus optional
         :meth:`convert_expression` normalization.
@@ -362,12 +383,13 @@ class _Reading(_Loading):
         each consumer validates through the core.
 
         With ``expand`` (the entries into the canonical state) every DEFINED FUNCTION is
-        expanded into its definition (:meth:`_expand_defined`); without it (the conversions)
-        the tokens keep the head as written.
+        expanded into its definition (:meth:`_expand_defined`) and the short placeholder
+        ``<c>`` is read as the placeholder ``<constant>``; without it (the conversions) the
+        tokens keep the head and the spelling as written.
         """
         if isinstance(expression, str):
             tokens = self._core.parse(expression, strict=True)
-            return 'infix', self._expand_defined(tokens) if expand else tokens
+            return 'infix', self._expand_defined(_placeholder(tokens)) if expand else tokens
         if isinstance(expression, np.ndarray):
             if expression.ndim != 1:
                 raise ValueError('expected a one-dimensional numpy array of tokens, '
@@ -389,7 +411,7 @@ class _Reading(_Loading):
             self._assert_realizations_are_invertible()
             tokens = self.realizations_to_operators(tokens)
         if expand:
-            tokens = self._expand_defined(tokens)
+            tokens = self._expand_defined(_placeholder(tokens))
         return ('tagged' if _TAGGED_DIALECT_TOKENS.intersection(tokens) else 'explicit'), tokens
 
     def to_infix(self, expression: str | list[str] | tuple[str, ...] | np.ndarray) -> str:

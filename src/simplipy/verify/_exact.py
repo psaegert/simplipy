@@ -39,7 +39,6 @@ from fractions import Fraction
 
 import numpy as np
 
-from ._modes import ModeKeyed
 
 #: The most breakpoints a side's function may have before the route answers unknown.
 MAX_BREAKPOINTS = 256
@@ -258,7 +257,7 @@ def _witness(d):
 def piecewise_affine(tl, tr, d_eval, f64_agree):
     """The piecewise-affine route on the judge's parsed sides `tl`, `tr`: `None` where the rule is
     outside the fragment or past a size limit, else `{'route', 'reals', 'permissive', 'strict',
-    'witness'}`, each mode 'proved', 'refuted' or None (`_modes.ModeKeyed`). `d_eval(tree, env, in_range)` is the
+    'witness'}`, each mode 'proved', 'refuted' or None. `d_eval(tree, env, in_range)` is the
     judge's float64 evaluator and `f64_agree(a, b)` float64's agreement (within 8 units in the last
     place, the two zeros one value)."""
     slots = set()
@@ -273,7 +272,7 @@ def piecewise_affine(tl, tr, d_eval, f64_agree):
                        lambda u, v: (u[0] - v[0], u[1] - v[1]))
     except (Unknown, ZeroDivisionError, OverflowError):
         return None
-    out = ModeKeyed({'route': 'piecewise-affine', 'witness': None})
+    out = {'route': 'piecewise-affine', 'witness': None}
     if not d.b and d.p[0] == (0, 0):
         out.update(reals='proved', permissive='proved',
                    strict='proved' if _f64_exact((tl, tr)) else None)
@@ -322,7 +321,7 @@ def whole_domain_literal(lhs_spelled, tr, value_set, literal_f64):
 
     real = v if isinstance(v, (Fraction, int)) or (isinstance(v, float) and not math.isfinite(v)) \
         else None
-    out = ModeKeyed({'route': 'whole-domain', 'reals': None, 'permissive': None, 'strict': None})
+    out = {'route': 'whole-domain', 'reals': None, 'permissive': None, 'strict': None}
     if real is not None and is_exactly(value_set(lhs_spelled, False), real):
         out['reals'] = out['permissive'] = 'proved'
     fv = literal_f64(tok)
@@ -348,8 +347,8 @@ def ground(tl, tr, verdict):
         _ops_and_slots(t, set(), slots)
     if slots:
         return None
-    out = ModeKeyed({'route': 'ground', 'reals': None, 'permissive': None, 'strict': None,
-                     'readings': None})
+    out = {'route': 'ground', 'reals': None, 'permissive': None, 'strict': None,
+           'readings': None}
     v = verdict()
     if v is None:
         return out
@@ -371,5 +370,4 @@ def own_value(tl, tr):
     _ops_and_slots(tl, set(), slots)
     if not slots or any(not s.startswith('<C') for s in slots):
         return None
-    return ModeKeyed({'route': 'own-value', 'reals': 'proved', 'permissive': 'proved',
-                      'strict': 'proved'})
+    return {'route': 'own-value', 'reals': 'proved', 'permissive': 'proved', 'strict': 'proved'}

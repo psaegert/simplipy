@@ -59,9 +59,11 @@ def test_the_witness_search_starts_again_where_a_root_misses() -> None:
     """`max(x0, log(C)) -> max(D, x0)`: at C = 0.001 the witness is log(0.001) = -6.9, below every
     generic value of x0, so the first environment where the left side is finite (x0 = 1.7) does
     not pin it; one ten times farther out (x0 = -13) does, and the search solves there after the
-    roots of the first ones miss it. The rule is refused only at C = 0, where `max(x0, log(0))`
-    is x0, a value no finite D gives: there the search ends at D = -13, which no other
-    environment reads, and finds no witness."""
+    roots of the first ones miss it. At C = 0, where `max(x0, log(0))` is x0, a value no finite D
+    gives, the search ends at D = -13, which no other environment reads, and finds no witness.
+    The judge reads this rule as a collapse (D = log(C), whose family holds no C at which log(C)
+    has no finite value); spelled so that no collapse aligns it, `max(x0, log(C)) -> max(-D, x0)`,
+    it reads the fit, and the rule is refused only at C = 0."""
     lhs, rhs = 'max ?0 log <constant>'.split(), 'max <constant> ?0'.split()
     tl = _contract.parse(lhs, '<C_L>', number=True)
     tr = _contract.parse(rhs, '<C_R>', number=True)
@@ -78,5 +80,7 @@ def test_the_witness_search_starts_again_where_a_root_misses() -> None:
                                            _contract._cl_env({lnames[0]: 0.0}), names, strict=True)
     assert found is not None and math.isclose(found[0][0], math.log(0.001), rel_tol=1e-12), found
     assert boundary is None, boundary
-    r = _contract.judge_rule('max x0 log <constant>'.split(), 'max <constant> x0'.split())
+    r = _contract.judge_rule('max x0 log <constant>'.split(), 'max neg <constant> x0'.split())
     assert r['verdict'] == 'NO-WITNESS' and 'cl=[(0.0,)]' in r['detail'], r
+    r = _contract.judge_rule('max x0 log <constant>'.split(), 'max <constant> x0'.split())
+    assert (r['verdict'], r.get('collapse')) == ('CERTIFIED', ['<C_R0>']), r

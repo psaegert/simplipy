@@ -7,7 +7,7 @@ use super::*;
 /// name used once is exactly a `<constant>` (one unknown finite real nothing else refers to), so
 /// the engine treats the two alike; the name is how the answer writes the constant. Where
 /// fitted constants become one (`c1 + c2 = c`, `5*c = c`, `log(c) = c`), the one keeps a name if
-/// any of them had one, the least in string order ([`ConstName::merge`]).
+/// any of them had one, the least in natural order ([`ConstName::merge`]).
 ///
 /// Part of the expression's equality, so a memo never hands one name's state to another; an
 /// anonymous constant hashes as the unit variant did (`Hash` writes nothing for `None`), so
@@ -28,7 +28,7 @@ impl ConstName {
     pub const ANON: ConstName = ConstName(None);
 
     /// The name of the one constant that `self` and `other` become: a name where either has
-    /// one, the least in string order where both do.
+    /// one, the least in natural order where both do.
     pub fn merge(self, other: ConstName, view: &TokenView) -> ConstName {
         match (self.0, other.0) {
             (None, _) => other,

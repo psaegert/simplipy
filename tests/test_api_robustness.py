@@ -428,22 +428,17 @@ def test_as_code_names_an_anonymous_constant(engine) -> None:
 
 # ---- the mode's names -------------------------------------------------------------------------
 
-def test_the_deprecated_names_select_strict_and_warn_at_the_caller(engine) -> None:
-    spellings = [lambda: Mode.f64, lambda: Mode['f64'], lambda: Mode('f64'),
-                 lambda: engine.simplify('x0 + x0', mode='f64'),
-                 lambda: engine.simplify('x0 + x0', mode='default'),
-                 lambda: engine.complexity('x0', mode='F64'),
-                 lambda: engine.prettify('x0', mode='f64')]
-    for spelling in spellings:
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter('always')
-            spelling()
-        deprecations = [w for w in caught if issubclass(w.category, DeprecationWarning)]
-        assert len(deprecations) == 1, [str(w.message) for w in caught]
-        assert 'removed in simplipy 0.16' in str(deprecations[0].message)
-        assert deprecations[0].filename == __file__  # attributed to the caller's line
-    assert Mode.f64 is Mode.strict
-    assert 'f64' not in Mode.__members__  # not a member: iteration and listings show two modes
+def test_the_names_removed_in_016_are_refused(engine) -> None:
+    calls = [lambda: engine.simplify('x0 + x0', mode='f64'),
+             lambda: engine.simplify('x0 + x0', mode='default'),
+             lambda: engine.complexity('x0', mode='F64'),
+             lambda: engine.prettify('x0', mode='f64')]
+    for call in calls:
+        with pytest.raises(ValueError, match="expected 'strict' or 'permissive'"):
+            call()
+    with pytest.raises(AttributeError):
+        Mode.f64  # noqa: B018
+    assert 'f64' not in Mode.__members__
     assert list(Mode) == [Mode.strict, Mode.permissive]
 
 

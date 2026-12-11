@@ -1071,9 +1071,7 @@ def _held(detail, name, engine, exact_steps, part=False, reals=None):
 
 def judge_pair(inp, out, rng=None, *, mode='strict', engine=None):
     """Judge one rewrite ``inp -> out`` made in ``mode`` (``'strict'``, ``'permissive'`` or a
-    :class:`~simplipy.Mode` member, the pre-0.15 names ``'f64'`` and ``'default'`` read as
-    ``'strict'`` with a ``DeprecationWarning`` until 0.16; the default is the engine's default
-    mode) as the rule judge judges the rule ``inp -> out``.
+    :class:`~simplipy.Mode` member; the default is the engine's default mode) as the rule judge judges the rule ``inp -> out``.
 
     Returns ``(verdict, detail)``, by the mode's own reading of the judgment: ``OK`` where the
     judged tier is one the mode licenses (``verify.MODE_TIERS``) or, for a fully numeric rewrite,

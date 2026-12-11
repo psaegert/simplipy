@@ -38,7 +38,7 @@ pip install simplipy
 ```python
 import simplipy as sp
 
-engine = sp.SimpliPyEngine.load("acj-4-llm_0.15", install=True)   # the published default rule set
+engine = sp.SimpliPyEngine.load("acj-4-llm_0.16", install=True)   # the published default rule set
 
 # Simplify infix expressions
 engine.simplify('x3 * sin(<constant> + 1) / (x3 * x3)')
@@ -74,11 +74,13 @@ canonicalisation, which reads the reals' values and promises per rule. The `real
 retired: naming it raises.
 
 `strict`'s rules are certified against float64 as the libm of the host that mined them computes
-it; each rule file's provenance sidecar records that host and its libm (for `acj-4-llm_0.15`:
+it; each rule file's provenance sidecar records that host and its libm (for `acj-4-llm_0.16`:
 solomon, glibc 2.39, and `environment.libm_fingerprint`). A host whose libm rounds a function
 differently can disagree with a rule at isolated points: glibc 2.43 gives `acosh(cosh(1.0))` =
 0.9999999999999999, so float64's `floor(acosh(cosh(1)))` is 0 there, while the rule
-`floor(acosh(cosh(x))) -> floor(abs(x))` gives 1. Comparing the fingerprint at load is coming soon.
+`floor(acosh(cosh(x))) -> floor(abs(x))` gives 1. Loading such a file on a host whose libm has
+another fingerprint than the one its sidecar records warns once (a `RuntimeWarning`), naming both
+fingerprints; the engine loads.
 
 ## Normalization
 
@@ -109,23 +111,23 @@ sp.normalize_variable_token('sin')
 
 More examples can be found in the [documentation](https://simplipy.readthedocs.io/).
 
-Coming from 0.14? [Upgrading to 0.15](https://simplipy.readthedocs.io/en/latest/upgrading/) lists what changes
-(rule files, mode names, answers and prices) and what to do about each.
+Coming from 0.15 or 0.14? [Upgrading to 0.16](https://simplipy.readthedocs.io/en/latest/upgrading/) lists what
+changes (rule files, mode names, answers and prices) and what to do about each.
 
 # Performance
 
-On a 65,536-expression symbolic-regression benchmark, paired per row against SymPy's `simplify` (under a 1 s cap), each row timed alone on one pinned core, SimpliPy's default engine and call (`acj-4-llm_0.15`, `strict`):
+On a 65,536-expression symbolic-regression benchmark, paired per row against SymPy's `simplify` (under a 1 s cap), each row timed alone on one pinned core, SimpliPy 0.16.0's default engine and call (`acj-4-llm_0.16`, `strict`):
 
 | | SimpliPy | SymPy |
 |---|---:|---:|
 | Mean size ratio (lower is better) | 0.969 | 1.110 |
 | Expressions strictly simplified | 31.2% | 18.1% |
 | Expressions made bigger | 0.0% | 45.4% |
-| Median time per expression | 320 µs | 63.2 ms |
-| Median per-row speedup | 208× | 1× |
-| Answers refused by SimpliPy's `strict` judge¹ | 6.7% | 19.2% |
+| Median time per expression | 335 µs | 63.3 ms |
+| Median per-row speedup | 199× | 1× |
+| Answers refused by SimpliPy's `strict` judge¹ | 6.7% | 19.3% |
 | Refused, and the value changes at a point the judge names² | 2.0% | 7.9% |
-| Answers the judge does not decide³ | 61.2% | 55.9% |
+| Answers the judge does not decide³ | 61.1% | 55.9% |
 
 SymPy's rows that hit the cap or answer outside SimpliPy's language (10.8%) score a ratio of 1 and are not judged; its median time covers the rows it finished.
 
@@ -182,7 +184,7 @@ pytest tests --cov src --cov-report html -m "not integration"
     title = {Efficient Simplification of Mathematical Expressions},
     year = 2026,
     publisher = {GitHub},
-    version = {0.15.2},
+    version = {0.16.0},
     url = {https://github.com/psaegert/simplipy}
 }
 ```

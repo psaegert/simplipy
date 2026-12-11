@@ -84,7 +84,7 @@ def test_a_permissive_answer_is_no_dearer_on_stricts_yardstick(engine: SimpliPyE
     answer = engine.simplify(tokens, mode='permissive', effort=0)
     strict = engine.simplify(tokens, mode='strict', effort=0)
     assert engine.to_infix(answer) == engine.to_infix(strict) == \
-        '1/(cosh(x9) - x15 / x14) + x14 * x16 - acosh(x9) - 2 * (x16 + x6)'
+        '1/(cosh(x9) - x15 / x14) + x14 * x16 - acosh(x9) - 2 * (x6 + x16)'
     price = engine._core.ac_complexity
     assert price(list(answer), 'default', rule_mode='strict') <= price(list(strict), 'default', rule_mode='strict')
 

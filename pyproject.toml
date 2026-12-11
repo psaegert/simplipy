@@ -6,7 +6,7 @@ authors = [
     ]
 readme = "README.md"
 requires-python = ">=3.12"
-version = "0.15.2"
+version = "0.16.0"
 license = "MIT"
 license-files = ["LICEN[CS]E*"]
 keywords = ["symbolic-regression", "simplification", "expression", "prefix", "rewriting", "rust"]
@@ -139,6 +139,9 @@ per-file-ignores = [
 
 
 [tool.mypy]
+# Type-check against the oldest Python the package supports (`requires-python`), whichever
+# interpreter runs mypy.
+python_version = "3.12"
 no_implicit_optional = false
 disallow_untyped_defs = true
 disallow_incomplete_defs = true

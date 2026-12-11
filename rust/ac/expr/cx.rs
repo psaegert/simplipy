@@ -86,9 +86,9 @@ pub struct Cx<'a> {
     /// (but for `recognise_literals`).
     pub ground_first: Option<GroundFirst<'a>>,
     /// Whether the parse reads a decimal literal on the recognition list as its entry
-    /// (`convert::recognised_literal`: `0.3333333333333333` is `1/3`): the simplify walk's parse
-    /// alone. `complexity`'s reading prices every number as it is written, so its price of such a
-    /// literal is no lower than the walk's start.
+    /// (`convert::recognised_literal`: `0.3333333333333333` is `1/3`) where the number it is part
+    /// of holds no arbitrary number (`convert::withheld_literals`): the simplify walk's parse
+    /// alone. `complexity`'s reading prices every number as it is written.
     pub recognise_literals: bool,
     /// The construction stands where nothing reads the sign of its zero (`zero_read_below`): a
     /// sum's sign moves there whatever its zero set (no sum holds its sign,

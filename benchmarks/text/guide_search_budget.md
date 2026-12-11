@@ -1,5 +1,6 @@
 What the search buys, on the [published benchmark](#performance)'s unmasked corpus
-({{meta.rows.unmasked:,}} symbolic-regression inputs; output price over input price, both
+(simplipy {{meta.simplipy}} with `{{meta.engine}}`; {{meta.rows.unmasked:,}} symbolic-regression
+inputs; output price over input price, both
 priced by `complexity()`, the one measure of the benchmark): in `strict` the mean ratio is {{stats.sweep.strict_e0.mean:.4f}} with
 the search off (`effort=0`), {{stats.sweep.strict_e4.mean:.4f}} with it capped at 4 candidate
 descents (`effort=4`, the default before 0.15) and {{stats.sweep.strict.mean:.4f}} at the default

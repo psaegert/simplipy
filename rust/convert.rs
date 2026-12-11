@@ -75,6 +75,13 @@ pub fn prefix_to_infix(
             || ops.operator_arity_compat.contains_key(canonical);
 
         if !is_op {
+            // AN INTEGER ZERO WITH A SIGN (`-0`) is the integer 0, as `0` is (an integer has one
+            // zero), while the infix text `-0` reads as the negation of 0, float64's -0 in
+            // `strict`: it renders as the unsigned spelling, so the rendering reads back as it.
+            let token = match token.strip_prefix('-') {
+                Some(rest) if is_numeric_string(token) && one_zero(token, rest) => rest,
+                _ => token.as_str(),
+            };
             // A COMPOUND NUMERIC LEAF spells an operator inside itself: the exact-fraction
             // token `7/3` and the signed `-1/3` are single tokens of the PREFIX language,
             // but the infix language has no atom for them -- they render as the division
@@ -92,7 +99,7 @@ pub fn prefix_to_infix(
             } else {
                 INF
             };
-            stack.push((token.clone(), precedence, None)); // terminal
+            stack.push((token.to_string(), precedence, None)); // terminal
             continue;
         }
 
@@ -328,9 +335,10 @@ fn join_operands(operands_data: &[Item]) -> String {
 // ---- infix_to_prefix ----------------------------------------------------------------------------
 
 /// Tokenize the infix string, per the pattern
-/// `float_special|<constant>|number|[A-Za-z_][\w.]*|\*\*|[-+*/^(),]`: scan left to right, at each
-/// position take the FIRST alternative (in pattern order) that matches. Numbers/identifiers are
-/// emitted as verbatim source substrings. (`\w` is ASCII `[A-Za-z0-9_]`.)
+/// `float_special|<constant>|<c>|number|[A-Za-z_][\w.]*|\*\*|[-+*/^(),]`: scan left to right,
+/// at each position take the FIRST alternative (in pattern order) that matches.
+/// Numbers/identifiers are emitted as verbatim source substrings. (`\w` is ASCII
+/// `[A-Za-z0-9_]`.)
 ///
 /// A CHARACTER OUTSIDE THE GRAMMAR -- one that is not whitespace and starts no alternative
 /// (`|`, `!`, `?`, `~`, `$`, brackets, quotes, a NUL, a non-ASCII letter such as a fullwidth
@@ -554,9 +562,13 @@ fn insert_implicit_products(
     Ok(out)
 }
 
-/// A fitted constant at `i`: `<constant>`, or a named constant `<constant_NAME>` with NAME
-/// alphanumeric (`tokens::is_named_constant`); the end index, or `None`.
+/// A fitted constant at `i`: `<constant>`, its short spelling `<c>` (a token of its own, as in a
+/// token list), or a named constant `<constant_NAME>` with NAME alphanumeric
+/// (`tokens::is_named_constant`); the end index, or `None`.
 fn match_constant(s: &[char], i: usize) -> Option<usize> {
+    if s[i..].starts_with(&SHORT_CONSTANT) {
+        return Some(i + SHORT_CONSTANT.len());
+    }
     const C: &[char] = &['<', 'c', 'o', 'n', 's', 't', 'a', 'n', 't'];
     if s.len() - i < C.len() + 1 || s[i..i + C.len()] != *C {
         return None;
@@ -575,9 +587,13 @@ fn match_constant(s: &[char], i: usize) -> Option<usize> {
     (k > j + 1 && k < s.len() && s[k] == '>').then_some(k + 1)
 }
 
-/// Is `t` a fitted constant's token, `<constant>` or a named constant?
+/// `<c>`, the short spelling of the constant placeholder. The reader keeps it as written, as a
+/// token list holds it: `to_expression` and `to_skeleton` read it as `<constant>`.
+const SHORT_CONSTANT: [char; 3] = ['<', 'c', '>'];
+
+/// Is `t` a fitted constant's token, `<constant>`, `<c>` or a named constant?
 fn is_constant_token(t: &str) -> bool {
-    t == "<constant>" || crate::tokens::is_named_constant(t)
+    t == "<constant>" || t == "<c>" || crate::tokens::is_named_constant(t)
 }
 
 /// The numeric folder's inf/nan result tokens, kept ATOMIC (mirrors the Python `float_special`
@@ -1282,18 +1298,9 @@ pub fn convert_expression(prefix_expr: &[String], ops: &Operators) -> Result<Vec
             .map(|a| *a as usize)
             .unwrap_or(1);
         if operator == "neg" {
-            match stack.last().and_then(first_str) {
-                Some(s) if is_numeric_string(s) => {
-                    let s = s.to_string();
+            match stack.last().and_then(first_str).and_then(negated_literal) {
+                Some(new) => {
                     let mut top = stack.pop().ok_or("neg: empty stack")?;
-                    // Toggle the sign: strip a leading '-', turn a leading '+' into '-' (a
-                    // numeral may carry either; prepending to `+5` made `-+5`, which the
-                    // grammar refuses), else prepend '-'.
-                    let new = match (s.strip_prefix('-'), s.strip_prefix('+')) {
-                        (Some(rest), _) => rest.to_string(),
-                        (None, Some(rest)) => format!("-{rest}"),
-                        (None, None) => format!("-{s}"),
-                    };
                     set_first(&mut top, new);
                     stack.push(top);
                 }
@@ -1409,6 +1416,34 @@ pub fn convert_expression(prefix_expr: &[String], ops: &Operators) -> Result<Vec
         }
     }
     Ok(flatten_list(&stack2))
+}
+
+/// The numeral that writes `neg s` as one literal, where `s` is a numeral and the numeral so
+/// written denotes its negation: the sign toggled (a leading `-` stripped, a leading `+` turned
+/// into `-`, which the grammar needs: `-+5` is no numeral, else `-` prepended). `None` where
+/// toggling the sign does not negate the value: an integer, as an exact fraction, has one zero,
+/// so `-0` is the integer 0 as `0` is, and `neg 0` stays the negation (float64's -0 in `strict`,
+/// as the token list `['neg', '0']` is). A float spelling keeps its zero's sign: `neg 0.0` is
+/// `-0.0`.
+fn negated_literal(s: &str) -> Option<String> {
+    if !is_numeric_string(s) {
+        return None;
+    }
+    let new = match (s.strip_prefix('-'), s.strip_prefix('+')) {
+        (Some(rest), _) => rest.to_string(),
+        (None, Some(rest)) => format!("-{rest}"),
+        (None, None) => format!("-{s}"),
+    };
+    (!one_zero(s, &new)).then_some(new)
+}
+
+/// Are the numerals `a` and `b` one zero, both zero with one sign? The two spellings of an
+/// integer zero are (`0` and `-0`: an integer, as an exact fraction, has one zero); the two of a
+/// float zero are not (`0.0` and `-0.0`, float64's two zeros).
+fn one_zero(a: &str, b: &str) -> bool {
+    let value = crate::numeric::leaf_value;
+    matches!((value(a), value(b)),
+        (Some(x), Some(y)) if x == 0.0 && y == 0.0 && x.is_sign_negative() == y.is_sign_negative())
 }
 
 /// `[stack.pop() for _ in range(arity)]` (pop order, [0] = top).
@@ -1962,6 +1997,12 @@ mod tests {
         // neg-of-literal toggles ONE minus.
         assert_eq!(conv(&e, &["neg", "5"]).unwrap(), v(&["-5"]));
         assert_eq!(conv(&e, &["neg", "-5"]).unwrap(), v(&["5"]));
+        // ... where the literal so written is the negation: an integer has one zero, a float two.
+        assert_eq!(conv(&e, &["neg", "0"]).unwrap(), v(&["neg", "0"]));
+        assert_eq!(conv(&e, &["neg", "0.0"]).unwrap(), v(&["-0.0"]));
+        // and the renderer writes the integer `-0` as the `0` it is, which reads back as it
+        assert_eq!(p2i(&e, &["-0"], Power::Func, false).unwrap(), "0");
+        assert_eq!(p2i(&e, &["-0.0"], Power::Func, false).unwrap(), "-0.0");
         assert_eq!(
             conv(&e, &["+", "neg", "2", "x1"]).unwrap(),
             v(&["+", "-2", "x1"])

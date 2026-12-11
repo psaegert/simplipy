@@ -2517,9 +2517,10 @@ fn table_extension_width(
 
 /// THE ALIGNMENT OF A CONSTANT COLLAPSE (`fit::collapse_spans`, the one the mint's fit reads):
 /// where `rhs` is `lhs` with variable-free subtrees that hold a `<constant>` each replaced by a
-/// `<constant>`, per right-side `<constant>` in order the left subtree's span `(start, end)` and
-/// the index of its first constant among the left side's; `None` where it is no collapse.
-/// `var_names` are the tokens that are variables (data variables and slots).
+/// `<constant>`, the two operands of `+`, `*`, `max` and `min` in either order, per right-side
+/// `<constant>` in order the left subtree's span `(start, end)` and the index of its first
+/// constant among the left side's; `None` where it is no collapse. `var_names` are the tokens
+/// that are variables (data variables and slots).
 #[pyfunction]
 fn collapse_spans(
     lhs: Vec<String>,

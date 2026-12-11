@@ -246,7 +246,7 @@ operators:
     family: bessel
     slow: true
 engine_generation: 2
-requires_simplipy: ">=0.15,<0.16"
+requires_simplipy: ">=0.16,<0.17"
 defined_functions:
   sqrt:
     arity: 1

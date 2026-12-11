@@ -101,7 +101,7 @@
 //! | `pow.negated_site` | (-F)^s = flip(F)^s | the flip as `class.sign_trade`'s; s odd and negative: F's zero no region with a sign of its own | none |
 //! | `fun.even` | g(-t) = g(t), g even | none | none |
 //! | `fun.odd_sign` | f(-u) = -f(u), f odd | none | none |
-//! | `fun.atan2_sign` | atan2(-y, x) = -atan2(y, x) | none | no step (one zero) |
+//! | `fun.atan2_sign` | atan2(-y, x) = -atan2(y, x) | none | y a nonzero number (one zero) |
 //! | `fun.besseli_parity` | I_n(-t) = (-1)^n I_n(t), n an integer | n odd: t vanishes on no region | none |
 //! | `search.distribute` | A*(B + C) = A*B + A*C | A infinite only on a null set, at most one addend keeping each pole (or those that do of one strict sign), and a pole's reading of the product's zero kept | a spelled infinity's |
 //! | `search.pow_expand` | (a + b)^n = its expansion, 2 <= n <= 6 | as `search.distribute`, every term a shared piece | a spelled infinity's |
@@ -539,9 +539,10 @@ pub enum Law {
     /// (`sin(-2*x0)` is `-sin(2*x0)`; a ground argument keeps its sign, `sin(-2)`). Total: odd bit
     /// for bit, a zero's sign included.
     FunOddSign,
-    /// `atan2(-y, x) = -atan2(y, x)`: odd in `y` bit for bit, signed zeros included. A step of
-    /// `f64` alone: `permissive` reads one zero, where `atan2(0, -1)` is `pi` and `-atan2(0, -1)`
-    /// is `-pi`.
+    /// `atan2(-y, x) = -atan2(y, x)`: odd in `y` bit for bit, signed zeros included. In
+    /// `permissive`, which reads one zero (`atan2(0, -1)` is `pi` and `-atan2(0, -1)` is `-pi`),
+    /// only where `y` is a nonzero number, which has no zero: `atan2(-1, x0)` is
+    /// `-atan2(1, x0)`, `atan2(-x1, x0)` stays.
     FunAtan2Sign,
     /// `I_n(-t) = (-1)^n I_n(t)` for an integer order `n >= 0`: an even order reads the argument an
     /// even function reads (`besseli(2, -x)` is `besseli(2, x)`), an odd order moves the sign of a

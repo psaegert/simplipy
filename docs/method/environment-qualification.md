@@ -83,7 +83,7 @@ recording, alongside the mine parameters and the core build stamp:
 
 ## The reference environment
 
-Every rule file published for 0.15 is mined in one environment: Ubuntu 24.04
+Every rule file published for 0.15 and 0.16 is mined in one environment: Ubuntu 24.04
 (glibc 2.39), CPython 3.13.13, numpy 2.5.4, scipy 1.18.1 and mpmath 1.4.1, on
 x86_64. Each sidecar records it, with the libm fingerprint, and a mine refuses to
 resume from a checkpoint written in another environment. A mine split across
@@ -96,10 +96,14 @@ machines runs every part in this environment.
   versions, no `SIMPLIPY_*` variable recorded.
 - On load, the engine cross-checks the artifact's recorded measure
   fingerprint against its own and warns on mismatch — a served ruleset is
-  never silently re-interpreted under a different ordering.
+  never silently re-interpreted under a different ordering. It also compares
+  the strict file's recorded libm fingerprint with the host's and warns on a
+  mismatch (a `RuntimeWarning`, once per process and file): those rules were
+  certified against another libm's float64 values, so a few strict answers
+  may differ from the host's float64 evaluation. The engine loads either way.
 - Verification verdicts (`simplipy.verify`) inherit the same qualification:
   a judge running on a different libm may resolve a borderline witness
-  differently. `verify-mine` of `acj-4-llm_0.15`'s strict file, mined on
+  differently. `verify-mine` of `acj-4-llm_0.16`'s strict file, mined on
   glibc 2.39, refuses 3 of its 3,963 rules on glibc 2.43, which gives
   `acosh(cosh(1.0))` = 0.9999999999999999 (float64's `floor(acosh(cosh(1)))` is 0
   there, while the rule `floor(acosh(cosh(x))) -> floor(abs(x))` gives 1); on glibc 2.39,

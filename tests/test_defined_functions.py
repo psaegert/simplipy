@@ -66,14 +66,14 @@ def _engines() -> dict[str, SimpliPyEngine]:
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         return {'acj-4': legacy_from_config(acj_config_path()),
-                'acj-4-llm_0.15': SimpliPyEngine.from_config(
-                    os.path.join(_ROOT, 'assets', 'engines', 'acj-4-llm_0.15', 'config.yaml'))}
+                'acj-4-llm_0.16': SimpliPyEngine.from_config(
+                    os.path.join(_ROOT, 'assets', 'engines', 'acj-4-llm_0.16', 'config.yaml'))}
 
 
 _ENGINES: dict[str, SimpliPyEngine] = {}
 
 
-@pytest.fixture(scope='module', params=['acj-4', 'acj-4-llm_0.15'])
+@pytest.fixture(scope='module', params=['acj-4', 'acj-4-llm_0.16'])
 def engine(request) -> SimpliPyEngine:
     if not _ENGINES:
         _ENGINES.update(_engines())
@@ -332,7 +332,7 @@ class TestTheRecipe:
         with pytest.raises(ValueError, match=message):
             SimpliPyEngine(operators=operators, rules=[], defined_functions=section)
 
-    @pytest.mark.parametrize('asset', ['acj-4', 'acj-4-3', 'acj-4-llm_0.15', 'base_0.15'])
+    @pytest.mark.parametrize('asset', ['acj-4', 'acj-4-3', 'acj-4-llm_0.16', 'base_0.15'])
     def test_the_section_is_outside_the_mines_identity(self, asset: str) -> None:
         """A mine is identified by its operator table (`_operators_digest`, which a sidecar records
         and verify-mine compares); the defined functions are not in it, so a shipped config with or

@@ -78,6 +78,44 @@ pub fn is_named_constant(s: &str) -> bool {
         .is_some_and(|name| !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric()))
 }
 
+/// The NATURAL ORDER of two names: byte by byte, except that a run of ASCII digits in both
+/// compares as the number it writes, so `x2` comes before `x10` (byte order put `x10` first) and
+/// `x1 + x10 + x2` reads `x1 + x2 + x10`. Two names that write the same numbers with other
+/// leading zeros (`x01`, `x1`) fall back to byte order, so the order stays total: `Equal` only
+/// for equal names. A digit compares with any other byte as in byte order (the ASCII digits are
+/// contiguous), so a run and a letter compare alike whatever the run holds.
+pub fn natural_cmp(a: &str, b: &str) -> Ordering {
+    fn run(s: &[u8], mut i: usize) -> usize {
+        while i < s.len() && s[i].is_ascii_digit() {
+            i += 1;
+        }
+        i
+    }
+    fn value(d: &[u8]) -> &[u8] {
+        &d[d.iter().position(|&c| c != b'0').unwrap_or(d.len())..]
+    }
+    let (x, y) = (a.as_bytes(), b.as_bytes());
+    let (mut i, mut j) = (0, 0);
+    while i < x.len() && j < y.len() {
+        if x[i].is_ascii_digit() && y[j].is_ascii_digit() {
+            let (ei, ej) = (run(x, i), run(y, j));
+            let (vx, vy) = (value(&x[i..ei]), value(&y[j..ej]));
+            let o = vx.len().cmp(&vy.len()).then_with(|| vx.cmp(vy));
+            if o != Ordering::Equal {
+                return o;
+            }
+            (i, j) = (ei, ej);
+        } else {
+            if x[i] != y[j] {
+                return x[i].cmp(&y[j]);
+            }
+            i += 1;
+            j += 1;
+        }
+    }
+    (x.len() - i).cmp(&(y.len() - j)).then_with(|| x.cmp(y))
+}
+
 /// Per-Engine interner: strings, ids, properties.
 ///
 /// (The deleted binary kernel's distinguished-token FIELDS -- `constant`/`nan`/`plus`/
@@ -308,19 +346,20 @@ impl<'a> TokenView<'a> {
         }
     }
 
-    /// String-order comparison of two tokens WITHOUT resolving to owned strings (the sort
-    /// `operand_key` Var/op comparisons -- Python compares the token strings).
+    /// The NATURAL order of two tokens' names ([`natural_cmp`]: `x2` before `x10`) WITHOUT
+    /// resolving to owned strings: the order every name takes in a canonical answer (variables,
+    /// literals held as written, named constants, function heads).
     pub fn str_cmp(&self, a: Tok, b: Tok) -> Ordering {
         if a == b {
             return Ordering::Equal;
         }
         match (self.table.is_table_id(a), self.table.is_table_id(b)) {
-            (true, true) => self.table.resolve(a).cmp(self.table.resolve(b)),
-            (true, false) => self.table.resolve(a).cmp(self.overlay.borrow().str_of(b)),
-            (false, true) => self.overlay.borrow().str_of(a).cmp(self.table.resolve(b)),
+            (true, true) => natural_cmp(self.table.resolve(a), self.table.resolve(b)),
+            (true, false) => natural_cmp(self.table.resolve(a), self.overlay.borrow().str_of(b)),
+            (false, true) => natural_cmp(self.overlay.borrow().str_of(a), self.table.resolve(b)),
             (false, false) => {
                 let ov = self.overlay.borrow();
-                ov.str_of(a).cmp(ov.str_of(b))
+                natural_cmp(ov.str_of(a), ov.str_of(b))
             }
         }
     }
@@ -415,6 +454,52 @@ mod tests {
             "x1",
         ] {
             assert!(!is_named_constant(s), "{s}");
+        }
+    }
+
+    #[test]
+    fn names_take_the_natural_order() {
+        let sorted = [
+            "<constant_a2>",
+            "<constant_a10>",
+            "x0",
+            "x1",
+            "x2",
+            "x9",
+            "x10",
+            "x11",
+            "x20",
+            "x63",
+        ];
+        for (k, a) in sorted.iter().enumerate() {
+            for (l, b) in sorted.iter().enumerate() {
+                assert_eq!(natural_cmp(a, b), k.cmp(&l), "{a} vs {b}");
+            }
+        }
+        // byte order put x10 before x2, as the order of 0.15 did
+        assert_eq!("x10".cmp("x2"), Ordering::Less);
+        // total: equal only for equal names, leading zeros by bytes
+        assert_eq!(natural_cmp("x01", "x1"), Ordering::Less);
+        assert_eq!(natural_cmp("x1", "x01"), Ordering::Greater);
+        assert_eq!(natural_cmp("x1", "x1"), Ordering::Equal);
+        // a digit run against a letter compares as the bytes do, whatever the run holds
+        assert_eq!(natural_cmp("x9", "xa"), Ordering::Less);
+        assert_eq!(natural_cmp("x10", "xa"), Ordering::Less);
+        assert_eq!(natural_cmp("atan2", "atan"), Ordering::Greater);
+        // transitive over every triple of a mixed set
+        let names = [
+            "x1", "x01", "x10", "x1a", "xa", "x", "x001", "x2b", "x2", "_0", "?1", "1e-400",
+        ];
+        for a in names {
+            for b in names {
+                for c in names {
+                    if natural_cmp(a, b) != Ordering::Greater
+                        && natural_cmp(b, c) != Ordering::Greater
+                    {
+                        assert_ne!(natural_cmp(a, c), Ordering::Greater, "{a} {b} {c}");
+                    }
+                }
+            }
         }
     }
 

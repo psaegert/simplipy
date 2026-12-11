@@ -34,7 +34,8 @@
 //!
 //! MEASURE-AGNOSTIC by construction: no measure number appears anywhere in this module --
 //! acceptance is the `ordered_below` predicate, the same Knuth-Bendix orientation the chain
-//! and the miner judge in. The numeric caps below are CANDIDATE-SIZE guards (budget-class,
+//! and the miner judge in, and the one other comparison, NEVER-WORSE's guard in [`explore`],
+//! compares two states' prices. The numeric caps below are CANDIDATE-SIZE guards (budget-class,
 //! like `max_passes`), not measure values.
 //!
 //! The properties, and where they live:
@@ -45,7 +46,9 @@
 //!   fat endpoint and is refused by the ordering test -- wasted budget, never
 //!   unsoundness.
 //! * NEVER-WORSE -- `best` starts at the chain's fixpoint and is only ever replaced
-//!   by a state strictly below it: fall back to the fixpoint is the identity case.
+//!   by a state strictly below it: fall back to the fixpoint is the identity case. The search
+//!   returns the cheapest state its states read back as, and [`explore`] returns the fixpoint
+//!   where that read-back prices above it.
 //! * TERMINATION -- `budget` bounds candidate descents; independent of the budget,
 //!   the search moves only on strict descent of a well-founded ordering (it steps only to a
 //!   strictly lower best), so it terminates as a theorem even with the budget effectively
@@ -132,6 +135,14 @@ const POW_EXPAND_CAP: i128 = 6;
 /// `searched` holds every state a round of this call has started from: the search adds each
 /// round's start and restarts only from a state not in it, and the caller ends its rounds at the
 /// first landed endpoint in it (WHERE IT ENDS, module docs).
+///
+/// NEVER-WORSE holds of what it returns, not only of `best`: the search returns the cheapest
+/// state its states read back as ([`read_back`]), and a read-back can stand above the state it
+/// reads: `fix` is a landed state, which reads back to itself through the root's landing
+/// (`expr::land_root`), while its read-back without the landing holds again a sum the landing
+/// released (`expr::release_unread`), in a form the landing need not release again
+/// (`1/abs(sin(S))` reads back as `abs(1/sin(S))`, whose inverse reads the zero of `S`). Where
+/// the search's answer, landed as the caller lands it, prices above `fix`, it returns `fix`.
 pub fn explore(
     fix: Ex,
     pass: &PassCtx,
@@ -142,7 +153,14 @@ pub fn explore(
     if budget == 0 {
         return fix;
     }
-    search(fix, pass, max_passes, budget, searched)
+    let answer = search(fix.clone(), pass, max_passes, budget, searched);
+    let view = pass.cx.view;
+    let landed = super::expr::land_root(answer.clone(), pass.cx);
+    if super::expr::complexity(&landed, view) > super::expr::complexity(&fix, view) {
+        fix
+    } else {
+        answer
+    }
 }
 
 /// The descent of a candidate to its fixpoint under `pass` (or the `max_passes` truncation

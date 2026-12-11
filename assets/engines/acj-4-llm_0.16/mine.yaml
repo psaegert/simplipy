@@ -1,5 +1,5 @@
-# Mine kit acj-4-llm_0.15: the complete AC-judged 4->4 mine over the 0.15 vocabulary, LLM and manual
-# proposals on. The default rule set of 0.15. Reproduce with ONE command:
+# Mine kit acj-4-llm_0.16: the complete AC-judged 4->4 mine over the 36-operator vocabulary, LLM and manual
+# proposals on. The default rule set of 0.16. Reproduce with ONE command:
 #   simplipy find-rules -e config.yaml -c mine.yaml -o rules.json -v --reset-rules
 # It writes rules.json (strict) and rules_permissive.json, each with its provenance sidecar.
 #
@@ -30,8 +30,7 @@ prune: covered
 promote_sorts: true
 # Proposals: the file beside this one holds the 415 proposals in the order the mine read them, each a
 # source and a target prefix token list with the rule printed in infix. The miner reads source and
-# target only. The sidecars record the sha256 of the mine's own copy of the file,
-# c9a771cfce128bf1518dfff7f5619ea1d2a69a5cadc904292dc36eb4ebe2a167, which also carried annotations the
-# miner does not read. The rule files reproduce from this file.
+# target only. The sidecars record this file's sha256,
+# f8d19c73fec1310f7f3b861e80d526acf91e0abe28ea51128a534bfa56527be1, and the rule files reproduce from it.
 proposals: llm_and_manual_proposals.json
 operator_max_length: {erfc: 0, harmonic: 0}

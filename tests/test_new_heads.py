@@ -96,22 +96,70 @@ def test_the_judge_reads_the_new_heads_on_both_axes():
 def test_the_constant_witness_is_polished_where_it_is_determined():
     """A target constant's witness is polished at the generic point its fit was determined at
     (a lattice head is flat in it at the first one), and re-rounded at every rung of the measure
-    lane: these identities were convicted."""
+    lane: these identities were convicted. The first three are collapses, whose witness is the
+    replaced part's own value; the last two spell the same identities so that no collapse aligns
+    them, and their witness is fitted."""
     j = _contract.judge_rule
     for lhs, rhs in (('max x0 acos <constant>', 'max <constant> x0'),
                      ('atan2 x0 acosh <constant>', 'atan2 x0 <constant>'),
-                     ('+ x0 log <constant>', '+ <constant> x0')):
+                     ('+ x0 log <constant>', '+ <constant> x0'),
+                     ('max x0 acos <constant>', 'max neg <constant> x0'),
+                     ('+ x0 log <constant>', '- x0 <constant>')):
         r = j(lhs.split(), rhs.split())
         assert r['verdict'] == 'CERTIFIED', (lhs, rhs, r)
+    for lhs, rhs in (('max x0 acos <constant>', 'max neg <constant> x0'),
+                     ('+ x0 log <constant>', '- x0 <constant>')):
+        assert _contract.collapse_parts(lhs.split(), rhs.split()) is None, (lhs, rhs)
 
 
 def test_a_constant_whose_left_side_has_no_finite_witness_refuses_the_rule():
     """Constants range over the finite reals: at C = 0 the left side `max(x0, log C)` is x0
-    (log 0 is -inf), finite everywhere, and no finite D makes `max(D, x0)` equal to x0, so the
-    rule is refused in both modes."""
-    r = _contract.judge_rule('max x0 log <constant>'.split(), 'max <constant> x0'.split())
+    (log 0 is -inf), finite everywhere, and no finite D makes `max(-D, x0)` equal to x0, so the
+    rule is refused in both modes. (`max(x0, log C) -> max(D, x0)` is a collapse, whose family
+    holds no C at which log C has no finite value.)"""
+    r = _contract.judge_rule('max x0 log <constant>'.split(), 'max neg <constant> x0'.split())
     assert r['verdict'] == 'NO-WITNESS' and '(0.0,)' in r['detail'], r
     assert r['basis'] == {'strict': 'refused', 'permissive': 'refused'}, r
+
+
+def test_a_collapse_is_read_with_commuted_operands_in_either_order():
+    """The judge reads a constant collapse with the two operands of `+`, `*`, `max` and `min` in
+    either order, which float64 evaluates bit for bit alike: `max(x0, log(C)) -> max(D, x0)`
+    takes D = log(C), as `max(log(C), x0) -> max(D, x0)` does, and both are certified. The
+    operands of every other binary head are ordered, and stay so: `atan2(x0, acosh(C)) ->
+    atan2(D, x0)` and `x0 - log(C) -> D - x0` are no collapses, and refused."""
+    j = _contract.judge_rule
+    for lhs, rhs in (('max x0 acos <constant>', 'max <constant> x0'),
+                     ('max acos <constant> x0', 'max <constant> x0'),
+                     ('max x0 acos <constant>', 'max x0 <constant>'),
+                     ('max acos <constant> x0', 'max x0 <constant>'),
+                     ('max x0 log <constant>', 'max <constant> x0'),
+                     ('max log <constant> x0', 'max <constant> x0'),
+                     ('max x0 log <constant>', 'max x0 <constant>'),
+                     ('max log <constant> x0', 'max x0 <constant>'),
+                     ('min x0 log <constant>', 'min <constant> x0'),
+                     ('+ x0 log <constant>', '+ <constant> x0'),
+                     ('* x0 exp <constant>', '* <constant> x0'),
+                     ('atan2 x0 acosh <constant>', 'atan2 x0 <constant>')):
+        r = j(lhs.split(), rhs.split())
+        assert (r['verdict'], r['tier'], r.get('collapse')) == ('CERTIFIED', 'core', ['<C_R0>']), \
+            (lhs, rhs, r)
+    for lhs, rhs in (('atan2 x0 acosh <constant>', 'atan2 <constant> x0'),
+                     ('atan2 acosh <constant> x0', 'atan2 x0 <constant>'),
+                     ('- x0 log <constant>', '- <constant> x0')):
+        r = j(lhs.split(), rhs.split())
+        assert 'collapse' not in r and r['tier'] == 'reject', (lhs, rhs, r)
+    # every binary head of the judge's vocabulary: the operands are swapped exactly where they
+    # commute
+    binary = sorted(h for h, a in _contract.ARITY.items() if a == 2)
+    assert set(_contract._COMMUTATIVE_HEADS) < set(binary), binary
+    for head in binary:
+        written = _contract.collapse_parts([head, 'x0', 'log', '<constant>'],
+                                           [head, 'x0', '<constant>'])
+        swapped = _contract.collapse_parts([head, 'x0', 'log', '<constant>'],
+                                           [head, '<constant>', 'x0'])
+        assert written is not None, head
+        assert (swapped is not None) == (head in _contract._COMMUTATIVE_HEADS), (head, swapped)
 
 
 def test_the_fit_keeps_the_witness_it_found():

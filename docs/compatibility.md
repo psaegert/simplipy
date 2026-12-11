@@ -37,8 +37,8 @@ artifact semantics.
 **Deprecation policy.** A removal is usually a hard cut, announced in the release that makes
 it: the removed name or keyword raises from that release on, and the CHANGELOG's "Removed"
 section and the tables below name the replacement. A rename may instead keep the old name
-working for one minor release with a `DeprecationWarning`; the one running now is the
-`f64` → `strict` rename, in the table below.
+working for one minor release with a `DeprecationWarning`, as the `f64` → `strict` rename
+did in 0.15 (removed in 0.16.0, below). No deprecation is running now.
 
 Removed in 0.14.0:
 
@@ -55,15 +55,15 @@ Removed in 0.14.0:
   helper approximated. Unaffected: `read_infix(..., mask_numbers=True)`,
   which shares the name but not the surface.
 
-One deprecation is running. The default mode, for outputs evaluated in float64, is named
-`strict` from 0.15.0 (it was `f64`); its earlier names select it with a
-`DeprecationWarning` and are removed in 0.16.0:
+The default mode, for outputs evaluated in float64, is named `strict` from 0.15.0 (it was
+`f64`). 0.15 read its earlier names with a `DeprecationWarning`; 0.16.0 removed them, and each
+raises as an unknown name does:
 
 | deprecated in 0.15.0, removed in 0.16.0 | replacement |
 |---|---|
 | `Mode.f64`, `Mode('f64')`, `Mode['f64']` | `Mode.strict` |
 | the mode names `'f64'` and `'default'` (every entry that takes a mode, the CLI's `--modes`) | `'strict'` |
-| a provenance sidecar recording the mode `'f64'` | read as `'strict'`; a new mine records `'strict'` |
+| a provenance sidecar recording the mode `'f64'` | a mine by 0.16, which records `'strict'` |
 
 0.14.0 retired every alias that was outstanding then, so a name it retired raises rather
 than warning:
@@ -108,8 +108,8 @@ Signatures changed in 0.15.0:
 
 0.15.0 also changes answers, prices and the rule files without renaming anything: rule files
 mined before 0.15 are refused at load, a fully numeric part is computed exactly, and both
-modes write shared numbers once and polynomials expanded. [Upgrading to 0.15](upgrading.md)
-lists these changes and what to do about each.
+modes write shared numbers once and polynomials expanded. [Upgrading to 0.16](upgrading.md)
+lists these changes, and those of 0.16, and what to do about each.
 
 Behaviour changes in 0.14.0 that are **not** deprecations, because no name changed:
 
@@ -153,11 +153,13 @@ are the core's own, the same on every platform; where a platform's scipy
 divides complex numbers with another routine (LLVM's on macOS), these functions
 differ from that scipy in the last bits (the same page has the details).
 `strict`'s rules are certified against float64 as the libm of the host that mined them computes
-it (the sidecar records the host and its `libm_fingerprint`; `acj-4-llm_0.15`: solomon, glibc
+it (the sidecar records the host and its `libm_fingerprint`; `acj-4-llm_0.16`: solomon, glibc
 2.39), so on a host whose libm rounds a function differently a rule can disagree with float64 at
 isolated points, and `verify-mine` there refuses it
 ([the host's libm](guides/simplify.md#the-hosts-libm)). Run `verify-mine` on a host with the
-recorded fingerprint; comparing the fingerprint at load and in `verify-mine` is coming soon.
+recorded fingerprint. Loading a strict rule file whose sidecar records another fingerprint
+than the host's warns (a `RuntimeWarning`, once per process and file; the engine loads), and
+`verify-mine` prints both fingerprints and whether they match before its gate lines.
 
 ## Environment variables
 

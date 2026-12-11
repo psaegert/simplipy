@@ -106,7 +106,9 @@ def to_expression(expression: str | list[str] | tuple[str, ...] | np.ndarray | N
     """The canonical EXPRESSION form: variables canonicalised, literals kept.
 
     Variable tokens (``v1``/``V1``/``x1``) become ``x{n}`` and the constant
-    placeholder folds to one spelling (``<c>`` -> ``<constant>``); numeric
+    placeholder folds to one spelling (``<c>`` -> ``<constant>``), before any
+    simplification and in every form: ``x0*(<c> - <c>)`` is ``<constant> * x0``, as
+    ``x0*(<constant> - <constant>)`` is, and so is its prefix list. Numeric
     literals are left exactly as written, so the form still carries concrete
     values. The expression is canonicalised through the engine's internal AC
     state, so the RESULT does not depend on the dialect the input arrived in --

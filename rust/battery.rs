@@ -2569,8 +2569,12 @@ mod deployed_bar_tests {
         );
         assert_eq!(bar("floor <constant>", "<constant>"), None);
         assert_eq!(bar("erf * x0 <constant>", "erf * <constant> x0"), None);
+        // a product's operands in either order: a collapse, the constant its own witness, and
+        // float64's product commutes bit for bit
+        assert_eq!(bar("floor * x0 <constant>", "floor * <constant> x0"), None);
+        // a fitted target constant beside a jump head that no collapse aligns (D = 1/C)
         assert_eq!(
-            bar("floor * x0 <constant>", "floor * <constant> x0"),
+            bar("floor * x0 <constant>", "floor / x0 <constant>"),
             Some(false)
         );
     }

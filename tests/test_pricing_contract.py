@@ -5,16 +5,18 @@ and in `docs/guides/simplify.md` ("The written price"). This file reads the guid
 asserts every row in both prices, and pins each stated invariant through the public API, in both
 modes where the statement is about every mode, so a doc that drifts from the code fails here.
 
-The last class records the counterexamples to the descent bound
+The last two classes record the counterexamples to the descent bound
 ``complexity(simplify(e, mode=m), mode=m) <= complexity(e, mode=m)`` found in both modes; each is
 closed and pinned: the bound holds and the answer is a fixpoint.
 """
 
 import os
+import random
 import re
 import warnings
 
 import pytest
+import yaml
 
 from simplipy import SimpliPyEngine
 
@@ -269,6 +271,136 @@ class TestTheDescentBound:
 
     @pytest.mark.parametrize('mode, expression', _CLOSED_DESCENT_COUNTEREXAMPLES)
     def test_the_closed_counterexamples(self, engine: SimpliPyEngine, mode: str, expression: str) -> None:
+        got = engine.simplify(expression, mode=mode)
+        assert engine.complexity(got, mode=mode) <= engine.complexity(expression, mode=mode)
+        assert engine.simplify(got, mode=mode) == got
+
+
+@pytest.fixture(scope='module')
+def abs_inverse_engine() -> SimpliPyEngine:
+    """vocab32's operators serving one rule in each mode, `inv abs _0 -> abs inv _0` (a rule of
+    both files of the default engine)."""
+    with open(os.path.join(_ROOT, 'tests', 'fixtures', 'vocab32', 'config.yaml')) as f:
+        ops = yaml.safe_load(f)['operators']
+    rule = [['inv', 'abs', '_0'], ['abs', 'inv', '_0']]
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        return SimpliPyEngine(operators=ops, rules=[rule], rules_permissive=[rule])
+
+
+class TestTheSearchNeverReturnsAboveItsStart:
+    """The search starts from the chain's landed fixpoint and returns the cheapest state its
+    states read back as. The fixpoint's own read-back can hold again a sum the root's landing
+    released: `1/abs(sin(S))` read back as `abs(1/sin(S))`, whose inverse reads the zero of `S`,
+    so `S = sin(x0) - 2*(x0 + ceil(x0))` stayed held as `sin(x0) + 2*(-x0 - ceil(x0))`, one sign
+    dearer than the input. The search returns its start wherever its answer prices above it."""
+
+    @pytest.mark.parametrize('expression', [
+        '1/abs(sin(sin(x0) - 2*(x0 + ceil(x0))))',
+        '1/abs(sin(x0) - 2*(x0 + ceil(x0)))',
+        '1/abs(sin(x1^2 - 2*(x1 + ceil(x1))))',
+        '0.5379453335046421*x0/abs(sin(sin(x0) - 0.17486450806465534*(x0 + rootn(1/(x0^5*(x0 + tan(x0))), 3)^5)))',
+    ])
+    @pytest.mark.parametrize('mode', _MODES)
+    def test_a_held_sum_under_an_inverse_never_prices_above_its_input(
+            self, abs_inverse_engine: SimpliPyEngine, mode: str, expression: str) -> None:
+        got = abs_inverse_engine.simplify(expression, mode=mode)
+        assert abs_inverse_engine.complexity(got, mode=mode) <= \
+            abs_inverse_engine.complexity(expression, mode=mode)
+        assert abs_inverse_engine.simplify(got, mode=mode) == got
+
+    @pytest.mark.parametrize('mode', _MODES)
+    def test_a_seeded_family_of_held_sums_under_an_inverse(
+            self, abs_inverse_engine: SimpliPyEngine, mode: str) -> None:
+        # 1/abs(f(g - c*(x + h))): 11 of these 120 priced one sign above their input in strict
+        r = random.Random(7)
+        heads = ['sin', 'cos', 'tan', 'exp', 'tanh', 'atan']
+        gs = ['sin(x0)', 'x0^2', 'cos(x0)', 'exp(x0)', 'x1', 'ceil(x1)']
+        hs = ['ceil(x0)', 'floor(x0)', 'abs(x1)', 'ceil(x1)', 'rootn(x0 + tan(x0), 3)', 'x1^2']
+        cs = ['2', '3', '1/3', '2.7', '0.17486450806465534']
+        for _ in range(120):
+            f, g, c = r.choice(heads), r.choice(gs), r.choice(cs)
+            h, x = r.choice(hs), r.choice(['x0', 'x1'])
+            expression = f'1/abs({f}({g} - {c}*({x} + {h})))'
+            got = abs_inverse_engine.simplify(expression, mode=mode)
+            assert abs_inverse_engine.complexity(got, mode=mode) <= \
+                abs_inverse_engine.complexity(expression, mode=mode), (expression, got)
+
+
+class TestANamedConstantMeansNothingBesideAnArbitraryNumber:
+    """The walk reads a literal on the recognition list as its entry (`3.141592653589793` is `pi`)
+    only where the number it is part of holds no arbitrary number: a literal that is neither on the
+    list nor an exact number: an integer or a small fraction (numerator at most 10^6 in magnitude,
+    denominator at most 1000), or an integer of at most 10^6 in magnitude times a power of ten (a
+    power of ten makes no number arbitrary). An arbitrary number and a named constant make one arbitrary number, and there the
+    literal is read as written, so the answer is that one number, the input's own reading. The
+    number a literal is part of: the one exact arithmetic makes of the rational members of its
+    product, or its sum (literals, and sums, products, quotients and integer powers of them),
+    whatever the bracketing. A root of the literal beside an arbitrary member is no part of that
+    number and keeps the name. A constant written as a name stays as written."""
+
+    _C, _PI, _E = '0.638550856814101', '3.141592653589793', '2.718281828459045'
+
+    @pytest.mark.parametrize('expression, strict, permissive', [
+        # an arbitrary number times a named constant is that one number, in both modes
+        (f'{_C}*{_PI}*x1', '2.0060666807106475*x1', '2.006066680710647*x1'),
+        (f'{_C}*{_E}*x1', '1.7357611906247243*x1', '1.7357611906247243*x1'),
+        (f'{_PI}*x1*{_C}', '2.0060666807106475*x1', '2.006066680710647*x1'),
+        (f'-{_C}*{_PI}*x1', '-2.0060666807106475*x1', '-2.006066680710647*x1'),
+        (f'{_C}*{_PI}*{_E}*x1', '5.453054604852906*x1', '5.453054604852906*x1'),
+        (f'{_C}*{_PI}^2*x1', '6.302244346731832*x1', '6.302244346731831*x1'),
+        (f'56470453368.651*x0/{_PI}', '17975103584.522358*x0', '17975103584.52236*x0'),
+        (f'x1 + {_C} + {_PI}', 'x1 + 3.780143510403894', 'x1 + 3.780143510403894'),
+        (f'x1 + {_C}*{_PI}', 'x1 + 2.0060666807106475', 'x1 + 2.006066680710647'),
+        (f'x1*{_C}*{_PI}^-2', '0.06469872862823366*x1', '0.06469872862823367*x1'),
+        # an exact number beside it keeps the name
+        (f'2*{_PI}*x1', '2*pi*x1', '2*pi*x1'),
+        (f'0.5*{_PI}*x1', 'pi*x1/2', 'pi*x1/2'),
+        (f'1.5*{_PI}*x1', '3*pi*x1/2', '3*pi*x1/2'),
+        (f'0.1*{_PI}*x1', '0.1*pi*x1', '0.1*pi*x1'),
+        (f'2.5*{_PI}*x1', '5*pi*x1/2', '5*pi*x1/2'),
+        (f'1.7*{_PI}*x1', '1.7*pi*x1', '1.7*pi*x1'),
+        (f'4/3*{_PI}*x1', '4*pi*x1/3', '4*pi*x1/3'),
+        (f'{_PI}*{_E}*x1', 'pi*e*x1', 'pi*e*x1'),
+        (f'x1 + 0.5 + {_PI}', 'x1 + 1/2 + pi', 'x1 + 1/2 + pi'),
+        # outside the number an arbitrary number is part of, the name stands
+        (f'{_C}*x1 + {_PI}', '0.638550856814101*x1 + pi', '0.638550856814101*x1 + pi'),
+        (f'{_C}*sin({_PI}*x1)', '0.638550856814101*sin(pi*x1)', '0.638550856814101*sin(pi*x1)'),
+        (f'{_C}*{_PI}^x1', '0.638550856814101*pi^(x1)', '0.638550856814101*pi^(x1)'),
+        (f'{_C}*x1/sqrt({_PI})', '0.638550856814101*x1/pi^(1/2)', '0.638550856814101*x1/pi^(1/2)'),
+        (f'{_C}*sqrt({_PI})*x1', '0.638550856814101*x1*rootn(pi, 2)', '0.638550856814101*x1*rootn(pi, 2)'),
+        (f'x1*{_C}*{_PI}^(3/2)', '0.638550856814101*pi^(3/2)*x1', '0.638550856814101*pi^(3/2)*x1'),
+        # a constant written as a name is no literal
+        (f'{_C}*pi*x1', '0.638550856814101*pi*x1', '0.638550856814101*pi*x1'),
+    ])
+    def test_a_name_is_read_only_where_no_arbitrary_number_is_beside_it(
+            self, engine: SimpliPyEngine, expression: str, strict: str, permissive: str) -> None:
+        for mode, answer in (('strict', strict), ('permissive', permissive)):
+            assert engine.simplify(expression, mode=mode) == answer
+            assert engine.simplify(answer, mode=mode) == answer
+            assert engine.complexity(answer, mode=mode) <= engine.complexity(expression, mode=mode)
+
+    @pytest.mark.parametrize('mode', _MODES)
+    @pytest.mark.parametrize('number, named', [
+        # exact: a small fraction, or an integer of at most 10^6 times a power of ten
+        ('0.1', True), ('1.7', True), ('2.5', True), ('4/3', True), ('1000000', True), ('0.001', True),
+        ('0.0001', True), ('2.0e-7', True), ('6.0e-7', True), ('3.71649', True), ('10^(-4)', True),
+        # arbitrary: more digits than that
+        ('1000001', False), ('149896229', False), ('6.62607015e-34', False), (_C, False),
+        ('4472.13595499958', False), ('56470453368.651', False), ('5.31251268768e-11', False),
+    ])
+    def test_the_line_is_the_exact_numbers(
+            self, engine: SimpliPyEngine, mode: str, number: str, named: bool) -> None:
+        assert ('pi' in engine.simplify(f'{number}*{self._PI}*x1', mode=mode)) is named
+
+    @pytest.mark.parametrize('mode', _MODES)
+    @pytest.mark.parametrize('expression', [
+        f'{_C}*{_PI}*rootn(x0*x1/x2, 2)', f'sin({_C})*{_PI}*x1', f'x1 + {_C} + 2*{_PI}',
+        f'(x1 + {_C}) - (x2 + {_PI})', f'x1*sin({_PI}/7)*{_C}', '2.5*1.4142135623730951*x0',
+        '0.7*0.3333333333333333*x0', f'{_C}*0.3333333333333333*x1',
+    ])
+    def test_the_answer_never_prices_above_its_input(
+            self, engine: SimpliPyEngine, mode: str, expression: str) -> None:
         got = engine.simplify(expression, mode=mode)
         assert engine.complexity(got, mode=mode) <= engine.complexity(expression, mode=mode)
         assert engine.simplify(got, mode=mode) == got

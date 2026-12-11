@@ -54,11 +54,13 @@ $$ t ::= q \mid \pi \mid e \mid +\infty \mid -\infty \mid \mathrm{NaN} \mid \dia
 
 where $q$ ranges over exact rationals (`Rat`: $p/q$ with $|p|$ and $q$ of at most 1,100 bits
 each, `CAP_BITS`; normalized $q > 0$, $\gcd(|p|, q) = 1$; held as `i128` whenever it fits, never
-`i128::MIN`; in `strict` -- "the float64 domain" below -- only zero and the
-numbers whose numerator and denominator are both at most $2^{1022}$ (`permissive` also holds a
-ground power's exact integer within the cap, §5), so that the number and its
+`i128::MIN`; in both modes -- "the float64 domain" below -- only zero and the
+numbers whose numerator and denominator are both at most $2^{1022}$, so that the number and its
 reciprocal are normal float64 values and every printed spelling reads back as the same number;
-any other literal stays a token leaf as written: `1e400`, the subnormal `5e-324` and `5e307`), $\diamond$ is the abstract fitted constant
+any other literal stays a token leaf as written: `1e400`, the subnormal `5e-324` and `5e307`;
+a negative one is that leaf beside the factor $-1$ and stays as written too, so `-1e-400`, which
+float64 reads as -0, stays the leaf it is written as, as `1e-400` does), $\diamond$ is the
+abstract fitted constant
 (`Const`), $x$ over vocabulary leaves, $f$ over operator tokens, and $M$ over multisets of
 terms with $|M| \geq 2$.
 
@@ -456,7 +458,9 @@ inverted, the inverse distributes over its members, the zero giving `+inf` (it i
 other member its own power, so the answer keeps the sign the members give the zero:
 `1/(x1*(x2 - x2))` is `inf/x1`, `1/(-(x1 - x1))` is `-inf` and `x1/(0/x2)` is `inf*x1*x2`.
 In `strict` a written product or negation of numbers that is
-zero is float64's signed zero, `-0.0` where its sign is negative, which an odd function keeps:
+zero is float64's signed zero, `-0.0` where its sign is negative (`-1*0`, `0*(-2)` and the
+infix `-(0)` and `-0` are `-0.0`, as `['neg', '0']` is; the token `-0` is the integer 0, an
+integer having one zero, and renders in infix as `0`), which an odd function keeps:
 `1/tan(-(x1 - x1))` is `-inf` there. float64 subtracts by adding the negation, so a written zero
 subtrahend is the zero of the other sign: `-0.0 - 0` is `-0.0` and `1/(0*(-2) - 0)` is `-inf`
 in `strict`, as float64 gives it (`-0.0 + 0` is `+0`, and `x - 0` is `x`). A product of a zero
@@ -579,13 +583,13 @@ them descends it, and the `oriented` gate fires only that one; neither undoes th
 separate check for the inverse of an earlier rule is needed. Each admitted rule $\ell \to \rho$ whose negated LHS absorbs the sign
 also loads its orientation twin $-\ell \to -\rho$, through the same gates. Before translation,
 the licence registry refuses a rule that changes a defined extended-real value at a pole.
-Every drop is counted by reason (`ac_rules_drop_census`). On the published `acj-4-llm_0.15`
+Every drop is counted by reason (`ac_rules_drop_census`). On the published `acj-4-llm_0.16`
 [EMPIRICAL — re-verified on every load, since translation runs the gates each time]:
 
 | mode's file | rows reaching translation | G2 | G4 | G7 | G8 | twins | served |
 |---|---|---|---|---|---|---|---|
 | `strict` | 3,963 | 0 | 0 | 0 | 0 | 86 | 4,049 |
-| `permissive` | 4,616 | 0 | 0 | 0 | 0 | 117 | 4,733 |
+| `permissive` | 4,635 | 0 | 0 | 0 | 0 | 117 | 4,752 |
 
 No row is dropped by any gate (the drop census is empty in both modes), and the registry refuses
 none. A twin is a row's orientation twin: 84 strict rows load one or two (82 one, 2 two), and
@@ -610,15 +614,17 @@ input is +inf and the answer 3828059683264921.5.
 **The host's libm.** float64's value of an elementary function is the libm's of the host that
 evaluates it, so `strict`'s rules are certified against float64 as the libm of the mining host
 computes it. Each rule file's provenance sidecar records that host and its libm (`host`,
-`environment.libc`, `environment.libm_fingerprint`; for both files of `acj-4-llm_0.15`: solomon,
+`environment.libc`, `environment.libm_fingerprint`; for both files of `acj-4-llm_0.16`: solomon,
 glibc 2.39). A host whose libm rounds a function differently can disagree with a rule at isolated
 points: glibc 2.43 gives `acosh(cosh(1.0))` = 0.9999999999999999, so float64's
 `floor(acosh(cosh(1)))` is 0 there, while the rule `floor(acosh(cosh(x))) -> floor(abs(x))` gives 1.
-`verify-mine` on such a host refuses those rules: on glibc 2.43 it refuses 3 of `acj-4-llm_0.15`'s
+`verify-mine` on such a host refuses those rules: on glibc 2.43 it refuses 3 of `acj-4-llm_0.16`'s
 3,963 strict rules, `floor(acosh(cosh(x))) -> floor(abs(x))`, `1/cos(atan(x)) -> cosh(asinh(x))` and
 `max(x, acosh(x)) -> cosh(acosh(x))`. On glibc 2.39, the libm the sidecars record, both files pass
-every gate. Run `verify-mine` on a host with the recorded fingerprint. Comparing the fingerprint at load and in `verify-mine` is
-coming soon.
+every gate. Run `verify-mine` on a host with the recorded fingerprint. Loading a strict rule
+file whose sidecar records another fingerprint than the host's warns (a `RuntimeWarning`, once
+per process and file; the engine loads), and `verify-mine` prints both fingerprints and whether
+they match before its gate lines.
 
 **How a rule is mined, per mode.** Each mode $m$'s file is mined in $m$. For a source $s$
 (the canonical projection of its class in $m$'s reading) the mark is $m$'s own answer
@@ -739,7 +745,7 @@ without the run. So $1/(-\sin x - 1) \to -1/(\sin x + 1)$ and $1/(-\cos x - 1) \
 f64 lane reads it; the deployed bar and the mint's rows read a point by its neighbouring doubles
 alone, a pre-filter that refuses more than the judge.
 
-**Arithmetic may move float64's exceptional points in `strict`** [OPEN in 0.15 — the
+**Arithmetic may move float64's exceptional points in `strict`** [OPEN — the
 judge and the monitor do not yet read it; both refuse at these points, which is stricter, never
 wider]. An *arithmetic step* is a step true in the reals whose two sides differ only by the laws of
 arithmetic and of exponents applied to sums, differences, products, quotients, negations,
@@ -780,7 +786,7 @@ bound: $\exp(-0.1 x_0) \to 1/\exp(x_0)^{0.1}$ ($+\infty$ against $5.5 \cdot 10^{
 $x_0 = -800$, where only the answer overflows) is refused. No engine law that is not arithmetic
 moves float64's range: each keeps a subset of its input's intermediates (the inverse pairs, the
 parity and sign laws) or was probed at float64's range edges without a witness
-(`exp(a)*exp(b) = exp(a + b)`, `t^y*t^y = t^(2*y)`, `r^(-t) = (1/r)^t`). In 0.15 the judge reads
+(`exp(a)*exp(b) = exp(a + b)`, `t^y*t^y = t^(2*y)`, `r^(-t) = (1/r)^t`). The judge reads
 an answer's own range event on arithmetic rules: it holds `inv(rootn(_0, k)) -> rootn(inv(_0), k)`
 for k = 3, 5, 7, 9 in `permissive` alone and the reverse direction in both modes (both sides price
 alike, so neither direction is mined), and the monitor refuses an
@@ -870,7 +876,24 @@ shipped row satisfies $J \in L_m$ in its file spelling and in every entry $m$ se
   decimal does not terminate and $|k/m| \le 100$, $\log 2$, $\log 3$, $\log 10$, $\sqrt 2$,
   $\sqrt 3$, $\sqrt 5$ (`3.141592653589793` is `pi`, `0.3333333333333333` is `1/3`). In
   `strict` float64 reads the same double, so the step changes no value; in `permissive` it moves
-  by less than a unit in the last place. The fold spells a value from the same list.
+  by less than a unit in the last place. The fold spells a value from the same list. The call
+  reads a literal this way only where the number it is part of holds no *arbitrary number*: a
+  literal that is neither on the list nor an *exact number*: an integer or a fraction $p/q$ with
+  $|p| \le 10^6$ and $q \le 1000$ in lowest terms, or $m \cdot 10^k$ with $m$ an integer,
+  $|m| \le 10^6$ and $k$ any integer (`0.0001`, `2.0e-7` and `3.71649` are exact; `1000001` and
+  `6.62607015e-34` are arbitrary). The number a literal is part of is the one exact arithmetic
+  makes, in every mode, of the *rational* members of the product or sum it is a member of: a
+  literal, and a sum, difference, product, quotient, negation or inverse of rational members, or
+  one raised to an integer literal; a product's members as its parse reads them, through the
+  products it nests, its divisors and `neg`, a sum's through the sums it nests, so the decision
+  does not depend on the bracketing. A root or a function of the literal is no rational member,
+  so there the literal keeps its name (`0.638550856814101*x1/sqrt(3.141592653589793)` is
+  `0.638550856814101*x1/pi^(1/2)`). An arbitrary number and a named constant make one
+  arbitrary number, so there the literal is read as written, as `complexity` reads it:
+  `0.638550856814101*3.141592653589793*x1` is `2.006066680710647*x1` in `permissive` and
+  float64's product `2.0060666807106475*x1` in `strict`, while `2*3.141592653589793*x1` is
+  `2*pi*x1`, `0.638550856814101*x1 + 3.141592653589793` is `0.638550856814101*x1 + pi` and
+  `x1 + 0.638550856814101 + 3.141592653589793` is `x1 + 3.780143510403894`.
 
   Two further shapes fold to `nan`: a `rootn` whose index is ground and whose rigorous value set reaches no
   nonzero integer is `nan` at every radicand (`rootn(x1, asinh(tanh(4)))`, the ground form of
@@ -994,7 +1017,7 @@ past it (one rebuild or descent of the search, one step of the walk, one interva
 of which the input's size bounds. The weights price each kind of work by its cost, so "fast" is
 an expectation calibrated on one machine, not a theorem for every machine [EMPIRICAL: on srbf's
 6,531 ground truths and 125,127 model predictions the allowance binds on 30 rows in `strict`
-and 380 in `permissive`, and 7 and 190 answers come out longer than the unbounded search makes
+and 381 in `permissive`, and 7 and 190 answers come out longer than the unbounded search makes
 them]. A call a limit stops can stop
 between two accepted valleys or before a certificate it would have read; a second call then
 continues it, as after an `effort` cap.
@@ -1081,7 +1104,8 @@ via its scientific codeword — and nothing rests on outpricing those). An exact
 to the sign key $\sigma$ (§3: the number of signs, then the sum of their depths, compared as a
 pair: fewest signs, then outermost), and a tie in both to the canonical total order `cmp_ex`
 (rank, then structural lexicographic comparison, with *exact* rational comparison — the 256-bit
-`cmp_exact`). There is no separate literal-size tier: $\mu$'s literal component prices a
+`cmp_exact` — and names in natural order, a run of digits compared as its number: `x2` before
+`x10`). There is no separate literal-size tier: $\mu$'s literal component prices a
 literal as it is written, and the 1,100-bit cap keeps the literals finite (L5).
 
 **Priced as written.** Every literal is priced by its own exact codeword, as it is written:
@@ -1155,10 +1179,10 @@ from the part's exact value, so the answer is a fixpoint. A pure number that alr
 nearest double keeps it (`x + 1.000602477555869 + 6.23278492333406` is `x + 7.233387400889929`,
 where float64's sum is `7.23338740088993`): landed on the shorter double, it would no longer differ
 from another literal of the answer by the exact number it did, and a second call could take
-another path, so that choice is coming soon too. The limit in 0.15: a number `permissive` computes
+another path, so that choice is coming soon too. The limit: a number `permissive` computes
 through several folds is not always the nearest double of the real value; carrying exact values
 through the walk is coming soon. In `strict` a written integer keeps its exact
-spelling (`89875517873681764*x1` stays), a divisor as below. In `permissive` in 0.15, a written integer beyond $2^{53}$
+spelling (`89875517873681764*x1` stays), a divisor as below. In `permissive`, a written integer beyond $2^{53}$
 where a literal lands (a coefficient, a sum's term, an exponent, the answer itself) is written as
 the shorter of the two doubles around it where that prints cheaper (`89875517873681764*x1` is
 `89875517873681760*x1`, `10000000000000000001*x1` is `1e19*x1`), within permissive's number
@@ -1178,8 +1202,8 @@ node (`piece_price`); a numeric string beyond the cap keeps its print's price
 power, so a ground power read as its exact integer pays every digit. `strict` folds a ground power
 up to $2^{1022}$ to its exact integer: `2^1000*x1` is a 302-digit integer times `x1`, priced at
 1,010 bits against the 18.585 written (0.14.7 kept `2^1000*x1`). `2^1023*x1` stays a power in
-`strict`, and `permissive`, which holds a ground power's exact integer within the 1,100-bit cap,
-writes it as a 308-digit integer.
+both modes, as does `2^-1074`: no mode holds a number past $2^{1022}$, `permissive`'s exact
+fold of literals included (`table_literal_fold`).
 
 **Two codewords, one value.** The minimum is over *codes for the same exact value*,
 never over values — $\mu$ stays spelling-free, and the symmetry the codebook buys is
@@ -1335,7 +1359,7 @@ exhaustion merely returns an intermediate state). Cap- or budget-truncated outpu
 correct, just possibly non-minimal.
 
 **$\mu$-descent is not a token bound** [EMPIRICAL — the 400-expression canonical corpus
-(`simplipy.verify.default_corpus()`), artifact `acj-4-llm_0.15`, the default effort]. $\mu$
+(`simplipy.verify.default_corpus()`), artifact `acj-4-llm_0.16`, the default effort]. $\mu$
 prices description length, not serialization length, so the chain's $\mu$-non-increase (L3)
 implies nothing about the number of tokens emitted. Measured over the corpus, each mode in its
 own measure:
@@ -1348,8 +1372,7 @@ own measure:
 The longer outputs not at a tie are strictly $\mu$-cheaper yet longer: a cheaper literal or
 factoring can cost more tokens to spell. The tagged dialect writes the bag delimiters
 explicitly. No answer changes on a second call in any mode. The engine's carried guarantee is
-the $\mu$-non-increase in the mode's own reading of the input (three known answers aside,
-[listed in the simplification guide](guides/simplify.md#known-exceptions)), soundness, and
+the $\mu$-non-increase in the mode's own reading of the input, soundness, and
 idempotence where a call reaches its fixpoint; no output-token bound is claimed in either
 serialization. (The user-facing statement of this is in
 [the simplification guide](guides/simplify.md).)
@@ -1385,7 +1408,7 @@ search proposes the same candidates in the same order, which descend to the same
 and are refused again. Two further premises: the step cap does not bind (a capped walk
 skips fire sites), and the descent of a candidate does not depend on the memo's contents
 (the memo only marks fixpoints). A capped search (`effort=k`) can stop between two accepted
-valleys, and the re-run then continues it [EMPIRICAL: capped at 4, the 0.14.7 default, 730 of
+valleys, and the re-run then continues it [EMPIRICAL: capped at 4, the 0.14.7 default, 731 of
 srbf's 125,127 model predictions change on a second call in `strict`; at the default effort,
 none does wherever the allowance does not bind, on these and on srbf's ground truths and the
 training-data generator's inputs]. Where
@@ -1444,7 +1467,7 @@ strictly lower state, so L2–T6 hold verbatim in permissive mode.
 |---|---|---|
 | terms: binary prefix trees | canonical bags (I1–I4) | redefinition required (done here, §2) |
 | cancellation procedure outside the TRS | $\mathrm{nf}$ (§3), much larger | same architectural role; L1 replaces the informal argument |
-| rule conditions: $\mathrm{Vars}(\rho) \subseteq \mathrm{Vars}(\ell)$, $|\rho| < |\ell|$, non-duplication | G6; G7; (non-duplication measured on the strict file of `acj-4-llm_0.15`: 3,962 of 3,963 rows, not required) | **the static proof device does not transfer** — $c$ is non-additive and fires renormalize (§5), so orientation is enforced per instance instead |
+| rule conditions: $\mathrm{Vars}(\rho) \subseteq \mathrm{Vars}(\ell)$, $|\rho| < |\ell|$, non-duplication | G6; G7; (non-duplication measured on the strict file of `acj-4-llm_0.16`: 3,963 of 3,963 rows, not required) | **the static proof device does not transfer** — $c$ is non-additive and fires renormalize (§5), so orientation is enforced per instance instead |
 | termination: length is a reduction order | T-wf/T6: the pair $(\mu, \mathrm{cmp\_ex})$ is a well-founded strict total order (no separate literal-size tier — literal content lives in $\mu$, §5) | **new proof, done here, unconditional** |
 | iteration cap $K = 5$ | `max_passes` | demoted to defense-in-depth: T6 guarantees the fixpoint in finitely many passes |
 | syntactic matching | AC sub-multiset matching with remainder | Peterson–Stickel extension rules; matching soundness is the matcher's contract |

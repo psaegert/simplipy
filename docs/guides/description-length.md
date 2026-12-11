@@ -16,15 +16,15 @@ length principle.
 ```python
 import simplipy as sp
 
-engine = sp.SimpliPyEngine.load("acj-4-llm_0.15", install=True)
+engine = sp.SimpliPyEngine.load("acj-4-llm_0.16", install=True)
 engine.complexity('pi*x1')           # -> 13000
 engine.written_complexity('pi*x1')   # -> 13000
 ```
 
 An engine is SimpliPy's vocabulary of operators and functions together with its rule sets, the
-rewrites that `simplify` may apply; `install=True` downloads `acj-4-llm_0.15`, SimpliPy's
+rewrites that `simplify` may apply; `install=True` downloads `acj-4-llm_0.16`, SimpliPy's
 default engine. The description length does not depend on the rule sets: an engine without
-rules gives each formula the description length that `acj-4-llm_0.15` gives it.
+rules gives each formula the description length that `acj-4-llm_0.16` gives it.
 `complexity()` depends on the mode, `strict` (the default) or `permissive`, only through
 [reading](#complexity-measures-the-form-a-mode-reads); `written_complexity()` takes no mode.
 Every description length on this page is that of `complexity()`, unless the text or a table
@@ -345,14 +345,14 @@ the same.
 
 A number's digits all count: `0.30000000000000004` costs 59.906 bits where `0.3` costs 4, and
 `3.141592653589793` is measured as the decimal it is, although simplification recognizes it as
-`pi`.
+`pi` wherever no arbitrary number is part of the same number.
 
 No code writes a power, so a power of numbers read as its exact whole number costs that number's
 digits. This is a known limitation, and a fix is coming soon: in `strict`, a power of numbers up
 to \(2^{1022}\) is read as its exact whole number, so `2^1000*x1` costs 1,010 bits where it is
 written at 18.585, and simplification writes it as a 302-digit whole number times `x1` (0.14.7
-kept `2^1000*x1`). `2^1023*x1` stays a power in `strict`, and `permissive` writes it as a
-308-digit whole number.
+kept `2^1000*x1`). `2^1023*x1` stays a power in both modes, since neither holds a number past
+\(2^{1022}\).
 
 ## A formula is measured with the numbers it has
 
@@ -409,8 +409,7 @@ and neither price bounds the other. `x1*x2/(4*pi*x3)` costs 34.322 bits written 
 its canonical form, which divides by each factor apart, `x1*x2/4/pi/x3`.
 
 The two answer different questions. `complexity()` asks what a formula is, so it gives two
-spellings of one formula one price, and simplification never raises it (the
-[known exceptions](#simplification-never-raises-the-description-length) aside).
+spellings of one formula one price, and simplification never raises it.
 `written_complexity()` charges a formula for how it was written, so a longer way of writing a
 formula costs more, and simplification can raise it: `x1*(x1 + 1)` costs 20 bits written, and
 its simplified form, `x1 + x1^2`, 20.585.
@@ -469,11 +468,7 @@ engine.written_complexity(['/', '3', '4'])       # -> 10322
 ## Simplification never raises the description length
 
 In each mode, `engine.complexity(engine.simplify(expr, mode=mode), mode=mode)` is never more
-than `engine.complexity(expr, mode=mode)`, and it may be the same. Two kinds of answer are known
-exceptions in 0.15, and a fix is coming soon: in `strict`, 2 of srbf's 125,127 model predictions
-come back 1 bit dearer than their input, and in `permissive`, 2 of srbf's 6,531 ground truths,
-where a recognised π stands beside another number (`0.638550856814101*3.141592653589793*x1`
-costs 64.833 bits in `permissive`, and its answer, `0.638550856814101*pi*x1`, 67.182).
+than `engine.complexity(expr, mode=mode)`, and it may be the same.
 
 ```python
 expr = 'x1*x2 + x1*x3'
@@ -492,8 +487,8 @@ engine.simplify('x1*(x1 + 1)')                              # -> 'x1 + x1^2'
 engine.written_complexity(engine.simplify('x1*(x1 + 1)'))   # -> 20585
 ```
 
-With `acj-4-llm_0.15` at the default effort, the answer's written price is above the input's on
-665 of srbf's 6,531 ground truths in `strict` and 630 in `permissive`, on 7.60% and 7.37% of a
+With `acj-4-llm_0.16` at the default effort, the answer's written price is above the input's on
+664 of srbf's 6,531 ground truths in `strict` and 629 in `permissive`, on 7.60% and 7.38% of a
 tenth of flash-ansr's training-data inputs (12,949), and on 2.68% and 2.29% of a tenth of srbf's
 model predictions (12,513).
 

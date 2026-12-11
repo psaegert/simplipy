@@ -1,5 +1,160 @@
 # Changelog
 
+## 0.16.0 (2026-12-11)
+
+0.16.0 writes every number as one token, as 0.15.2 did: the 0.15.2 section below describes that
+spelling. 0.15.2 is yanked from PyPI, since projects that pin `<0.16` would have taken its new
+token answers without choosing them; 0.16.0 carries them with the fixes below and a default
+engine mined under 0.16, `acj-4-llm_0.16`. Every example runs on 0.15.1 and 0.16.0, each with its
+default engine (`acj-4-llm_0.15` and `acj-4-llm_0.16`). Prices are `complexity` in bits.
+[Upgrading to 0.16](https://simplipy.readthedocs.io/en/latest/upgrading/) lists what to do.
+
+- **The default engine is `acj-4-llm_0.16`.** `SimpliPyEngine.load()` resolves it by the
+  manifest at the commit `d060100ed656cf0d3720745586fb0c96babeeab6`
+  (`simplipy.DEFAULT_ENGINE_REVISION`), whose entry records its files at
+  `e217114d1209100f592f1acc346eb24e89eb7de9`. It is mined under 0.16 with the mine kit of
+  `acj-4-llm_0.15` (its `mine.yaml` parameters and its 415 proposals), and `verify-mine` passes
+  both of its files:
+
+  - 3,963 `strict` rules: 0.15's, every number one token. One rule changes its spelling:
+    `log / -1 ?0` is `log neg inv ?0`.
+  - 4,635 `permissive` rules (`acj-4-llm_0.15`: 4,616), among them 18 from `permissive`'s sign
+    law for `atan2` (below), ground facts that a one-token number makes short
+    (`tanh(log(6)) -> 35/37`, `tanh(log(9)) -> 40/41`, `cos(1/40353607) -> 1` in float64) and
+    `cosh(besselk(x0, <constant>)) -> ceil(tanh(cosh(x0)))`.
+
+  ```text
+  input                          mode        0.15.1                         0.16.0
+  tanh(log(6))                   permissive  tanh(log(6))                   35/37
+  tanh(log(9))                   permissive  tanh(log(9))                   40/41
+  cos(1/40353607)                permissive  cos(1/40353607)                1
+  cosh(besselk(x0, <constant>))  permissive  cosh(besselk(x0, <constant>))  1
+  ```
+
+  `acj-4-llm_0.15` declares `requires_simplipy: ">=0.15,<0.16"`, so 0.16 refuses it with
+  `IncompatibleArtifactError`, naming `pip install "simplipy>=0.15,<0.16"` for those who keep it.
+  A rule set mined with 0.15 holds 0.15's canonical forms; mine it again with 0.16.
+
+- **A coefficient of 1 or -1 writes no literal** in the explicit prefix form: `-1/x1` is
+  `neg inv x1` (0.15.1: `/ -1 x1`, where it wrote `-x1*x2` as `neg * x1 x2`), as the 0.15.2
+  section describes. A refiner that fits one parameter per literal no longer fits that `-1`.
+  Measured on srbf's table of symbolic-regression predictions judged against their ground truths
+  (26,512 rows): 7 predictions no longer count as symbolic recoveries and none newly does (exact
+  McNemar test, p = 0.016); the number of fitted constants falls by 1 or 2 on 77 rows in 9
+  benchmark catalogs; srbf's candidate judge and the predicted MDL do not change.
+
+  ```text
+  input        0.15.1 explicit    0.16.0 explicit
+  -1/x1        / -1 x1            neg inv x1
+  -x1*x2       neg * x1 x2        neg * x1 x2
+  ```
+
+- **Readers.** The infix reader reads `<c>`, the short spelling of the constant placeholder:
+  `simplify`, `complexity` and `written_complexity` read it as `<constant>`, and the conversions
+  keep it as written (`to_prefix('x0*(<c> - <c>)')` is `['*', 'x0', '-', '<c>', '<c>']`). 0.15.1
+  refused it with "the infix reader has no token for the character '<'". In `strict`, the infix
+  `-(0)` and `-0` are -0.0, as `['neg', '0']` is. In `strict`, a negative literal outside
+  float64's range stays as written, as a positive one does.
+
+  ```text
+  input            mode     0.15.1         0.16.0
+  x0*(<c> - <c>)   strict   ValueError     <constant>*x0
+  1/(-(0))         strict   inf            -inf
+  -1e-400          strict   -0.0           -1e-400
+  x0 - 1e-400      strict   x0             x0 - 1e-400
+  x0 - 1e309       strict   -inf           x0 - 1e309
+  ```
+
+- **A warning names another host's libm.** `strict`'s rules are certified against float64 as the
+  libm of the mining host computes it, and each rule file's provenance sidecar records that libm's
+  fingerprint. Loading a `strict` rule file on a host whose libm has another fingerprint warns
+  once with a `RuntimeWarning` naming both fingerprints and both C libraries; the engine loads and
+  serves the rules. `simplipy verify-mine` prints both fingerprints before its gate lines, and on
+  such a host names the rules that disagree there.
+
+- **The rule judge reads `+`, `*`, `max` and `min` with their operands in either order.** It finds
+  a constant collapse with the operands of these four in either order, so
+  `max(x, log(c)) -> max(c', x)`, `c'` a new constant, is certified; every other operator keeps
+  its operands in order.
+
+- **Names take their natural order.** A run of digits in a name compares as its number:
+  `x1 + x10 + x2` is `x1 + x2 + x10` (0.15.1 compared names character by character). An answer
+  with names past `x9` can change its order: on a sample of flash-ansr's training data, about 60%
+  of the answers with such names do. Its price changes only where the order breaks a tie in the
+  search: on a tenth of flash-ansr's training inputs in `strict`, 4 answers are dearer and 5
+  cheaper, none above its input.
+
+  ```text
+  input           0.15.1           0.16.0
+  x1 + x10 + x2   x1 + x10 + x2    x1 + x2 + x10
+  x10*x2 + x1     x1 + x10*x2      x1 + x2*x10
+  ```
+
+- **The search never returns a form dearer than its fixpoint.** In `strict`, 2 of srbf's 125,127
+  predictions came back one bit dearer than their input; neither does now. A shorter
+  input of that kind:
+
+  ```text
+  input     1/abs(sin(sin(x1) - 2*(x1 + ceil(x1))))    59.585 bits
+  0.15.1    abs(1/sin(sin(x1) + 2*(-x1 - ceil(x1))))   60.585 bits   (strict)
+  0.16.0    1/abs(sin(sin(x1) - 2*(x1 + ceil(x1))))    59.585 bits   (strict)
+  ```
+
+- **`permissive` moves the sign of a nonzero number out of `atan2`**, as `strict` does:
+
+  ```text
+  input                mode        0.15.1               0.16.0
+  cos(atan2(-1, x0))   strict      sin(atan(x0))        sin(atan(x0))
+  cos(atan2(-1, x0))   permissive  cos(atan2(-1, x0))   sin(atan(x0))
+  ```
+
+- **A named constant beside an arbitrary number.** The digits of π and e are read as the name
+  only where the number they belong to, a whole product or sum in any bracketing, holds no
+  arbitrary number. A number is exact, not arbitrary, when it is an integer, a fraction p/q with
+  |p| <= 10^6 and q <= 1000, or m × 10^k with m an integer and |m| <= 10^6. A constant written as
+  its name stays, and inside a root or a function the digits keep their name. No answer prices
+  above its input: 0.15.1's `permissive` answer `0.638550856814101*pi*x1` priced 2.349 bits above
+  the digits it was given. On srbf's 6,531 ground truths, 7 `strict` and 5 `permissive` answers
+  change.
+
+  ```text
+  input                                         mode        0.15.1                              0.16.0
+  0.638550856814101*3.141592653589793*x1        strict      0.638550856814101*pi*x1             2.0060666807106475*x1
+  0.638550856814101*3.141592653589793*x1        permissive  0.638550856814101*pi*x1             2.006066680710647*x1
+  0.638550856814101*2.718281828459045*x1        both        0.638550856814101*e*x1              1.7357611906247243*x1
+  x1 + 0.638550856814101 + 3.141592653589793    both        x1 + 0.638550856814101 + pi         x1 + 3.780143510403894
+  2*3.141592653589793*x1                        both        2*pi*x1                             2*pi*x1
+  2.0e-7*3.141592653589793*x1                   both        2e-7*pi*x1                          2e-7*pi*x1
+  0.638550856814101*pi*x1                       both        0.638550856814101*pi*x1             0.638550856814101*pi*x1
+  0.638550856814101*exp(2.718281828459045)*x1   both        0.638550856814101*x1*exp(e)         0.638550856814101*x1*exp(e)
+  ```
+
+- **Powers of numbers past 2^1022 stay powers in `permissive`**, as in `strict`: `2^1023*x1` and
+  `(1/2)^1074` (5e-324) are their own answers in both modes. 0.15.1's `permissive` answers were a
+  308-digit integer times `x1`, which a second call changed, and a fraction whose float64 value
+  is 0. In `strict`, `2^1000*x1` is still a 302-digit integer times `x1`; a fix is coming soon.
+
+  ```text
+  input        mode        0.15.1                    0.16.0
+  2^1023*x1    permissive  89884656743...*x1         2^1023*x1
+  (1/2)^1074   permissive  1/20240225330...          (1/2)^1074
+  2^1000*x1    strict      10715086071...*x1         10715086071...*x1
+  2^1000*x1    permissive  1.0715086071862673e301*x1 1.0715086071862673e301*x1
+  ```
+
+### Removed
+
+- **The strict mode's names before 0.15**, deprecated in 0.15.0 as announced: `Mode.f64`,
+  `Mode['f64']`, `Mode('f64')`, the mode names `'f64'` and `'default'` at every entry that takes a
+  mode (`mode=`, `modes=`, `rule_mode=`, the CLI's `--modes`), and a provenance sidecar recording
+  the mode `'f64'`. Each raises as an unknown name does; use `Mode.strict` and `'strict'`.
+
+  ```python
+  engine.simplify('x0 + x0', mode='f64')
+  # 0.15.1: '2*x0', with a DeprecationWarning
+  # 0.16.0: ValueError: unknown mode 'f64': expected 'strict' or 'permissive' (or a simplipy.Mode)
+  ```
+
 ## 0.15.2 (2026-12-07)
 
 Every number is one token, in both token forms. What changes is how the explicit prefix form and

@@ -347,3 +347,47 @@ fn the_reading_of_a_number_is_the_evaluators_reading_of_its_printed_spelling() {
         assert_eq!(strict_literal(inv.clone(), &walk), d("0.03104260865467989"));
     });
 }
+
+/// THE EXACT NUMBERS: an integer or a small fraction, or an integer of at most 10^6 in magnitude
+/// times a power of ten; every other number is arbitrary.
+#[test]
+fn an_exact_number_is_a_small_fraction_or_a_short_decimal() {
+    let d = |s: &str| Rat::parse_decimal(s).unwrap();
+    for s in [
+        "2",
+        "-1",
+        "0.5",
+        "1.7",
+        "0.1",
+        "1000000",
+        "0.001",
+        "0.0001",
+        "2.0e-7",
+        "6.0e-7",
+        "3.71649",
+        "-3.71649",
+        "6e23",
+        "999999e-300",
+        "1e300",
+    ] {
+        assert!(exact_constant(&d(s)), "{s}");
+    }
+    assert!(exact_constant(&Rat::new(4, 3).unwrap()));
+    assert!(exact_constant(&Rat::new(1, 512).unwrap()));
+    for s in [
+        "1000001",
+        "149896229",
+        "6.62607015e-34",
+        "0.638550856814101",
+        "4472.13595499958",
+        "56470453368.651",
+        "5.31251268768e-11",
+        "1000001e-9",
+    ] {
+        assert!(!exact_constant(&d(s)), "{s}");
+    }
+    // a denominator past 1000 with a prime other than 2 and 5, and one of 2s alone whose decimal
+    // runs past six digits (1/1024 is 0.0009765625)
+    assert!(!exact_constant(&Rat::new(1, 3000).unwrap()));
+    assert!(!exact_constant(&Rat::new(1, 1024).unwrap()));
+}

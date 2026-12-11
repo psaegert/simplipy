@@ -1116,9 +1116,9 @@ def _overlap_gate(engine: Any, rule_mode: str, rules: Any, judge: Callable,
     - ``refused`` again: licensed, and the mine's acceptance refuses it (``RuleMiner._refusals``,
       the one acceptance of picks, proposals and completions, with the file's rules beside it),
       ``refused_by`` the check's name: ``not_served``, ``served_entry``, or ``dead`` (liveness: a
-      shipped rule fires on its own generic instance). `cos(atan2(-1, x0)) -> sin(atan(x0))` holds, but permissive's load reads its
-      left side as `cos(atan2(1, ?0))`, a state permissive's walk never reaches, so it never
-      fires on its own instance;
+      shipped rule fires on its own generic instance). `cos(atan2(-x1, x0)) -> sin(atan2(x0, x1))`
+      holds in permissive, but permissive's load reads its left side as `cos(atan2(?1, ?0))`, a
+      state permissive's walk never reaches from it, so it never fires on its own instance;
     - ``missing``: the rest, licensed and accepted, which the file lacks (expected empty).
 
     The overlaps whose completion lies beyond the cell are ``beyond``, unjudged. -> ``(missing,
@@ -4048,8 +4048,15 @@ def verify_mine(rules_path: str, mode: Any, operators: dict, *,
       judge gives the rule again here (a record relabelled from ``evidence`` to ``proved``
       fails, naming the rule, the recorded basis and the judged one).
 
-    Returns ``{'file', 'mode', 'ok', 'gates': {name: {'ok', 'count', 'examples'}}, 'basis'}``,
-    ``basis`` the number of rules the sidecar records as proved and as held on evidence alone.
+    Returns ``{'file', 'mode', 'ok', 'libm', 'gates': {name: {'ok', 'count', 'examples'}},
+    'basis'}``, ``basis`` the number of rules the sidecar records as proved and as held on
+    evidence alone. ``libm`` sets this host's libm beside the one the mine read: the fingerprint
+    the sidecar records (``environment.libm_fingerprint``, ``recorded``, with ``recorded_on``, its
+    host and libc), this host's (``host``, with ``host_libc``), and whether they are one
+    (``match``; ``None`` where the sidecar records none, or one over the probe battery of a
+    simplipy before 0.15). It is no gate: the judge reads float64 through this host's libm, so
+    where the two differ a gate can fail here for a rule that holds on the mining host, and
+    ``simplipy verify-mine`` prints it before the gate lines.
 
     The judge reads its own battery, the one every caller's judgment reads.
     """
@@ -4079,7 +4086,7 @@ def _verify_mine(rules_path: str, mode: Any, operators: dict, *,
         [['no provenance sidecar', sidecar_path]] if not sidecar else
         ([['not final', progress.get('final')]] if progress.get('final') is not True else [])
         + ([['interrupted', True]] if progress.get('interrupted') else [])
-        + ([['mode', sidecar.get('mode'), mode]] if _recorded_mode(sidecar.get('mode')) != mode
+        + ([['mode', sidecar.get('mode'), mode]] if sidecar.get('mode') != mode
            else []))
     gates['rules'] = [] if rules else [['the file holds no rules', rules_path]]
     # The file is the one its sidecar describes: its bytes' sha256 is the one the mine recorded
@@ -4135,7 +4142,7 @@ def _verify_mine(rules_path: str, mode: Any, operators: dict, *,
             [[probe, old, now] for probe, (old, now) in sorted(moved.items())]
             + [[probe, None, 'unrecorded'] for probe in unrecorded]
             + ([['the measure record is of mode', recorded.get('mode'), mode]]
-               if _recorded_mode(recorded.get('mode')) != mode else []))
+               if recorded.get('mode') != mode else []))
     else:
         gates['fingerprint'] = [['no measure record in the sidecar', None, None]]
     recorded_env = (sidecar.get('soundness') or {}).get('env_overrides')
@@ -4185,6 +4192,9 @@ def _verify_mine(rules_path: str, mode: Any, operators: dict, *,
     report = {name: {'ok': not found, 'count': len(found), 'examples': found[:10]}
               for name, found in gates.items()}
     return {'file': rules_path, 'mode': mode, 'ok': all(g['ok'] for g in report.values()),
+            # the libm the judge reads here beside the one the mine read (no gate: a host
+            # difference is what a reader of a failing gate needs to know first)
+            'libm': engine._libm_comparison(sidecar),
             'gates': report, 'overlaps_refused': overlaps_refused,
             'overlaps_refused_by': _overlap_refusal_counts(overlaps_refused),
             'overlaps_prefilter': overlaps_prefilter,
@@ -4192,12 +4202,6 @@ def _verify_mine(rules_path: str, mode: Any, operators: dict, *,
             'overlaps_beyond_cell': len(beyond),
             'basis': ({b: labels.count(b) for b in ('proved', 'evidence')}
                       if isinstance(labels, list) else None)}
-
-
-def _recorded_mode(mode: Any) -> Any:
-    """A sidecar's recorded mode, the strict mode's pre-0.15 name ``'f64'`` read as
-    ``'strict'``."""
-    return 'strict' if mode == 'f64' else mode
 
 
 def _sidecar_prefilter(engine: Any, sidecar: dict) -> Callable | None:
