@@ -9,8 +9,9 @@ pinned revision, loaded with `SimpliPyEngine.load(install=True)`: `strict` is `s
 `permissive` is `simplify(expr, mode='permissive')`, both at the default call. The machine is an
 otherwise idle AMD Ryzen 9 9950X (BLAS and Rayon thread caps at 1). For each corpus SymPy's rows
 run first, on {{meta.sympy_workers}} worker processes, each pinned to a core of its own, the
-core's second hardware thread idle, and each row is timed in its worker around `simplify()`
-alone; SimpliPy's arms then run one after another on one pinned core, timed as the median of 3
+core's second hardware thread idle, and each row is timed in its worker from building the SymPy
+expression through `simplify()`, the 1 s cap covering the same span (SymPy already simplifies
+while it builds, and SimpliPy's clock includes reading its input); SimpliPy's arms then run one after another on one pinned core, timed as the median of 3
 calls per row after a 20-row warm-up. Scoring: ratio = `complexity(output)` /
 `complexity(input)`, every arm's answers, SymPy's included, priced in one measure, `strict`'s
 (the default of `complexity`), so every arm's ratio on a row has the same denominator; lower is
