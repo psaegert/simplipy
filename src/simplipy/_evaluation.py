@@ -13,7 +13,12 @@ from packaging.version import InvalidVersion, Version
 
 from simplipy._reading import _Reading
 from simplipy._schema import _SPECIAL_LEAVES
+from simplipy.operators import __all__ as _OPERATOR_NAMES, _compiled_call
 from simplipy.utils import is_named_constant
+
+#: The realizations that are SimpliPy's own (`simplipy.operators.<name>`): an engine whose every
+#: realization is one of them compiles wrapped functions (`_Evaluation.code_to_lambda`).
+_OWN_REALIZATIONS = frozenset(_OPERATOR_NAMES)
 
 #: The strict rule files whose libm mismatch this process has announced
 #: (``_Evaluation._warn_on_libm_mismatch``), keyed by the file and the two fingerprints: one
@@ -419,7 +424,7 @@ class _Evaluation(_Reading):
 
         The one-step form of :meth:`as_code` followed by :meth:`code_to_lambda`, which
         is the pipeline nearly every caller wanted. Terminal, for the reason given on
-        :meth:`as_code`.
+        :meth:`as_code`. :meth:`code_to_lambda` states the error state the function runs under.
         """
         return self.code_to_lambda(self.as_code(expression, variables))
 
@@ -433,6 +438,24 @@ class _Evaluation(_Reading):
         still unsafe to compile -- the namespace is scoping, not a sandbox
         (:mod:`simplipy.trust`). It is an instance method: call it on an engine.
 
+        THE ERROR STATE. Where every realization of the engine is one of SimpliPy's own
+        (``simplipy.operators.*``, as in the shipped configs), the function is wrapped: a call
+        whose first argument is a numpy array (exactly an ``np.ndarray``) runs under
+        ``np.errstate(all='ignore')``, entered once for every operation inside it, and leaves
+        the caller's error state as it was, on return or on an exception. SimpliPy's
+        realizations never warn or raise on a floating-point error (:mod:`simplipy.operators`),
+        so the exact operations' fast path then does without an error state of its own per
+        operation; the general path of a realization (a complex operand, a Python list) still
+        runs under the caller's error state. A call whose first argument is anything else (a
+        torch tensor, a scalar) runs its operations as direct calls do. Either way every
+        realization gives the values, warnings and exceptions of a direct call; code passed in
+        that computes with numpy itself (``np.sin(x)``, ``x + y`` on arrays) runs under the
+        ignored state in a call of the first kind. The wrapper keeps the compiled function's
+        name and signature (``inspect.signature``; ``__code__`` names the same parameters for
+        the code ``as_code`` compiles), and the compiled function itself is its ``__wrapped__``.
+        An engine whose config names any other callable (``np.sin``, a bare ``+``) keeps its
+        warnings and raising: its compiled functions are not wrapped.
+
         Parameters
         ----------
         code : CodeType
@@ -443,4 +466,16 @@ class _Evaluation(_Reading):
         Callable[..., float]
             An executable lambda function.
         """
-        return FunctionType(code, self._eval_namespace)()
+        function = FunctionType(code, self._eval_namespace)()
+        if isinstance(function, FunctionType) and self._realizations_are_own():
+            return _compiled_call(function)
+        return function
+
+    def _realizations_are_own(self) -> bool:
+        """Is every realization this engine compiles (its config's, and the core's own for the
+        serialization operators the config does not declare) one of SimpliPy's own,
+        ``simplipy.operators.<name>`` for a name of ``simplipy.operators.__all__``?"""
+        realizations = list(self.operator_realizations.values())
+        realizations += self._core_realizations().values()
+        return all(isinstance(r, str) and r.startswith('simplipy.operators.')
+                   and r[len('simplipy.operators.'):] in _OWN_REALIZATIONS for r in realizations)
