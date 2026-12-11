@@ -18,6 +18,7 @@ import contextvars
 import copy
 import inspect
 import os
+import pickle
 import threading
 import types
 import warnings
@@ -112,6 +113,17 @@ def test_code_with_another_signature_takes_the_generic_wrapper(engine) -> None:
         assert inspect.signature(f) == inspect.signature(f.__wrapped__)
         assert f(*call).tolist() == want
         assert _state()[2] is None
+
+
+def test_the_wrapping_survives_pickling() -> None:
+    """An engine decides once whether its compiled functions are wrapped; a pickled copy decides
+    the same, whether or not the original compiled anything before."""
+    for realizations, expr, wrapped in (({}, 'x1 + x2', True), (dict(sin='np.sin'), 'sin(x1)', False)):
+        fresh, used = _engine(**realizations), _engine(**realizations)
+        assert hasattr(used.as_callable(expr), '__wrapped__') is wrapped
+        for e in (fresh, used):
+            copy_ = pickle.loads(pickle.dumps(e))
+            assert hasattr(copy_.as_callable(expr), '__wrapped__') is wrapped
 
 
 def test_code_that_is_no_function_is_returned_as_it_is(engine) -> None:

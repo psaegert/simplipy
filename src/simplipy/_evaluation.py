@@ -474,7 +474,14 @@ class _Evaluation(_Reading):
     def _realizations_are_own(self) -> bool:
         """Is every realization this engine compiles (its config's, and the core's own for the
         serialization operators the config does not declare) one of SimpliPy's own,
-        ``simplipy.operators.<name>`` for a name of ``simplipy.operators.__all__``?"""
+        ``simplipy.operators.<name>`` for a name of ``simplipy.operators.__all__``? Decided once
+        per engine, at its first compiled function, as its evaluation namespace is built once."""
+        own = self.__dict__.get('_own_realizations_only')
+        if own is None:
+            own = self._own_realizations_only = self._read_realizations_are_own()
+        return own
+
+    def _read_realizations_are_own(self) -> bool:
         realizations = list(self.operator_realizations.values())
         realizations += self._core_realizations().values()
         return all(isinstance(r, str) and r.startswith('simplipy.operators.')
