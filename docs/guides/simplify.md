@@ -842,7 +842,7 @@ table stat, the charitable choice, and end the ratio ECDFs below 1.
 6.7% / 1.3%) hit
 the cap and end the wall-clock ECDFs below 1.
 
-| corpus | arm | mean ratio [95% CI] | strictly simplified | made bigger | median time |
+| corpus (info only) | arm (info only) | mean ratio [95% CI] ↓ | strictly simplified ↑ | made bigger ↓ | median time ↓ |
 |---|---|---|---|---|---|
 | SR prior, unmasked | SimpliPy strict (default) | 0.969 [0.969, 0.970] | 31.2% | 0.0% | 335 µs |
 | SR prior, unmasked | SimpliPy permissive | 0.940 [0.938, 0.941] | 38.4% | 0.8% | 578 µs |
@@ -928,7 +928,7 @@ a gate runs through the same pipeline: `sqrt(x0^2) -> x0` must be refused in `st
 `x0 + x0 -> 2*x0` and `C1*x0 + C2*x0 -> C*x0` allowed in both; any other verdict voids the
 measurement.
 
-| corpus | answers by | reading | answers | unchanged | allowed | refused | refused, value changed at a named point¹ | undecided | censored (not judged) |
+| corpus (info only) | answers by (info only) | reading (info only) | answers (info only) | unchanged (info only) | allowed ↑ | refused ↓ | refused, value changed at a named point¹ ↓ | undecided (info only) | censored, not judged (info only) |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|
 | SR prior, unmasked | SymPy | `strict` | 1,821 | 3 (0.2%) | 451 (24.8%) | 351 (19.3%) | 144 (7.9%) | 1,016 (55.8%) | 227 |
 | SR prior, unmasked | SymPy | `permissive` | 1,821 | 3 (0.2%) | 1,521 (83.5%) | 164 (9.0%) | 105 (5.8%) | 133 (7.3%) | 227 |
@@ -953,7 +953,7 @@ measurement.
 
 Why answers are undecided, by reason (each undecided answer counted once):
 
-| corpus | answers by | reading | undecided | ran past the time limit | no values found for the answer's constants | region check not finished | other |
+| corpus (info only) | answers by (info only) | reading (info only) | undecided (info only) | ran past the time limit (info only) | no values found for the answer's constants (info only) | region check not finished (info only) | other (info only) |
 |---|---|---|---:|---:|---:|---:|---:|
 | SR prior, unmasked | SymPy | `strict` | 1,016 | 83 | 0 | 931 | 2 |
 | SR prior, unmasked | SymPy | `permissive` | 133 | 83 | 0 | 45 | 5 |

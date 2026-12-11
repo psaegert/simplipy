@@ -34,7 +34,7 @@ table stat, the charitable choice, and end the ratio ECDFs below 1.
 {{stats.masked.sympy.censored_t_share:.1%}} / {{stats.external.sympy.censored_t_share:.1%}}) hit
 the cap and end the wall-clock ECDFs below 1.
 
-| corpus | arm | mean ratio [95% CI] | strictly simplified | made bigger | median time |
+| corpus (info only) | arm (info only) | mean ratio [95% CI] ↓ | strictly simplified ↑ | made bigger ↓ | median time ↓ |
 |---|---|---|---|---|---|
 | SR prior, unmasked | SimpliPy strict (default) | {{stats.unmasked.strict.ratio_mean:.3f}} [{{stats.boot_ci_mean_ratio.unmasked/strict.0:.3f}}, {{stats.boot_ci_mean_ratio.unmasked/strict.1:.3f}}] | {{stats.unmasked.strict.wins:.1%}} | {{stats.unmasked.strict.bigger:pct}} | {{stats.unmasked.strict.t_p50_us:,.0f}} µs |
 | SR prior, unmasked | SimpliPy permissive | {{stats.unmasked.permissive.ratio_mean:.3f}} [{{stats.boot_ci_mean_ratio.unmasked/permissive.0:.3f}}, {{stats.boot_ci_mean_ratio.unmasked/permissive.1:.3f}}] | {{stats.unmasked.permissive.wins:.1%}} | {{stats.unmasked.permissive.bigger:pct}} | {{stats.unmasked.permissive.t_p50_us:,.0f}} µs |

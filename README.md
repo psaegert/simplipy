@@ -118,16 +118,16 @@ changes (rule files, mode names, answers and prices) and what to do about each.
 
 On a 65,536-expression symbolic-regression benchmark, paired per row against SymPy's `simplify` (under a 1 s cap, timed from building the SymPy expression), each row timed alone on one pinned core, SimpliPy 0.16.0's default engine and call (`acj-4-llm_0.16`, `strict`):
 
-| | SimpliPy | SymPy |
+| Measure (↓ lower is better, ↑ higher is better) | SimpliPy (the row's objective) | SymPy (the row's objective) |
 |---|---:|---:|
-| Mean size ratio (lower is better) | 0.969 | 1.110 |
-| Expressions strictly simplified | 31.2% | 18.1% |
-| Expressions made bigger | 0.0% | 45.3% |
-| Median time per expression | 335 µs | 65.9 ms |
-| Median per-row speedup | 208× | 1× |
-| Answers refused by SimpliPy's `strict` judge¹ | 6.7% | 19.3% |
-| Refused, and the value changes at a point the judge names² | 2.0% | 7.9% |
-| Answers the judge does not decide³ | 61.1% | 55.8% |
+| Mean size ratio ↓ | 0.969 | 1.110 |
+| Expressions strictly simplified ↑ | 31.2% | 18.1% |
+| Expressions made bigger ↓ | 0.0% | 45.3% |
+| Median time per expression ↓ | 335 µs | 65.9 ms |
+| Median per-row speedup over SymPy ↑ | 208× | 1× |
+| Answers refused by SimpliPy's `strict` judge¹ ↓ | 6.7% | 19.3% |
+| Refused, and the value changes at a point the judge names² ↓ | 2.0% | 7.9% |
+| Answers the judge does not decide³ (info only) | 61.1% | 55.8% |
 
 SymPy's rows that hit the cap or answer outside SimpliPy's language (10.9%) score a ratio of 1 and are not judged; its median time covers the rows it finished.
 
