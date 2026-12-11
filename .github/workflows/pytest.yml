@@ -182,10 +182,11 @@ jobs:
       # where the runner has AVX-512 they compute most transcendental functions several times
       # faster than the libm that SimpliPy's kernels call for host-independent bits. (The
       # variable names numpy's AVX-512 dispatch targets; a name numpy does not know only warns.)
+      # `-s` prints the check's report (both medians and their ratio), pass or fail.
       - name: Run the compiled-expression speed check on the wheel
         run: |
           cd "$RUNNER_TEMP/outside"
-          "$RUNNER_TEMP/wheelenv/bin/python" -m pytest -p no:cacheprovider tests/test_compiled_speed.py
+          "$RUNNER_TEMP/wheelenv/bin/python" -m pytest -s -p no:cacheprovider tests/test_compiled_speed.py
         env:
           SIMPLIPY_TEST_SPEED: "1"
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"

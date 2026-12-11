@@ -2,10 +2,14 @@
 
 Each realization tests its operands' exact types first (the module docstring). The exact operations
 (`add`, `sub`, `mul`, `div`, `neg`) evaluate numpy's ufunc on a float64 array beside another or a
-fast scalar; every other kernel function hands a float64 array straight to its kernel; a pair of
-fast scalars (and a float scalar of a unary function) takes the kernel's scalar entry. Everything
-else takes the GENERAL PATH, which is the realization as 0.16.0 wrote it, kept as the decorated
-function's ``__wrapped__``: that is the reference here.
+fast scalar, and so do `abs`, `floor` and `ceil`, whose ufunc gives the kernel's bits; every other
+kernel function hands a float64 array straight to its kernel; a pair of fast scalars (and a float
+scalar of a unary function) takes the kernel's scalar entry. Everything else takes the GENERAL
+PATH, which is the realization as 0.16.0 wrote it, kept as the decorated function's
+``__wrapped__``: that is the reference here. Each test runs on two routes: a direct call of the
+public function, and a call inside a compiled call's state (numpy ignoring every floating-point
+error, the caller recorded) of what a compiled expression calls there: the compiled-call variant
+where the realization has one, the public function otherwise.
 
 For every corner input, the fast path and the general path give the same type, dtype, shape,
 layout, raw 64-bit patterns and warnings, or raise the same exception type, with one rule: where
@@ -15,6 +19,8 @@ on arrays of more than one element).
 And each input takes the path the module docstring names for it: a profiler hook records every
 call that reaches a general path.
 """
+import contextvars
+import inspect
 import pickle
 import sys
 import warnings
@@ -25,8 +31,9 @@ import pytest
 from simplipy import operators
 
 EXACT_BINARY = ('add', 'sub', 'mul', 'div')
-KERNEL_UNARY = ('inv', 'abs', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh',
-                'asinh', 'acosh', 'atanh', 'exp', 'log', 'floor', 'ceil', 'erf', 'erfc', 'harmonic')
+UFUNC_UNARY = ('neg', 'abs', 'floor', 'ceil')
+KERNEL_UNARY = ('inv', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh',
+                'asinh', 'acosh', 'atanh', 'exp', 'log', 'erf', 'erfc', 'harmonic')
 KERNEL_BINARY = ('pow', 'rootn', 'max', 'min', 'mod', 'atan2', 'besselj', 'bessely', 'besseli',
                  'besselk')
 
@@ -42,6 +49,16 @@ VALUES = np.concatenate([np.array(_FINITE + (np.inf, -np.inf)),
                          np.array(_NAN_BITS, dtype=np.uint64).view(np.float64)])
 N = len(VALUES)
 A, B = np.repeat(VALUES, N), np.tile(VALUES, N)   # every ordered pair of corner values
+
+# abs, floor and ceil besides: the negative signalling NaN without a payload, a negative quiet NaN
+# with one, and the neighbours of 2^52 and 2^53 (above 2^52 every double is an integer) and of the
+# halves, where floor and ceil decide
+_ROUNDING = [2.0 ** k + d for k in (52, 53) for d in (-1.5, -1.0, -0.5, 1.0, 2.0)
+             if (2.0 ** k + d) - 2.0 ** k == d]
+_ROUNDING += [np.nextafter(2.0 ** k, 0.0) for k in (52, 53)] + [0.5, 1.5, 2.5, 0.49999999999999994]
+ROUNDING_VALUES = np.concatenate([
+    VALUES, np.array(_ROUNDING + [-v for v in _ROUNDING]),
+    np.array([0xFFF0000000000001, 0xFFF80000DEADBEEF], dtype=np.uint64).view(np.float64)])
 
 INTS = (0, 1, -1, 7, 2 ** 53, -(2 ** 53), 2 ** 53 + 1, -(2 ** 53) - 1, 2 ** 63, -(2 ** 63),
         2 ** 64, -(2 ** 64), 2 ** 1024, -(2 ** 1024))
@@ -131,6 +148,27 @@ with np.errstate(all='ignore'):  # the corner values overflow float32 and make i
 UNARY_CASES = [(label, x) for label, x, _ in BINARY_CASES] + [
     ('float', 2.5), ('np.float64', np.float64(-0.0)), ('int', 3), ('int, past 2^53', 2 ** 60),
     ('2^1024', 2 ** 1024), ('bool', True), ('complex scalar', 1 - 1j), ('list', [1.0, np.nan])]
+
+
+# --------------------------------------------------------------------------- the routes
+
+ROUTES = ('direct', 'compiled')
+
+
+def _in_compiled_call(fn, *args):
+    """`fn(*args)` in the state a compiled call gives the compiled expression's frame."""
+    caller = contextvars.copy_context()
+    return caller.copy().run(operators._compiled_frame, caller, fn, *args)
+
+
+def realization(op, route):
+    """What calls `op` on `route`: the public function called directly, or what a compiled
+    expression calls (the compiled-call variant, else the public function) inside a compiled
+    call."""
+    if route == 'direct':
+        return getattr(operators, op)
+    inside = operators._COMPILED_VARIANTS.get(op, getattr(operators, op))
+    return lambda *args: _in_compiled_call(inside, *args)
 
 
 # --------------------------------------------------------------------------- the path rule
@@ -249,16 +287,17 @@ def assert_same(new, ref, args, where=''):
 
 # --------------------------------------------------------------------------- the exact operations
 
+@pytest.mark.parametrize('route', ROUTES)
 @pytest.mark.parametrize('op', EXACT_BINARY)
-def test_exact_binary_corner_corpus(op, general_calls) -> None:
-    fn = getattr(operators, op)
+def test_exact_binary_corner_corpus(op, route, general_calls) -> None:
+    fn, general = realization(op, route), getattr(operators, op).__wrapped__
     n_fast = 0
     for label, x, y in BINARY_CASES:
-        where = f'{op}({label}: {type(x).__name__}, {type(y).__name__})'
+        where = f'{op}({label}: {type(x).__name__}, {type(y).__name__}), {route}'
         del general_calls[:]
         new, new_warnings = _outcome(fn, x, y)
         reached_general = bool(general_calls)
-        ref, ref_warnings = _outcome(fn.__wrapped__, x, y)
+        ref, ref_warnings = _outcome(general, x, y)
         assert_same(new, ref, (x, y), where)
         assert new_warnings == ref_warnings, f'{where}: warnings {ref_warnings} became {new_warnings}'
         fast = exact_fast(x, y)
@@ -267,16 +306,38 @@ def test_exact_binary_corner_corpus(op, general_calls) -> None:
     assert n_fast > 100  # the corpus exercises the fast path, and not only the general one
 
 
-def test_neg_corner_corpus(general_calls) -> None:
-    for label, x in UNARY_CASES:
-        where = f'neg({label}: {type(x).__name__})'
+@np.errstate(all='ignore')
+def _rounding_inputs():
+    """The corner values with the rounding ones, in every layout, and each one as a 0-d array."""
+    s = ROUNDING_VALUES
+    m = np.resize(s, 4 * len(s)).reshape(4, -1)
+    return [('1-D', s), ('strided', np.repeat(s, 3)[::3]), ('reversed', s[::-1]), ('2-D', m),
+            ('F-order', np.asfortranarray(m)), ('transposed', m.T), ('2-D strided', m[::2, ::3]),
+            ('read-only', _read_only(s)), ('zero-size', np.empty(0)), ('zero-size 2-D', np.empty((0, 3))),
+            ('unpickled', _unpickled(s))] + [('0-d', np.array(v)) for v in s]
+
+
+@pytest.mark.parametrize('route', ROUTES)
+@pytest.mark.parametrize('op', UFUNC_UNARY)
+def test_ufunc_unary_corner_corpus(op, route, general_calls) -> None:
+    """neg, abs, floor and ceil: numpy's ufunc where it takes the operand (bit for bit the
+    kernel's: NaN signs and payloads, signalling NaNs quieted alike, zeros, infinities,
+    subnormals, the 2^52 and 2^53 neighbours). abs, floor and ceil hand a float64 array of
+    another layout to the kernel on a C-order copy, and a 0-d array to the general path (the
+    kernel's scalar entry returns a signalling NaN unquieted); neg takes the general path for an
+    array of two or more dimensions that is not C-contiguous."""
+    fn, general = realization(op, route), getattr(operators, op).__wrapped__
+    for label, x in UNARY_CASES + _kernel_inputs() + _rounding_inputs():
+        where = f'{op}({label}: {type(x).__name__}), {route}'
         del general_calls[:]
-        new, new_warnings = _outcome(operators.neg, x)
+        new, new_warnings = _outcome(fn, x)
         reached_general = bool(general_calls)
-        ref, ref_warnings = _outcome(operators.neg.__wrapped__, x)
+        ref, ref_warnings = _outcome(general, x)
         assert_same(new, ref, (x,), where)
         assert new_warnings == ref_warnings, where
-        assert reached_general is not (ufunc_array(x) or float_scalar(x)), where
+        fast = ((ufunc_array(x) if op == 'neg' else kernel_array(x))
+                or (op != 'abs' and float_scalar(x)))
+        assert reached_general is not fast, where
 
 
 def test_the_nan_payload_rule_is_the_only_difference() -> None:
@@ -306,9 +367,11 @@ class _Log:
 
 def test_the_fast_path_ignores_the_callers_error_state(capsys) -> None:
     """The kernel never warns or raises; neither does the fast path, under any error state the
-    caller set (each of numpy's five actions), and the caller's state is intact afterwards."""
+    caller set (each of numpy's five actions), and the caller's state is intact afterwards.
+    (numpy's floor and ceil flag a signalling NaN as an invalid operation.)"""
     big = np.array([1e308, np.inf, 0.0, 1.0])
     other = np.array([1e308, -np.inf, 0.0, 0.0])
+    signalling = np.array(_NAN_BITS, dtype=np.uint64).view(np.float64)
     seen: list = []
     for state, callback in (('raise', None), ('warn', None), ('print', None),
                             ('call', lambda kind, flag: seen.append(kind)), ('log', _Log(seen))):
@@ -323,6 +386,9 @@ def test_the_fast_path_ignores_the_callers_error_state(capsys) -> None:
                     operators.mul(big, 1e308)
                     operators.div(2, other)
                     operators.neg(big)
+                    for op in UFUNC_UNARY:
+                        getattr(operators, op)(signalling)
+                        getattr(operators, op)(np.asfortranarray([signalling, signalling]))
                 assert (np.geterr(), np.geterrcall()) == before
         finally:
             np.seterrcall(old_call)
@@ -330,9 +396,10 @@ def test_the_fast_path_ignores_the_callers_error_state(capsys) -> None:
     assert capsys.readouterr().out == ''
 
 
-def test_an_unaligned_array_takes_the_fast_path() -> None:
+@pytest.mark.parametrize('route', ROUTES)
+def test_an_unaligned_array_takes_the_fast_path(route) -> None:
     """A float64 array off float64's alignment (a view at an odd byte offset) is an ndarray of
-    float64 like any other: the exact operations give numpy's values for it, those of an aligned
+    float64 like any other: the ufunc operations give numpy's values for it, those of an aligned
     copy. The kernel refuses such a buffer (``BufferError``), on the general path as in 0.16.0
     and on the kernel functions' fast path."""
     raw = np.zeros(8 * len(A) + 1, dtype=np.uint8)
@@ -341,13 +408,17 @@ def test_an_unaligned_array_takes_the_fast_path() -> None:
     assert not unaligned.flags.aligned
     aligned = unaligned.copy()
     for op in EXACT_BINARY:
-        fn = getattr(operators, op)
+        fn = realization(op, route)
         assert_same(fn(unaligned, B), fn(aligned, B), (aligned, B), op)
         with pytest.raises(BufferError):
-            fn.__wrapped__(unaligned, B)
-    assert_same(operators.neg(unaligned), operators.neg(aligned), (aligned,), 'neg')
+            getattr(operators, op).__wrapped__(unaligned, B)
+    for op in UFUNC_UNARY:
+        fn = realization(op, route)
+        assert_same(fn(unaligned), fn(aligned), (aligned,), op)
+        with pytest.raises(BufferError):
+            getattr(operators, op).__wrapped__(unaligned)
     with pytest.raises(BufferError):
-        operators.sin(unaligned)
+        realization('sin', route)(unaligned)
 
 
 # --------------------------------------------------------------------------- the kernel functions
@@ -365,24 +436,25 @@ def _kernel_inputs():
             ('int', 3), ('list', [0.5, -0.0])]
 
 
+@pytest.mark.parametrize('route', ROUTES)
 @pytest.mark.parametrize('op', KERNEL_UNARY)
-def test_kernel_unary_fast_path(op, general_calls) -> None:
-    fn = getattr(operators, op)
+def test_kernel_unary_fast_path(op, route, general_calls) -> None:
+    fn, general = realization(op, route), getattr(operators, op).__wrapped__
     for label, x in _kernel_inputs():
-        where = f'{op}({label})'
+        where = f'{op}({label}), {route}'
         del general_calls[:]
         new, new_warnings = _outcome(fn, x)
         reached_general = bool(general_calls)
-        ref, ref_warnings = _outcome(fn.__wrapped__, x)
+        ref, ref_warnings = _outcome(general, x)
         assert_same(new, ref, (x,), where)
         assert new_warnings == ref_warnings, where
-        # abs keeps a scalar's own type: a scalar takes its general path
-        assert reached_general is not (kernel_array(x) or (op != 'abs' and float_scalar(x))), where
+        assert reached_general is not (kernel_array(x) or float_scalar(x)), where
 
 
+@pytest.mark.parametrize('route', ROUTES)
 @pytest.mark.parametrize('op', KERNEL_BINARY)
-def test_kernel_binary_fast_path(op, general_calls) -> None:
-    fn = getattr(operators, op)
+def test_kernel_binary_fast_path(op, route, general_calls) -> None:
+    fn, general = realization(op, route), getattr(operators, op).__wrapped__
     s = VALUES
     small = np.array([0.0, -0.0, 0.5, 1.0, 2.0, 3.0, -1.5, 10.0, np.inf, np.nan])
     with np.errstate(all='ignore'):  # the corner values overflow float32 and make inf * 0
@@ -403,21 +475,26 @@ def test_kernel_binary_fast_path(op, general_calls) -> None:
     pairs += [('complex', small + 0j, small), ('bool', small, True),
               ('np.int64', small, np.int64(2)), ('list', [1.0, 2.0], small[:2])]
     for label, a, b in pairs:
-        where = f'{op}({label})'
+        where = f'{op}({label}), {route}'
         del general_calls[:]
         new, new_warnings = _outcome(fn, a, b)
         reached_general = bool(general_calls)
-        ref, ref_warnings = _outcome(fn.__wrapped__, a, b)
+        ref, ref_warnings = _outcome(general, a, b)
         assert_same(new, ref, (), where)  # one kernel: no NaN-payload rule
         assert new_warnings == ref_warnings, where
         assert reached_general is not kernel_fast(a, b), where
 
 
 def test_the_decorated_realizations_keep_their_names_and_signatures() -> None:
-    import inspect
     for name in operators.__all__:
         fn = getattr(operators, name)
         assert fn.__name__ == name and fn.__module__ == 'simplipy.operators'
         assert fn.__doc__ and fn.__doc__ == fn.__wrapped__.__doc__
         assert inspect.signature(fn) == inspect.signature(fn.__wrapped__)
         assert pickle.loads(pickle.dumps(fn)) is fn
+    assert sorted(operators._COMPILED_VARIANTS) == sorted(EXACT_BINARY + UFUNC_UNARY)
+    for name, variant in operators._COMPILED_VARIANTS.items():
+        public = getattr(operators, name)
+        assert variant is not public and variant.__name__ == name
+        assert variant.__wrapped__ is public.__wrapped__
+        assert inspect.signature(variant) == inspect.signature(public)

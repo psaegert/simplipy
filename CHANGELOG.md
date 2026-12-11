@@ -16,11 +16,18 @@ arrays. Every value is 0.16.0's, bit for bit, except the NaN computed from two N
     `np.subtract`, `np.multiply`, `np.divide`, `np.negative`) where an operand is a float64
     array of at most one dimension or C-contiguous and the other is one too or a fast scalar.
     These are IEEE 754's correctly rounded operations, so the values are the kernel's.
-  - Every other kernel function (`inv`, `abs`, the trigonometric and hyperbolic functions,
-    `exp`, `log`, `floor`, `ceil`, `erf`, `erfc`, `harmonic`, `pow`, `rootn`, `max`, `min`,
-    `mod`, `atan2` and the Bessel functions) hands a float64 array of one or more dimensions
-    straight to its kernel, beside a second one of its shape or a fast scalar. An array that is
-    not C-contiguous is copied to C order first, as 0.16.0 copied it.
+  - `abs`, `floor` and `ceil` evaluate numpy's ufunc (`np.abs`, `np.floor`, `np.ceil`) on a
+    float64 array of one dimension, or of more and C-contiguous. Their bits are the kernel's,
+    the sign and payload of a NaN included (both quiet a signalling NaN alike). A float64 array
+    of another layout goes to the kernel, as below; a 0-d array takes 0.16.0's path, whose
+    scalar kernel returns a signalling NaN as it is.
+  - Every other kernel function (`inv`, the trigonometric and hyperbolic functions, `exp`,
+    `log`, `erf`, `erfc`, `harmonic`, `pow`, `rootn`, `max`, `min`, `mod`, `atan2` and the
+    Bessel functions) hands a float64 array of one or more dimensions straight to its kernel,
+    beside a second one of its shape or a fast scalar. An array that is not C-contiguous is
+    copied to C order first, as 0.16.0 copied it. (`max` and `min` stay on the kernel: numpy's
+    `maximum` and `minimum` differ from it on a tie of zeros, `np.maximum(+0, -0)` being -0 and
+    `np.minimum(-0, +0)` +0, where the kernel gives +0 and -0 in either order.)
   - A pair of fast scalars (not two Python `int`s), and a `float` or an `np.float64` given to a
     unary function other than `abs`, take the kernel's scalar entry, as in 0.16.0.
   - Everything else takes 0.16.0's path, with its types, values, warnings and exceptions: a
@@ -38,8 +45,8 @@ arrays. Every value is 0.16.0's, bit for bit, except the NaN computed from two N
   the first one's for both, on arrays the fast path takes.
 
 - **An unaligned float64 array** (a view at a byte offset that is not a multiple of 8) is
-  computed by the exact operations, as numpy's ufuncs compute it; 0.16.0 raised `BufferError`
-  for one, and the other kernel functions still do.
+  computed by the exact operations and by `abs`, `floor` and `ceil`, as numpy's ufuncs compute
+  it; 0.16.0 raised `BufferError` for one, and the other kernel functions still do.
 
 - **The error state.** SimpliPy's realizations never warn or raise on a floating-point error, as
   in 0.16.0. The fast paths run under `np.errstate(all='ignore')` whatever error state the caller
@@ -47,13 +54,17 @@ arrays. Every value is 0.16.0's, bit for bit, except the NaN computed from two N
   expression of an engine whose every realization is `simplipy.operators.<name>`, as in the
   shipped configs, is wrapped: a call whose first argument is a numpy array (exactly an
   `np.ndarray`) runs under `np.errstate(all='ignore')`, entered once for every operation inside
-  it, and any other call (a torch tensor, a scalar) runs its operations as direct calls do.
+  it, with its code bound to compiled-call variants of `add`, `sub`, `mul`, `div`, `neg`, `abs`,
+  `floor` and `ceil` (the same tests and paths as the public functions, without asking for the
+  error state; bound once per engine), and any other call (a torch tensor, a scalar) runs the
+  public functions, as direct calls do.
   Either way each realization gives the values, warnings and exceptions of a direct call; a
   complex operand still warns or raises under the caller's error state. Code of your own passed
   to `code_to_lambda` that computes with numpy itself (`np.sin(x)`, `x + y` on arrays) runs under
   the ignored state in a call of the first kind. The wrapper keeps the compiled function's name,
   docstring and signature (`inspect.signature`, and for the code `as_code` compiles, the
-  parameters `__code__` names); the compiled function itself is its `__wrapped__`.
+  parameters `__code__` names); the compiled function itself, bound to the public functions,
+  is its `__wrapped__`.
 
 - **Custom configs.** An engine whose config names any other realization (`np.sin`, a bare `+`,
   a function of your own) is not wrapped: its compiled functions run as in 0.16.0, with numpy's

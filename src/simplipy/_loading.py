@@ -257,6 +257,7 @@ class _Loading:
         state = self.__dict__.copy()
         del state['_core']
         state.pop('_eval_namespace', None)
+        state.pop('_compiled_binding', None)  # it holds the namespace's modules too
         # The lazy-mode runtime state: the lock is process-local (and has no pickle
         # surface), and `_core_loaded_modes` describes the CORE, which the unpickling
         # side rebuilds and re-derives. The RECIPE halves (`_modes`,

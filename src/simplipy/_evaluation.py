@@ -13,7 +13,7 @@ from packaging.version import InvalidVersion, Version
 
 from simplipy._reading import _Reading
 from simplipy._schema import _SPECIAL_LEAVES
-from simplipy.operators import __all__ as _OPERATOR_NAMES, _compiled_call
+from simplipy.operators import __all__ as _OPERATOR_NAMES, _compiled_call, _compiled_namespace
 from simplipy.utils import is_named_constant
 
 #: The realizations that are SimpliPy's own (`simplipy.operators.<name>`): an engine whose every
@@ -444,7 +444,8 @@ class _Evaluation(_Reading):
         ``np.errstate(all='ignore')``, entered once for every operation inside it, and leaves
         the caller's error state as it was, on return or on an exception. SimpliPy's
         realizations never warn or raise on a floating-point error (:mod:`simplipy.operators`),
-        so the exact operations' fast path then does without an error state of its own per
+        so such a call runs the compiled code bound to the realizations' compiled-call variants
+        (bound once per engine), whose fast path does without an error state of its own per
         operation; the general path of a realization (a complex operand, a Python list) still
         runs under the caller's error state. A call whose first argument is anything else (a
         torch tensor, a scalar) runs its operations as direct calls do. Either way every
@@ -452,7 +453,8 @@ class _Evaluation(_Reading):
         that computes with numpy itself (``np.sin(x)``, ``x + y`` on arrays) runs under the
         ignored state in a call of the first kind. The wrapper keeps the compiled function's
         name and signature (``inspect.signature``; ``__code__`` names the same parameters for
-        the code ``as_code`` compiles), and the compiled function itself is its ``__wrapped__``.
+        the code ``as_code`` compiles), and the compiled function itself, bound to this
+        engine's namespace and to the public realizations, is its ``__wrapped__``.
         An engine whose config names any other callable (``np.sin``, a bare ``+``) keeps its
         warnings and raising: its compiled functions are not wrapped.
 
@@ -467,19 +469,26 @@ class _Evaluation(_Reading):
             An executable lambda function.
         """
         function = FunctionType(code, self._eval_namespace)()
-        if isinstance(function, FunctionType) and self._realizations_are_own():
-            return _compiled_call(function)
+        if isinstance(function, FunctionType):
+            inside = self._inside_namespace()
+            if inside is not None:
+                return _compiled_call(function, inside)
         return function
 
-    def _realizations_are_own(self) -> bool:
-        """Is every realization this engine compiles (its config's, and the core's own for the
-        serialization operators the config does not declare) one of SimpliPy's own,
-        ``simplipy.operators.<name>`` for a name of ``simplipy.operators.__all__``? Decided once
-        per engine, at its first compiled function, as its evaluation namespace is built once."""
-        own = self.__dict__.get('_own_realizations_only')
-        if own is None:
-            own = self._own_realizations_only = self._read_realizations_are_own()
-        return own
+    def _inside_namespace(self) -> 'dict[str, Any] | None':
+        """The namespace this engine's compiled functions run in inside a compiled call
+        (:func:`simplipy.operators._compiled_namespace`: the compiled-call variants of the
+        realizations bound in place of the public functions), or None where every realization is
+        not one of SimpliPy's own (``simplipy.operators.<name>`` for a name of
+        ``simplipy.operators.__all__``, the config's and the core's own for the serialization
+        operators the config does not declare): such an engine's compiled functions are not
+        wrapped. Decided and built once per evaluation namespace (``import_modules`` builds one)."""
+        namespace = self._eval_namespace
+        binding = self.__dict__.get('_compiled_binding')
+        if binding is None or binding[0] is not namespace:
+            inside = _compiled_namespace(namespace) if self._read_realizations_are_own() else None
+            binding = self._compiled_binding = (namespace, inside)
+        return binding[1]
 
     def _read_realizations_are_own(self) -> bool:
         realizations = list(self.operator_realizations.values())

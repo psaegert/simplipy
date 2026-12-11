@@ -2,8 +2,9 @@
 
 Where every realization of an engine is SimpliPy's own (`simplipy.operators.*`), the compiled
 function is wrapped: a call whose first argument is a numpy array runs under
-`np.errstate(all='ignore')`, entered once, and records its caller's context, so the exact
-operations' fast path calls the bare ufunc, and the general path of a realization (a complex
+`np.errstate(all='ignore')`, entered once, and records its caller's context; it runs the compiled
+code bound to the compiled-call variants of `add`, `sub`, `mul`, `div`, `neg`, `abs`, `floor` and
+`ceil`, whose fast path calls the bare ufunc, and the general path of a realization (a complex
 operand, a list) runs under the caller's error state. Both are restored on return and on an
 exception. A call whose first argument is anything else (a tensor, a scalar) runs its operations
 as direct calls do. Either way the values, warnings and exceptions are a direct call's. The wrapper
@@ -19,6 +20,7 @@ import copy
 import inspect
 import os
 import pickle
+import sys
 import threading
 import types
 import warnings
@@ -72,7 +74,11 @@ def _bits(v):
     return a.view(np.uint64).tobytes() if a.dtype == np.float64 else repr(a.tolist())
 
 
-EXPR = '(x1 - x2) * x1 / (x2 + 2) - sin(x1) + 3 * x2 / (x1 - x1)'
+EXPR = '(x1 - x2) * x1 / (x2 + 2) - sin(x1) + 3 * x2 / (x1 - x1) + abs(x2) * floor(x1) - ceil(x2)'
+#: An expression of every operation that has a compiled-call variant, and of one that has none.
+EVERY_VARIANT = 'abs(x1 - x2) + floor(x1) * ceil(x2) - neg(x1) / x2 + sin(x1)'
+SIGNALLING = np.array([0x7FF0000000000001, 0xFFF4000000000ABC, 0x7FF8000000000123],
+                      dtype=np.uint64).view(np.float64)
 
 
 def _data():
@@ -126,6 +132,50 @@ def test_the_wrapping_survives_pickling() -> None:
             assert hasattr(copy_.as_callable(expr), '__wrapped__') is wrapped
 
 
+def _realization_calls(f, *args) -> set:
+    """Which realizations `f(*args)` calls, and whether as the public function or as its
+    compiled-call variant: a profiler hook on the realization factories' code."""
+    public = {getattr(operators, name).__code__ for name in operators.__all__}
+    variant = {v.__code__ for v in operators._COMPILED_VARIANTS.values()}
+    calls = set()
+
+    def hook(frame, event, arg):
+        if event == 'call' and (frame.f_code in public or frame.f_code in variant):
+            kind = 'variant' if frame.f_code in variant else 'public'
+            calls.add((kind, frame.f_locals['general'].__name__))
+    old = sys.getprofile()
+    sys.setprofile(hook)
+    try:
+        f(*args)
+    finally:
+        sys.setprofile(old)
+    return calls
+
+
+def test_a_compiled_call_binds_the_compiled_call_variants(engine) -> None:
+    """With an array first, the compiled code calls the variants (and the public function of a
+    realization that has none); with anything else, the public functions, as a direct call does.
+    The compiled function itself (``__wrapped__``) is bound to the engine's own namespace."""
+    f = engine.as_callable(EVERY_VARIANT)
+    x1, x2 = np.linspace(-2, 2, 9), np.linspace(1, 3, 9)
+    names = set(operators._COMPILED_VARIANTS)
+    assert _realization_calls(f, x1, x2) == {('variant', n) for n in names} | {('public', 'sin')}
+    assert _realization_calls(f, 0.5, x2) == {('public', n) for n in names | {'sin'}}
+    assert _realization_calls(f.__wrapped__, x1, x2) == {('public', n) for n in names | {'sin'}}
+    assert f.__wrapped__.__globals__['simplipy'] is sys.modules['simplipy']
+    want = _bits(as_0160(engine, EVERY_VARIANT)(x1, x2))
+    assert _bits(f(x1, x2)) == _bits(f.__wrapped__(x1, x2)) == want
+
+
+def test_every_other_attribute_reads_as_outside(engine) -> None:
+    """Inside a compiled call the code sees the package and the module as outside, but for the
+    variants: hand-compiled code may read any of their attributes."""
+    code = codify('simplipy.operators.add(x, len(simplipy.__name__) + len(simplipy.operators.__name__))'
+                  ' + 0 * simplipy.operators._EXACT_INT', ['x'])
+    f = engine.code_to_lambda(code)
+    assert f(np.array([1.0])).tolist() == [27.0] and f(1.0) == 27.0
+
+
 def test_code_that_is_no_function_is_returned_as_it_is(engine) -> None:
     assert engine.code_to_lambda(compile('1 + 2', '<x>', 'eval')) == 3
 
@@ -136,6 +186,9 @@ def test_an_engine_naming_another_callable_is_not_wrapped() -> None:
                                      ({'+': '+'}, 'x1 + x2', (np.array([np.inf]), np.array([-np.inf])))):
         f = _engine(**realizations).as_callable(expr)
         assert not hasattr(f, '__wrapped__')
+        assert f.__globals__.get('simplipy') in (None, sys.modules['simplipy'])
+        with np.errstate(all='ignore'):
+            assert _realization_calls(f, *args) == ({('public', 'add')} if 'sin' in realizations else set())
         with pytest.warns(RuntimeWarning, match='invalid value'):
             assert np.isnan(f(*args)).all()
         with np.errstate(all='raise'), pytest.raises(FloatingPointError):
@@ -286,6 +339,33 @@ def test_every_first_argument_gives_a_direct_calls_values_and_warnings(engine, f
         finally:
             np.seterrcall(old_call)
     assert seen == [] and capsys.readouterr().out == ''
+
+
+@pytest.mark.parametrize('expr', ['abs(x1)', 'floor(x1)', 'ceil(x1)', 'floor(x1) - ceil(x2) * abs(x1)'])
+def test_signalling_nans_in_abs_floor_ceil_raise_nothing(engine, expr, capsys) -> None:
+    """numpy's floor and ceil flag a signalling NaN as an invalid operation: inside a compiled
+    call nothing warns, raises or calls back under any error state, the values are 0.16.0's, and
+    the caller's state is intact."""
+    f, ref = engine.as_callable(expr, ['x1', 'x2']), as_0160(engine, expr, ['x1', 'x2'])
+    x1 = np.concatenate([SIGNALLING, [-0.0, 2.5, -2.5, np.inf]])
+    x2 = np.array([1.5, -0.5, 2.0, 3.0, -1.0, 0.0, 7.0])
+    for args in ((x1, x2), (np.asfortranarray(np.outer(x1, [1.0, 1.0])), np.outer(x2, [1.0, 1.0])),
+                 (np.repeat(x1, 2)[::2], x2)):
+        want = _bits(ref(*args))
+        seen = []
+        for state in ('raise', 'warn', 'call', 'print'):
+            old_call = np.seterrcall(lambda kind, flag: seen.append(kind))
+            try:
+                with np.errstate(all=state):
+                    before = _state()
+                    with warnings.catch_warnings():
+                        warnings.simplefilter('error')
+                        assert _bits(f(*args)) == want
+                    assert _state() == before
+            finally:
+                np.seterrcall(old_call)
+        assert seen == []
+    assert capsys.readouterr().out == ''
 
 
 # --------------------------------------------------------------------------- the general path inside
