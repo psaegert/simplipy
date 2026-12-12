@@ -73,6 +73,17 @@ arrays. Every value is 0.16.0's, bit for bit, except the NaN computed from two N
 - Each function in `simplipy.operators` keeps its name, signature and docstring; its 0.16.0
   body is its `__wrapped__`.
 
+- **`SIMPLIPY_TEST_SPEED`**, the switch that runs the test suite's timing check, is inert: a mine
+  run with it set records no override for it, as for the suite's other switches.
+
+- **A known limit of `simplipy verify-mine`.** Each judgment runs under the mine's watchdog, and
+  one that runs past 600 s (`judge_fail_s`) stops the check before the gates after it. Verifying
+  `acj-4-llm_0.16`'s permissive file judges two `besselk` rules whose argument is a large
+  constant, `besselk(x, cosh(8)) -> 0` and `besselk(x, sinh(8)) -> 0` (an argument near 1490),
+  and each of these judgments uses most of that limit on a fast desktop processor core; on a
+  slower core the check can stop there and give no verdict for the file. Run it on a faster
+  machine ([Verifying a mine](https://simplipy.readthedocs.io/en/latest/rules/#verifying-a-mine)).
+
 ## 0.16.0 (2026-12-11)
 
 0.16.0 writes every number as one token, as 0.15.2 did: the 0.15.2 section below describes that
