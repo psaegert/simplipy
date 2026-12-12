@@ -23,11 +23,72 @@ rather than raising.
 Scalars give numpy float64 scalars and array-likes arrays, broadcast like numpy. A torch
 tensor takes torch's own functions (the torch branch is torch's arithmetic, not the core's);
 a complex operand of an operator that has a complex continuation takes numpy's.
+
+THE FAST PATHS. Every call first tests its operands' exact types. A FLOAT64 ARRAY below is
+exactly an ``np.ndarray`` (no subclass: no ``np.matrix``, no masked array) whose dtype is float64
+in the machine's byte order without metadata, read-only and zero-size ones included; a FAST
+SCALAR is a ``float``, an ``np.float64``, or a Python ``int`` (not a ``bool``) from -2^53 to 2^53,
+which is a double and is read as that double.
+
+* The exact operations ``add``, ``sub``, ``mul``, ``div`` and ``neg`` evaluate numpy's ufunc
+  (``np.add``, ``np.subtract``, ``np.multiply``, ``np.divide``, ``np.negative``) where an operand
+  is a float64 array of at most one dimension or C-contiguous (0-d included) and the other is one
+  too or a fast scalar. They are IEEE 754's correctly rounded operations, so the values are the
+  kernel's, bit for bit, with one exception: the payload (and sign) of a NaN computed from two NaN
+  operands, which IEEE 754 leaves open. Measured on x86-64, numpy's ``add`` and ``mul`` keep the
+  first operand's NaN, as the kernel's scalar entry does (and its array entry on a one-element
+  operand), where the kernel's array entry keeps the second's on longer arrays (all 12 ordered
+  pairs of four distinct NaNs differ); ``sub`` and ``div`` agree. So the kernel's two entries
+  already disagreed on that payload before the fast path. The fast path never warns or raises,
+  as the kernel never does: it runs under ``np.errstate(all='ignore')``, whatever error state the
+  caller set (``np.seterr``, ``np.errstate``, ``np.seterrcall``).
+* ``abs``, ``floor`` and ``ceil`` evaluate numpy's ufunc (``np.abs``, ``np.floor``,
+  ``np.ceil``) on a float64 array of one dimension, or of more and C-contiguous: bit for bit the
+  kernel's array entry, zeros, infinities, subnormals and a NaN's sign and payload included (both
+  quiet a signalling NaN alike). A float64 array of another layout goes to the kernel on a C-order
+  copy, as below; a 0-d array takes the general path, which gives its value to the kernel's scalar
+  entry, and that entry returns a signalling NaN as it is. numpy's ``floor`` and ``ceil`` flag a
+  signalling NaN as an invalid operation, so this fast path, too, runs under
+  ``np.errstate(all='ignore')``.
+* Every other kernel function (``inv``, the transcendentals, ``erf``, ``erfc``, ``harmonic``,
+  ``pow``, ``rootn``, ``max``, ``min``, ``mod``, ``atan2`` and the Bessel functions) hands a
+  float64 array of one or more dimensions (any layout: one that is not C-contiguous is copied to
+  C order first, as the general path copies it) straight to its kernel, beside a second one of
+  its shape or a fast scalar: the same kernel and the same bits as the general path. (numpy's
+  ``maximum`` and ``minimum`` are not the kernel's on a tie of zeros: ``np.maximum(+0, -0)`` is
+  -0 and ``np.minimum(-0, +0)`` is +0, where the kernel's ``max`` gives +0 and its ``min`` -0 in
+  either order.)
+* A pair of fast scalars, not two Python ``int`` operands, takes the kernel's scalar entry, as
+  the general path does, and ``neg`` and the unary kernel functions other than ``abs`` take it for
+  a ``float`` or an ``np.float64``: the same bits and type as the general path's.
+* Everything else takes the GENERAL PATH described above, unchanged: a torch tensor, a complex
+  operand, a float32 array or an ``np.float32`` or ``np.int64`` scalar, a Python ``int`` beyond
+  2^53, two Python ``int`` operands, a list, a ``bool``, an array subclass, a non-native byte
+  order, and, for the exact operations, a float64 array of two or more dimensions that is not
+  C-contiguous (so a result is laid out in C order, as the general path lays it out).
+
+A compiled expression (:meth:`simplipy.SimpliPyEngine.code_to_lambda`, ``as_callable``) of an
+engine whose every realization is one of these functions, called with a numpy array (exactly an
+``np.ndarray``) as its first argument, runs under ``np.errstate(all='ignore')`` entered once per
+call instead of once per operation. Its code then runs bound to the COMPILED-CALL VARIANTS of
+``add``, ``sub``, ``mul``, ``div``, ``neg``, ``abs``, ``floor`` and ``ceil``, bound once per engine
+in place of the public functions: the same tests and paths, the fast path calling the bare
+ufunc without asking for the error state. Inside such a call the general path still runs under
+the error state of the compiled function's caller. A call whose first argument is anything else
+(a tensor, a scalar) runs the public functions, as direct calls do. Either way every realization
+gives the values, warnings and exceptions of a direct call. An engine whose config names any
+other callable keeps its warnings and raising: its compiled functions are not wrapped, and call
+the public functions.
 """
 import builtins
+import contextvars
+import functools
+import inspect
+import keyword
 import math
-from typing import Any
-from types import ModuleType
+import sys
+from typing import Any, Callable
+from types import FunctionType, ModuleType
 import numpy as np
 
 # The declared surface: the operator realizations that engine configs name
@@ -183,8 +244,415 @@ def _binary(token: str, a: Any, b: Any, torch_fn: Any, complex_fn: Any = None) -
     return _kernel2(token, a, b)
 
 
+# ------------------------------------------------------------------ the fast paths
+
+_ndarray = np.ndarray
+_np_float64 = np.float64
+#: Every Python int of at most this magnitude is a double: the fast paths read it as that
+#: double, the value the general path converts it to.
+_EXACT_INT = 2 ** 53
+
+#: Inside a compiled call that ignores numpy's floating-point errors (`_compiled_call`): the
+#: context of the compiled function's caller, in a copy of which the general path runs, under the
+#: caller's numpy error state; None outside one. The exact operations' fast path calls the bare
+#: ufunc there.
+_COMPILED_CALLER: contextvars.ContextVar[contextvars.Context | None] = contextvars.ContextVar(
+    'simplipy_compiled_caller', default=None)
+
+#: The compiled-call variants of the realizations that have one (``add``, ``sub``, ``mul``,
+#: ``div``, ``neg``, ``abs``, ``floor``, ``ceil``), by name: the public function's own tests, with
+#: the bare ufunc on its fast path and no test of `_COMPILED_CALLER`. They run only where a
+#: compiled call has set numpy to ignore every floating-point error: `_compiled_namespace` binds
+#: them in place of the public functions for the compiled function `_compiled_call` runs there.
+_COMPILED_VARIANTS: dict[str, Callable[..., Any]] = {}
+
+
+def _plain_f64(dtype: np.dtype) -> bool:
+    """Is `dtype` float64 in the machine's byte order, without metadata? (``>f8`` on a
+    little-endian machine compares unequal to float64; a dtype with metadata compares equal, and
+    numpy's ufuncs carry the metadata to their result.) The fast paths test ``dtype is _F64``
+    first, inline: an unpickled array's dtype is an equal float64 that is not that object."""
+    return dtype is _F64 or (dtype == _F64 and dtype.metadata is None)
+
+
+#: One-element float64 buffers, read-only, of the fast scalars the binary kernels have broadcast,
+#: by value: a compiled expression's numbers (``pow(x, 2)``) recur on every call. A zero (+0 and -0
+#: are one key) and NaN (no key) are built each time, and the first 256 values are kept.
+_ONE_ELEMENT: dict[float, np.ndarray] = {}
+
+
+def _one_element(v: float) -> np.ndarray:
+    """`v`, a double, as a one-element float64 buffer: ``np.array((v,), dtype=np.float64)``."""
+    a = _ONE_ELEMENT.get(v)
+    if a is None or v == 0:
+        a = np.array((v,), dtype=np.float64)
+        if v == v and v != 0 and len(_ONE_ELEMENT) < 256:
+            a.flags.writeable = False
+            _ONE_ELEMENT[v] = a
+    return a
+
+
+def _fast_scalar(v: Any) -> bool:
+    """Is `v` a fast scalar: a ``float``, an ``np.float64``, or a Python ``int`` (not a ``bool``)
+    from -2^53 to 2^53?"""
+    t = type(v)
+    return t is float or t is _np_float64 or (t is int and -_EXACT_INT <= v <= _EXACT_INT)
+
+
+# The fast paths are their whole cost beside a kernel of a few hundred elements, so their tests
+# are written out inline rather than called. A PLAIN FLOAT64 ARRAY there is exactly an
+# `np.ndarray` (`type(v) is _ndarray`) whose dtype is plain float64 (`_plain_f64`, its common case
+# `is _F64` first); the exact operations take one of at most one dimension or C-contiguous (so
+# numpy's ufunc lays its result out in C order, as the general path does). Every operand pair the
+# fast path does not take ends in the general path (the decorated function, kept as
+# ``__wrapped__``): called as it is, or, inside a compiled call, in a copy of the compiled
+# function's caller's context (`_COMPILED_CALLER`), so a complex operand's numpy function warns
+# or raises under the caller's error state, as in a direct call. Each factory also registers the
+# realization's compiled-call variant (`_COMPILED_VARIANTS`): the same tests, written out again,
+# with the bare ufunc where the public function tests the error state first.
+
+def _exact_unary(ufunc: np.ufunc, token: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    """Give an exact unary operation (`neg`) numpy's `ufunc` on a plain float64 array and the
+    kernel's scalar entry `token` on a ``float`` or an ``np.float64`` (as the general path computes
+    one), the general path on every other operand."""
+    def decorate(general: Callable[..., Any]) -> Callable[..., Any]:
+        @functools.wraps(general)
+        def realization(x: Any) -> Any:
+            tx = type(x)
+            if tx is _ndarray:
+                if (x.ndim <= 1 or x.flags.c_contiguous) and ((d := x.dtype) is _F64 or _plain_f64(d)):
+                    if _COMPILED_CALLER.get() is None:
+                        with np.errstate(all='ignore'):
+                            return ufunc(x)
+                    return ufunc(x)
+            elif tx is float or tx is _np_float64:
+                return _np_float64((_core_module or _load_core()).kernel_unary_scalar(token, x))
+            caller = _COMPILED_CALLER.get()
+            return general(x) if caller is None else caller.copy().run(general, x)
+
+        def compiled(x: Any) -> Any:
+            tx = type(x)
+            if tx is _ndarray:
+                if (x.ndim <= 1 or x.flags.c_contiguous) and ((d := x.dtype) is _F64 or _plain_f64(d)):
+                    return ufunc(x)
+            elif tx is float or tx is _np_float64:
+                return _np_float64((_core_module or _load_core()).kernel_unary_scalar(token, x))
+            caller = _COMPILED_CALLER.get()
+            return general(x) if caller is None else caller.copy().run(general, x)
+
+        _COMPILED_VARIANTS[general.__name__] = functools.wraps(general)(compiled)
+        return realization
+    return decorate
+
+
+def _ufunc_kernel_unary(ufunc: np.ufunc, token: str, scalar: Callable[[float], Any] | None = _np_float64
+                        ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    """A kernel function whose numpy `ufunc` gives the kernel's array entry's bits (`abs`,
+    `floor`, `ceil`): the dispatch of `_kernel_unary`, with that ufunc on a plain float64 array of
+    one dimension or of more and C-contiguous; a plain float64 array of another layout goes to the
+    kernel on a C-order copy. A 0-d array takes the general path, which gives its value to the
+    kernel's scalar entry: that entry returns a signalling NaN as it is, where the array entry and
+    numpy's ``floor`` and ``ceil`` quiet it. A ``float`` or an ``np.float64`` takes the scalar
+    entry, its value given as `scalar` gives it (None: such a scalar takes the general path, for
+    `abs`, which keeps a scalar's own type)."""
+    def decorate(general: Callable[..., Any]) -> Callable[..., Any]:
+        def kernel_copy(x: np.ndarray) -> np.ndarray:
+            out = _ndarray(x.shape)  # float64, C order: np.empty's array
+            (_core_module or _load_core()).kernel_unary(token, np.ascontiguousarray(x), out)
+            return out
+
+        @functools.wraps(general)
+        def realization(x: Any) -> Any:
+            tx = type(x)
+            if tx is _ndarray:
+                if x.ndim > 0 and ((d := x.dtype) is _F64 or _plain_f64(d)):
+                    if x.ndim == 1 or x.flags.c_contiguous:
+                        if _COMPILED_CALLER.get() is None:
+                            with np.errstate(all='ignore'):
+                                return ufunc(x)
+                        return ufunc(x)
+                    return kernel_copy(x)
+            elif scalar is not None and (tx is float or tx is _np_float64):
+                return scalar((_core_module or _load_core()).kernel_unary_scalar(token, x))
+            caller = _COMPILED_CALLER.get()
+            return general(x) if caller is None else caller.copy().run(general, x)
+
+        def compiled(x: Any) -> Any:
+            tx = type(x)
+            if tx is _ndarray:
+                if x.ndim > 0 and ((d := x.dtype) is _F64 or _plain_f64(d)):
+                    if x.ndim == 1 or x.flags.c_contiguous:
+                        return ufunc(x)
+                    return kernel_copy(x)
+            elif scalar is not None and (tx is float or tx is _np_float64):
+                return scalar((_core_module or _load_core()).kernel_unary_scalar(token, x))
+            caller = _COMPILED_CALLER.get()
+            return general(x) if caller is None else caller.copy().run(general, x)
+
+        _COMPILED_VARIANTS[general.__name__] = functools.wraps(general)(compiled)
+        return realization
+    return decorate
+
+
+def _exact_binary(ufunc: np.ufunc, token: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    """Give an exact binary operation (`add`, `sub`, `mul`, `div`) numpy's `ufunc` where one
+    operand is a plain float64 array and the other one too or a fast scalar (`_fast_scalar`; a
+    Python int is passed as its double), the kernel's scalar entry `token` on a pair of fast
+    scalars that are not both Python ints (as the general path computes one), and the general
+    path on every other pair."""
+    def decorate(general: Callable[..., Any]) -> Callable[..., Any]:
+        @functools.wraps(general)
+        def realization(x: Any, y: Any) -> Any:
+            tx, ty = type(x), type(y)
+            fast = False
+            if tx is _ndarray:
+                if (x.ndim <= 1 or x.flags.c_contiguous) and ((d := x.dtype) is _F64 or _plain_f64(d)):
+                    if ty is _ndarray:
+                        fast = ((y.ndim <= 1 or y.flags.c_contiguous)
+                                and ((d := y.dtype) is _F64 or _plain_f64(d)))
+                    elif ty is int:
+                        if -_EXACT_INT <= y <= _EXACT_INT:
+                            y, fast = float(y), True
+                    else:
+                        fast = ty is float or ty is _np_float64
+            elif ty is _ndarray:
+                if (y.ndim <= 1 or y.flags.c_contiguous) and ((d := y.dtype) is _F64 or _plain_f64(d)):
+                    if tx is int:
+                        if -_EXACT_INT <= x <= _EXACT_INT:
+                            x, fast = float(x), True
+                    else:
+                        fast = tx is float or tx is _np_float64
+            elif ((tx is float or tx is _np_float64 or (tx is int and ty is not int))
+                    and (ty is float or ty is _np_float64 or ty is int)
+                    and _fast_scalar(x) and _fast_scalar(y)):
+                return _np_float64((_core_module or _load_core()).kernel_binary_scalar(
+                    token, float(x), float(y)))
+            caller = _COMPILED_CALLER.get()
+            if fast:
+                if caller is None:
+                    with np.errstate(all='ignore'):
+                        return ufunc(x, y)
+                return ufunc(x, y)
+            return general(x, y) if caller is None else caller.copy().run(general, x, y)
+
+        def compiled(x: Any, y: Any) -> Any:
+            tx, ty = type(x), type(y)
+            fast = False
+            if tx is _ndarray:
+                if (x.ndim <= 1 or x.flags.c_contiguous) and ((d := x.dtype) is _F64 or _plain_f64(d)):
+                    if ty is _ndarray:
+                        fast = ((y.ndim <= 1 or y.flags.c_contiguous)
+                                and ((d := y.dtype) is _F64 or _plain_f64(d)))
+                    elif ty is int:
+                        if -_EXACT_INT <= y <= _EXACT_INT:
+                            y, fast = float(y), True
+                    else:
+                        fast = ty is float or ty is _np_float64
+            elif ty is _ndarray:
+                if (y.ndim <= 1 or y.flags.c_contiguous) and ((d := y.dtype) is _F64 or _plain_f64(d)):
+                    if tx is int:
+                        if -_EXACT_INT <= x <= _EXACT_INT:
+                            x, fast = float(x), True
+                    else:
+                        fast = tx is float or tx is _np_float64
+            elif ((tx is float or tx is _np_float64 or (tx is int and ty is not int))
+                    and (ty is float or ty is _np_float64 or ty is int)
+                    and _fast_scalar(x) and _fast_scalar(y)):
+                return _np_float64((_core_module or _load_core()).kernel_binary_scalar(
+                    token, float(x), float(y)))
+            if fast:
+                return ufunc(x, y)
+            caller = _COMPILED_CALLER.get()
+            return general(x, y) if caller is None else caller.copy().run(general, x, y)
+
+        _COMPILED_VARIANTS[general.__name__] = functools.wraps(general)(compiled)
+        return realization
+    return decorate
+
+
+def _kernel_unary(token: str, scalar: Callable[[float], Any] = _np_float64
+                  ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    """Hand a plain float64 array of one or more dimensions straight to the kernel `token`, as
+    the general path does after its dispatch: C order as is, any other layout copied to it first.
+    A ``float`` or an ``np.float64`` takes the kernel's scalar entry, its value given as `scalar`
+    gives it."""
+    def decorate(general: Callable[..., Any]) -> Callable[..., Any]:
+        @functools.wraps(general)
+        def realization(x: Any) -> Any:
+            tx = type(x)
+            if tx is _ndarray:
+                if x.ndim > 0 and ((d := x.dtype) is _F64 or _plain_f64(d)):
+                    if not x.flags.c_contiguous:
+                        x = np.ascontiguousarray(x)
+                    out = _ndarray(x.shape)  # float64, C order: np.empty's array
+                    (_core_module or _load_core()).kernel_unary(token, x, out)
+                    return out
+            elif tx is float or tx is _np_float64:
+                return scalar((_core_module or _load_core()).kernel_unary_scalar(token, x))
+            caller = _COMPILED_CALLER.get()
+            return general(x) if caller is None else caller.copy().run(general, x)
+        return realization
+    return decorate
+
+
+def _kernel_binary(token: str, scalar: Callable[[float], Any] = _np_float64
+                   ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    """Hand two plain float64 arrays of one shape (one or more dimensions, any layout), or one
+    beside a fast scalar (a one-element buffer the kernel broadcasts), straight to the binary
+    kernel `token`, as the general path does after its dispatch; a pair of fast scalars that are
+    not both Python ints takes the kernel's scalar entry, its value given as `scalar` gives it
+    (`rootn` gives a Python float); every other pair takes the general path."""
+    def decorate(general: Callable[..., Any]) -> Callable[..., Any]:
+        @functools.wraps(general)
+        def realization(a: Any, b: Any) -> Any:
+            ta, tb = type(a), type(b)
+            shape = None
+            if ta is _ndarray:
+                if a.ndim > 0 and ((d := a.dtype) is _F64 or _plain_f64(d)):
+                    if tb is _ndarray:
+                        if (b.ndim > 0 and ((d := b.dtype) is _F64 or _plain_f64(d))
+                                and b.shape == a.shape):
+                            shape = a.shape
+                    elif _fast_scalar(b):
+                        b, shape = _one_element(float(b)), a.shape
+            elif tb is _ndarray:
+                if b.ndim > 0 and ((d := b.dtype) is _F64 or _plain_f64(d)) and _fast_scalar(a):
+                    a, shape = _one_element(float(a)), b.shape
+            elif ((ta is float or ta is _np_float64 or (ta is int and tb is not int))
+                    and (tb is float or tb is _np_float64 or tb is int)
+                    and _fast_scalar(a) and _fast_scalar(b)):
+                return scalar((_core_module or _load_core()).kernel_binary_scalar(
+                    token, float(a), float(b)))
+            if shape is None:
+                caller = _COMPILED_CALLER.get()
+                return general(a, b) if caller is None else caller.copy().run(general, a, b)
+            if not a.flags.c_contiguous:
+                a = np.ascontiguousarray(a)
+            if not b.flags.c_contiguous:
+                b = np.ascontiguousarray(b)
+            out = _ndarray(shape)  # float64, C order: np.empty's array
+            (_core_module or _load_core()).kernel_binary(token, a, b, out)
+            return out
+        return realization
+    return decorate
+
+
+def _ignoring_state() -> tuple[tuple[contextvars.ContextVar, Any], ...]:
+    """The context variables ``np.errstate(all='ignore')`` sets, with the values it sets them to.
+    numpy (2.0 and later) keeps its error state in a context variable (with the buffer size and
+    the error callback, as they were when this module was imported); a compiled call sets it so in
+    its own copy of the caller's context, which costs a fraction of entering ``np.errstate``.
+    Empty if numpy kept its error state elsewhere: compiled calls are then not wrapped."""
+    missing = object()
+    before = contextvars.copy_context()
+    with np.errstate(all='ignore'):
+        after = contextvars.copy_context()
+    return tuple((var, value) for var, value in after.items() if before.get(var, missing) is not value)
+
+
+_IGNORING_STATE = _ignoring_state()
+
+
+def _compiled_frame(caller: contextvars.Context, fn: Callable[..., Any], *args: Any) -> Any:
+    """`fn(*args)` in a compiled call's context, a copy of `caller`'s: numpy's error state set to
+    ignore every floating-point error, and `caller` recorded for the general path."""
+    for var, value in _IGNORING_STATE:
+        var.set(value)
+    _COMPILED_CALLER.set(caller)
+    return fn(*args)
+
+
+#: The names the compiled-call wrapper's own source uses: a compiled function whose parameters
+#: take one of them is wrapped by the generic wrapper instead.
+_WRAPPER_PREFIX = '_simplipy_'
+
+
+@functools.lru_cache(maxsize=512)
+def _wrapper_factory(params: tuple[str, ...]) -> Callable[..., Callable[..., Any]]:
+    """A factory of compiled-call wrappers whose signature is `params`, positional parameters
+    without defaults, the signature ``as_code`` compiles (so the wrapper's ``__code__`` names the
+    compiled function's parameters, as the compiled function's own does). One per signature."""
+    names = ', '.join(params)
+    if params:
+        body = (f'        if type({params[0]}) is _simplipy_ndarray:\n'
+                f'            _simplipy_caller = _simplipy_copy()\n'
+                f'            return _simplipy_caller.copy().run(\n'
+                f'                _simplipy_frame, _simplipy_caller, _simplipy_inside, {names})\n'
+                f'        return _simplipy_function({names})\n')
+    else:
+        body = '        return _simplipy_function()\n'
+    source = ('def _simplipy_factory(_simplipy_function, _simplipy_inside):\n'
+              f'    def call({names}):\n' + body + '    return call\n')
+    namespace: dict[str, Any] = {'_simplipy_frame': _compiled_frame,
+                                 '_simplipy_copy': contextvars.copy_context,
+                                 '_simplipy_ndarray': _ndarray}
+    exec(compile(source, '<simplipy compiled call>', 'exec'), namespace)
+    return namespace['_simplipy_factory']
+
+
+def _compiled_namespace(namespace: dict[str, Any]) -> dict[str, Any]:
+    """The namespace a compiled function runs in inside a compiled call: `namespace` (an engine's
+    evaluation namespace) with its ``simplipy`` replaced by a stand-in package whose
+    ``operators`` is a stand-in of this module, the compiled-call variants (`_COMPILED_VARIANTS`)
+    in place of their public functions. Each stand-in holds the attributes of the module it stands
+    in for as they are now (a copy of its namespace, not a module ``__getattr__``, which would keep
+    the interpreter from specializing the attribute reads of every operation). `namespace` as it
+    is where its ``simplipy`` is not the package of this module."""
+    module = sys.modules[__name__]
+    package = namespace.get('simplipy')
+    if not isinstance(package, ModuleType) or getattr(package, 'operators', None) is not module:
+        return namespace
+    operators = ModuleType(module.__name__)
+    operators.__dict__.update(module.__dict__)
+    operators.__dict__.update(_COMPILED_VARIANTS)
+    stand_in = ModuleType(package.__name__)
+    stand_in.__dict__.update(package.__dict__)
+    stand_in.__dict__['operators'] = operators
+    return {**namespace, 'simplipy': stand_in}
+
+
+def _compiled_call(fn: Callable[..., Any], namespace: dict[str, Any] | None = None
+                   ) -> Callable[..., Any]:
+    """`fn`, a compiled expression, wrapped so that a call whose first argument is exactly an
+    ``np.ndarray`` runs it in a copy of the caller's context with numpy's error state set to ignore
+    every floating-point error (`_IGNORING_STATE`) and the caller's context recorded
+    (`_COMPILED_CALLER`) for the general path; the copy is dropped when the call returns or
+    raises, so the caller's error state is never touched. Such a call runs `fn`'s code bound to
+    `namespace` (`_compiled_namespace`: the compiled-call variants of the realizations), where one
+    is given and `fn` is a function. Any other call (a tensor, a scalar) calls `fn` as it is, each
+    fast path then entering the ignoring state itself: the realizations give the same values,
+    warnings and exceptions either way, and a tensor's operations, all on the general path, do
+    without a context switch each. ``functools.wraps`` keeps `fn`'s name, docstring and signature
+    (``inspect.signature`` reads ``__wrapped__``, which is `fn`); a function of plain positional
+    parameters (``as_code``'s) is wrapped by one of that very signature, so its ``__code__`` names
+    the same parameters too. Without `_IGNORING_STATE`, `fn` as it is."""
+    if not _IGNORING_STATE:
+        return fn
+    inside = fn
+    if namespace is not None and isinstance(fn, FunctionType):
+        inside = FunctionType(fn.__code__, namespace, fn.__name__, fn.__defaults__, fn.__closure__)
+        inside.__kwdefaults__ = fn.__kwdefaults__
+    if (isinstance(fn, FunctionType) and fn.__defaults__ is None and fn.__kwdefaults__ is None
+            and fn.__code__.co_posonlyargcount == 0 and fn.__code__.co_kwonlyargcount == 0
+            and not fn.__code__.co_flags & (inspect.CO_VARARGS | inspect.CO_VARKEYWORDS)):
+        params = fn.__code__.co_varnames[:fn.__code__.co_argcount]
+        if all(p.isidentifier() and not keyword.iskeyword(p) and not p.startswith(_WRAPPER_PREFIX)
+               for p in params):
+            return functools.update_wrapper(_wrapper_factory(params)(fn, inside), fn)
+
+    @functools.wraps(fn)
+    def call(*args: Any, **kwargs: Any) -> Any:
+        if args and type(args[0]) is _ndarray:
+            caller = contextvars.copy_context()
+            return caller.copy().run(_compiled_frame, caller,
+                                     functools.partial(inside, **kwargs) if kwargs else inside, *args)
+        return fn(*args, **kwargs)
+    return call
+
+
 # ------------------------------------------------------------------ arithmetic
 
+@_exact_unary(np.negative, 'neg')
 def neg(x: float) -> float:
     """Return the element-wise negation of x."""
     if not _plain(x) and (_torch_of(x) is not None or np.iscomplexobj(x)):
@@ -192,6 +660,7 @@ def neg(x: float) -> float:
     return _kernel1('neg', x)
 
 
+@_kernel_unary('inv')
 def inv(x: float) -> float:
     """Return the element-wise multiplicative inverse of x (IEEE: ``1/+0 = +inf``,
     ``1/-0 = -inf``)."""
@@ -200,21 +669,25 @@ def inv(x: float) -> float:
     return _kernel1('inv', x)
 
 
+@_exact_binary(np.add, '+')
 def add(x: float, y: float) -> float:
     """Return the element-wise sum x + y."""
     return _binary('+', x, y, lambda t, a, b: a + b, lambda a, b: np.add(a, b))
 
 
+@_exact_binary(np.subtract, '-')
 def sub(x: float, y: float) -> float:
     """Return the element-wise difference x - y."""
     return _binary('-', x, y, lambda t, a, b: a - b, lambda a, b: np.subtract(a, b))
 
 
+@_exact_binary(np.multiply, '*')
 def mul(x: float, y: float) -> float:
     """Return the element-wise product x * y."""
     return _binary('*', x, y, lambda t, a, b: a * b, lambda a, b: np.multiply(a, b))
 
 
+@_exact_binary(np.divide, '/')
 def div(x: float, y: float) -> float:
     """Return the element-wise division of x by y (IEEE: the sign of a zero divisor
     participates, ``1/-0 = -inf``; ``0/0 = nan``)."""
@@ -227,6 +700,7 @@ def div(x: float, y: float) -> float:
     return _kernel2('/', x, y)
 
 
+@_ufunc_kernel_unary(np.abs, 'abs', None)
 def abs(x: float) -> float:
     """Return the element-wise absolute value of x (``+0`` at either zero). A Python scalar
     keeps its own type, an int staying an int; a list or a tuple gives an array; a complex
@@ -246,71 +720,85 @@ def abs(x: float) -> float:
 
 # ------------------------------------------------------------------ transcendentals
 
+@_kernel_unary('sin')
 def sin(x: float) -> float:
     """Return the element-wise sine of x."""
     return _unary('sin', x, 'sin', np.sin)
 
 
+@_kernel_unary('cos')
 def cos(x: float) -> float:
     """Return the element-wise cosine of x."""
     return _unary('cos', x, 'cos', np.cos)
 
 
+@_kernel_unary('tan')
 def tan(x: float) -> float:
     """Return the element-wise tangent of x."""
     return _unary('tan', x, 'tan', np.tan)
 
 
+@_kernel_unary('asin')
 def asin(x: float) -> float:
     """Return the element-wise inverse sine of x."""
     return _unary('asin', x, 'asin', np.arcsin)
 
 
+@_kernel_unary('acos')
 def acos(x: float) -> float:
     """Return the element-wise inverse cosine of x."""
     return _unary('acos', x, 'acos', np.arccos)
 
 
+@_kernel_unary('atan')
 def atan(x: float) -> float:
     """Return the element-wise inverse tangent of x."""
     return _unary('atan', x, 'atan', np.arctan)
 
 
+@_kernel_unary('sinh')
 def sinh(x: float) -> float:
     """Return the element-wise hyperbolic sine of x."""
     return _unary('sinh', x, 'sinh', np.sinh)
 
 
+@_kernel_unary('cosh')
 def cosh(x: float) -> float:
     """Return the element-wise hyperbolic cosine of x."""
     return _unary('cosh', x, 'cosh', np.cosh)
 
 
+@_kernel_unary('tanh')
 def tanh(x: float) -> float:
     """Return the element-wise hyperbolic tangent of x."""
     return _unary('tanh', x, 'tanh', np.tanh)
 
 
+@_kernel_unary('asinh')
 def asinh(x: float) -> float:
     """Return the element-wise inverse hyperbolic sine of x."""
     return _unary('asinh', x, 'asinh', np.arcsinh)
 
 
+@_kernel_unary('acosh')
 def acosh(x: float) -> float:
     """Return the element-wise inverse hyperbolic cosine of x."""
     return _unary('acosh', x, 'acosh', np.arccosh)
 
 
+@_kernel_unary('atanh')
 def atanh(x: float) -> float:
     """Return the element-wise inverse hyperbolic tangent of x."""
     return _unary('atanh', x, 'atanh', np.arctanh)
 
 
+@_kernel_unary('exp')
 def exp(x: float) -> float:
     """Return the element-wise exponential of x."""
     return _unary('exp', x, 'exp', np.exp)
 
 
+@_kernel_unary('log')
 def log(x: float) -> float:
     """Return the element-wise natural logarithm of x."""
     return _unary('log', x, 'log', np.log)
@@ -329,6 +817,7 @@ def _rootn_table(xp: ModuleType, x, n):  # type: ignore[no-untyped-def]
     return xp.where(xp.isnan(k), math.nan, out)
 
 
+@_kernel_binary('rootn', float)
 def rootn(x: float, n: float) -> float:
     """Return the real n-th root of x: IEEE-754 rootn's cells, honest for EVERY integer index.
 
@@ -359,6 +848,7 @@ def rootn(x: float, n: float) -> float:
     return out if np.ndim(out) > 0 else float(out)
 
 
+@_kernel_binary('pow')
 def pow(x: float, y: float) -> float:
     """Return x raised to the power of y, element-wise: C's ``pow``, except that a negative
     base, ``-inf`` included, under a finite non-integer exponent is NaN (the real-analysis
@@ -392,17 +882,20 @@ def pow(x: float, y: float) -> float:
 # ------------------------------------------------------------------ the 0.15 operators
 
 
+@_ufunc_kernel_unary(np.floor, 'floor')
 def floor(x: Any) -> Any:
     """The largest integer not above x, element-wise (exact; ``floor(-0) = -0``, infinities
     and NaN unchanged)."""
     return _unary('floor', x, 'floor')
 
 
+@_ufunc_kernel_unary(np.ceil, 'ceil')
 def ceil(x: Any) -> Any:
     """The smallest integer not below x, element-wise (exact; ``ceil(-0.5) = -0``)."""
     return _unary('ceil', x, 'ceil')
 
 
+@_kernel_binary('max')
 def max(a: Any, b: Any) -> Any:
     """The larger of a and b, element-wise: IEEE 754-2019 ``maximum``. NaN if either operand
     is NaN, and -0 < +0, so ``max(-0, +0) = max(+0, -0) = +0``: commutative bit for bit
@@ -413,6 +906,7 @@ def max(a: Any, b: Any) -> Any:
     return _binary('max', a, b, torch_max)
 
 
+@_kernel_binary('min')
 def min(a: Any, b: Any) -> Any:
     """The smaller of a and b, element-wise: IEEE 754-2019 ``minimum``. NaN if either operand
     is NaN, and -0 < +0, so ``min(-0, +0) = min(+0, -0) = -0``: commutative bit for bit."""
@@ -422,6 +916,7 @@ def min(a: Any, b: Any) -> Any:
     return _binary('min', a, b, torch_min)
 
 
+@_kernel_binary('mod')
 def mod(a: Any, b: Any) -> Any:
     """The remainder of a by b with the sign of the divisor, element-wise: ``np.mod`` on
     float64 (Python's ``%``). ``mod(-7, 3) = 2``, ``mod(7, -3) = -2``; NaN for a zero divisor
@@ -439,6 +934,7 @@ def mod(a: Any, b: Any) -> Any:
     return _binary('mod', a, b, torch_mod)
 
 
+@_kernel_unary('harmonic')
 def harmonic(x: Any) -> Any:
     """The harmonic number H(x) = digamma(x + 1) + euler_gamma, element-wise:
     ``H(n) = 1 + 1/2 + ... + 1/n`` and ``H(x) - H(x - 1) = 1/x``.
@@ -460,12 +956,14 @@ def harmonic(x: Any) -> Any:
     return _kernel1('harmonic', x)
 
 
+@_kernel_unary('erf')
 def erf(x: Any) -> Any:
     """The error function, element-wise: ``erf(+-0) = +-0``, ``erf(+-inf) = +-1``, and exactly
     +-1 in float64 beyond about |x| = 5.92 (from the platform's libm)."""
     return _unary('erf', x, 'erf')
 
 
+@_kernel_unary('erfc')
 def erfc(x: Any) -> Any:
     """The complementary error function ``1 - erf(x)``, element-wise: scipy 1.18.1's
     ``scipy.special.erfc`` (Cephes), carried in the core, its bits scipy's where measured.
@@ -475,6 +973,7 @@ def erfc(x: Any) -> Any:
     return _unary('erfc', x, 'erfc')
 
 
+@_kernel_binary('atan2')
 def atan2(y: Any, x: Any) -> Any:
     """The angle of the point (x, y) in [-pi, pi], element-wise, argument order as numpy's
     ``arctan2(y, x)`` (from the platform's libm, with C99's cells: ``atan2(+-0, +0) = +-0``,
@@ -486,6 +985,7 @@ def atan2(y: Any, x: Any) -> Any:
     return _binary('atan2', y, x, torch_atan2)
 
 
+@_kernel_binary('besselj')
 def besselj(nu: Any, x: Any) -> Any:
     """The Bessel function of the first kind J_nu(x) of real order nu, element-wise.
 
@@ -523,6 +1023,7 @@ def _on_host(fn: Any) -> Any:
     return branch
 
 
+@_kernel_binary('bessely')
 def bessely(nu: Any, x: Any) -> Any:
     """The Bessel function of the second kind Y_nu(x) of real order nu, element-wise: scipy
     1.18.1's ``scipy.special.yv`` (AMOS, through the Hankel functions, with the reflection or the
@@ -545,6 +1046,7 @@ def bessely(nu: Any, x: Any) -> Any:
     return _binary('bessely', nu, x, _on_host(bessely))
 
 
+@_kernel_binary('besseli')
 def besseli(nu: Any, x: Any) -> Any:
     """The modified Bessel function of the first kind I_nu(x) of real order nu, element-wise:
     scipy 1.18.1's ``scipy.special.iv`` (Cephes: Temme's method, the uniform expansion above
@@ -561,6 +1063,7 @@ def besseli(nu: Any, x: Any) -> Any:
     return _binary('besseli', nu, x, _on_host(besseli))
 
 
+@_kernel_binary('besselk')
 def besselk(nu: Any, x: Any) -> Any:
     """The modified Bessel function of the second kind K_nu(x) = K_-nu(x) of real order nu,
     element-wise: scipy 1.18.1's ``scipy.special.kv`` (AMOS), carried in the core, its bits

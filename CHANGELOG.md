@@ -1,5 +1,89 @@
 # Changelog
 
+## 0.16.1 (2026-12-12)
+
+0.16.1 makes the operator realizations in `simplipy.operators`, which every shipped engine's
+compiled expressions call (`as_callable`, `code_to_lambda`), cheaper to call on float64 numpy
+arrays. Every value is 0.16.0's, bit for bit, except the NaN computed from two NaN operands
+(below).
+
+- **Which operands take a fast path.** Each realization first tests its operands' exact types.
+  A FLOAT64 ARRAY here is exactly an `np.ndarray` (no subclass) whose dtype is float64 in the
+  machine's byte order without metadata; a FAST SCALAR is a `float`, an `np.float64`, or a Python
+  `int` (not a `bool`) from -2^53 to 2^53, which is a double and is read as that double.
+
+  - The exact operations `add`, `sub`, `mul`, `div` and `neg` evaluate numpy's ufunc (`np.add`,
+    `np.subtract`, `np.multiply`, `np.divide`, `np.negative`) where an operand is a float64
+    array of at most one dimension or C-contiguous and the other is one too or a fast scalar.
+    These are IEEE 754's correctly rounded operations, so the values are the kernel's.
+  - `abs`, `floor` and `ceil` evaluate numpy's ufunc (`np.abs`, `np.floor`, `np.ceil`) on a
+    float64 array of one dimension, or of more and C-contiguous. Their bits are the kernel's,
+    the sign and payload of a NaN included (both quiet a signalling NaN alike). A float64 array
+    of another layout goes to the kernel, as below; a 0-d array takes 0.16.0's path, whose
+    scalar kernel returns a signalling NaN as it is.
+  - Every other kernel function (`inv`, the trigonometric and hyperbolic functions, `exp`,
+    `log`, `erf`, `erfc`, `harmonic`, `pow`, `rootn`, `max`, `min`, `mod`, `atan2` and the
+    Bessel functions) hands a float64 array of one or more dimensions straight to its kernel,
+    beside a second one of its shape or a fast scalar. An array that is not C-contiguous is
+    copied to C order first, as 0.16.0 copied it. (`max` and `min` stay on the kernel: numpy's
+    `maximum` and `minimum` differ from it on a tie of zeros, `np.maximum(+0, -0)` being -0 and
+    `np.minimum(-0, +0)` +0, where the kernel gives +0 and -0 in either order.)
+  - A pair of fast scalars (not two Python `int`s), and a `float` or an `np.float64` given to a
+    unary function other than `abs`, take the kernel's scalar entry, as in 0.16.0.
+  - Everything else takes 0.16.0's path, with its types, values, warnings and exceptions: a
+    torch tensor, a complex operand, a float32 array, an `np.float32` or `np.int64` scalar, a
+    Python `int` beyond 2^53, two Python `int`s, a list, a `bool`, an array subclass
+    (`np.matrix`, a masked array), a non-native byte order, and, for the exact operations, a
+    float64 array of two or more dimensions that is not C-contiguous.
+
+- **The NaN of two NaN operands.** Where both operands of `add` or `mul` are NaN, the result is
+  a NaN whose payload and sign IEEE 754 leaves open. On x86-64, numpy's `add` and `mul` keep the
+  first operand's NaN, as the kernel's scalar entry does, where the kernel's array entry keeps
+  the second's on arrays of more than one element; `sub` and `div` agree. 0.16.0 already
+  disagreed with itself there: `add` of two different NaNs gave the first one's bits for two
+  scalars (and two one-element arrays) and the second one's for two longer arrays. 0.16.1 gives
+  the first one's for both, on arrays the fast path takes.
+
+- **An unaligned float64 array** (a view at a byte offset that is not a multiple of 8) is
+  computed by the exact operations and by `abs`, `floor` and `ceil`, as numpy's ufuncs compute
+  it; 0.16.0 raised `BufferError` for one, and the other kernel functions still do.
+
+- **The error state.** SimpliPy's realizations never warn or raise on a floating-point error, as
+  in 0.16.0. The fast paths run under `np.errstate(all='ignore')` whatever error state the caller
+  set (`np.seterr`, `np.errstate`, `np.seterrcall`), and leave it as they found it. A compiled
+  expression of an engine whose every realization is `simplipy.operators.<name>`, as in the
+  shipped configs, is wrapped: a call whose first argument is a numpy array (exactly an
+  `np.ndarray`) runs under `np.errstate(all='ignore')`, entered once for every operation inside
+  it, with its code bound to compiled-call variants of `add`, `sub`, `mul`, `div`, `neg`, `abs`,
+  `floor` and `ceil` (the same tests and paths as the public functions, without asking for the
+  error state; bound once per engine), and any other call (a torch tensor, a scalar) runs the
+  public functions, as direct calls do.
+  Either way each realization gives the values, warnings and exceptions of a direct call; a
+  complex operand still warns or raises under the caller's error state. Code of your own passed
+  to `code_to_lambda` that computes with numpy itself (`np.sin(x)`, `x + y` on arrays) runs under
+  the ignored state in a call of the first kind. The wrapper keeps the compiled function's name,
+  docstring and signature (`inspect.signature`, and for the code `as_code` compiles, the
+  parameters `__code__` names); the compiled function itself, bound to the public functions,
+  is its `__wrapped__`.
+
+- **Custom configs.** An engine whose config names any other realization (`np.sin`, a bare `+`,
+  a function of your own) is not wrapped: its compiled functions run as in 0.16.0, with numpy's
+  warnings and raising wherever its own realizations have them.
+
+- Each function in `simplipy.operators` keeps its name, signature and docstring; its 0.16.0
+  body is its `__wrapped__`.
+
+- **`SIMPLIPY_TEST_SPEED`**, the switch that runs the test suite's timing check, is inert: a mine
+  run with it set records no override for it, as for the suite's other switches.
+
+- **A known limit of `simplipy verify-mine`.** Each judgment runs under the mine's watchdog, and
+  one that runs past 600 s (`judge_fail_s`) stops the check before the gates after it. Verifying
+  `acj-4-llm_0.16`'s permissive file judges two `besselk` rules whose argument is a large
+  constant, `besselk(x, cosh(8)) -> 0` and `besselk(x, sinh(8)) -> 0` (an argument near 1490),
+  and each of these judgments uses most of that limit on a fast desktop processor core; on a
+  slower core the check can stop there and give no verdict for the file. Run it on a faster
+  machine ([Verifying a mine](https://simplipy.readthedocs.io/en/latest/rules/#verifying-a-mine)).
+
 ## 0.16.0 (2026-12-11)
 
 0.16.0 writes every number as one token, as 0.15.2 did: the 0.15.2 section below describes that

@@ -404,6 +404,14 @@ simplipy verify-mine rules_permissive.json --mode permissive -e config.yaml
 It prints one line per gate and exits non-zero when any gate fails (`--report` writes the
 full report as JSON). `simplipy.mining.verify_mine` is the same check from Python.
 
+Each judgment runs under the mine's watchdog: a judgment that runs past 600 s (`judge_fail_s`)
+stops the check with `the judgment of ... ran past 600 s (judge_fail_s)`, rather than file a
+verdict the clock decided, and the gates after it do not run. Verifying `acj-4-llm_0.16`'s
+permissive file judges two `besselk` rules whose argument is a large constant,
+`besselk(x, cosh(8)) -> 0` and `besselk(x, sinh(8)) -> 0` (an argument near 1490), and each of
+these judgments uses most of that limit on a fast desktop processor core. On a slower core the
+check can stop there and give no verdict for the file; run it on a faster machine.
+
 The verdict is the host's: the judge reads float64 through the libm of the host it runs on, and
 the file's rules are certified against the libm of the host that mined them, which the sidecar
 records (`host`, `environment.libc`, `environment.libm_fingerprint`). On a host whose libm rounds

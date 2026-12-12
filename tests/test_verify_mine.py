@@ -545,3 +545,13 @@ def test_the_operators_gate(tmp_path, mine) -> None:
     path = _plant(tmp_path, mine, 'strict', rules, names_only)
     assert _gate(verify_mine(path, 'strict', slow, judge=core_judge), 'operators')['ok']
     assert not _gate(verify_mine(path, 'strict', more, judge=core_judge), 'operators')['ok']
+
+
+def test_the_test_switches_record_no_override() -> None:
+    """The test suite's own switches change no artifact, so a mine run where they are set records
+    none of them (`env_switches` would otherwise fail on the mine's sidecar); any other
+    `SIMPLIPY_*` variable is still recorded."""
+    from simplipy.mining import env_overrides
+    environ = {'SIMPLIPY_TEST_SPEED': '1', 'SIMPLIPY_TEST_REQUIRE_ASSETS': '1',
+               'SIMPLIPY_TEST_REQUIRE_TORCH': '1', 'SIMPLIPY_IVL_NODE_BUDGET': '9', 'HOME': '/x'}
+    assert env_overrides(environ) == {'SIMPLIPY_IVL_NODE_BUDGET': '9'}
