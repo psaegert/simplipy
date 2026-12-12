@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.16.1 (unreleased)
+## 0.16.1 (2026-12-12)
 
 0.16.1 makes the operator realizations in `simplipy.operators`, which every shipped engine's
 compiled expressions call (`as_callable`, `code_to_lambda`), cheaper to call on float64 numpy
