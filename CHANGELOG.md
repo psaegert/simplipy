@@ -28,6 +28,11 @@ shipped engines and their rules are 0.16.1's.
     near 1490), which 0.16.1's known limit of `simplipy verify-mine` names, read their `besselk`
     values this way, and each now uses a small part of the 600 s limit on a fast desktop
     processor core.
+  - The new reading was verified by re-judging every rule of the shipped `acj-4-llm_0.16` files
+    with it (`simplipy verify-mine`, both modes) and by a reduced mine that gives the same rule
+    files as 0.16.1, rather than by a full re-mine: the change touches only how `besselk` is read
+    at a large argument, so only judgments that read it can move, and the shipped files are the
+    ones the release keeps.
 
 - **`simplipy verify-mine --judge-fail-s`.** The number of seconds one judgment may run before
   the check stops (600 by default, the mine's watchdog limit). It applies to every judgment the
