@@ -167,7 +167,7 @@ the code book prices:
   `acot`, `asec` and `acsc` 8, and `logn(n, x)` pays its own head once, at log's tier (6 bits),
   plus its two arguments. Any other head the engine neither declares nor defines is refused.
 
-| expression | written (bits) | `complexity` (bits) |
+| expression (info only) | written (bits; info only) | `complexity` (bits; info only) |
 |---|---|---|
 | `x0 + 0` | 11 | 6 |
 | `x0*x0` | 15 | 11.585 |
@@ -212,7 +212,7 @@ the canonical *serializations* write some states otherwise. Over the canonical a
 measurement set from `acj-4-llm_0.16` (31,993 per mode: srbf's 6,531 ground truths and a tenth of flash-ansr's
 training inputs and of srbf's predictions), the written price of the answer equals `complexity`:
 
-| answer | `strict` | `permissive` |
+| answer (info only) | `strict` ↑ | `permissive` ↑ |
 |---|---|---|
 | infix print (`simplify(str)`) | 28,720 (89.77%) | 28,464 (88.97%) |
 | prefix tokens | 28,008 (87.54%) | 27,856 (87.07%) |
@@ -414,7 +414,7 @@ The axis exists because soundness is two *incomparable* notions, not one orderin
 can be true in mathematics and not reproduced by floating point, or reproduced exactly by
 floating point and mathematically false:
 
-| rewrite | true over ℝ? | what float64 computes |
+| rewrite (info only) | true over ℝ? (info only) | what float64 computes (info only) |
 |---|---|---|
 | `atanh(tanh t) → t` | yes, for every real `t` | `inf` once `tanh t` rounds to exactly `1.0` — from `t ≈ 19.06` on the release host; the exact threshold is libm-dependent |
 | `asin(1e-8) → 1e-8` | no — wrong by the cubic term, `1.667e-25` | bit-identical |
@@ -683,7 +683,7 @@ step-cap bindings stays readable (`engine._core.step_cap_binds()`).
 core's float64 kernel, so the deployed value, the constant fold, the miner and the rule judge
 compute the same bits. Where they differ from numpy, they differ by name:
 
-| operator | realization | difference from numpy |
+| operator (info only) | realization (info only) | difference from numpy (info only) |
 |---|---|---|
 | `+`, `-`, `*`, `/`, `neg`, `inv`, `abs`, `floor`, `ceil` | IEEE 754 arithmetic | none |
 | `exp`, `log`, the trigonometric and hyperbolic functions and their inverses, `erf`, `atan2` | the platform's libm, as Python's `math` computes them | none where numpy uses the same libm. On x86-64 numpy's `tanh` is its own vectorized code, never the libm's (19.6% of 1,000,001 evenly spaced points on [-20, 20] differ, by up to 3 ulp, numpy 2.5.4), and on a CPU with AVX-512 so are its `exp`, `log`, `pow`, `cosh`, `sinh`, `tan`, `arcsin`, `arccos`, `arctan`, `arctan2` and the inverse hyperbolic functions |

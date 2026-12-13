@@ -48,7 +48,7 @@ scipy's compiled kernels call the platform's routines, so where those compute
 otherwise, the engine's Bessel values differ from that platform's scipy in the
 last bits:
 
-| Platform | scipy's compiled kernels call | The engine against that scipy |
+| Platform (info only) | scipy's compiled kernels call (info only) | The engine against that scipy (info only) |
 |---|---|---|
 | Linux (x86_64, aarch64) | the system's libgcc | identical values where libgcc computes as GCC 15.2's and 16's do |
 | macOS (x86_64, arm64) | LLVM's on x86_64 (the system's); none on arm64 | LLVM's quotient rounds differently (its product gives identical values), so the values differ in the last bits |
