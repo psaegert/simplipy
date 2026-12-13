@@ -38,6 +38,11 @@ shipped engines and their rules are 0.16.1's.
   below the watchdog's warning time (60 s) brings the warning down to it. A value that is not
   a positive, finite number of seconds is refused before any check.
 
+- **The dialect of `simplify`'s answer, by example.** `simplify`'s docstring adds that a
+  bag-free `pow x1 -2` answers in the explicit form, `inv pow x1 2`, which `to_tagged` writes
+  as `<mul> <div> pow x1 2 </mul>`, and that a bag of one member and no section
+  (`<mul> pow x1 -2 </mul>`) is refused as malformed. The behaviour is 0.16.1's.
+
 ## 0.16.1 (2026-12-12)
 
 0.16.1 makes the operator realizations in `simplipy.operators`, which every shipped engine's

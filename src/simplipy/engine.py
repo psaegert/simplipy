@@ -846,7 +846,10 @@ class SimpliPyEngine(_Evaluation):
             The simplified expression (with ``return_status=True``, the pair ``(answer,
             status)``), in the same container and dialect as the input: a
             ``str`` answers in infix, a token sequence carrying a bag delimiter in the tagged
-            form, and any other token sequence in the explicit binary prefix.
+            form, and any other token sequence in the explicit binary prefix. So a bag-free
+            ``pow x1 -2`` answers in the explicit form, ``inv pow x1 2``, and ``to_tagged``
+            writes that answer as ``<mul> <div> pow x1 2 </mul>``. A bag of one member and no
+            section (``<mul> pow x1 -2 </mul>``) is refused as malformed.
 
             * tagged -- the STRICT prefix form, the AC engine's native serialization: n-ary bags are delimited (``<add> ... </add>``,
               ``<mul> ... </mul>``) and carry their group inverse as a SECTION -- terms
