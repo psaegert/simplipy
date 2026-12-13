@@ -59,7 +59,7 @@ The default mode, for outputs evaluated in float64, is named `strict` from 0.15.
 `f64`). 0.15 read its earlier names with a `DeprecationWarning`; 0.16.0 removed them, and each
 raises as an unknown name does:
 
-| deprecated in 0.15.0, removed in 0.16.0 | replacement |
+| deprecated in 0.15.0, removed in 0.16.0 (info only) | replacement (info only) |
 |---|---|
 | `Mode.f64`, `Mode('f64')`, `Mode['f64']` | `Mode.strict` |
 | the mode names `'f64'` and `'default'` (every entry that takes a mode, the CLI's `--modes`) | `'strict'` |
@@ -68,7 +68,7 @@ raises as an unknown name does:
 0.14.0 retired every alias that was outstanding then, so a name it retired raises rather
 than warning:
 
-| removed in 0.14.0 | replacement |
+| removed in 0.14.0 (info only) | replacement (info only) |
 |---|---|
 | `Mode.SOUND`, `Mode.LOSSY` | `Mode.strict`, `Mode.permissive` |
 | `mode='sound'`, `mode='lossy'` | `mode='strict'`, `mode='permissive'` (matched case-insensitively) |
@@ -86,7 +86,7 @@ rather than a question with a wrong answer.
 
 Removed in 0.15.0, again without an alias cycle:
 
-| removed in 0.15.0 | replacement |
+| removed in 0.15.0 (info only) | replacement (info only) |
 |---|---|
 | `Mode.real`, `mode='real'`, `rule_mode='real'` (every entry that takes a mode or a config: `simplify`, `load`, the verify APIs and CLIs, `find-rules`, the mining helpers, certification; masking and normalization take no mode) | `mode='strict'` for what the deployed float64 evaluator computes, `mode='permissive'` for training-corpus canonicalisation; naming the retired mode raises `ValueError` (`Mode.real` raises `AttributeError`) |
 | a config's `rules_real:` key, `SimpliPyEngine(rules_real=)`, `real_simplification_rules` | none: a config naming a real set is refused; the artifact is the strict and the permissive file |
@@ -99,7 +99,7 @@ Removed in 0.15.0, again without an alias cycle:
 
 Signatures changed in 0.15.0:
 
-| changed in 0.15.0 | what to do |
+| changed in 0.15.0 (info only) | what to do (info only) |
 |---|---|
 | `SimpliPyEngine.prune_covered_rules(..., rule_mode=)` | the keyword is required: `'strict'` or `'permissive'` |
 | `utils.deduplicate_rules(..., rule_mode=)` | the keyword is required, as above; the kept target is the one lower in that mode's serve ordering |

@@ -16,7 +16,7 @@ own.
 
 ## The rule files
 
-| file | mode | contains |
+| file (info only) | mode (info only) | contains (info only) |
 |---|---|---|
 | `rules.json` (`rules_strict.json` by the mining convention) | `Mode.strict` (the default) | the rules that hold in strict: float64 reproduces them within 8 units in the last place, or they are true in the reals and float64 keeps every value's kind |
 | `rules_permissive.json` | `Mode.permissive` | every rule that holds in permissive: every rule that holds in strict (permissive includes strict) but those of tier `strict`, whose float64 truth rests on a division by an exact zero, and the rules that agree with the reals' values up to float resolution or give a value where the input has none |
@@ -43,7 +43,7 @@ other config-named set builds on its mode's first use, once, announced with one 
 default `modes='all'` builds everything. The peak RSS of a fresh process with `acj-4-llm_0.16`
 (the installed wheel, Linux x86_64, Python 3.13):
 
-| profile | peak RSS |
+| profile (info only) | peak RSS ↓ |
 |---|---|
 | `load(..., modes='all')` | about 112 MB |
 | `load(..., modes=('strict',))` | about 95 MB |
@@ -152,7 +152,7 @@ Its values are the definition's. In float64 (`as_callable`, `evaluate_constants`
 evaluators, `strict`'s reading) that is numpy's `np.log(x)/np.log(n)`, in this order, with numpy's
 NaN, infinities and signed zeros:
 
-| where | value |
+| where (info only) | value (info only) |
 |---|---|
 | `x < 0` or `n < 0` (or either NaN) | NaN |
 | `x = 0` (either sign; `log(x)` is `-inf`) | `-inf` for `n > 1`, `+inf` for `0 < n < 1`, `-inf` at `n = 1`, NaN at `n = 0` |

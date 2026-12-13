@@ -166,7 +166,8 @@ def page_text() -> str:
 
 
 def page_tables(marker):
-    """Every markdown table that follows `marker` on the page: (header, rows)."""
+    """Every markdown table that follows `marker` on the page: (header, rows), each column named
+    without its "(info only)" note."""
     lines = page_text().split('\n')
     tables = []
     for i, line in enumerate(lines):
@@ -177,7 +178,8 @@ def page_tables(marker):
             if not row.startswith('|'):
                 break
             rows.append([cell.strip() for cell in row.strip().strip('|').split('|')])
-        tables.append(([name.lower() for name in rows[0]], rows[2:]))
+        # a column's name, read without the objective note every header carries
+        tables.append(([re.sub(r'\s*\(info only\)$', '', name).lower() for name in rows[0]], rows[2:]))
     assert tables, f'no {marker} on the page'
     return tables
 
