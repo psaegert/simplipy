@@ -3981,7 +3981,8 @@ class RuleMiner:
 
 
 def verify_mine(rules_path: str, mode: Any, operators: dict, *,
-                judge: Callable | None = None, judge_processes: int = 4) -> dict:
+                judge: Callable | None = None, judge_processes: int = 4,
+                judge_fail_s: float = JUDGE_FAIL_S) -> dict:
     """The re-mine gates of one mined file, in its own mode.
 
     ``rules_path`` is a rule file a mine wrote, read beside its provenance sidecar;
@@ -4058,13 +4059,20 @@ def verify_mine(rules_path: str, mode: Any, operators: dict, *,
     where the two differ a gate can fail here for a rule that holds on the mining host, and
     ``simplipy verify-mine`` prints it before the gate lines.
 
-    The judge reads its own battery, the one every caller's judgment reads.
+    The judge reads its own battery, the one every caller's judgment reads. Each judgment runs
+    under the mine's watchdog (:func:`_watched_judgments`): one still running after
+    ``judge_fail_s`` seconds (default 600, the mine's) stops the check with a ``RuntimeError``
+    rather than file a verdict the clock decided. The limit reaches every judge the gates call
+    (the default judge of ``unlicensed`` and ``overlaps``, the overlap gate's verdicts and the
+    ``basis`` gate's judgment; a custom ``judge`` keeps its own), and a longer one changes no
+    verdict: it only waits longer for it.
     """
-    return _verify_mine(rules_path, mode, operators, judge=judge, judge_processes=judge_processes)
+    return _verify_mine(rules_path, mode, operators, judge=judge, judge_processes=judge_processes,
+                        judge_fail_s=judge_fail_s)
 
 
 def _verify_mine(rules_path: str, mode: Any, operators: dict, *,
-                 judge: Callable | None, judge_processes: int) -> dict:
+                 judge: Callable | None, judge_processes: int, judge_fail_s: float) -> dict:
     from .engine import SimpliPyEngine, _RULE_MODE, _coerce_mode
     mode = _coerce_mode(mode).name
     rule_mode = _RULE_MODE[_coerce_mode(mode)]
@@ -4108,9 +4116,12 @@ def _verify_mine(rules_path: str, mode: Any, operators: dict, *,
     load_gates = _rule_gates(engine, rule_mode, rules)
     gates['twin_shadow'] = load_gates['twin_shadow']
     gates['engine_owned_law'] = load_gates['engine_owned_law']
-    gates['unlicensed'] = miner._final_gate(
-        rule_mode, judge if judge is not None else functools.partial(
-            judge_tiers, processes=judge_processes), {})[1]
+    # every judge the gates call runs under the one watchdog limit (a custom judge keeps its own);
+    # the watchdog warns before it fails, so a limit below its warning brings the warning down
+    warn_s = min(JUDGE_WARN_S, judge_fail_s)
+    tiers = judge if judge is not None else functools.partial(
+        judge_tiers, processes=judge_processes, warn_s=warn_s, fail_s=judge_fail_s)
+    gates['unlicensed'] = miner._final_gate(rule_mode, tiers, {})[1]
     gates['preempted'] = [[list(lhs), list(rhs)] for lhs, rhs in rules
                           if _preempted_by(engine, lhs, rhs, mode)]
     gates['dead'] = _dead_rules(engine, rule_mode, rules)
@@ -4121,9 +4132,9 @@ def _verify_mine(rules_path: str, mode: Any, operators: dict, *,
         list(params.get('dummy_variables') or []) + list(params['extra_internal_terms'] or [])
     names = params.get('dummy_variables')
     gates['overlaps'], overlaps_refused, beyond, overlaps_prefilter, overlaps_undecided = _overlap_gate(
-        engine, rule_mode, rules,
-        judge if judge is not None else functools.partial(judge_tiers, processes=judge_processes),
-        functools.partial(judge_verdicts, processes=judge_processes),
+        engine, rule_mode, rules, tiers,
+        functools.partial(judge_verdicts, processes=judge_processes, warn_s=warn_s,
+                          fail_s=judge_fail_s),
         max_source=params.get('max_source_pattern_length'),
         operator_max_length=params.get('operator_max_length'),
         prefilter=_sidecar_prefilter(engine, sidecar) if rule_mode == 'default' else None,
@@ -4180,7 +4191,8 @@ def _verify_mine(rules_path: str, mode: Any, operators: dict, *,
     # record whose labels were edited (`evidence` relabelled `proved`) fails by rule.
     basis = sidecar.get('basis')
     labels = basis.get('rules') if isinstance(basis, dict) else None
-    judged_bases = (judge_bases(rules, mode, processes=judge_processes)
+    judged_bases = (judge_bases(rules, mode, processes=judge_processes, warn_s=warn_s,
+                                fail_s=judge_fail_s)
                     if isinstance(labels, list) and len(labels) == len(rules) else [])
     gates['basis'] = (
         [['the sidecar records no basis', None, None]] if not isinstance(labels, list) else

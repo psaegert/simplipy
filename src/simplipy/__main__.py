@@ -36,6 +36,17 @@ def _shard_spec(value: str) -> tuple[int, int]:
     return index, count
 
 
+def _seconds(value: str) -> float:
+    """A positive, finite number of seconds (``--judge-fail-s``)."""
+    try:
+        seconds = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f'a number of seconds, got {value!r}') from None
+    if not 0 < seconds < float('inf'):
+        raise argparse.ArgumentTypeError(f'a positive, finite number of seconds, got {value!r}')
+    return seconds
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description='SimpliPy CLI Tool')
     subparsers = parser.add_subparsers(dest='command_name', required=True)
@@ -115,6 +126,10 @@ def main(argv: list[str] | None = None) -> None:
         '-e', '--engine', type=str, required=True,
         help='Name of an official engine (e.g., acj-4-llm_0.16) or a local path to an engine configuration file (its operators)')
     verify_mine_parser.add_argument('--judge-processes', type=int, default=4, help='Worker processes of the contract judge')
+    verify_mine_parser.add_argument(
+        '--judge-fail-s', type=_seconds, default=None,
+        help="Seconds one judgment may run before the check stops undecided (default 600, the mine's "
+             "watchdog); every judge the gates call waits this long, and no verdict changes")
     verify_mine_parser.add_argument('--report', type=str, default=None, help='Write the full report as JSON here')
 
     # Install command
@@ -230,8 +245,9 @@ def main(argv: list[str] | None = None) -> None:
             except (FileNotFoundError, ValueError, RuntimeError) as e:
                 print(f'Error: {e}', file=sys.stderr)
                 sys.exit(1)
+            limit = {} if args.judge_fail_s is None else {'judge_fail_s': args.judge_fail_s}
             report = verify_mine(args.rules_file, args.mode, load_config(engine_config_path)['operators'],
-                                 judge_processes=args.judge_processes)
+                                 judge_processes=args.judge_processes, **limit)
             # the host's libm beside the mine's, before the gates: a gate can fail on a host
             # whose libm rounds a function differently
             from simplipy._evaluation import libm_summary

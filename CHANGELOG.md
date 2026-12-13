@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.16.2 (2026-12-13)
+
+0.16.2 changes how the high-precision evaluator reads `besselk` at a large argument, and lets
+`simplipy verify-mine` wait longer for a judgment. The evaluator gives the reals' values that the
+contract judge, `simplipy verify-mine` and the engine's fold of a ground expression read. The
+shipped engines and their rules are 0.16.1's.
+
+- **`besselk` at a large argument.** At a precision of p bits, the evaluator reads
+  `besselk(nu, x)` for an argument x from 0.15 (p + 48) (and at least 2) up to 10,000 by a
+  backward recurrence (Temme's normalisation of Kummer's U, N. M. Temme, J. Comput. Phys. 19
+  (1975); DLMF 10.39.6 and 13.3.7) where 0.16.1 read it as the difference of two `besseli`
+  series, whose terms grow to about e^x before they cancel. The recurrence runs twice, from
+  starts just outside the bounds of its truncation, rounded outwards, so the two runs enclose
+  the value. The evaluator takes their midpoint where the enclosure, with every rounding of the
+  runs counted, places it to the reading's precision, and reads the series as before where it
+  does not. Past 0.35 (p + 48) the asymptotic expansion is still tried first, as in 0.16.1.
+
+  - **What stays.** The recurrence is read only inside the series' own reach: up to the
+    series' largest argument and its working-precision cap, and not at an order closer than
+    2^-p to an integer without being one. Wherever the recurrence declines, the series reads
+    the value as in 0.16.1, so every input 0.16.1 resolved still resolves. A sweep across the
+    region and its edges, at orders beside an integer and a half-integer, found no input inside
+    the region that one of the two readings resolves and the other does not. The two agree to
+    the reading's precision; the digits past it can differ.
+  - The judgments of `besselk(x, cosh(8)) -> 0` and `besselk(x, sinh(8)) -> 0` (an argument
+    near 1490), which 0.16.1's known limit of `simplipy verify-mine` names, read their `besselk`
+    values this way, and each now uses a small part of the 600 s limit on a fast desktop
+    processor core.
+  - The new reading was verified by re-judging every rule of the shipped `acj-4-llm_0.16` files
+    with it (`simplipy verify-mine`, both modes) and by a reduced mine that gives the same rule
+    files as 0.16.1, rather than by a full re-mine: the change touches only how `besselk` is read
+    at a large argument, so only judgments that read it can move, and the shipped files are the
+    ones the release keeps.
+
+- **`simplipy verify-mine --judge-fail-s`.** The number of seconds one judgment may run before
+  the check stops (600 by default, the mine's watchdog limit). It applies to every judgment the
+  gates make: the default judge of the `unlicensed` and `overlaps` gates, the overlap gate's
+  verdicts on a refused completion and the `basis` gate's judgment; a custom `judge` passed to
+  `simplipy.mining.verify_mine` keeps its own. From Python it is `verify_mine(...,
+  judge_fail_s=...)`. A longer limit changes no verdict: it only waits longer for one. A limit
+  below the watchdog's warning time (60 s) brings the warning down to it. A value that is not
+  a positive, finite number of seconds is refused before any check.
+
+- **The dialect of `simplify`'s answer, by example.** `simplify`'s docstring adds that a
+  bag-free `pow x1 -2` answers in the explicit form, `inv pow x1 2`, which `to_tagged` writes
+  as `<mul> <div> pow x1 2 </mul>`, and that a bag of one member and no section
+  (`<mul> pow x1 -2 </mul>`) is refused as malformed. The behaviour is 0.16.1's.
+
 ## 0.16.1 (2026-12-12)
 
 0.16.1 makes the operator realizations in `simplipy.operators`, which every shipped engine's

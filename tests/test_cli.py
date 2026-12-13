@@ -167,6 +167,36 @@ class TestCLI:
                       "--modes", name])
             assert message in capsys.readouterr().err
 
+    def test_verify_mine_forwards_judge_fail_s(self, tmp_path, monkeypatch, capsys) -> None:
+        """`verify-mine --judge-fail-s S` hands S to `verify_mine` as `judge_fail_s` (left out,
+        the function's default, 600 s, stands), and a limit that is not a positive, finite
+        number of seconds is refused before any check."""
+        import simplipy.mining
+        (tmp_path / "rules.json").write_text("[]")
+        engine_cfg = tmp_path / "engine.yaml"
+        engine_cfg.write_text(yaml.safe_dump({"engine_generation": 2, "operators": _SMOKE_OPERATORS, "rules": "rules.json"}))
+        seen: list[dict] = []
+
+        class _Checked(Exception):
+            pass
+
+        def record(rules_path, mode, operators, **kwargs):
+            seen.append(kwargs)
+            raise _Checked
+
+        monkeypatch.setattr(simplipy.mining, 'verify_mine', record)
+        command = ["verify-mine", str(tmp_path / "mined.json"), "--mode", "permissive", "-e", str(engine_cfg)]
+        for extra, forwarded in (([], {'judge_processes': 4}),
+                                 (["--judge-fail-s", "1800"], {'judge_processes': 4, 'judge_fail_s': 1800.0})):
+            with pytest.raises(_Checked):
+                main(command + extra)
+            assert seen.pop() == forwarded
+        for bad in ("0", "-5", "inf", "nan", "soon"):
+            with pytest.raises(SystemExit):
+                main(command + ["--judge-fail-s", bad])
+            assert "number of seconds" in capsys.readouterr().err
+        assert not seen
+
     def test_find_rules_unknown_config_key_rejected(self, tmp_path, capsys) -> None:
         """FAIL-CLOSED: an unknown find-rules config key is an error naming the key,
         never a silent no-op."""
