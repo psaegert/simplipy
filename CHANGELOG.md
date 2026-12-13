@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.16.2 (unreleased)
+## 0.16.2 (2026-12-13)
 
 0.16.2 changes how the high-precision evaluator reads `besselk` at a large argument, and lets
 `simplipy verify-mine` wait longer for a judgment. The evaluator gives the reals' values that the
