@@ -402,7 +402,10 @@ simplipy verify-mine rules_permissive.json --mode permissive -e config.yaml
 | `basis` | the sidecar records one basis per rule of the file, `proved` or `evidence`, and each is the basis the judge gives the rule again here |
 
 It prints one line per gate and exits non-zero when any gate fails (`--report` writes the
-full report as JSON). `simplipy.mining.verify_mine` is the same check from Python.
+full report as JSON). `--judge-fail-s` sets how many seconds one judgment may run before the
+check stops (600 by default, below), for every judgment the gates make; a longer limit changes no
+verdict, it only waits longer for one. `simplipy.mining.verify_mine` is the same check from Python
+(`judge_fail_s=`).
 
 Each judgment runs under the mine's watchdog: a judgment that runs past 600 s (`judge_fail_s`)
 stops the check with `the judgment of ... ran past 600 s (judge_fail_s)`, rather than file a

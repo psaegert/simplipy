@@ -195,6 +195,40 @@ def test_the_overlaps_gate(tmp_path, mine) -> None:
     assert _gate(report, 'overlaps')['ok'] and report['overlaps_beyond_cell'] == 1, report
 
 
+def test_judge_fail_s_reaches_every_judge_the_gates_call(tmp_path, mine, monkeypatch) -> None:
+    """`judge_fail_s` (the CLI's `--judge-fail-s`) is the watchdog's limit on every judgment the
+    gates make, and it changes no verdict: with a longer limit the clean mine's report is the one
+    the default limit gives, and the tiers of `unlicensed` and `overlaps` and the `basis` gate's
+    judgment all ran under it; the overlap gate's verdicts (asked where a judge refuses a
+    completion) run under it too, and a limit below the watchdog's warning brings the warning
+    down with it."""
+    from simplipy import mining
+    path = str(mine / FILES['permissive'])
+    default = verify_mine(path, 'permissive', _OPERATORS, judge_processes=1)
+    watched: list[tuple[str, float, float]] = []
+    judged = mining._judged
+
+    def spy(pairs, read, processes, warn_s, fail_s):
+        watched.append((getattr(read, 'func', read).__name__, warn_s, fail_s))
+        return judged(pairs, read, processes, warn_s, fail_s)
+
+    monkeypatch.setattr(mining, '_judged', spy)
+    assert verify_mine(path, 'permissive', _OPERATORS, judge_processes=1, judge_fail_s=1234.5) == default
+    assert {name for name, _, _ in watched} >= {'_read_tier', '_read_basis'}, watched
+    assert {(warn, fail) for _, warn, fail in watched} == {(mining.JUDGE_WARN_S, 1234.5)}, watched
+
+    def refuse(pairs):
+        return ['reject'] * len(pairs)
+
+    watched.clear()
+    rules = [(('sin', 'acos', '_0'), ('cos', 'asin', '_0')),
+             (('sin', 'acos', 'tanh', '_0'), ('inv', 'cosh', '_0'))]
+    report = verify_mine(_plant(tmp_path, mine, 'permissive', rules, _length_4), 'permissive',
+                         _acj_operators(), judge=refuse, judge_fail_s=30.0)
+    assert len(report['overlaps_refused']) == 1, report
+    assert ('_read_verdict', 30.0, 30.0) in watched, watched
+
+
 def test_the_translation_gate(tmp_path, mine) -> None:
     """A rule the load subsumes by exact arithmetic (`* 1 ?0 -> ?0`)."""
     path = _plant(tmp_path, mine, 'strict', [(('*', '1', '?0'), ('?0',))])
