@@ -115,7 +115,8 @@ def test_a_divisor_float64_holds_as_written_stays_beside_another_divisor(eng):
     ('22*x1/7', '22*x1/7'),
     ('x1*5/21', '5*x1/21'),  # the fraction is the price, not the divisor 4.2
     ('355/113*x1', '3.1415929203539825*x1'),
-    ('x1/200', '0.005*x1'),
+    ('x1/200', 'x1/200'),  # the divisor is the price; 1/200 counts 2, the zeros of 200 do not count
+    ('1000*x1/7', '1000*x1/7'),  # 1000/7 counts 2, as 1e3/7 would
     ('x1^(3/10)', 'x1^0.3'),
     (f'0.3*{PI}*x1', '0.3*pi*x1'),
     (f'x1/(2*{PI})', 'x1/(2*pi)'),

@@ -1019,8 +1019,9 @@ class SimpliPyEngine(_Evaluation):
             # '1.8488479557720672e-83*x1'
 
         The rules, at the digit budget ``D = digits`` (the significant digits a spelling
-        writes count, never an exponent's, a numerator of 1 included: ``1/12`` counts 3,
-        ``2.5e307`` counts 2, ``0.05`` counts 1). Each number is written in the first form
+        writes count, never an exponent's or the zeros around them, a numerator of 1
+        included: ``1/12`` counts 3, ``2.5e307`` counts 2, ``0.05`` counts 1, ``2500``
+        counts 2, ``1000`` counts 1 as ``1e3`` does). Each number is written in the first form
         that fits ``D``:
 
         * Exactly, as one number, as :meth:`simplify` writes it, a decimal in the notation
@@ -1192,7 +1193,7 @@ class SimpliPyEngine(_Evaluation):
         :meth:`prettify` reads it (``permissive`` reads ``0.3000000000000000444*x1`` as
         ``0.3*x1``). An exponent held as a root is written as its index is: ``x1^(1/4)`` is
         ``rootn(x1, 4)``, ``'exact'``, and ``x1^(1/450)`` is ``rootn(x1, 450)``, the float
-        ``450`` at ``digits=2``. This is the form of the number alone at its place. Inside a longer
+        ``450`` at ``digits=1``. This is the form of the number alone at its place. Inside a longer
         expression, :meth:`prettify` writes a number whose short spelling would change the
         expression's structure with its rest (``1.0000000000000000000031*x1`` is ``(1 + 3.1e-21)*x1``, where the number alone is
         a short sum too; ``sin(1.0001*x1) - sin(x1)`` at ``precision=3``), and a ``'float'``

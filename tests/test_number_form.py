@@ -85,18 +85,22 @@ def test_digits(eng):
     assert eng.number_form('1/2', digits=1) == 'float'   # 1/2 counts 2, written 0.5
     assert eng.number_form('355/113', digits=6) == 'exact'
     assert eng.number_form('1.000000000000000000003', digits=1) == 'float'  # a sum needs 2
-    # a plain integer's digits count as written: 1000 counts 4, and is written as its float
-    assert eng.number_form('1000', digits=3) == 'float'
-    assert eng.number_form('1000', digits=4) == 'exact'
+    # significant digits only: 1000 counts 1, as 1e6 does, 2500 counts 2, 1/200 counts 2
+    assert eng.number_form('1000', digits=1) == 'exact'
     assert eng.number_form('1e6', digits=1) == 'exact'  # written 1e6
+    assert eng.number_form('2500', digits=2) == 'exact'
+    assert eng.number_form('2500', digits=1) == 'float'
+    assert eng.number_form('0.005', digits=2) == 'exact'  # written x1/200
+    assert eng.number_form('0.005', digits=1) == 'float'
+    assert eng.number_form('33/40', digits=3) == 'exact'
     # x1^(1/n) is held as the root rootn(x1, n), its index written as a number on its own
     assert eng.number_form('1/4', digits=1, place='exponent') == 'exact'
     assert eng.prettify('x1^(1/4)', digits=1, precision=1) == 'rootn(x1, 4)'
-    assert eng.number_form('1/450', digits=2, place='exponent') == 'float'
-    assert eng.prettify('x1^(1/450)', digits=2, precision=1) == 'rootn(x1, 400)'
-    assert eng.number_form('1/450', digits=3, place='exponent') == 'exact'
-    assert eng.number_form('1/300', digits=2, place='exponent') == 'float'  # 300 counts 3
-    assert eng.prettify('x1^(1/300)', digits=2, precision=1) == 'rootn(x1, 300)'
+    assert eng.number_form('1/450', digits=1, place='exponent') == 'float'  # 450 counts 2
+    assert eng.prettify('x1^(1/450)', digits=1, precision=1) == 'rootn(x1, 400)'
+    assert eng.number_form('1/450', digits=2, place='exponent') == 'exact'
+    assert eng.number_form('1/300', digits=1, place='exponent') == 'exact'  # 300 counts 1
+    assert eng.prettify('x1^(1/300)', digits=1, precision=1) == 'rootn(x1, 300)'
     # x1^(-1/4) holds the number -1/4, at digits=1 the float 0.25, shortened at a precision
     assert eng.number_form('-1/4', digits=1, place='exponent') == 'float'
     assert eng.prettify('x1^(-1/4)', digits=1) == '1/rootn(x1, 4)'

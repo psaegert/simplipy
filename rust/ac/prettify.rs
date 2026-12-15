@@ -8,10 +8,12 @@
 //! the display build another structure is written with its rest (rule 3). The one value it
 //! computes is a function of numbers all shown as floats (rule 6).
 //!
-//! 1. **Digit budget.** A spelling's digits are the significant digits it writes, never an
-//!    exponent's, a numerator of 1 included (`1/12` counts 3, `3/123` counts 4, `0.05` counts
-//!    1, `2.5e307` counts 2). Each number is written in the first form that fits: exactly
-//!    (rule 2), as a short exact sum (rule 3), or as its float (rule 3).
+//! 1. **Digit budget.** A spelling's digits are the significant digits it writes: never an
+//!    exponent's, never the zeros before or after them, a numerator of 1 included (`1/12`
+//!    counts 3, `3/123` counts 4, `0.05` counts 1, `2500` counts 2, `2.5e307` counts 2). A
+//!    number counts the same however it is written (`1000` and `1e3` count 1, `x1/200` 2).
+//!    Each number is written in the first form that fits: exactly (rule 2), as a short exact
+//!    sum (rule 3), or as its float (rule 3).
 //! 2. **A number that fits is written exactly, as `simplify` writes it.** The budget decides
 //!    only whether a number is written exactly; how an exact number is written is the core's
 //!    own rule, the one `simplify`'s text follows (`convert::infix_number_parts`): an integer,
@@ -382,12 +384,12 @@ impl ExactParts {
 }
 
 /// The significant digits a numeral writes (rule 1): the digits of its mantissa from the first
-/// nonzero one, never an exponent's (`2.5e307` counts 2, `0.05` counts 1, `2500` and `40`
-/// count as written, 4 and 2).
+/// nonzero one to the last, never an exponent's (`2.5e307` counts 2, `0.05` counts 1, `2500`
+/// counts 2 and `40` counts 1, as `2.5e3` and `4e1` do).
 fn significant_of(s: &str) -> usize {
     let mantissa = s.split(['e', 'E']).next().unwrap_or(s);
     let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
-    digits.trim_start_matches('0').len().max(1)
+    digits.trim_matches('0').len().max(1)
 }
 
 /// A numeral of an exact spelling in the display's notation (rule 8): a decimal is written as a
@@ -2360,11 +2362,14 @@ mod tests {
         assert_eq!(fit(&rat(1, 5), 3, beside).as_deref(), Some("0.2"));
         assert_eq!(fit(&rat(1, 20), 3, beside).as_deref(), Some("0.05"));
         assert_eq!(fit(&rat(3, 200), 2, beside).as_deref(), Some("0.015"));
-        // past the recognition bound the reciprocal codeword can be the cheaper: 1/200 is `/200`
-        assert_eq!(fit(&rat(1, 200), 4, beside).as_deref(), Some("1/200"));
+        // past the recognition bound the reciprocal codeword can be the cheaper: 1/200 is `/200`,
+        // 2 digits (the numerator 1 and the 2 of 200)
+        assert_eq!(fit(&rat(1, 200), 2, beside).as_deref(), Some("1/200"));
+        assert_eq!(fit(&rat(1, 200), 1, beside), None);
         // significant digits: neither the zeros around them nor an exponent count
-        assert_eq!(fit(&rat(2500, 1), 4, alone).as_deref(), Some("2500"));
-        assert_eq!(fit(&rat(2500, 1), 3, alone), None);
+        assert_eq!(fit(&rat(2500, 1), 2, alone).as_deref(), Some("2500"));
+        assert_eq!(fit(&rat(2500, 1), 1, alone), None);
+        assert_eq!(fit(&rat(1000, 1), 1, alone).as_deref(), Some("1000"));
         assert_eq!(
             fit(&rat(10_000_000_000, 1), 1, alone).as_deref(),
             Some("1e10")

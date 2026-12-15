@@ -8,7 +8,20 @@
   `'exponent'`, and is read in a mode as `prettify` reads it. `prettify` decides each number's
   form in the same code. A test checks the answers against `prettify`'s displays of expressions
   that hold seeded numbers of every kind at each place, at budgets 1 to 6, in both modes.
-  `prettify`, `simplify` and the engines are unchanged.
+  `simplify` and the engines are unchanged.
+- **`prettify`'s digit budget counts significant digits only.** A plain integer's trailing zeros
+  no longer count, so a number counts the same however it is written: `1000` counts 1, as `1e3`
+  and `1e6` always did, `2500` counts 2, and `x1/200` counts 2. Before, `1000` counted 4 and
+  `1e6` counted 1. Displays with such a number change where it now fits the budget, for example
+  at the default `digits=3`:
+  - `1.2*exp(-0.8695652173913043*x1)` is `1.2*exp(-20*x1/23)`;
+  - `1/(exp(1.9666666666666666*x1) - 1)` is `1/(exp(59*x1/30) - 1)`;
+  - `1.6333333333333333*(x4 + x2/x5 - x1)/x5` is `49*(x4 + x2/x5 - x1)/(30*x5)`;
+  - `x13^0.9166666666666666` is `x13^(0.9 + 1/60)`;
+  - `x2*sin(4.81 - x1)/(0.21*(...))` is `100*x2*sin(4.81 - x1)/(21*(...))`;
+  - `x1/200`, written `0.005*x1` before, is `x1/200`, as `simplify` writes it.
+
+  `number_form` follows: `1000`, `0.005` and `33/40` are `'exact'` at `digits=3`.
 
 ## 0.16.2 (2026-12-13)
 

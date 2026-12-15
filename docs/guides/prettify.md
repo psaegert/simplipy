@@ -27,7 +27,9 @@ plots, logs and reports.
 ## The rules
 
 The digit budget `digits` (default 3) counts the significant digits a spelling writes, never an
-exponent's, a numerator of 1 included: `1/12` counts 3, `2.5e307` counts 2, `0.05` counts 1.
+exponent's or the zeros around them, a numerator of 1 included: `1/12` counts 3, `2.5e307`
+counts 2, `0.05` counts 1, `2500` counts 2. A number counts the same however it is written:
+`1000` and `1e3` count 1.
 Each number is written in the first of three forms that fits: exactly, as one number; as a
 short exact sum; or as its float.
 
