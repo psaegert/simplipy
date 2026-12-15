@@ -15,6 +15,7 @@ from typing import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 from copy import deepcopy
+from fractions import Fraction
 
 import numpy as np
 import json
@@ -142,6 +143,24 @@ _CAPS = (('steps', 1), ('max_passes', 2), ('effort', 4), ('allowance', 8))
 def _status(bits: int) -> SimplifyStatus:
     caps = tuple(name for name, bit in _CAPS if bits & bit)
     return SimplifyStatus(bool(caps), caps)
+
+
+def _number_text(number: object) -> str:
+    """The infix text of a number argument of :meth:`SimpliPyEngine.number_form`."""
+    if isinstance(number, (bool, np.bool_)):
+        raise TypeError(f"number must be a number or its text, not a bool ({number!r})")
+    if isinstance(number, str):
+        return number
+    if isinstance(number, (int, np.integer)):
+        return str(int(number))
+    if isinstance(number, Fraction):
+        return f'{number.numerator}/{number.denominator}'
+    if isinstance(number, (float, np.floating)):
+        x = float(number)
+        if not math.isfinite(x):
+            raise ValueError(f"number must be finite, got {x!r}")
+        return '0' if x == 0 else repr(x)
+    raise TypeError(f"number must be a str, int, float or Fraction, not {type(number).__name__} ({number!r})")
 
 
 class SimpliPyEngine(_Evaluation):
@@ -1133,6 +1152,98 @@ class SimpliPyEngine(_Evaluation):
         return self._core.prettify(tokens, int(digits), target, precision,
                                    keep_grouping=bool(keep_grouping),
                                    rule_mode=_RULE_MODE[_coerce_mode(mode)])
+
+    def number_form(
+            self,
+            number: str | int | float | Fraction,
+            *,
+            digits: int = 3,
+            place: str = 'coefficient',
+            mode: Mode | str = Mode.strict) -> str:
+        """The form :meth:`prettify` writes a number in at the digit budget ``digits``.
+
+        The number on its own at ``place``, by :meth:`prettify`'s own decision (the same code
+        decides both), in the first form that fits the budget:
+
+        * ``'exact'``: exactly, as one number, as :meth:`simplify` writes it (``22/7``,
+          ``0.05``, ``1e23``, ``x1/12``);
+        * ``'pi'``: exactly, with pi factored out (``2*pi``, ``x1/(2*pi)``);
+        * ``'sum'``: at its value, as a short exact sum (``1 + 3e-21``, ``0.3 + 4e-17``);
+        * ``'float'``: as a float: the float64 nearest to it in its shortest form
+          (``355/113`` is ``3.1415929203539825``), an integer where that float is one
+          (``1905``), and that float written by these rules where it is not the number's
+          value (``0.3000000000000000444`` in ``strict`` is its float ``0.30000000000000004``,
+          written ``0.3 + 4e-17``).
+
+        ::
+
+            engine.number_form('22/7')                    # 'exact'
+            engine.number_form(1e23)                      # 'exact'
+            engine.number_form('355/113')                 # 'float'
+            engine.number_form(2 * 3.141592653589793)     # 'pi'
+            engine.number_form('1.000000000000000000003') # 'sum'
+
+        The place can decide how an exact number is written, as :meth:`simplify` writes it
+        there: outside an exponent an integer over a decimal where that is shorter
+        (``7/6283.185306``, 11 digits), in an exponent ``p/q`` (``3500000/3141592653``, 17).
+        The sign does not count; 0 and ``-0.0`` are ``'exact'``.
+
+        The number is read where it stands, in ``c*x1``, ``x1 + c`` or ``x1^c``, as
+        :meth:`prettify` reads it (``permissive`` reads ``0.3000000000000000444*x1`` as
+        ``0.3*x1``). An exponent held as a root is written as its index is: ``x1^(1/4)`` is
+        ``rootn(x1, 4)``, ``'exact'``, and ``x1^(1/450)`` is ``rootn(x1, 450)``, the float
+        ``450`` at ``digits=2``. This is the form of the number alone at its place. Inside a longer
+        expression, :meth:`prettify` writes a number whose short spelling would change the
+        expression's structure with its rest (``1.0000000000000000000031*x1`` is ``(1 + 3.1e-21)*x1``, where the number alone is
+        a short sum too; ``sin(1.0001*x1) - sin(x1)`` at ``precision=3``), and a ``'float'``
+        coefficient of a product with a divisor as that divisor where its reciprocal's float64
+        holds as written (``x1/(243*x2)``).
+
+        Parameters
+        ----------
+        number : str | int | float | fractions.Fraction
+            The number: infix text that reads as one number (``'22/7'``, ``'-2.5'``,
+            ``'1e23'``), an ``int``, a finite ``float`` (read as its shortest decimal, as
+            :meth:`simplify` reads it written so) or a ``Fraction``.
+        digits : int, optional
+            The digit budget ``D`` of :meth:`prettify` (default 3).
+        place : str, optional
+            Where the number stands: ``'coefficient'`` (the coefficient of a product, the
+            default: ``c*x1``, ``c/x1``), ``'alone'`` (a term of a sum, an argument, a base:
+            ``x1 + c``, ``sin(c)``, ``c^x1``) or ``'exponent'`` (``x1^c``).
+        mode : Mode or str, optional
+            The mode whose canonical constructors read the number, ``Mode.strict`` by default,
+            as for :meth:`prettify`: the modes read some numerals differently
+            (``0.3000000000000000444`` is a ``'float'`` in ``strict`` and ``0.3``, ``'exact'``,
+            in ``permissive``).
+
+        Returns
+        -------
+        str
+            ``'exact'``, ``'pi'``, ``'sum'`` or ``'float'``.
+
+        Raises
+        ------
+        ValueError
+            ``digits < 1``, an unknown ``place``, a float that is not finite, or text that does
+            not read as one number.
+        TypeError
+            ``number`` or ``digits`` of another type (a ``bool`` included).
+        """
+        if isinstance(digits, bool) or not isinstance(digits, (int, np.integer)):
+            raise TypeError(f"digits must be an int >= 1, not {type(digits).__name__} ({digits!r})")
+        if digits < 1:
+            raise ValueError(f"digits must be at least 1, got {digits}")
+        if not isinstance(place, str):
+            raise TypeError(f"place must be a str, not {type(place).__name__} ({place!r})")
+        if place not in ('coefficient', 'alone', 'exponent'):
+            raise ValueError(f"unknown place {place!r}: expected 'coefficient', 'alone' or 'exponent'")
+        _, tokens = self._read_input(_number_text(number), expand=True)
+        form = self._core.number_form(tokens, int(digits), place,
+                                      rule_mode=_RULE_MODE[_coerce_mode(mode)]) if tokens else None
+        if form is None:
+            raise ValueError(f"{number!r} does not read as one number")
+        return form
 
     def complexity(
             self,

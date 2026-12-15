@@ -33,9 +33,10 @@
 use super::memo::SimplifyCtx;
 use super::Engine;
 use crate::ac::convert::from_prefix;
-use crate::ac::expr::{canon, Cx};
+use crate::ac::convert::NumberPlace;
+use crate::ac::expr::{canon, Cx, Ex};
 use crate::ac::prettify::{
-    shape, to_infix, to_prefix, to_tagged, Choice, Choices, Display, Layout, Node,
+    shape, to_infix, to_prefix, to_tagged, Choice, Choices, Display, Layout, Node, NumberForm,
 };
 use crate::ac::rat::Rat;
 
@@ -108,7 +109,98 @@ fn render(node: &Node, form: PrettyForm, grouped: bool) -> Pretty {
     }
 }
 
+/// What the canonical state of `c*x1`, `x1 + c` or `x1^c` holds at `place`.
+enum Held {
+    /// `c` as the canonical constructors read it there, also where it reads as the number that
+    /// leaves the variable alone (`1*x1`, `x1 + 0` and `x1^1` are `x1`, `x1^0` is 1).
+    Number(Rat),
+    /// `x1^(1/n)` held as the root `rootn(x1, n)`: its index `n`, which the display writes as a
+    /// number on its own.
+    Root(Rat),
+}
+
+/// What `state`, the canonical state of `c*x1`, `x1 + c` or `x1^c`, holds at `place`, if it
+/// holds `c` there.
+fn held_number(state: &Ex, place: NumberPlace, cx: &Cx) -> Option<Held> {
+    fn one_number(members: &[Ex]) -> Option<Held> {
+        match members {
+            [Ex::Num(r), other] | [other, Ex::Num(r)] if !matches!(other, Ex::Num(_)) => {
+                Some(Held::Number(r.clone()))
+            }
+            _ => None,
+        }
+    }
+    match (place, state) {
+        (NumberPlace::Coefficient { .. }, Ex::Mul(members)) => one_number(members),
+        (NumberPlace::Coefficient { .. }, Ex::Leaf(_)) => Some(Held::Number(Rat::ONE)),
+        (NumberPlace::Coefficient { .. }, Ex::Num(r)) if r.is_zero() => {
+            Some(Held::Number(Rat::ZERO))
+        }
+        (NumberPlace::Alone, Ex::Add(members)) => one_number(members),
+        (NumberPlace::Alone, Ex::Leaf(_)) => Some(Held::Number(Rat::ZERO)),
+        (NumberPlace::Exponent, Ex::Pow(base, k)) if matches!(**base, Ex::Leaf(_)) => match &**k {
+            Ex::Num(r) => Some(Held::Number(r.clone())),
+            _ => None,
+        },
+        (NumberPlace::Exponent, Ex::Fun(f, args)) if cx.view.tok_is(*f, "rootn") => {
+            match args.as_slice() {
+                [Ex::Leaf(_), Ex::Num(n)] => Some(Held::Root(n.clone())),
+                _ => None,
+            }
+        }
+        (NumberPlace::Exponent, Ex::Leaf(_)) => Some(Held::Number(Rat::ONE)),
+        (NumberPlace::Exponent, Ex::Num(r)) if r.is_one() => Some(Held::Number(Rat::ZERO)),
+        _ => None,
+    }
+}
+
 impl Engine {
+    /// `number_form`: the form `prettify` writes a number in at `place` under the digit budget
+    /// `digits` (`ac::prettify::Display::number_form`). The number is read as `prettify` reads
+    /// its input, by the canonical constructors of `mode` in the f64 number domain, where it
+    /// stands: in `c*x1`, `x1 + c` or `x1^c`, since a mode's constructors can read a literal by
+    /// where it stands (`permissive` reads `0.3000000000000000444*x1` as `0.3*x1`). An exponent
+    /// held as a root (`x1^(1/4)` is `rootn(x1, 4)`) is written as its index is, a number on
+    /// its own; where the expression holds no number there otherwise, the number on its own. 0 and the written negative zero `-0.0` are written exactly. `Some(None)` where
+    /// the tokens read as no number, `None` for malformed tokens.
+    pub(crate) fn ac_number_form(
+        &self,
+        tokens: &[String],
+        digits: usize,
+        place: NumberPlace,
+        mode: crate::engine::RuleMode,
+    ) -> Option<Option<NumberForm>> {
+        let x = String::from("x1");
+        let carrier: Vec<String> = match place {
+            NumberPlace::Coefficient { .. } => [&[String::from("*")], tokens, &[x]].concat(),
+            NumberPlace::Alone => [&[String::from("+"), x], tokens].concat(),
+            NumberPlace::Exponent => [&[String::from("pow"), x], tokens].concat(),
+        };
+        let ctx = SimplifyCtx::new(self.tokens.len());
+        let lone_toks = self.intern_seq(tokens, &ctx);
+        let carrier_toks = self.intern_seq(&carrier, &ctx);
+        let view = self.view(&ctx);
+        let mut bare = Cx::bare(&view);
+        bare.mode = mode;
+        let _domain = crate::ac::rat::number_domain(true);
+        let lone = canon(from_prefix(&lone_toks, &bare)?, &bare);
+        if crate::ac::expr::is_neg_zero(&lone, &view) {
+            // the written negative zero, a literal the display writes as written: `-0.0`
+            return Some(Some(NumberForm::Exact));
+        }
+        let Ex::Num(alone) = &lone else {
+            return Some(None);
+        };
+        let held = canon(from_prefix(&carrier_toks, &bare)?, &bare);
+        let display = Display::new(&bare, digits, None, Layout::OneDenominator);
+        let form = match held_number(&held, place, &bare) {
+            Some(Held::Root(n)) => display.number_form(&n, NumberPlace::Alone),
+            Some(Held::Number(r)) => display.number_form(&r, place),
+            None => display.number_form(alone, place),
+        };
+        Some(Some(form))
+    }
+
     /// The shape of the state a display reads back as, read exactly as `prettify` reads its
     /// input: infix text through the strict infix parse, tokens as they stand, then the
     /// canonical constructors in the f64 number domain.

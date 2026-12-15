@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **`SimpliPyEngine.number_form`.** The form `prettify` writes a number in at a digit budget:
+  `'exact'` (exactly, as one number), `'pi'` (with pi factored out), `'sum'` (a short exact sum)
+  or `'float'`. The number stands on its own at a place, `'coefficient'`, `'alone'` or
+  `'exponent'`, and is read in a mode as `prettify` reads it. `prettify` decides each number's
+  form in the same code. A test checks the answers against `prettify`'s displays of expressions
+  that hold seeded numbers of every kind at each place, at budgets 1 to 6, in both modes.
+  `prettify`, `simplify` and the engines are unchanged.
+
 ## 0.16.2 (2026-12-13)
 
 0.16.2 changes how the high-precision evaluator reads `besselk` at a large argument, and lets

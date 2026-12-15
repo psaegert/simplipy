@@ -17,7 +17,8 @@ Pinned here:
 * the grouping: with `keep_grouping=True` every sum and product is written as SimpliPy's
   explicit tokens group it, so the display, infix or explicit, evaluates in the state's order;
   idempotence and the structure hold with it, and by default sums are flat;
-* the source guard: nothing inside SimpliPy calls prettify -- and the guard catches a call;
+* the source guard: nothing inside SimpliPy calls prettify or number_form -- and the guard
+  catches a call;
 * the API: digits, form, dialects, empty input.
 """
 import ast
@@ -969,19 +970,23 @@ def test_keep_grouping_is_a_bool(eng):
 
 # ---------------------------------------------------------------- the source guard
 MODULES = {os.path.join('rust', 'ac', 'prettify.rs'), os.path.join('rust', 'engine', 'prettify.rs')}
-# The only other lines that may name it: the module declarations and the FFI method.
+# The only other lines that may name them: the module declarations and the FFI methods.
 ALLOWED_RUST = {
     os.path.join('rust', 'ac', 'mod.rs'): {'pub mod prettify;'},
     os.path.join('rust', 'engine', 'mod.rs'): {'mod prettify;',
                                                'pub use prettify::{Pretty, PrettyForm, PrettyOptions};'},
-    os.path.join('rust', 'lib.rs'): {'fn prettify(', 'self.inner.ac_prettify(&tokens, digits, form, mode, budget)'},
+    os.path.join('rust', 'lib.rs'): {'fn prettify(', 'fn number_form(',
+                                     'self.inner.ac_prettify(&tokens, digits, form, mode, budget)'},
 }
-NAME = re.compile(r'prettify|PrettyForm|Pretty\b')
+NAME = re.compile(r'prettify|PrettyForm|Pretty\b|number_form|NumberForm')
+FFI = ('fn prettify(', 'fn number_form(')
+PUBLIC = ('prettify', 'number_form')
 
 
 def guard_violations(root):
-    """Every place under `root`'s `src/simplipy` and `rust` that reaches prettify, outside its
-    module, the module declarations, the FFI method and the public method itself."""
+    """Every place under `root`'s `src/simplipy` and `rust` that reaches prettify or
+    number_form, outside prettify's modules, the module declarations, the FFI methods and the
+    public methods themselves."""
     found = []
     for base in ('rust', os.path.join('src', 'simplipy')):
         for dirpath, _, files in os.walk(os.path.join(root, base)):
@@ -1003,26 +1008,30 @@ def guard_violations(root):
 
 
 def _inside_ffi(path, lineno):
-    """Is line `lineno` of lib.rs inside the body of `fn prettify(`?"""
+    """Is line `lineno` of lib.rs inside the body of `fn prettify(` or `fn number_form(`?"""
     lines = open(path, encoding='utf-8').read().splitlines()
-    start = next((i for i, line in enumerate(lines) if line.strip().startswith('fn prettify(')), None)
-    if start is None or lineno - 1 < start:
-        return False
-    end = next(i for i in range(start + 1, len(lines)) if lines[i] == '    }')
-    return lineno - 1 <= end
+    for head in FFI:
+        start = next((i for i, line in enumerate(lines) if line.strip().startswith(head)), None)
+        if start is None or lineno - 1 < start:
+            continue
+        end = next(i for i in range(start + 1, len(lines)) if lines[i] == '    }')
+        if lineno - 1 <= end:
+            return True
+    return False
 
 
 def _python_uses(path):
-    """Lines of a Python file that name prettify outside `def prettify` itself."""
+    """Lines of a Python file that name prettify or number_form outside `def prettify` and
+    `def number_form` themselves."""
     tree = ast.parse(open(path, encoding='utf-8').read())
     allowed = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.FunctionDef) and node.name == 'prettify':
+        if isinstance(node, ast.FunctionDef) and node.name in PUBLIC:
             allowed |= {n.lineno for n in ast.walk(node) if hasattr(n, 'lineno')}
     uses = []
     for node in ast.walk(tree):
-        named = (isinstance(node, ast.Attribute) and 'prettify' in node.attr) or \
-                (isinstance(node, ast.Name) and 'prettify' in node.id)
+        named = (isinstance(node, ast.Attribute) and any(p in node.attr for p in PUBLIC)) or \
+                (isinstance(node, ast.Name) and any(p in node.id for p in PUBLIC))
         if named and node.lineno not in allowed:
             uses.append(node.lineno)
     return uses
@@ -1038,9 +1047,11 @@ def test_the_source_guard_catches_a_call(tmp_path):
     (tmp_path / 'rust/ac/expr.rs').write_text(
         'fn f() {\n    let s = crate::ac::prettify::to_infix(&n);\n}\n')
     (tmp_path / 'src/simplipy/masking.py').write_text('def mask(e, x):\n    return e.prettify(x)\n')
-    (tmp_path / 'rust/lib.rs').write_text('fn other() {\n    self.inner.ac_prettify(&t, 3, f, m, None)\n}\n')
+    (tmp_path / 'rust/lib.rs').write_text('fn other() {\n    self.inner.ac_prettify(&t, 3, f, m, None)\n'
+                                          '    let k = inner.ac_number_form(&t, 3, p, m);\n}\n')
+    (tmp_path / 'src/simplipy/fitting.py').write_text('def fit(e, c):\n    return e.number_form(c)\n')
     found = guard_violations(tmp_path)
-    assert len(found) == 3, found
+    assert len(found) == 5, found
 
 
 # ---------------------------------------------------------------- the API

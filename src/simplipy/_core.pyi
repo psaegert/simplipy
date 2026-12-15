@@ -86,6 +86,14 @@ class Engine:
         keep_grouping: bool = ...,  # every sum grouped as the explicit tokens group it
         rule_mode: str,  # the mode whose constructors read the expression ('default': strict)
     ) -> str | list[str] | tuple[str | list[str], bool]: ...
+    def number_form(
+        self,
+        tokens: list[str],
+        digits: int = ...,
+        place: Literal["coefficient", "alone", "exponent"] = ...,
+        *,
+        rule_mode: str,  # the mode whose constructors read the number ('default': strict)
+    ) -> Literal["exact", "pi", "sum", "float"] | None: ...  # None: the tokens read as no number
     def ac_simplify_explore(
         self,
         tokens: list[str],

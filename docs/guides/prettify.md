@@ -184,6 +184,49 @@ engine.prettify(engine.simplify("(x2 + 0.5)^(500000000000000/4427)"))
 
 **Notation**: scientific from `1e6` and below `1e-3`, with a lowercase `e`.
 
+## The form of one number
+
+`number_form` answers which of these forms `prettify` writes a number in, at the same digit
+budget: `'exact'`, `'pi'`, `'sum'` or `'float'`. The same code decides both, so the two cannot
+disagree. A number is given as text, an `int`, a finite `float` or a `Fraction`, and its sign
+does not count.
+
+```python
+engine.number_form("22/7")
+# -> 'exact'
+engine.number_form(1e23)
+# -> 'exact'
+engine.number_form(2 * 3.141592653589793)
+# -> 'pi'
+engine.number_form("1.000000000000000000003")
+# -> 'sum'
+engine.number_form("355/113")
+# -> 'float'
+engine.number_form("355/113", digits=6)
+# -> 'exact'
+```
+
+A float that writes as an integer is still a float: `1905` is written `1905` at the default
+budget, the float64 that stands for it, and a precision shortens it (`2000*x1` at
+`precision=1`), where `22/7` stays `22/7`.
+
+`place=` says where the number stands: `'coefficient'` (the default: `c*x1`, `c/x1`),
+`'alone'` (a term of a sum, an argument, a base) or `'exponent'`. It can decide how an exact
+number is written: outside an exponent an integer over a decimal where that is shorter, in an
+exponent `p/q`.
+
+```python
+engine.number_form("7/6283.185306", digits=11, place="alone")
+# -> 'exact'
+engine.number_form("7/6283.185306", digits=11, place="exponent")
+# -> 'float'
+```
+
+It is the form of the number on its own. Inside an expression `prettify` writes a number with
+its rest where its short spelling would change the structure, as above (`(1 + 3.1e-21)*x1`),
+and a `'float'` coefficient of a product with a divisor as that divisor where its reciprocal's
+float64 holds as written (`x1/(243*x2)`). `mode=` reads the number as `prettify` reads it.
+
 ## Forms
 
 `prettify` answers in the dialect it was given, as `simplify` does: infix text for a `str`,

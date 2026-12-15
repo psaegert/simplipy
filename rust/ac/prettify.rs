@@ -273,6 +273,32 @@ impl Spelling {
     }
 }
 
+/// The form a number is written in on its own (rules 2-4), as [`Display::number_form`] answers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NumberForm {
+    /// Exactly, as one number, as `simplify` writes it, within the budget (rule 2).
+    Exact,
+    /// Exactly, with pi factored out, the rest within the budget (rule 4).
+    Pi,
+    /// At its value, as a short exact sum within the budget (rule 3).
+    Sum,
+    /// As a float (rule 3): its float64 in its shortest form or at the precision, or, where no
+    /// float can stand for it, its value in full (rule 9).
+    Float,
+}
+
+impl NumberForm {
+    /// The form's name: `"exact"`, `"pi"`, `"sum"` or `"float"`.
+    pub fn name(self) -> &'static str {
+        match self {
+            NumberForm::Exact => "exact",
+            NumberForm::Pi => "pi",
+            NumberForm::Sum => "sum",
+            NumberForm::Float => "float",
+        }
+    }
+}
+
 /// The node of a number written as numerator and denominator parts.
 fn one_number(mut num: Vec<Node>, den: Vec<Node>) -> Node {
     if den.is_empty() && num.len() == 1 {
@@ -792,35 +818,57 @@ impl<'a, 'v> Display<'a, 'v> {
     /// 2-4): exactly, with pi factored out, as a short exact sum, or as its float, the first
     /// that fits the budget.
     fn spell_short(&self, a: &Rat, place: NumberPlace) -> (Spelling, Rat) {
+        let (spelling, value, _) = self.spell_short_form(a, place);
+        (spelling, value)
+    }
+
+    /// The form the display writes a value `a` in at `place` (rules 2-4), the number on its
+    /// own: [`Display::spell_short`]'s own decision, the first form that fits the budget. It is
+    /// the form of the number wherever its short spelling keeps the expression's structure;
+    /// where it would not, the expression writes the number with its rest (rule 3), and a float
+    /// coefficient of a product with a divisor can be written as that divisor (rule 5). 0 is
+    /// written exactly.
+    pub(crate) fn number_form(&self, a: &Rat, place: NumberPlace) -> NumberForm {
+        if a.is_zero() {
+            return NumberForm::Exact;
+        }
+        self.spell_short_form(&a.abs(), place).2
+    }
+
+    /// [`Display::spell_short`] with the form it takes: the one place the display decides a
+    /// number's form, so [`Display::number_form`] answers the decision the display makes.
+    fn spell_short_form(&self, a: &Rat, place: NumberPlace) -> (Spelling, Rat, NumberForm) {
         let _exact = number_domain(false);
         if let Some(f) = exact_fit(a, self.digits, place) {
-            return (f.spelling(), a.clone());
+            return (f.spelling(), a.clone(), NumberForm::Exact);
         }
         // pi is recognised by exact arithmetic and written in full at every precision, so the
         // display reads back to the same multiple of it.
         if let Some(sp) = self.pi_fit(a, place) {
-            return (sp, a.clone());
+            return (sp, a.clone(), NumberForm::Pi);
         }
         // A short exact sum, for a number float64 does not write exactly in its 15 decimal
         // digits, at full precision: a precision asks for a float of `k` digits instead.
         if self.precision.is_none() && !short_decimal(a) {
             if let Some((sp, _)) = self.short_sum(a, self.digits) {
-                return (sp, a.clone());
+                return (sp, a.clone(), NumberForm::Sum);
             }
         }
         let y = a.to_f64_nearest();
         let Some(s) = Rat::shortest_reading_as(y).filter(|_| writable(y)) else {
             // Rule 9: no float can stand for it (only exact-domain values get here).
-            return (self.exact_spelling(a), a.clone());
+            return (self.exact_spelling(a), a.clone(), NumberForm::Float);
         };
         // The value the display writes: the float's shortest decimal, or its `k` significant
         // digits. It is written as that number is, by these same rules, so the display reads
-        // back as itself (`0.175` is 7/40, written `7/40`).
+        // back as itself (`0.175` is 7/40, written `7/40`). Either way `a` is shown as a float.
         let shown = self.shortened(&s).unwrap_or(s);
         if shown != *a {
-            return self.spell_short(&shown, place);
+            let (spelling, value, _) = self.spell_short_form(&shown, place);
+            return (spelling, value, NumberForm::Float);
         }
-        float_spelling(shown)
+        let (spelling, value) = float_spelling(shown);
+        (spelling, value, NumberForm::Float)
     }
 
     /// A float `s` (an exact decimal) at the display's precision: `k` significant digits.
