@@ -132,3 +132,15 @@ def test_a_finite_value_reached_through_a_range_event_is_the_parts(bare, tokens,
 ])
 def test_float64s_value_stands_where_it_is_the_parts_double(bare, tokens, strict) -> None:
     assert bare.simplify(tokens, mode='strict') == strict
+
+
+@pytest.mark.parametrize('tokens', [
+    ['ceil', 'pow', '0.5', '-1e-300'],                 # no range event
+    ['ceil', 'pow', '0.5', '-1e-308'],                 # a subnormal literal
+    ['ceil', 'pow', '0.5', '*', '1e-200', '-1e-110'],  # a subnormal result on the way
+])
+def test_a_subnormal_loses_no_value_so_float64s_rounding_stands(bare, tokens) -> None:
+    """Gradual underflow keeps a value: float64 reads 0.5^-1e-308 as 1.0 by its rounding, as it
+    reads 0.5^-1e-300, so strict's answer is float64's ceiling, 1, where the reals' is 2."""
+    assert bare.simplify(tokens, mode='strict') == ['1']
+    assert bare.simplify(tokens, mode='permissive') == ['2']

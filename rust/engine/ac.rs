@@ -1170,13 +1170,15 @@ impl Engine {
                 && part
                     .real(ops)
                     .is_some_and(|(v, _)| Self::real_is_finite(&v));
-            // A finite value float64 reaches through a range event is float64's value of the part
-            // only where it is also the reals' value's double: `137085999584293/10^313` reads its
-            // denominator as inf and computes 0, where the part is 1.37085999584293e-299. Elsewhere
-            // the reals' value stands (below), or the part stays as written where that value has
-            // no double to write (`3/10^310`). Float64's 0 for `1/1e400` and `exp(-1000)` is the
-            // double of their values, and stands.
-            let off_the_real = finite_beside
+            // A finite value float64 reaches after LOSING a value to the range (an infinity or a
+            // zero where the part holds neither) is float64's value of the part only where it is
+            // also the reals' value's double: `137085999584293/10^313` reads its denominator as inf
+            // and computes 0, where the part is 1.37085999584293e-299. Elsewhere the reals' value
+            // stands (below), or the part stays as written where that value has no double to write
+            // (`3/10^310`). Float64's 0 for `1/1e400` and `exp(-1000)` is the double of their
+            // values, and stands; a subnormal loses no value, so float64's rounding stands beside
+            // one (`ceil(0.5^-1e-308)` is float64's 1, as `ceil(0.5^-1e-300)` is).
+            let off_the_real = part.value_lost
                 && d.is_finite()
                 && part.real(ops).is_some_and(|(v, dps)| {
                     crate::ground::nearest_double(&v, dps).is_some_and(|y| y != d)

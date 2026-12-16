@@ -62,6 +62,10 @@ pub struct Reading {
     /// whether an operation of float64's evaluation overflowed or underflowed, or a literal lies
     /// past the doubles' range (`1e400` read as inf, `1e-400` as 0)
     pub range_event: bool,
+    /// whether float64's evaluation LOST a value to the range: an operation's result or a nonzero
+    /// literal read as an infinity or as zero (`1e400`, `1e-400`, `1e-200*1e-200`). A subnormal
+    /// keeps its value (`1e-310`, `1e-200*1e-110`), so it loses none.
+    pub value_lost: bool,
     /// whether float64's evaluation hands a negative zero to an operation that reads a zero's
     /// sign (`atan2(ceil(-0.5), -1)` is -pi, where the reals' one zero gives pi)
     pub reads_a_negative_zero: bool,
@@ -103,8 +107,9 @@ impl Reading {
 }
 
 /// Is a literal token read past the doubles' range: a nonzero value float64 reads as an
-/// infinity, as zero or as a subnormal (`1e400`, `1e-400`, `1e-310`)?
-fn literal_out_of_range(tok: &str) -> bool {
+/// infinity, as zero or as a subnormal (`1e400`, `1e-400`, `1e-310`)? With `lost_only`, only
+/// as an infinity or as zero, where the literal loses its value.
+fn literal_out_of_range(tok: &str, lost_only: bool) -> bool {
     if !crate::utils::looks_numeric(tok) {
         return false;
     }
@@ -114,7 +119,7 @@ fn literal_out_of_range(tok: &str) -> bool {
     if v.is_infinite() {
         return true;
     }
-    if v == 0.0 || v.is_subnormal() {
+    if v == 0.0 || (v.is_subnormal() && !lost_only) {
         let body = tok.trim_start_matches('(').trim_end_matches(')');
         return crate::ac::rat::token_rational(body.trim_start_matches(['+', '-']))
             .is_some_and(|(p, _)| !num_traits::Zero::is_zero(&p));
@@ -151,16 +156,19 @@ pub fn read(tokens: &[String], ops: &Operators) -> Option<std::rc::Rc<Reading>> 
         return Some(r);
     }
     let e = compile(tokens, ops)?;
-    let (float, in_range) = match e.eval_f64(&[]) {
-        Some((v, ok)) => (Some(v), ok),
-        None => (None, true),
+    let (float, ev) = match e.eval_f64_events(&[]) {
+        Some((v, ev)) => (Some(v), ev),
+        None => (None, table::RangeEvents::NONE),
     };
-    let literal_event = tokens
-        .iter()
-        .any(|t| ops.arity_of(t).is_none() && literal_out_of_range(t));
+    let literal = |lost_only| {
+        tokens
+            .iter()
+            .any(|t| ops.arity_of(t).is_none() && literal_out_of_range(t, lost_only))
+    };
     let r = std::rc::Rc::new(Reading {
         float,
-        range_event: !in_range || literal_event,
+        range_event: !ev.in_range || literal(false),
+        value_lost: ev.lost || literal(true),
         reads_a_negative_zero: e.reads_a_negative_zero(&[]),
         real: RefCell::new(None),
         float_resolution: RefCell::new(None),

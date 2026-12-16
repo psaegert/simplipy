@@ -25,13 +25,15 @@
 
   `number_form` follows: `1000`, `0.005` and `33/40` are `'exact'` at `digits=3`.
 - **`strict` no longer folds a number to float64's 0 that an overflow made.** A fully numeric
-  part whose float64 evaluation overflows or underflows on the way and still comes back finite
-  is written as its value's double. `137085999584293/10^313`, which float64 computes as the
-  numerator over an infinite denominator, was `0`; it is `1.37085999584293e-299`. Where the
-  value's double is no normal double, the part stays as written: `3/10^310` and `x1/10^313`
-  were `0`. Float64's value stands where it is the double of the part's value, as before:
-  `1/1e400` and `exp(-1000)` are `0`. `permissive` and the miner's canon, which do not fold
-  to float64's value, are unchanged.
+  part whose float64 evaluation loses a value on the way, to an infinity or to zero, and still
+  comes back finite is written as its value's double. `137085999584293/10^313`, which float64
+  computes as the numerator over an infinite denominator, was `0`; it is
+  `1.37085999584293e-299`. Where the value's double is no normal double, the part stays as
+  written: `3/10^310` and `x1/10^313` were `0`. Float64's value stands where it is the double
+  of the part's value, as before: `1/1e400` and `exp(-1000)` are `0`. A subnormal on the way
+  loses no value, so float64's rounding stands beside one, as before: `ceil(0.5^-1e-308)` is
+  `1`, as `ceil(0.5^-1e-300)` is. `permissive` and the miner's canon, which do not fold to
+  float64's value, are unchanged.
 - **`prettify` applies the digit budget and a precision to a number beyond the f64 domain.**
   A literal with a numerator or denominator beyond 2^1022 stays one literal in the display, as
   before, and is now written as every number is wherever that is one numeral:
