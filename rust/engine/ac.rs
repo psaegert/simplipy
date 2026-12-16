@@ -1170,11 +1170,22 @@ impl Engine {
                 && part
                     .real(ops)
                     .is_some_and(|(v, _)| Self::real_is_finite(&v));
+            // A finite value float64 reaches through a range event is float64's value of the part
+            // only where it is also the reals' value's double: `137085999584293/10^313` reads its
+            // denominator as inf and computes 0, where the part is 1.37085999584293e-299. Elsewhere
+            // the reals' value stands (below), or the part stays as written where that value has
+            // no double to write (`3/10^310`). Float64's 0 for `1/1e400` and `exp(-1000)` is the
+            // double of their values, and stands.
+            let off_the_real = finite_beside
+                && d.is_finite()
+                && part.real(ops).is_some_and(|(v, dps)| {
+                    crate::ground::nearest_double(&v, dps).is_some_and(|y| y != d)
+                });
             if !d.is_finite() {
                 if fold_tr || !finite_beside {
                     cands.push((Self::nonfinite_atom(d), false));
                 }
-            } else if fold_tr {
+            } else if fold_tr && !off_the_real {
                 cands.extend(Self::float_literal(d, true, view).map(|l| (l, false)));
                 cands.extend(recognised(d).map(|r| (r, false)));
                 cands.extend(Self::members(e).into_iter().map(|m| (m.clone(), false)));

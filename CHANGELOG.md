@@ -24,6 +24,14 @@
   - `x1/200`, written `0.005*x1` before, is `x1/200`, as `simplify` writes it.
 
   `number_form` follows: `1000`, `0.005` and `33/40` are `'exact'` at `digits=3`.
+- **`strict` no longer folds a number to float64's 0 that an overflow made.** A fully numeric
+  part whose float64 evaluation overflows or underflows on the way and still comes back finite
+  is written as its value's double. `137085999584293/10^313`, which float64 computes as the
+  numerator over an infinite denominator, was `0`; it is `1.37085999584293e-299`. Where the
+  value's double is no normal double, the part stays as written: `3/10^310` and `x1/10^313`
+  were `0`. Float64's value stands where it is the double of the part's value, as before:
+  `1/1e400` and `exp(-1000)` are `0`. `permissive` and the miner's canon, which do not fold
+  to float64's value, are unchanged.
 
 ## 0.16.2 (2026-12-13)
 
