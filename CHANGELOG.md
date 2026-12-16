@@ -7,8 +7,10 @@
   or `'float'`. The number stands on its own at a place, `'coefficient'`, `'alone'` or
   `'exponent'`, and is read in a mode as `prettify` reads it. `prettify` decides each number's
   form in the same code. A test checks the answers against `prettify`'s displays of expressions
-  that hold seeded numbers of every kind at each place, at budgets 1 to 6, in both modes.
-  `simplify` and the engines are unchanged.
+  that hold seeded numbers of every kind at each place, at budgets 1 to 6, in both modes. Every
+  finite number has a form, also one beyond the f64 number domain (a numerator or denominator
+  beyond 2^1022: `7e307`, `5e-324`, `1.37085999584293e-299`), by its exact value; a test sweeps
+  float64's whole range, the subnormals included. `simplify` and the engines are unchanged.
 - **`prettify`'s digit budget counts significant digits only.** A plain integer's trailing zeros
   no longer count, so a number counts the same however it is written: `1000` counts 1, as `1e3`
   and `1e6` always did, `2500` counts 2, and `x1/200` counts 2. Before, `1000` counted 4 and

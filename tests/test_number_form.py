@@ -308,6 +308,81 @@ def test_input_types_agree(eng):
     assert eng.number_form(-0.0) == eng.number_form(0.0) == 'exact'
     assert eng.number_form(0.1 + 0.2) == eng.number_form('0.30000000000000004') == 'sum'
     assert eng.number_form(10 ** 23) == eng.number_form(1e23) == 'exact'  # written 1e23
+    # the sign matters in an exponent: x1^(1/3200) is rootn(x1, 3200), x1^(-1/3200) holds -1/3200
+    for n in (Fraction(-1, 3200), '-1/3200', -1 / 3200, '-0.0003125'):
+        assert eng.number_form(n, digits=2, place='exponent') == 'float', n
+    for n in (Fraction(1, 3200), '1/3200', 1 / 3200):
+        assert eng.number_form(n, digits=2, place='exponent') == 'exact', n
+
+
+# ---------------------------------------------------------------- every finite number
+def _float_sweep():
+    """Finite float64s across the whole range: for every decimal exponent from 1e-324 to 1e308 a
+    random mantissa of each length 1 to 17, and for every binary exponent from 2^-1074 (the
+    subnormals) to 2^1023 a random significand; the signs alternate. Seeded."""
+    rng = random.Random(20261216)
+    out = []
+    for e10 in range(-324, 309):
+        for length in range(1, 18):
+            m = rng.randrange(10 ** (length - 1), 10 ** length)
+            out.append(float(f'{m}e{e10 - length + 1}'))
+    for e2 in range(-1074, 1024):
+        out.append(math.ldexp(1 + rng.random(), e2) if e2 > -1074 else 5e-324)
+    out = [x for x in out if x != 0 and math.isfinite(x)]
+    return [x if i % 2 else -x for i, x in enumerate(out)]
+
+
+def _carrier_tokens(token, place):
+    return {'coefficient': ['*', token, 'x1'], 'alone': ['+', 'x1', token], 'exponent': ['pow', 'x1', token]}[place]
+
+
+def test_every_finite_float_has_a_form(eng):
+    """No raise anywhere in float64's range, the subnormals and the numbers beyond the f64 number
+    domain's cap (numerator or denominator beyond 2^1022: 7e307, 1.37085999584293e-299) included,
+    at each place, in both modes, as a float and as its exact Fraction; and where the answer is
+    'exact', the display writes the number at precision 1 as at full precision, and reads back to
+    the expression's canonical form."""
+    floats = _float_sweep()
+    assert len(floats) > 12_000
+    exact = 0
+    for i, x in enumerate(floats):
+        for mode in ('strict', 'permissive'):
+            for place in PLACES:
+                form = eng.number_form(x, place=place, mode=mode)
+                assert form in FORMS, (x, place, mode, form)
+                if form == 'exact' and (i + PLACES.index(place)) % 5 == 0:
+                    c = _carrier_tokens(repr(abs(x)), place)
+                    shown = eng.prettify(c, form='infix', mode=mode)
+                    assert eng.prettify(c, precision=1, form='infix', mode=mode) == shown, (x, place, mode)
+                    assert eng.simplify(eng.to_prefix(shown), mode=mode) == eng.simplify(c, mode=mode), (x, place, mode)
+                    exact += 1
+        place = PLACES[i % 3]
+        assert eng.number_form(Fraction(x), place=place) in FORMS, (x, place)
+    assert exact > 1000
+
+
+def test_numbers_beyond_the_f64_domain(eng):
+    # the f64 number domain holds no number with a numerator or denominator beyond 2^1022; such a
+    # literal is classified by its exact value, by the same rules
+    assert eng.number_form(Fraction(137085999584293, 10 ** 313)) == 'float'  # 1.37085999584293e-299
+    assert eng.number_form(1.37085999584293e-299) == 'float'
+    assert eng.number_form(1.37085999584293e-299, digits=15) == 'exact'
+    assert eng.number_form(1.37085999584293e308) == 'float'
+    for short in (7e307, '5e307', 5e-324, '5e-324', 2.5e-309, 1e-299, 1e299):
+        for place in PLACES:
+            assert eng.number_form(short, place=place) == 'exact', (short, place)
+    assert eng.number_form(Fraction(5e-324)) == 'float'  # its exact binary value, 751 digits
+    # beyond the exact domain's cap (2^1100) by the digits alone
+    assert eng.number_form(10 ** 400) == eng.number_form(Fraction(1, 10 ** 400)) == 'exact'
+    assert eng.number_form('1e400') == eng.number_form('1/1e400') == 'exact'
+    assert eng.number_form(3 ** 700) == eng.number_form(Fraction(1, 3 ** 700)) == 'float'
+    assert eng.number_form(Fraction(2 ** 1100 + 1, 3)) == 'float'
+    # text read as a quotient by an integer beyond the cap is that quotient, in either mode
+    text = '137085999584293/1' + '0' * 313
+    assert eng.number_form(text, mode='strict') == eng.number_form(text, mode='permissive') == 'float'
+    # Python's own limit on an int's decimal string, 4,300 digits, is the reader's
+    with pytest.raises(ValueError):
+        eng.number_form(10 ** 5000)
 
 
 # ---------------------------------------------------------------- the API
@@ -327,7 +402,7 @@ def test_api(eng):
     for bad in (math.inf, -math.inf, math.nan):
         with pytest.raises(ValueError):
             eng.number_form(bad)
-    for not_a_number in ('x1', 'sin(2)', '2*pi', 'inf', '', '5e307', '5e-324'):
+    for not_a_number in ('x1', 'sin(2)', '2*pi', 'inf', ''):
         with pytest.raises(ValueError):
             eng.number_form(not_a_number)
     for wrong in (True, None, [1], 1j):

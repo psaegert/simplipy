@@ -383,6 +383,50 @@ impl ExactParts {
     }
 }
 
+/// The form of a number beyond the exact domain's cap, `p/q` (`q != 0`), which the canonical
+/// state never holds and the display writes as written: `Exact` where its decimal, or else its
+/// fraction `p/q` in lowest terms, fits the digit budget by rule 1's count (`1e400` counts 1),
+/// `Float` otherwise. No short sum and no pi are recognised there.
+pub(crate) fn digits_form(
+    p: &num_bigint::BigInt,
+    q: &num_bigint::BigInt,
+    digits: usize,
+) -> NumberForm {
+    use num_integer::Integer;
+    use num_traits::{One, Zero};
+    if p.is_zero() {
+        return NumberForm::Exact;
+    }
+    let g = p.gcd(q);
+    let (p, q) = ((p / &g).magnitude().clone(), (q / &g).magnitude().clone());
+    // a terminating decimal: q = 2^a 5^b, the value m / 10^max(a, b)
+    let (mut rest, mut a, mut b) = (q.clone(), 0usize, 0usize);
+    let (two, five) = (
+        num_bigint::BigUint::from(2u8),
+        num_bigint::BigUint::from(5u8),
+    );
+    while (&rest % &two).is_zero() {
+        rest /= &two;
+        a += 1;
+    }
+    while (&rest % &five).is_zero() {
+        rest /= &five;
+        b += 1;
+    }
+    let count = if rest.is_one() {
+        let t = a.max(b);
+        let m = p * num_traits::pow(two, t - a) * num_traits::pow(five, t - b);
+        significant_of(&m.to_string())
+    } else {
+        significant_of(&p.to_string()) + significant_of(&q.to_string())
+    };
+    if count <= digits {
+        NumberForm::Exact
+    } else {
+        NumberForm::Float
+    }
+}
+
 /// The significant digits a numeral writes (rule 1): the digits of its mantissa from the first
 /// nonzero one to the last, never an exponent's (`2.5e307` counts 2, `0.05` counts 1, `2500`
 /// counts 2 and `40` counts 1, as `2.5e3` and `4e1` do).

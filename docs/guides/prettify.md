@@ -229,6 +229,17 @@ its rest where its short spelling would change the structure, as above (`(1 + 3.
 and a `'float'` coefficient of a product with a divisor as that divisor where its reciprocal's
 float64 holds as written (`x1/(243*x2)`). `mode=` reads the number as `prettify` reads it.
 
+Every finite number has a form. A number whose numerator or denominator is beyond 2^1022, which
+the f64 number domain keeps apart for its size and `prettify` writes as written, has the form of
+its exact value by the same rules:
+
+```python
+engine.number_form(7e307)
+# -> 'exact'
+engine.number_form(1.37085999584293e-299)
+# -> 'float'
+```
+
 ## Forms
 
 `prettify` answers in the dialect it was given, as `simplify` does: infix text for a `str`,

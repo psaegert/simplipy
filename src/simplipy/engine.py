@@ -145,16 +145,25 @@ def _status(bits: int) -> SimplifyStatus:
     return SimplifyStatus(bool(caps), caps)
 
 
-def _number_text(number: object) -> str:
-    """The infix text of a number argument of :meth:`SimpliPyEngine.number_form`."""
+def _number_token(number: object) -> str | None:
+    """The one numeral token a number argument of :meth:`SimpliPyEngine.number_form` is read as,
+    signed as the reader writes a negative literal (``-0.5``); ``None`` for text, which is read
+    as an expression. The sign matters in an exponent: ``x1^(1/4)`` is the root ``rootn(x1, 4)``,
+    ``x1^(-1/4)`` holds the number ``-1/4``.
+
+    A number is one literal, never text the reader divides or multiplies out, so a value whose
+    numerator or denominator is beyond the f64 number domain's cap (``Fraction(137085999584293,
+    10**313)``, ``7e307``) reaches the core as that literal.
+    """
     if isinstance(number, (bool, np.bool_)):
         raise TypeError(f"number must be a number or its text, not a bool ({number!r})")
     if isinstance(number, str):
-        return number
+        return None
     if isinstance(number, (int, np.integer)):
         return str(int(number))
     if isinstance(number, Fraction):
-        return f'{number.numerator}/{number.denominator}'
+        n, d = number.numerator, number.denominator
+        return str(n) if d == 1 else f'{n}/{d}'
     if isinstance(number, (float, np.floating)):
         x = float(number)
         if not math.isfinite(x):
@@ -1187,7 +1196,13 @@ class SimpliPyEngine(_Evaluation):
         The place can decide how an exact number is written, as :meth:`simplify` writes it
         there: outside an exponent an integer over a decimal where that is shorter
         (``7/6283.185306``, 11 digits), in an exponent ``p/q`` (``3500000/3141592653``, 17).
-        The sign does not count; 0 and ``-0.0`` are ``'exact'``.
+        The sign does not count; 0 and ``-0.0`` are ``'exact'``. Every finite number has a form:
+        a number the f64 number domain keeps apart for its size, a numerator or denominator
+        beyond 2^1022 (``7e307``, ``5e-324``, ``1.37085999584293e-299``), which
+        :meth:`prettify` writes as written, has the form of its exact value by the same rules
+        (``7e307`` is ``'exact'``, ``1.37085999584293e-299`` a ``'float'``), and beyond 2^1100
+        the form its digits alone give (``10**400`` is ``'exact'``). A number (not text) is read
+        as one literal, never as a quotient the reader works out.
 
         The number is read where it stands, in ``c*x1``, ``x1 + c`` or ``x1^c``, as
         :meth:`prettify` reads it (``permissive`` reads ``0.3000000000000000444*x1`` as
@@ -1226,8 +1241,9 @@ class SimpliPyEngine(_Evaluation):
         Raises
         ------
         ValueError
-            ``digits < 1``, an unknown ``place``, a float that is not finite, or text that does
-            not read as one number.
+            ``digits < 1``, an unknown ``place``, a float that is not finite, text that does
+            not read as one number, or an integer of more than 4,300 digits in the number
+            (Python's own limit on an ``int``'s decimal string, and the reader's).
         TypeError
             ``number`` or ``digits`` of another type (a ``bool`` included).
         """
@@ -1239,7 +1255,11 @@ class SimpliPyEngine(_Evaluation):
             raise TypeError(f"place must be a str, not {type(place).__name__} ({place!r})")
         if place not in ('coefficient', 'alone', 'exponent'):
             raise ValueError(f"unknown place {place!r}: expected 'coefficient', 'alone' or 'exponent'")
-        _, tokens = self._read_input(_number_text(number), expand=True)
+        token = _number_token(number)
+        if token is None:
+            _, tokens = self._read_input(str(number), expand=True)
+        else:
+            tokens = [token]
         form = self._core.number_form(tokens, int(digits), place,
                                       rule_mode=_RULE_MODE[_coerce_mode(mode)]) if tokens else None
         if form is None:

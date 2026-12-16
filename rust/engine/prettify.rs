@@ -39,6 +39,8 @@ use crate::ac::prettify::{
     shape, to_infix, to_prefix, to_tagged, Choice, Choices, Display, Layout, Node, NumberForm,
 };
 use crate::ac::rat::Rat;
+use num_bigint::BigInt;
+use num_traits::Zero;
 
 /// The output form of `prettify`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -154,6 +156,48 @@ fn held_number(state: &Ex, place: NumberPlace, cx: &Cx) -> Option<Held> {
     }
 }
 
+/// The exact value of `e` where it holds numbers only, as unreduced `(p, q)` with `q != 0`: a
+/// number, a numeric literal (also one the f64 number domain keeps apart for its size, a
+/// numerator or denominator beyond 2^1022, `7e307`, `5e-324`), and their sums, products and
+/// small integer powers. `None` where `e` holds anything else (`x1`, `sin(2)`, `pi`).
+fn exact_value(e: &Ex, cx: &Cx) -> Option<(BigInt, BigInt)> {
+    match e {
+        Ex::Num(r) => Some(r.big_parts()),
+        Ex::Leaf(t) => cx.view.with_str(*t, |s| {
+            if crate::ac::expr::numeric_leaf(s) {
+                crate::ac::rat::token_rational(s)
+            } else {
+                None
+            }
+        }),
+        Ex::Pow(b, k) => {
+            let Ex::Num(k) = &**k else { return None };
+            let k = k.small_int().filter(|k| k.unsigned_abs() <= 64)?;
+            let (p, q) = exact_value(b, cx)?;
+            let (p, q) = if k < 0 { (q, p) } else { (p, q) };
+            let n = k.unsigned_abs() as usize;
+            (!q.is_zero()).then(|| (num_traits::pow(p, n), num_traits::pow(q, n)))
+        }
+        Ex::Add(members) => {
+            members
+                .iter()
+                .try_fold((BigInt::from(0u8), BigInt::from(1u8)), |(p, q), m| {
+                    let (a, b) = exact_value(m, cx)?;
+                    Some((p * &b + a * &q, q * b))
+                })
+        }
+        Ex::Mul(members) => {
+            members
+                .iter()
+                .try_fold((BigInt::from(1u8), BigInt::from(1u8)), |(p, q), m| {
+                    let (a, b) = exact_value(m, cx)?;
+                    Some((p * a, q * b))
+                })
+        }
+        _ => None,
+    }
+}
+
 impl Engine {
     /// `number_form`: the form `prettify` writes a number in at `place` under the digit budget
     /// `digits` (`ac::prettify::Display::number_form`). The number is read as `prettify` reads
@@ -161,8 +205,15 @@ impl Engine {
     /// stands: in `c*x1`, `x1 + c` or `x1^c`, since a mode's constructors can read a literal by
     /// where it stands (`permissive` reads `0.3000000000000000444*x1` as `0.3*x1`). An exponent
     /// held as a root (`x1^(1/4)` is `rootn(x1, 4)`) is written as its index is, a number on
-    /// its own; where the expression holds no number there otherwise, the number on its own. 0 and the written negative zero `-0.0` are written exactly. `Some(None)` where
-    /// the tokens read as no number, `None` for malformed tokens.
+    /// its own; where the expression holds no number there otherwise, the number on its own. 0 and the written negative zero `-0.0` are written exactly.
+    ///
+    /// A number the f64 domain keeps apart for its size (a literal with a numerator or
+    /// denominator beyond 2^1022: `7e307`, `5e-324`, `1.37085999584293e-299`) is no number of the
+    /// canonical state, and the display writes it as written. Its form is the form of its exact
+    /// value by the same rules, read in the exact domain (`1.37085999584293e-299` is a float,
+    /// `7e307` exact), and beyond that domain's cap by its digits alone
+    /// ([`crate::ac::prettify::digits_form`]). `Some(None)` where the tokens read as no number,
+    /// `None` for malformed tokens.
     pub(crate) fn ac_number_form(
         &self,
         tokens: &[String],
@@ -188,11 +239,24 @@ impl Engine {
             // the written negative zero, a literal the display writes as written: `-0.0`
             return Some(Some(NumberForm::Exact));
         }
+        let display = Display::new(&bare, digits, None, Layout::OneDenominator);
         let Ex::Num(alone) = &lone else {
-            return Some(None);
+            // a number kept apart for its size: read where it stands it is still that literal,
+            // since no mode's constructors read such a literal otherwise
+            let Some((p, q)) = exact_value(&lone, &bare) else {
+                return Some(None);
+            };
+            if q.is_zero() {
+                return Some(None);
+            }
+            let _exact = crate::ac::rat::number_domain(false);
+            let form = match Rat::from_big(p.clone(), q.clone()) {
+                Some(value) => display.number_form(&value, place),
+                None => crate::ac::prettify::digits_form(&p, &q, digits),
+            };
+            return Some(Some(form));
         };
         let held = canon(from_prefix(&carrier_toks, &bare)?, &bare);
-        let display = Display::new(&bare, digits, None, Layout::OneDenominator);
         let form = match held_number(&held, place, &bare) {
             Some(Held::Root(n)) => display.number_form(&n, NumberPlace::Alone),
             Some(Held::Number(r)) => display.number_form(&r, place),
