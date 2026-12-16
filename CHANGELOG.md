@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **A section marker of the other kind in a tagged bag is malformed.** `<sub>` belongs to an `<add>`
+  bag and `<div>` to a `<mul>` bag, once each. A marker of the other kind (`<mul> x1 <sub> x2 </mul>`)
+  now makes `is_valid` answer `False` and `simplify` raise `ValueError` in every mode, as every
+  other malformed sequence does. Since 0.16.0 such a sequence overflowed the stack and killed the
+  process where its first token reads as a bag of the marker's kind: a `<sub>` in a product under a
+  first `<mul>`, `*`, `/`, `neg`, `inv` or power of a product to a negative number, a `<div>` in a
+  sum under a first `<add>`, `+` or `-`. The reading of a bag's members took the marker for a
+  member and went round the bag again without end. No other answer changes.
+
 ## 0.16.2 (2026-12-13)
 
 0.16.2 changes how the high-precision evaluator reads `besselk` at a large argument, and lets

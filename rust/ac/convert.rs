@@ -168,11 +168,17 @@ fn value_atom(s: &str) -> bool {
 }
 
 /// The NODES of a token sequence as written: at each node's first token, the index after its last
-/// and whether all of its atoms are values (`value_atom`); `(0, false)` at a tagged bag's section
-/// markers and closers, which are structure. A tagged bag is a node of its children. `None` for
-/// an unreadable sequence.
+/// and whether all of its atoms are values (`value_atom`); `(0, false)` at a tagged bag's own
+/// section marker and its closer, which are structure. A tagged bag is a node of its children.
+/// `None` for an unreadable sequence.
+///
+/// A bag skips its own section marker, at most once, as the parser reads it (`parse_node`,
+/// `parse_members_spelled`): `<sub>` in `<add>`, `<div>` in `<mul>`, none in a lattice bag. Every
+/// other token in a bag is a member with its span, a marker of the other kind a leaf (which the
+/// parser refuses). `bag_members` steps through a bag by these spans and skips only the bag's own
+/// marker: a member left at `(0, false)` would send it back to the sequence's first token and,
+/// where that token reads as a bag of the same kind, round again without end (a stack overflow).
 fn node_spans(tokens: &[Tok], view: &TokenView) -> Option<Vec<(u32, bool)>> {
-    // the span (end, ground) of the node starting at each index
     fn walk(
         tokens: &[Tok],
         i: usize,
@@ -185,21 +191,25 @@ fn node_spans(tokens: &[Tok], view: &TokenView) -> Option<Vec<(u32, bool)>> {
         }
         let t = *tokens.get(i)?;
         let s = view.resolve_owned(t);
-        let closer = match s.as_str() {
-            "<add>" => Some("</add>"),
-            "<mul>" => Some("</mul>"),
-            "<max>" => Some("</max>"),
-            "<min>" => Some("</min>"),
+        let bag = match s.as_str() {
+            "<add>" => Some(("</add>", Some("<sub>"))),
+            "<mul>" => Some(("</mul>", Some("<div>"))),
+            "<max>" => Some(("</max>", None)),
+            "<min>" => Some(("</min>", None)),
             _ => None,
         };
-        let (end, ground) = if let Some(c) = closer {
-            let (mut at, mut ground) = (i + 1, true);
+        let (end, ground) = if let Some((c, section)) = bag {
+            let (mut at, mut ground, mut sectioned) = (i + 1, true, false);
             loop {
                 let nt = *tokens.get(at)?;
                 if view.tok_is(nt, c) {
                     break (at + 1, ground);
                 }
-                if view.tok_is(nt, "<sub>") || view.tok_is(nt, "<div>") {
+                if section.is_some_and(|m| view.tok_is(nt, m)) {
+                    if sectioned {
+                        return None;
+                    }
+                    sectioned = true;
                     at += 1;
                     continue;
                 }
