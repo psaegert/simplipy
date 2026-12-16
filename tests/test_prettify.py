@@ -1088,3 +1088,52 @@ def test_prettify_never_changes_the_state(eng):
     before = eng.simplify(text)
     assert eng.prettify(before) == '(0.3 + 4e-17)*x1'
     assert eng.simplify(text) == before == '0.30000000000000004*x1'
+
+
+# A literal the f64 number domain keeps apart for its size (a numerator or denominator beyond
+# 2^1022) stays the leaf it is in the state; the display writes it as every number is wherever that
+# is one numeral, so the digit budget and a precision apply to it.
+P299 = '1.37085999584293e-299'
+APART = [
+    (['*', P299, 'x1'], {}, f'{P299}*x1'),
+    (['*', P299, 'x1'], {'precision': 1}, '1e-299*x1'),
+    (['*', 'x1', '-' + P299], {'precision': 1}, '-1e-299*x1'),
+    ([P299], {'precision': 3}, '1.37e-299'),
+    (['sin', '*', P299, 'x1'], {'precision': 1}, 'sin(1e-299*x1)'),
+    (['pow', 'x1', P299], {'precision': 1}, 'x1^1e-299'),
+    (['*', 'x1', '1.2345678e307'], {'precision': 1}, '1e307*x1'),
+    (['*', 'x1', '1' + '0' * 313], {}, '1e313*x1'),  # an exact integer: rule 8's notation
+    # a float with no normal double, written exactly at full precision (rule 9), at a precision
+    # its first digits
+    (['*', 'x1', '1.2345678e-310'], {}, '1.2345678e-310*x1'),
+    (['*', 'x1', '1.2345678e-310'], {'precision': 1}, '1e-310*x1'),
+    # beyond the exact domain's cap (2^1100), by its digits alone
+    (['*', 'x1', '1' + '0' * 400], {}, '1e400*x1'),
+    (['*', 'x1', '3.33333333e-400'], {'precision': 1}, '3e-400*x1'),
+    # exact numbers keep their digits at a precision, as in the domain
+    (['*', 'x1', '7.5e307'], {'precision': 1}, '7.5e307*x1'),
+    (['/', 'x1', '7e307'], {'precision': 1}, 'x1/7e307'),
+    # a spelling of several numerals (5e-324 is 1/2e323 on its own) would not read back as the
+    # one literal: written as written
+    (['*', 'x1', '5e-324'], {}, '5e-324*x1'),
+    (['*', 'x1', '5e-324'], {'precision': 1}, '5e-324*x1'),
+    # numbers the state keeps apart are one number at the values they are written at (rule 9)
+    (['*', '2', '*', P299, 'x1'], {}, f'2*{P299}*x1'),
+    (['*', '2', '*', P299, 'x1'], {'precision': 1}, '2e-299*x1'),
+]
+
+
+@pytest.mark.parametrize('tokens,kw,expected', APART)
+def test_a_literal_kept_apart_for_its_size_is_written_as_every_number_is(eng, tokens, kw, expected):
+    shown = eng.prettify(tokens, form='infix', **kw)
+    assert shown == expected
+    assert eng.prettify(shown, **kw) == shown  # a fixed point of the display
+
+
+@pytest.mark.parametrize('precision', [None, 1, 3])
+def test_a_literal_kept_apart_is_written_as_its_in_range_analog(eng, precision):
+    """A literal past 2^1022 is written as the same digits 99 decades up are."""
+    kw = {} if precision is None else {'precision': precision}
+    low = eng.prettify(['*', 'x1', P299], form='infix', **kw)
+    high = eng.prettify(['*', 'x1', P299.replace('e-299', 'e-200')], form='infix', **kw)
+    assert low.replace('e-299', 'e-200') == high

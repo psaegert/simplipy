@@ -32,6 +32,18 @@
   were `0`. Float64's value stands where it is the double of the part's value, as before:
   `1/1e400` and `exp(-1000)` are `0`. `permissive` and the miner's canon, which do not fold
   to float64's value, are unchanged.
+- **`prettify` applies the digit budget and a precision to a number beyond the f64 domain.**
+  A literal with a numerator or denominator beyond 2^1022 stays one literal in the display, as
+  before, and is now written as every number is wherever that is one numeral:
+  - `1.37085999584293e-299*x1` is `1e-299*x1` at `precision=1` (it was written as given);
+  - `10^313*x1` is `1e313*x1`, which was 314 digits long;
+  - `1.2345678e-310*x1` is `1e-310*x1` at `precision=1`;
+  - `10^400*x1` is `1e400*x1`, and `3.33333333e-400*x1` is `3e-400*x1` at `precision=1`.
+
+  A number whose own spelling takes several numerals is written as given (`5e-324`, which on
+  its own is `1/2e323`). Numbers the display keeps apart are one number at the values they are
+  written at: `2*1.37085999584293e-299*x1` is `2e-299*x1` at `precision=1`. Displays of numbers
+  within the domain are unchanged; `simplify` is unchanged.
 
 ## 0.16.2 (2026-12-13)
 

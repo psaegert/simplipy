@@ -80,7 +80,10 @@
 //! 9. **Range**: no numbers combine to inf, 0 or a subnormal. Numbers the state keeps apart
 //!    for their size (a product of two literals beyond the domain's cap) are one number, the
 //!    product or sum of the values they are written at in full precision, as reading the
-//!    display combines them.
+//!    display combines them. A literal the state keeps apart for its size is written as every
+//!    number is where that is one numeral (`1.37085999584293e-299` is `1e-299` at precision 1,
+//!    a 314-digit power of ten `1e313`), and as written where it would take several: reading
+//!    the display back finds the one literal that stood there.
 //! 10. **Grouping** (`keep_grouping`, off by default): every sum and product is written with
 //!     the grouping of SimpliPy's explicit token form, the order in which it evaluates the
 //!     state. A sum's positive terms are a right-nested chain, then each subtracted term follows
@@ -425,6 +428,105 @@ pub(crate) fn digits_form(
     } else {
         NumberForm::Float
     }
+}
+
+/// The text of a positive number beyond the exact domain's cap (a numerator or denominator past
+/// 2^1100), by its digits alone: a decimal whose significant digits fit the budget, exactly; else,
+/// at a precision `k`, its first `k` significant digits (half to even). In rule 8's notation
+/// (`1e400`, `3.3e-401`). `None` where neither applies.
+fn big_literal_text(
+    p: &num_bigint::BigInt,
+    q: &num_bigint::BigInt,
+    digits: usize,
+    precision: Option<usize>,
+) -> Option<String> {
+    use num_bigint::BigInt;
+    use num_integer::Integer;
+    use num_traits::{One, Zero};
+    let (p, q) = (
+        BigInt::from(p.magnitude().clone()),
+        BigInt::from(q.magnitude().clone()),
+    );
+    if p.is_zero() || q.is_zero() {
+        return None;
+    }
+    let ten = |n: i64| num_traits::pow(BigInt::from(10u8), n as usize);
+    // the leading exponent `e`, 10^e <= p/q < 10^(e+1)
+    let at_least = |e: i64| {
+        if e >= 0 {
+            p >= &q * ten(e)
+        } else {
+            &p * ten(-e) >= q
+        }
+    };
+    let mut e = ((p.bits() as f64 - q.bits() as f64) * std::f64::consts::LOG10_2).floor() as i64;
+    while !at_least(e) {
+        e -= 1;
+    }
+    while at_least(e + 1) {
+        e += 1;
+    }
+    // the value as `n * 10^t` with `k` significant digits in `n`, and whether that is exact
+    let scaled = |k: usize| -> (BigInt, i64, bool) {
+        let t = e - k as i64 + 1;
+        let (num, den) = if t >= 0 {
+            (p.clone(), &q * ten(t))
+        } else {
+            (&p * ten(-t), q.clone())
+        };
+        let (n, r) = num.div_rem(&den);
+        (n, t, r.is_zero())
+    };
+    // the exact decimal's significant digits, where it is a decimal (q = 2^a 5^b)
+    let mut rest = q.clone() / p.gcd(&q);
+    for f in [2u8, 5u8] {
+        while (&rest % f).is_zero() {
+            rest /= f;
+        }
+    }
+    let exact_digits = rest.is_one().then(|| {
+        let mut k = 1usize;
+        while !scaled(k).2 {
+            k += 1;
+        }
+        k
+    });
+    let (n, t) = match (precision, exact_digits) {
+        (_, Some(d)) if d <= digits => {
+            let (n, t, _) = scaled(d);
+            (n, t)
+        }
+        (Some(k), d) if d.is_none_or(|d| d > k) => {
+            let (mut n, t, _) = scaled(k);
+            let (num, den) = if t >= 0 {
+                (p.clone(), &q * ten(t))
+            } else {
+                (&p * ten(-t), q.clone())
+            };
+            let twice = (num - &n * &den) * 2u8;
+            if twice > den || (twice == den && n.is_odd()) {
+                n += 1u8;
+            }
+            (n, t)
+        }
+        _ => return None,
+    };
+    // `n * 10^t` in the notation: its digits without trailing zeros, the point after the first
+    let raw = n.to_string();
+    let body = raw.trim_end_matches('0');
+    let lead = t + raw.len() as i64 - 1;
+    if (-3..6).contains(&lead) {
+        let _exact = number_domain(false);
+        let value = if t >= 0 {
+            Rat::from_big(n * ten(t), BigInt::one())
+        } else {
+            Rat::from_big(n, ten(-t))
+        };
+        return value.map(|v| float_text(&v));
+    }
+    let (head, tail) = body.split_at(1);
+    let point = if tail.is_empty() { "" } else { "." };
+    Some(format!("{head}{point}{tail}e{lead}"))
 }
 
 /// The significant digits a numeral writes (rule 1): the digits of its mantissa from the first
@@ -1257,10 +1359,10 @@ impl<'a, 'v> Display<'a, 'v> {
             Ex::NegInf => Node::Neg(Box::new(name("inf", "float(\"inf\")"))),
             Ex::NaN => name("nan", "float(\"nan\")"),
             Ex::Const(_) => name("<constant>", "<constant>"),
-            Ex::Leaf(t) => {
+            Ex::Leaf(t) => self.leaf_number_node(e).unwrap_or_else(|| {
                 let s = view.resolve_owned(*t);
                 Node::Name(s.clone(), s)
-            }
+            }),
             Ex::Fun(f, args) => Node::Call(
                 view.resolve_owned(*f),
                 args.iter().map(|a| self.write(a)).collect(),
@@ -1270,6 +1372,42 @@ impl<'a, 'v> Display<'a, 'v> {
             Ex::Add(v) => self.sum(v),
             Ex::Mul(v) => self.product(v),
         }
+    }
+
+    /// A NUMBER KEPT APART FOR ITS SIZE, a numeric literal the f64 number domain holds as the leaf
+    /// it is written as (a numerator or denominator beyond 2^1022), written as every number is
+    /// (rules 1 to 4 and 8), its value read in the exact domain, wherever that writes it as one
+    /// numeral: `1.37085999584293e-299` is `1e-299` at precision 1, a 314-digit power of ten is
+    /// `1e313`. Where the number's spelling takes several numerals (`5e-324` is `1/2e323` on
+    /// its own), the literal is written as written, so that reading the display back finds the
+    /// one literal that stood there. A float with no normal double, which rule 9 writes exactly,
+    /// is at a precision its first `k` significant digits, a decimal no double has to stand for
+    /// (`1.2345678e-310` is `1e-310` at precision 1). Beyond the exact domain's cap (2^1100), by
+    /// its digits alone ([`big_literal_text`]). `None` for any other expression.
+    fn leaf_number_node(&self, e: &Ex) -> Option<Node> {
+        let (p, q) = leaf_number(e, self.cx)?;
+        let _exact = number_domain(false);
+        let Some(r) = Rat::from_big(p.clone(), q.clone()) else {
+            return big_literal_text(&p, &q, self.digits, self.precision).map(Node::Num);
+        };
+        let subnormal_float = !writable(r.to_f64_nearest())
+            && self.number_form(&r, NumberPlace::Alone) == NumberForm::Float;
+        let rounded = self
+            .precision
+            .filter(|_| subnormal_float)
+            .and_then(|k| round_significant(&r.abs(), k))
+            .filter(|s| *s != r.abs());
+        if let Some(s) = rounded {
+            let node = Node::Num(float_text(&s));
+            return Some(if r.is_negative() { negate(node) } else { node });
+        }
+        let (node, _) = self.number(&r);
+        let one_numeral = match &node {
+            Node::Num(_) => true,
+            Node::Neg(inner) => matches!(&**inner, Node::Num(_)),
+            _ => false,
+        };
+        one_numeral.then_some(node)
     }
 
     /// A product member: `(true, b^k)` for a divisor `b^-k`, else `(false, node)`.
@@ -1908,7 +2046,7 @@ fn split_neg(node: Node) -> (bool, Node) {
 /// counts as a number, the literal it is written for: a sum, product or power of numbers and pi
 /// is a number, and an exponent that is one is taken at its value.
 pub fn shape(e: &Ex, cx: &Cx) -> String {
-    if is_number(e) {
+    if is_number(e, cx) {
         return "#".to_string();
     }
     match e {
@@ -1953,6 +2091,21 @@ pub fn shape(e: &Ex, cx: &Cx) -> String {
     }
 }
 
+/// The exact value of a NUMERIC LITERAL LEAF, a literal the f64 number domain keeps apart for
+/// its size (a numerator or denominator beyond 2^1022: `7e307`, `1.37085999584293e-299`), as
+/// `(numerator, denominator)`. `None` for any other expression, a zero and the written negative
+/// zero `-0.0` included (the display writes it as written).
+fn leaf_number(e: &Ex, cx: &Cx) -> Option<(num_bigint::BigInt, num_bigint::BigInt)> {
+    let Ex::Leaf(t) = e else { return None };
+    cx.view
+        .with_str(*t, |s| {
+            (s != super::expr::NEG_ZERO && super::expr::numeric_leaf(s))
+                .then(|| super::rat::token_rational(s))
+                .flatten()
+        })
+        .filter(|(p, _)| !num_traits::Zero::is_zero(p))
+}
+
 /// The members of the product `e^k`: each factor with its exponent times `k`, a product raised
 /// to an integer taken member by member, an even root as the power it is, a number as a number,
 /// and the sign `-1` as no member (a sign is no structure: reading a display can trade it across
@@ -1962,7 +2115,7 @@ fn product_members(e: &Ex, k: &Rat, cx: &Cx, out: &mut Vec<String>) {
         Ex::Mul(v) => v.iter().for_each(|f| product_members(f, k, cx, out)),
         Ex::Num(r) if *r == Rat::NEG_ONE => {}
         Ex::Num(_) => out.push("#".to_string()),
-        Ex::Pow(b, x) => match number_value(x) {
+        Ex::Pow(b, x) => match number_value(x, cx) {
             Some(j) => {
                 let _exact = number_domain(false);
                 match j.checked_mul(k) {
@@ -1987,12 +2140,12 @@ fn product_members(e: &Ex, k: &Rat, cx: &Cx, out: &mut Vec<String>) {
 fn raised(b: &Ex, k: &Rat, cx: &Cx, out: &mut Vec<String>) {
     let _exact = number_domain(false);
     match b {
-        b if is_number(b) => out.push("#".to_string()),
+        b if is_number(b, cx) => out.push("#".to_string()),
         Ex::Mul(_) if k.is_integer() => product_members(b, k, cx, out),
         // An integer power of a power whose exponent is a number of pi: the power of their
         // product, as the canonical constructors build it for a number.
         Ex::Pow(inner, x) if k.is_integer() && !matches!(&**x, Ex::Num(_)) => {
-            match number_value(x).and_then(|j| j.checked_mul(k)) {
+            match number_value(x, cx).and_then(|j| j.checked_mul(k)) {
                 Some(jk) => raised(inner, &jk, cx, out),
                 None => out.push(power_shape(b, k, cx)),
             }
@@ -2010,31 +2163,34 @@ fn raised(b: &Ex, k: &Rat, cx: &Cx, out: &mut Vec<String>) {
     }
 }
 
-/// Is `e` a number to the shape: numbers and pi under sums, products and powers?
-fn is_number(e: &Ex) -> bool {
+/// Is `e` a number to the shape: numbers, numeric literal leaves and pi under sums, products and
+/// powers?
+fn is_number(e: &Ex, cx: &Cx) -> bool {
     match e {
         Ex::Num(_) | Ex::Pi => true,
-        Ex::Add(v) | Ex::Mul(v) => v.iter().all(is_number),
-        Ex::Pow(b, x) => is_number(b) && is_number(x),
+        Ex::Leaf(_) => leaf_number(e, cx).is_some(),
+        Ex::Add(v) | Ex::Mul(v) => v.iter().all(|m| is_number(m, cx)),
+        Ex::Pow(b, x) => is_number(b, cx) && is_number(x, cx),
         _ => false,
     }
 }
 
-/// The exact value of numbers and pi (the literal it is written for) under sums, products and
-/// integer powers; `None` for anything else.
-fn number_value(e: &Ex) -> Option<Rat> {
+/// The exact value of numbers, numeric literal leaves and pi (the literal it is written for)
+/// under sums, products and integer powers; `None` for anything else.
+fn number_value(e: &Ex, cx: &Cx) -> Option<Rat> {
     let _exact = number_domain(false);
     match e {
         Ex::Num(r) => Some(r.clone()),
         Ex::Pi => Some(pi_value().clone()),
+        Ex::Leaf(_) => leaf_number(e, cx).and_then(|(p, q)| Rat::from_big(p, q)),
         Ex::Add(v) => v
             .iter()
-            .try_fold(Rat::ZERO, |acc, t| acc.checked_add(&number_value(t)?)),
+            .try_fold(Rat::ZERO, |acc, t| acc.checked_add(&number_value(t, cx)?)),
         Ex::Mul(v) => v
             .iter()
-            .try_fold(Rat::ONE, |acc, t| acc.checked_mul(&number_value(t)?)),
+            .try_fold(Rat::ONE, |acc, t| acc.checked_mul(&number_value(t, cx)?)),
         Ex::Pow(b, x) => match &**x {
-            Ex::Num(k) if k.is_integer() => number_value(b)?.checked_pow_integer(k),
+            Ex::Num(k) if k.is_integer() => number_value(b, cx)?.checked_pow_integer(k),
             _ => None,
         },
         _ => None,
