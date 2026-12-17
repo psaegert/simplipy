@@ -81,9 +81,16 @@ def test_quirk5_render_parenthesizes_right_chains(engine):
     assert engine.read_infix(engine.prefix_to_infix(pre, power="**"), convert_expression=False) == pre
 
 
-# -- #6: a raw unconfigured powN token no longer crashes pass-1 -----------------------------------
-def test_quirk6_raw_powN_no_crash(engine):
-    assert engine.convert_expression(["pow7", "x1"]) == ["pow7", "x1"]
+# -- #6: a raw powN token the engine does not declare is refused, with a ValueError --------------
+def test_quirk6_raw_powN_refused(engine):
+    """The original Python raised KeyError. A later reading took the token as unary in the
+    converter alone, where every other reader (and the nesting measure) reads a leaf, so a chain
+    of it overflowed the stack within the limits. It is refused, naming the token."""
+    for token in ("pow7", "pow1_7", "pow1"):
+        with pytest.raises(ValueError, match=f'undeclared operator .{token}.'):
+            engine.convert_expression([token, "x1"])
+    # the declared ones are read as before
+    assert engine.convert_expression(["pow2", "x1"]) == ["pow2", "x1"]
 
 
 # -- sanity: ordinary expressions are unchanged ---------------------------------------------------

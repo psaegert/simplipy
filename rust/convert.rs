@@ -1471,25 +1471,21 @@ pub fn convert_expression(prefix_expr: &[String], ops: &Operators) -> Result<Vec
     // ---- PASS 1: build the nested-list IR (right-to-left) ----
     let mut stack: Vec<Ir> = Vec::new();
     for token in prefix_expr.iter().rev() {
-        let is_op = ops.operator_arity_compat.contains_key(token)
-            || ops.operator_aliases.contains_key(token)
-            || pow_power(token).is_some()
-            || pow1_power(token).is_some();
-        if !is_op {
+        // An operator is what the operator table declares (`Operators::declared_reading`, the
+        // reading the nesting measure shares). A `pow<N>` it does not declare is refused, as the
+        // original Python refused it (its arity lookup raised `KeyError`): this pass would read
+        // it as unary where every other reader reads a leaf. Pass 2 reads the `pow<N>` tokens
+        // THIS pass makes from `**`, which are unary by construction.
+        let Some((operator, arity)) = ops.declared_reading(token) else {
+            if pow_power(token).is_some() || pow1_power(token).is_some() {
+                return Err(format!(
+                    "undeclared operator {token:?}: this engine declares no {token}"
+                ));
+            }
             stack.push(Ir::L(vec![Ir::S(token.clone())])); // [token]
             continue;
-        }
-        let operator = ops
-            .operator_aliases
-            .get(token)
-            .map(|s| s.as_str())
-            .unwrap_or(token);
-        // arity: graceful default 1 for a raw unconfigured `powN` token, like pass-2's `.get`.
-        let arity = ops
-            .operator_arity_compat
-            .get(operator)
-            .map(|a| *a as usize)
-            .unwrap_or(1);
+        };
+        let arity = usize::from(arity);
         if operator == "neg" {
             match stack.last().and_then(first_str).and_then(negated_literal) {
                 Some(new) => {
@@ -1514,7 +1510,24 @@ pub fn convert_expression(prefix_expr: &[String], ops: &Operators) -> Result<Vec
     let need_to_convert = flatten_list(&stack); // flatten_nested_list(stack)[::-1]
 
     // ---- PASS 2: combine pow-chains (right-to-left) ----
+    // `depth2[i]` is the explicit depth of `stack2[i]` as written. Combining a chain of powers and
+    // factorizing its exponent into the declared `pow<N>` writes a power as up to one operator per
+    // factor (an exponent of 2^62 on a table declaring only `pow2` is 62 of them), so this pass
+    // measures what it writes and refuses past the explicit limit before its tree, whose derived
+    // `Clone` and `Drop` recurse, grows deeper than the limits every method reads within.
     let mut stack2: Vec<Ir> = Vec::new();
+    let mut depth2: Vec<usize> = Vec::new();
+    let written = |depth: usize| -> Result<usize, String> {
+        if depth > crate::nesting::MAX_EXPLICIT_DEPTH {
+            return Err(format!(
+                "expression nested too deeply: as converted, its explicit depth is at least \
+                 {depth} and the limit is {} (this engine writes a power as a chain of its \
+                 pow<N> operators, one level each)",
+                crate::nesting::MAX_EXPLICIT_DEPTH
+            ));
+        }
+        Ok(depth)
+    };
     for token in need_to_convert.iter().rev() {
         let is_pow_token = pow_power(token).is_some() || pow1_power(token).is_some(); // r'pow\d+(?!_)' | r'pow1_\d+'
         if is_pow_token {
@@ -1564,7 +1577,7 @@ pub fn convert_expression(prefix_expr: &[String], ops: &Operators) -> Result<Vec
             let mut p: i128 = 1;
             for op in &operator_chain {
                 let e = if is_frac {
-                    pow1_power(op).map(|x| x as i128)
+                    pow1_power(op)
                 } else {
                     int_chain_exp(op)
                 }
@@ -1578,37 +1591,59 @@ pub fn convert_expression(prefix_expr: &[String], ops: &Operators) -> Result<Vec
             };
             let base_str = if is_frac { "pow1_" } else { "pow" };
 
-            let new_chain = match crate::utils::factorize_to_at_most(p, max_p, 1000) {
-                Ok(factors) => {
-                    let new_operators: Vec<String> =
-                        factors.iter().map(|f| format!("{base_str}{f}")).collect();
-                    build_chain(&new_operators, current_operand)
-                }
-                Err(()) => build_chain(&operator_chain, current_operand), // VE fallback: original chain
-            };
+            let new_operators: Vec<String> =
+                match crate::utils::factorize_to_at_most(p, max_p, 1000) {
+                    Ok(factors) => factors.iter().map(|f| format!("{base_str}{f}")).collect(),
+                    Err(()) => operator_chain.clone(), // VE fallback: original chain
+                };
+            // The chain's operand sits one level below the top operand per power absorbed, and
+            // the chain is written around it one level per operator.
+            let operand_depth = depth2
+                .last()
+                .map_or(0, |d| d.saturating_sub(operator_chain.len() - 1));
+            let depth = written(operand_depth + new_operators.len())?;
+            let new_chain = build_chain(&new_operators, current_operand);
             for _ in 0..arity {
                 stack2.pop();
+                depth2.pop();
             }
             stack2.push(new_chain);
-        } else if ops.operator_arity_compat.contains_key(token)
-            || ops.operator_aliases.contains_key(token)
-        {
-            let operator = ops
-                .operator_aliases
-                .get(token)
-                .map(|s| s.as_str())
-                .unwrap_or(token);
-            let arity = *ops.operator_arity_compat.get(operator).unwrap() as usize;
+            depth2.push(depth);
+        } else if let Some((operator, arity)) = ops.declared_reading(token) {
+            let arity = usize::from(arity);
             let operands = take_reversed_tail(&stack2, arity)?;
+            let depth = written(
+                1 + depth2[depth2.len() - arity..]
+                    .iter()
+                    .max()
+                    .map_or(0, |d| *d),
+            )?;
             for _ in 0..arity {
                 stack2.pop();
+                depth2.pop();
             }
             stack2.push(Ir::L(vec![Ir::S(operator.into()), Ir::L(operands)]));
+            depth2.push(depth);
         } else {
             stack2.push(Ir::L(vec![Ir::S(token.clone())])); // [token]
+            depth2.push(1);
         }
     }
-    Ok(flatten_list(&stack2))
+    let converted = flatten_list(&stack2);
+    // What the conversion wrote is held to the limits every method reads within, as what it read
+    // was: `read_infix` and `convert_expression` answer only what every method reads.
+    if converted.len() > crate::MAX_TOKENS {
+        return Err(format!(
+            "prefix expression too long as converted ({} tokens > {}); refusing to risk a \
+             deep-recursion stack overflow",
+            converted.len(),
+            crate::MAX_TOKENS
+        ));
+    }
+    if let Some(refusal) = crate::nesting::nesting_refusal(&converted, ops) {
+        return Err(refusal);
+    }
+    Ok(converted)
 }
 
 /// The numeral that writes `neg s` as one literal, where `s` is a numeral and the numeral so
@@ -1680,6 +1715,69 @@ fn build_chain(ops_list: &[String], current_operand: Ir) -> Ir {
 /// closes `simplify(str)` and the flash-ansr canonicalization path. `Err` propagates a
 /// `convert_expression` raise. `strict` refuses a call of an undeclared name (the reading of
 /// every entry that knows only declared operators); without it the call is kept as written.
+/// THE LENGTH GATE OF A TEXT: the longest text, in UTF-8 bytes, that this reader reads within
+/// every limit it and the entries after it check ([`crate::MAX_TOKENS`] and both nesting limits),
+/// whatever the text says, on a table that declares no `pow<N>` and no `pow1_<N>` (every engine
+/// SimpliPy publishes). On such a table a text this short is within them unread;
+/// [`text_within_the_limits`] reads a longer one, and every text on a table that declares them.
+///
+/// THE BOUND, link by link (the property test `the_length_gate_bounds_every_reading` checks each
+/// on adversarial texts, and fails on a reader that emits a third token per character):
+///
+/// 1. Characters. [`tokenize_infix`] reads the text's Unicode scalar values (`str::chars`, the
+///    code points Python's `len` counts), with no normalization (no NFKC: `ﬃ` stays one
+///    character, and one the reader has no token for), and every token it pushes takes at least
+///    one of them (`1 e-5` joins an exponent onto the token before it, pushing none). A scalar
+///    value takes one to four bytes. So tokens <= characters <= bytes.
+/// 2. The read. [`read_infix_tokens`] writes at most two tokens per token of the tokenizer:
+///    `(`, `)` and `,` write none, every other token one (`^` as `**`, a unary `-` as `neg`, `pi`
+///    as `np.pi`); [`insert_implicit_products`] adds at most one `*` before a token (`2x1` is
+///    `* 2 x1`); [`close_group`] adds one token, a copy of the callee's name, per comma of a
+///    variadic `max`/`min` after its first (`max(a, b, c)` is `max a max b c`: the name, never an
+///    argument); [`rewrite_legacy_calls`] drops `pow1` or renames `pow_1`. So read tokens <= 2 x
+///    tokenizer tokens.
+/// 3. The conversion. On a table that declares no `pow<N>` and no `pow1_<N>`,
+///    [`convert_expression`] writes at most one token per token it reads: an operator or a leaf
+///    as itself (an alias as its name), a `neg` folded into its number, `** b e` as `pow b e`, as
+///    `1`, as `b` or as `inv b`. It writes a `pow<N>` only where `factorize_to_at_most` splits the
+///    exponent into declared powers, which fails on such a table (its `max_power` and
+///    `max_fractional_power` are below 2). So converted tokens <= read tokens. A table that
+///    declares them writes a power as a chain of them, one operator per factor: `x1**2**62` (14
+///    characters) is 62 `pow2` on a table declaring only `pow2`, more than two per character.
+/// 4. Depth. Each level of a tree holds at least one token: either nesting depth <= tokens.
+///
+/// So on such a table a text of `b` bytes reads as at most `2b` tokens nested at most `2b` deep,
+/// before and after the conversion, and half the smallest limit is the gate. On any table,
+/// [`parse`] measures the tokens it reads and [`convert_expression`] the tokens it writes, so a
+/// text is within the limits exactly when [`parse`] reads it.
+pub(crate) const TEXT_READ_WITHIN: usize = {
+    let smallest = if crate::nesting::MAX_COLLAPSED_DEPTH < crate::nesting::MAX_EXPLICIT_DEPTH {
+        crate::nesting::MAX_COLLAPSED_DEPTH
+    } else {
+        crate::nesting::MAX_EXPLICIT_DEPTH
+    };
+    (if smallest < crate::MAX_TOKENS {
+        smallest
+    } else {
+        crate::MAX_TOKENS
+    }) / 2
+};
+
+/// Does every entry read `text` within the limits? Exactly as the entries read it: unread where
+/// [`TEXT_READ_WITHIN`] proves it, else by this reader, which measures the tokens it reads and the
+/// tokens its conversion writes.
+pub(crate) fn text_within_the_limits(text: &str, ops: &Operators) -> bool {
+    (text.len() <= TEXT_READ_WITHIN && !writes_power_chains(ops))
+        || parse(text, ops, true, false, true).is_ok()
+}
+
+/// Does the conversion write a power as a chain of `pow<N>` / `pow1_<N>` on this table? Only
+/// where it declares one of exponent 2 or more (`factorize_to_at_most` refuses a largest factor
+/// below 2).
+fn writes_power_chains(ops: &Operators) -> bool {
+    ops.max_power >= 2 || ops.max_fractional_power >= 2
+}
+
 pub fn parse(
     infix_expression: &str,
     ops: &Operators,
@@ -1747,6 +1845,195 @@ mod tests {
     fn p2i(e: &Engine, toks: &[&str], power: Power, realization: bool) -> Result<String, String> {
         let t: Vec<String> = toks.iter().map(|s| s.to_string()).collect();
         e.prefix_to_infix(&t, power, realization)
+    }
+
+    /// THE LENGTH GATE'S BOUND (`super::TEXT_READ_WITHIN`), each link on its own: the reader
+    /// writes at most two tokens per character of the text, the conversion no more tokens than
+    /// it reads, and neither nesting depth passes the token count; so every text up to the gate
+    /// reads within every limit. On the shipped table and on the legacy-sugar one (which declares
+    /// `pow<N>` and the legacy calls), over adversarial texts and every word of up to four
+    /// fragments. A reader that wrote a third token per character fails it.
+    #[test]
+    fn the_length_gate_bounds_every_reading() {
+        use crate::nesting::nesting_depths;
+        let shipped = Engine::from_strs(
+            include_str!("../assets/engines/acj-4-llm_0.16/config.yaml"),
+            "[]",
+        )
+        .unwrap();
+        let sugar = crate::legacy_sugar_engine();
+        let mut texts: Vec<String> = [
+            // implicit products: the one token the reader writes for no character of its own
+            "2x1",
+            "2(x1)",
+            "(x1)(x2)(x3)",
+            "2(x1)3",
+            "(x1)2",
+            "2x1(x2)(x3)(x4)",
+            "1(2)(3)(4)(5)",
+            // variadic max/min: one copy of the callee's name per comma after the first
+            "max(x1, x2, x3, x4, x5)",
+            "min(max(x1, x2, x3), min(x4, x5, x6), x7)",
+            "max(1,2,3,4,5,6,7,8,9)",
+            "max(max(max(1,2,3),4,5),6,7)",
+            // powers: `**`, `^`, negative exponents, chains, the legacy spellings
+            "x1**2",
+            "x1 ** - - 2",
+            "x1^-2",
+            "x1^-2^-3^-4",
+            "2^2^2^2^2",
+            "pow2(x1)",
+            "pow1(x1)",
+            "pow_1(x1)",
+            "pow1_3(x1)",
+            "pow3(pow2(x1))",
+            "rootn(x1, 3)",
+            "x1**(1/3)",
+            "x1**-0.5",
+            "x1**0",
+            "(x1**2)**3",
+            // unary minus runs, numbers, the review's literal inputs
+            "--x1",
+            "-(-(-(-x1)))",
+            "x1 - 1/3",
+            "-1.5",
+            "x1 - -1/3",
+            "1 e-5",
+            "1e-5*x1",
+            "float(\"-inf\")",
+            "inf - nan",
+            "pi*e",
+            // names: one character each where Unicode writes it in several bytes
+            "ｘ1*ｘ2",
+            "x\u{303}1 + 1",
+            "\u{fb03}",
+            "\u{bd}",
+            "\u{3c0}*x1",
+            "\u{3b1}*\u{3b2}*\u{3b3}",
+            // the empty text and space
+            "",
+            " ",
+            "  x1  ",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let fragments = [
+            "x1", "2", "-", "*", "/", "^", "(", ")", ",", "max(", "sin(", "1/3", "pow2(",
+            "\u{ff58}",
+        ];
+        let mut words = vec![String::new()];
+        for _ in 0..4 {
+            words = words
+                .iter()
+                .flat_map(|w| fragments.iter().map(move |f| format!("{w}{f}")))
+                .collect();
+            texts.extend(words.iter().cloned());
+        }
+        let (mut read_some, mut converted_some) = (0usize, 0usize);
+        assert!(!super::writes_power_chains(shipped.operators_ref()));
+        assert!(super::writes_power_chains(sugar.operators_ref()));
+        for engine in [&shipped, &sugar] {
+            let ops = engine.operators_ref();
+            // links 3 and the gate hold where the conversion writes no chain of powers
+            let chains = super::writes_power_chains(ops);
+            for text in &texts {
+                let characters = text.chars().count();
+                assert!(characters <= text.len());
+                let Ok(read) = super::read_infix_tokens(text, ops, false, true) else {
+                    continue;
+                };
+                read_some += 1;
+                assert!(
+                    read.len() <= 2 * characters,
+                    "{text:?} reads as {} tokens, more than twice its {characters} characters: \
+                     {read:?}",
+                    read.len()
+                );
+                let d = nesting_depths(&read, ops);
+                assert!(
+                    d.collapsed <= d.explicit && d.explicit <= read.len().max(1),
+                    "{text:?}"
+                );
+                if text.len() <= super::TEXT_READ_WITHIN && !chains {
+                    assert!(super::text_within_the_limits(text, ops), "{text:?}");
+                }
+                let Ok(converted) = super::convert_expression(&read, ops) else {
+                    continue;
+                };
+                converted_some += 1;
+                assert!(
+                    chains || converted.len() <= read.len(),
+                    "{text:?} converts to more tokens than it reads: {read:?} -> {converted:?}"
+                );
+                let d = nesting_depths(&converted, ops);
+                assert!(d.explicit <= converted.len().max(1), "{text:?}");
+            }
+        }
+        // the family reaches the reader, not only its refusals
+        assert!(
+            read_some > 10_000 && converted_some > 5_000,
+            "{read_some} {converted_some}"
+        );
+        // where the table declares powers, link 3 fails: a power is written as a chain of them
+        let ops = sugar.operators_ref();
+        let text = format!("x1**{}", 1_u64 << 62);
+        let read = super::read_infix_tokens(&text, ops, false, true).unwrap();
+        let converted = super::convert_expression(&read, ops).unwrap();
+        assert_eq!(read.len(), 3, "{read:?}");
+        assert_eq!(converted.len(), 32, "{converted:?}"); // pow4 x 31, x1
+        assert!(text.len() < converted.len());
+        // past the gate the text is read: a product written out 481 deep is refused
+        let deep = format!("{}x1", "x1*".repeat(super::TEXT_READ_WITHIN));
+        assert!(deep.len() > super::TEXT_READ_WITHIN);
+        let ops = shipped.operators_ref();
+        assert!(super::text_within_the_limits(&deep, ops));
+        let deeper = format!("{}x1", "x1*".repeat(crate::nesting::MAX_EXPLICIT_DEPTH));
+        assert!(!super::text_within_the_limits(&deeper, ops));
+    }
+
+    /// A table that declares powers writes `** b n` as a chain of them, one level per factor of
+    /// `n`: the conversion measures the depth it writes and refuses past the explicit limit while
+    /// its tree is still shallow (a text that read 199 deep was written 3,169 deep on this table,
+    /// and 6,238 deep with `pow2` its only power, which needed 1.99 MB of stack), and it reads
+    /// every `pow<N>` it mints, an exponent of 2^63 or more included (that one read as a leaf).
+    #[test]
+    fn a_power_is_measured_as_the_conversion_writes_it() {
+        let sugar = crate::legacy_sugar_engine();
+        let ops = sugar.operators_ref();
+        let power = 1_u64 << 62;
+        let text = format!(
+            "{}x1{}",
+            "(".repeat(99),
+            format!("*x2)**{power}").repeat(99)
+        );
+        let read = super::read_infix_tokens(&text, ops, false, true).unwrap();
+        let d = crate::nesting::nesting_depths(&read, ops);
+        assert_eq!((d.explicit, d.collapsed), (199, 199));
+        let refused = super::parse(&text, ops, true, false, true).unwrap_err();
+        assert!(
+            refused.starts_with(
+                "expression nested too deeply: as converted, its explicit depth is at least 481 "
+            ),
+            "{refused}"
+        );
+        assert_eq!(super::convert_expression(&read, ops).unwrap_err(), refused);
+        // within the limits the chain is written whole
+        let shallow = format!("{}x1{}", "(".repeat(3), format!("*x2)**{power}").repeat(3));
+        let written = super::parse(&shallow, ops, true, false, true).unwrap();
+        assert_eq!(written.iter().filter(|t| *t == "pow4").count(), 3 * 31);
+        // every minted power is read back as one, past i64 too
+        let past = super::parse(&format!("x1**{}", 1_u128 << 63), ops, true, false, true).unwrap();
+        assert_eq!(past.last().map(String::as_str), Some("x1"), "{past:?}");
+        let exponent: u128 = past[..past.len() - 1]
+            .iter()
+            .map(|t| {
+                crate::operators::pow_power(t)
+                    .map(|p| p as u128)
+                    .unwrap_or(0)
+            })
+            .product();
+        assert_eq!(exponent, 1_u128 << 63, "{past:?}");
     }
 
     /// Branch-discriminating cases pinning the render contract in CI.
@@ -2244,9 +2531,15 @@ mod tests {
                 "out-of-i128-domain exponent {huge} must KEEP"
             );
         }
-        // Raw unconfigured powN tokens no longer KeyError: kept (pow7) / combined away (pow1).
-        assert_eq!(conv(&e, &["pow7", "x1"]).unwrap(), v(&["pow7", "x1"]));
-        assert_eq!(conv(&e, &["pow1", "x1"]).unwrap(), v(&["x1"]));
+        // A raw `pow<N>` the table does not declare is refused (the original raised KeyError),
+        // never read as an operator the other readers read as a leaf.
+        for raw in ["pow7", "pow1"] {
+            let refused = conv(&e, &[raw, "x1"]).unwrap_err();
+            assert!(
+                refused.contains(&format!("undeclared operator {raw:?}")),
+                "{refused}"
+            );
+        }
         // The dead float-division branch KEEPS binary pow now --
         // the legacy raise (int('2.0') failure-parity) fired on the engine's OWN
         // divisor-side rendered infix, and the engine's own output must always

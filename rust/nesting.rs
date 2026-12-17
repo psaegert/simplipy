@@ -58,7 +58,8 @@ fn family_of(canonical: &str) -> Family {
 }
 
 /// The canonical operator a reader resolves `token` to (a realization spelling or an alias to
-/// its operator), and the largest arity any reader gives it (`None`: a leaf).
+/// its operator), and the largest arity any reader gives it (`None`: a leaf). The converter's
+/// own reading, [`Operators::declared_reading`], is one of the readers asked.
 fn read_token<'a>(token: &'a str, ops: &'a Operators) -> (&'a str, Option<u8>) {
     let operator = ops
         .realization_to_operator
@@ -73,7 +74,7 @@ fn read_token<'a>(token: &'a str, ops: &'a Operators) -> (&'a str, Option<u8>) {
         .flat_map(|t| {
             [
                 ops.syntax_arity(t),
-                ops.operator_arity_compat.get(t).copied(),
+                ops.declared_reading(t).map(|(_, arity)| arity),
             ]
         })
         .flatten()
@@ -313,6 +314,30 @@ pub(crate) fn nesting_refusal(tokens: &[String], ops: &Operators) -> Option<Stri
     refusal(nesting_depths(tokens, ops))
 }
 
+/// The refusal of a rule set holding a side past a limit, its first such side named by the set
+/// (`strict` or `permissive`), the rule's index in it (from 0, as the list is indexed) and the
+/// side: `rules: the strict set's rule at index 12 (left side): expression nested too deeply:
+/// ...`. The loader names the file the set was read from beside it. Compiling a rule walks each
+/// side recursively, so a set is refused whole, before any of it compiles.
+pub(crate) fn rule_set_refusal<'a>(
+    set: &str,
+    rules: impl IntoIterator<Item = (&'a [String], &'a [String])>,
+    ops: &Operators,
+) -> Option<String> {
+    rules
+        .into_iter()
+        .enumerate()
+        .find_map(|(index, (lhs, rhs))| {
+            [("left", lhs), ("right", rhs)]
+                .into_iter()
+                .find_map(|(side, tokens)| {
+                    nesting_refusal(tokens, ops).map(|r| {
+                        format!("rules: the {set} set's rule at index {index} ({side} side): {r}")
+                    })
+                })
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -416,6 +441,78 @@ mod tests {
         assert_eq!(depths("x1 x2"), (1, 1));
         assert_eq!(depths("<add> x1 + x2"), (3, 2));
         assert_eq!(depths(""), (0, 0));
+    }
+
+    /// The converter and the measure read one operator set (`Operators::declared_reading`):
+    /// every token the converter reads as an operator, the measure reads at that arity or more.
+    /// A `pow<N>` the table does not declare is a leaf to the measure and refused by the
+    /// converter; the converter alone once read it as unary, and a chain of it overflowed the
+    /// stack within the limits.
+    #[test]
+    fn the_converter_reads_no_operator_the_measure_does_not() {
+        for e in [engine(), crate::legacy_sugar_engine()] {
+            let ops = e.operators_ref();
+            let table = &ops.nesting.get_or_init(|| NestingTable::build(ops)).0;
+            let mut tokens: Vec<String> = ops
+                .operator_arity_compat
+                .keys()
+                .chain(ops.operator_aliases.keys())
+                .chain(ops.realization_to_operator.keys())
+                .chain(ops.defined.keys())
+                .cloned()
+                .collect();
+            tokens.extend(
+                crate::operators::CORE_SERIALIZATION_OPS
+                    .iter()
+                    .map(|(t, ..)| t.to_string()),
+            );
+            tokens.extend(
+                [
+                    "pow2",
+                    "pow3",
+                    "pow5",
+                    "pow7",
+                    "pow10",
+                    "pow1_2",
+                    "pow1_3",
+                    "pow1_7",
+                    "power",
+                    "x1",
+                    "<constant>",
+                ]
+                .map(String::from),
+            );
+            let mut operators = 0;
+            for t in &tokens {
+                let Some((_, arity)) = ops.declared_reading(t) else {
+                    continue;
+                };
+                operators += 1;
+                let measured = table.get(t.as_str()).map(|r| r.arity);
+                assert!(
+                    measured >= Some(usize::from(arity)),
+                    "{t}: the converter reads arity {arity}, the measure {measured:?}"
+                );
+            }
+            assert!(
+                operators > 20,
+                "the walk covers the operator table ({operators})"
+            );
+            // an undeclared `pow<N>`: a leaf to the measure, refused by the converter
+            for undeclared in ["pow7", "pow1_7"] {
+                assert!(ops.declared_reading(undeclared).is_none());
+                let chain: Vec<String> = std::iter::repeat_n(undeclared.to_string(), 4000)
+                    .chain(["x1".to_string()])
+                    .collect();
+                let d = nesting_depths(&chain, ops);
+                assert_eq!((d.explicit, d.collapsed), (1, 1));
+                let refused = crate::convert::convert_expression(&chain, ops).unwrap_err();
+                assert!(
+                    refused.contains(&format!("undeclared operator \"{undeclared}\"")),
+                    "{refused}"
+                );
+            }
+        }
     }
 
     #[test]

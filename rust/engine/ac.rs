@@ -1716,7 +1716,12 @@ impl Engine {
         mode: RuleMode,
     ) -> Option<String> {
         let (ctx, best) = self.ac_simplify_ex(tokens, max_passes, mode);
-        // `None` on malformed input, exactly as `ac_simplify_proj` (the FFI raises).
+        self.project_infix(ctx, best, mode)
+    }
+
+    /// The infix tail of the simplify entries: `best` as pretty infix text. `None` on malformed
+    /// input, exactly as `ac_simplify_proj` (the FFI raises).
+    fn project_infix(&self, ctx: SimplifyCtx, best: Option<Ex>, mode: RuleMode) -> Option<String> {
         let best = best?;
         let view = self.view(&ctx);
         let _domain = crate::ac::rat::number_domain(true);
@@ -1738,15 +1743,7 @@ impl Engine {
         explore_budget: usize,
     ) -> Option<String> {
         let (ctx, best) = self.ac_simplify_ex_explore(tokens, max_passes, mode, explore_budget);
-        let best = best?;
-        let view = self.view(&ctx);
-        let _domain = crate::ac::rat::number_domain(true);
-        let held = self.held_in(&best, false, &view, &ctx, mode);
-        let is_held = |s: &Ex| held.contains(s);
-        let mut spell = Cx::bare(&view);
-        spell.sign_held = Some(&is_held);
-        let _names = crate::ac::convert::WriteNames::open();
-        Some(to_infix_pretty(&best, &spell))
+        self.project_infix(ctx, best, mode)
     }
 
     /// The SERVE-TIME ORDERING, exposed for the miner's acceptance gate: is `a` strictly

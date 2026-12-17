@@ -161,9 +161,23 @@ def explicit_at(d: int) -> list[str]:
 
 def methods(engine: SimpliPyEngine):
     """Every public method that takes an expression, each called on token list `t` (the infix
-    readers on its infix spelling)."""
+    readers, and `number_form`, which reads text as an expression, on its infix spelling), and the
+    public functions of `simplipy.normalization` that take one. `number_form` answers whether the
+    text reads as one number: an expression with variables reads, and is none, which its
+    `ValueError` says after the reading; any other error, the nesting limits' among them, is
+    raised."""
+    from simplipy import normalization
+
     def infix(t):
         return engine.prefix_to_infix(t)
+
+    def number_form(t):
+        try:
+            return engine.number_form(infix(t))
+        except ValueError as error:
+            if str(error).endswith('does not read as one number'):
+                return None
+            raise
     return {
         'simplify': lambda t: engine.simplify(t),
         'simplify strict': lambda t: engine.simplify(t, mode='strict'),
@@ -187,6 +201,9 @@ def methods(engine: SimpliPyEngine):
         'infix_to_prefix': lambda t: engine.infix_to_prefix(infix(t)),
         'read_infix': lambda t: engine.read_infix(infix(t)),
         'simplify infix': lambda t: engine.simplify(infix(t)),
+        'number_form': number_form,
+        'normalization.to_expression': lambda t: normalization.to_expression(t, engine),
+        'normalization.to_skeleton': lambda t: normalization.to_skeleton(t, engine),
     }
 
 
@@ -196,19 +213,26 @@ GUARDED = METHODS + ['is_valid']
 
 
 def test_the_list_holds_every_public_method_that_takes_an_expression() -> None:
-    # a new method whose first parameter is an expression joins the table above, or fails here
+    # a new method whose first parameter is an expression (or a number, which may be text read as
+    # an expression), and a new function of `simplipy.normalization` whose first parameter is an
+    # expression, joins the table above, or fails here
+    from simplipy import normalization
+    reading = ('expression', 'prefix_expression', 'tokens', 'prefix_expr', 'infix_expression',
+               'number')
     taking = set()
-    for name in dir(SimpliPyEngine):
-        fn = getattr(SimpliPyEngine, name)
-        if name.startswith('_') or not callable(fn):
-            continue
-        try:
-            params = list(inspect.signature(fn).parameters)[1:2]
-        except (TypeError, ValueError):
-            continue
-        if params and params[0] in ('expression', 'prefix_expression', 'tokens', 'prefix_expr',
-                                    'infix_expression'):
-            taking.add(name)
+    for owner, prefix, skip in ((SimpliPyEngine, '', 1), (normalization, 'normalization.', 0)):
+        for name in dir(owner):
+            fn = getattr(owner, name)
+            if name.startswith('_') or not callable(fn) or isinstance(fn, type):
+                continue
+            if owner is normalization and getattr(fn, '__module__', None) != normalization.__name__:
+                continue
+            try:
+                params = list(inspect.signature(fn).parameters)[skip:skip + 1]
+            except (TypeError, ValueError):
+                continue
+            if params and params[0] in reading:
+                taking.add(prefix + name)
     listed = {m.split()[0] for m in METHODS}
     assert taking - {'is_valid'} == listed, (taking - listed, listed - taking)
 
@@ -238,11 +262,92 @@ def test_is_valid_answers_false_past_a_limit(engine) -> None:
     assert not engine.is_valid('x1 - (' * EXPLICIT + 'x2' + ')' * EXPLICIT)  # explicit 481
 
 
-def test_a_rule_side_past_a_limit_is_refused_at_construction() -> None:
+def test_a_rule_side_past_a_limit_is_refused_naming_the_set_the_rule_and_the_side() -> None:
     operators = yaml.safe_load(open(VOCAB32))['operators']
-    deep = [[explicit_at(EXPLICIT + 1), ['x1']]]
-    with pytest.raises(ValueError, match='expression nested too deeply'):
-        SimpliPyEngine(operators=operators, rules=deep, rules_permissive=[])
+    deep, plain = explicit_at(EXPLICIT + 1), [['+', 'x1', '0'], ['x1']]
+    with pytest.raises(ValueError, match=r"^rules: the strict set's rule at index 1 \(left side\): "
+                                         r"expression nested too deeply: its explicit depth is 481"):
+        SimpliPyEngine(operators=operators, rules=[plain, [deep, ['x1']]], rules_permissive=[])
+    with pytest.raises(ValueError, match=r"^rules: the permissive set's rule at index 0 \(right side\): "
+                                         r"expression nested too deeply"):
+        SimpliPyEngine(operators=operators, rules=[], rules_permissive=[[['x1'], deep]])
+
+
+def test_a_rule_file_past_a_limit_is_named(tmp_path) -> None:
+    from test_mode_rulesets import write_artifact
+    deep = explicit_at(EXPLICIT + 1)
+    strict = write_artifact(tmp_path, rules=[[deep, ['x1']]])
+    with pytest.raises(ValueError, match=r"^rules: the strict set's rule at index 0 \(left side\): .*; "
+                                         r"the strict set was read from '.*rules\.json'$"):
+        SimpliPyEngine.from_config(strict)
+    permissive = write_artifact(tmp_path, rules=[], corpus=[[['x1'], deep]])
+    with pytest.raises(ValueError, match=r"^rules: the permissive set's rule at index 0 \(right side\): .*; "
+                                         r"the permissive set was read from '.*rules_permissive\.json'$"):
+        SimpliPyEngine.from_config(permissive)
+    # a set deferred to its first use is refused there, naming its file too
+    with pytest.warns(UserWarning, match='NO simplification rules'):
+        lazy = SimpliPyEngine.from_config(permissive, modes=('strict',))
+    with pytest.raises(ValueError, match=r"^rules: the permissive set's rule at index 0 \(right side\): .*; "
+                                         r"the permissive set was read from '.*rules_permissive\.json'$"):
+        lazy.simplify('x1 + 0', mode='permissive')
+
+
+def test_an_answer_past_a_limit_is_the_input_as_written(engine) -> None:
+    """THE CLOSURE OF `simplify`: an input at the collapsed limit whose canonical form is a level
+    deeper (the core's answer passes the limit) answers the input as it was written, in every
+    dialect and container, and the status names 'nesting'; the core's own answer is `None`."""
+    import numpy as np
+    deep = collapsed_at(COLLAPSED)
+    assert depths(engine, deep) == (COLLAPSED, COLLAPSED)
+    assert engine._core.ac_simplify_in_mode(deep, 48, 'explicit', None, rule_mode='default') is None
+    for written in (deep, tuple(deep), engine.to_tagged(deep), engine.prefix_to_infix(deep)):
+        answer, status = engine.simplify(written, return_status=True)
+        assert answer == written and type(answer) is type(written)
+        assert 'nesting' in status.caps and status.interrupted
+    array = np.array(deep)
+    assert (engine.simplify(array) == array).all()
+    # every method reads the answer, and the methods built on simplify read the input again
+    for method in ('to_prefix', 'to_infix', 'complexity', 'is_valid'):
+        getattr(engine, method)(engine.simplify(deep))
+    from simplipy.normalization import to_expression, to_skeleton
+    to_expression(deep, engine=engine)
+    to_skeleton(deep, engine=engine)
+    # an answer within the limits is no fallback
+    shallow = collapsed_at(6)
+    answer, status = engine.simplify(shallow, return_status=True)
+    assert answer != shallow and 'nesting' not in status.caps
+
+
+def test_an_infix_answer_is_measured_as_the_reader_reads_it(engine) -> None:
+    """THE CLOSURE OF `simplify` IN INFIX: the text reads as a tree of its own, which can be deeper
+    than the tokens of the same answer. A fraction coefficient is written over the whole product
+    (`5*(...)/21` is a division of the product), so a sum at the explicit limit as tokens reads one
+    level past it as text: the infix answer is the input as written, the token answer is not."""
+    terms = [f'x{i}*x{j}' for i in range(1, 33) for j in range(i + 1, 33)][:EXPLICIT - 2]
+    text = f"5/21*({' + '.join(terms)})"
+    tokens = engine.simplify(list(engine.read_infix(text)))
+    assert depths(engine, tokens)[0] == EXPLICIT  # within, as tokens
+    answer, status = engine.simplify(text, return_status=True)
+    assert answer == text and 'nesting' in status.caps
+    # one term fewer: the text reads exactly at the limit, and is the answer
+    shorter = f"5/21*({' + '.join(terms[:-1])})"
+    answer, status = engine.simplify(shorter, return_status=True)
+    assert answer != shorter and 'nesting' not in status.caps
+    assert depths(engine, engine.read_infix(answer))[0] == EXPLICIT
+
+
+def test_a_display_past_a_limit_is_the_input_as_written(engine) -> None:
+    """THE CLOSURE OF `prettify`, which collects like terms as the canonical form does
+    (`x1 + x1 + x2` is `2*x1 + x2`, a product inside the sum): at the collapsed limit the display
+    passes it, and the input is returned as written, in the form asked for."""
+    deep = right(['sin', '*'] * 99)[:-1] + ['+', 'x1', '+', 'x1', 'x2']
+    assert depths(engine, deep)[1] == COLLAPSED
+    assert engine._core.prettify(deep, 3, 'explicit', None, rule_mode='default') is None
+    assert engine.prettify(deep) == deep
+    assert engine.prettify(deep, form='tagged') == engine.to_tagged(deep)
+    text = engine.prefix_to_infix(deep)
+    assert engine.prettify(text) == text
+    assert engine.prettify(deep[3:]) != deep[3:]  # two levels shallower: the display itself
 
 
 def test_as_code_compiles_every_depth_the_limits_admit(engine) -> None:
@@ -399,6 +504,108 @@ def test_the_guard_fails_on_a_thread_too_small(engine, tmp_path) -> None:
     inputs = {'sub chain, then neg/+ alternation': worst_inputs(engine)['sub chain, then neg/+ alternation']}
     done = guard(tmp_path, inputs, ['simplify'], 768 * 1024)
     assert done.returncode != 0, done.stdout[-500:]
+
+
+UNDECLARED_POWER_CHILD = r'''
+import json, sys, warnings
+warnings.filterwarnings('ignore')
+sys.path.insert(0, sys.argv[2])
+import yaml
+from simplipy import SimpliPyEngine
+from test_nesting_limits import on_a_thread, quiet_crashes
+from test_new_heads import VOCAB32
+quiet_crashes()
+config = yaml.safe_load(open(VOCAB32))
+engine = SimpliPyEngine(operators=config['operators'], rules=[], rules_permissive=[],
+                        defined_functions=config['defined_functions'])
+text = 'pow7(' * 4095 + 'x1' + ')' * 4095
+calls = {
+    'convert_expression': lambda: engine.convert_expression(['pow7'] * 4000 + ['x1']),
+    'read_infix': lambda: engine.read_infix(text),
+    'is_valid': lambda: engine.is_valid(text),
+}
+out = {}
+def run():
+    for name, call in calls.items():
+        try:
+            out[name] = repr(call())
+        except Exception as error:
+            out[name] = f'{type(error).__name__}: {error}'[:200]
+on_a_thread(int(sys.argv[1]), run)
+print(json.dumps(out))
+'''
+
+
+def test_an_undeclared_power_is_no_operator_to_any_reader() -> None:
+    """A `pow<N>` the engine does not declare is a leaf to the nesting measure, so the converter may
+    not read it as an operator: a chain of it measured depth 1 and overflowed a 1 MiB stack in the
+    converter. Now the converter refuses it, on a thread of 1 MiB, in a child process."""
+    done = subprocess.run([sys.executable, '-c', UNDECLARED_POWER_CHILD, str(1024 * 1024),
+                           os.path.dirname(__file__)],
+                          capture_output=True, text=True, timeout=600,
+                          env={**os.environ, 'PYTHONWARNINGS': 'ignore'})
+    assert done.returncode == 0, (done.returncode, done.stderr[-2000:])
+    out = json.loads(done.stdout.strip().splitlines()[-1])
+    assert out['convert_expression'].startswith('ValueError: undeclared operator "pow7"'), out
+    assert out['read_infix'].startswith('ValueError: undeclared operator "pow7"'), out
+    assert out['is_valid'] == 'False', out
+
+
+POWER_CHAIN_CHILD = r'''
+import json, os, sys, warnings
+warnings.filterwarnings('ignore')
+sys.path.insert(0, sys.argv[2])
+import yaml
+from simplipy import SimpliPyEngine
+from test_nesting_limits import on_a_thread, quiet_crashes
+quiet_crashes()
+config = yaml.safe_load(open(os.path.join(sys.argv[2], 'fixtures', 'legacy_vocab_config.yaml')))
+# the legacy table with `pow2` its only integer power: an exponent of 2**62 is 62 of them
+operators = {k: v for k, v in config['operators'].items() if k not in ('pow3', 'pow4', 'pow5')}
+engine = SimpliPyEngine(operators=operators, rules=[], rules_permissive=[])
+power = str(2 ** 62)
+text = '(' * 99 + 'x1' + ''.join(f'*x2)**{power}' for _ in range(99))
+read = list(engine._core.parse(text, False, False))
+calls = {
+    'read depths': lambda: tuple(engine._core.nesting_depths(read)),
+    'read_infix': lambda: engine.read_infix(text),
+    'convert_expression': lambda: engine.convert_expression(read),
+    'simplify': lambda: engine.simplify(text),
+    'is_valid': lambda: engine.is_valid(text),
+    'x1**2**63': lambda: engine.read_infix('x1**' + str(2 ** 63)),
+}
+out = {}
+def run():
+    for name, call in calls.items():
+        try:
+            out[name] = repr(call())
+        except Exception as error:
+            out[name] = f'{type(error).__name__}: {error}'[:200]
+on_a_thread(int(sys.argv[1]), run)
+print(json.dumps(out))
+'''
+
+
+def test_a_power_is_measured_as_the_conversion_writes_it() -> None:
+    """On a table that declares `pow<N>`, the conversion writes `x1**2**62` as a chain of them, 62
+    `pow2` on a table with no other: a text that reads 199 deep was written 6,238 deep, and needed
+    1.99 MB of stack. Now the conversion measures what it writes and refuses past a limit before
+    its tree grows deeper, on the guard's thread of 1.5 MiB, in a child process. An exponent of
+    2**63 or more is written as the chain too (it came back as malformed prefix)."""
+    done = subprocess.run([sys.executable, '-c', POWER_CHAIN_CHILD, str(1536 * 1024),
+                           os.path.dirname(__file__)],
+                          capture_output=True, text=True, timeout=600,
+                          env={**os.environ, 'PYTHONWARNINGS': 'ignore'})
+    assert done.returncode == 0, (done.returncode, done.stderr[-2000:])
+    out = json.loads(done.stdout.strip().splitlines()[-1])
+    assert out['read depths'] == '(199, 199)', out
+    # the first chain past the limit is refused whole: 442 + 63 levels
+    as_converted = 'ValueError: expression nested too deeply: as converted, its explicit depth is at least 505 '
+    assert out['read_infix'].startswith(as_converted), out
+    assert out['convert_expression'].startswith(as_converted), out
+    assert out['simplify'].startswith(as_converted), out
+    assert out['is_valid'] == 'False', out
+    assert out['x1**2**63'] == repr(['pow2'] * 63 + ['x1']), out
 
 
 @pytest.mark.skipif(not os.environ.get('SIMPLIPY_TEST_STACK_NEED'),

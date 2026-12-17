@@ -255,8 +255,10 @@ def refund(rules, operators, promote_set, progress=None, *, rule_mode):
                 else:
                     probe = fresh(lhs)
                     form = 'tagged' if _TAGGED_DIALECT_TOKENS.intersection(probe) else 'explicit'
-                    got = list(e2._core.ac_simplify_suppressed(
-                        probe, 48, form, _UNBOUNDED_WIRE, [], rule_mode=rule_mode))
+                    answer = e2._core.ac_simplify_suppressed(
+                        probe, 48, form, _UNBOUNDED_WIRE, [], rule_mode=rule_mode)
+                    # None: past a nesting limit, where simplify answers the probe itself
+                    got = list(probe if answer is None else answer)
             except Exception:
                 keep.append((lhs, rhs))
                 continue
@@ -264,8 +266,10 @@ def refund(rules, operators, promote_set, progress=None, *, rule_mode):
             probe = fresh(lhs)
             form = 'tagged' if _TAGGED_DIALECT_TOKENS.intersection(probe) else 'explicit'
             try:
-                got = list(state['engine']._core.ac_simplify_suppressed(
-                    probe, 48, form, _UNBOUNDED_WIRE, sorted(suppress), rule_mode=rule_mode))
+                answer = state['engine']._core.ac_simplify_suppressed(
+                    probe, 48, form, _UNBOUNDED_WIRE, sorted(suppress), rule_mode=rule_mode)
+                # None: past a nesting limit, where simplify answers the probe itself
+                got = list(probe if answer is None else answer)
             except Exception:
                 keep.append((lhs, rhs))
                 continue

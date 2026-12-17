@@ -1543,6 +1543,10 @@ pub const CAP_EFFORT: u8 = 4;
 /// candidates left, the call's ceiling with a step of the walk left, or either with a certificate
 /// left to read.
 pub const CAP_ALLOWANCE: u8 = 8;
+/// The answer would pass a nesting limit or the token cap, which every entry refuses (`nesting`,
+/// `MAX_TOKENS`): the call answers no tokens (`None` at the FFI) and the caller answers the
+/// input as it was written, which every entry read. Unlike the caps above it bounds no work.
+pub const CAP_NESTING: u8 = 16;
 
 thread_local! {
     /// The caps that bound in the current call on this thread ([`CAP_STEPS`], ...).

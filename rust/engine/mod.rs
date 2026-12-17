@@ -282,13 +282,12 @@ impl Engine {
         // every rule token into it.
         // THE NESTING LIMITS on every rule side (`crate::nesting`), read against the finished
         // operator table: compile walks each side recursively, so a side nested deeper than an
-        // expression may be is refused before it does.
-        for (lhs, rhs) in &raw {
-            for side in [lhs, rhs] {
-                if let Some(refusal) = crate::nesting::nesting_refusal(side, &operators) {
-                    return Err(format!("rules: {refusal}").into());
-                }
-            }
+        // expression may be is refused before it does. This file is the strict set's.
+        let sides = raw
+            .iter()
+            .map(|(lhs, rhs)| (lhs.as_slice(), rhs.as_slice()));
+        if let Some(refusal) = crate::nesting::rule_set_refusal("strict", sides, &operators) {
+            return Err(refusal.into());
         }
         let mut tokens = TokenTable::build(&order, &operators);
         let compiled = CompiledRules::compile(raw, canon, &mut tokens, &operators);

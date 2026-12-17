@@ -28,7 +28,7 @@ class Engine:
         explore_budget: int | None = ...,  # None: until a round finds nothing
         *,
         rule_mode: Literal["default", "permissive"],
-    ) -> list[str]: ...
+    ) -> list[str] | None: ...  # None: the answer is past a nesting limit
     #: Simplify in `rule_mode` with artifact rows (and their minted orientation twins)
     #: suppressed at the matcher's fire site -- behaviorally the engine built without
     #: those rows, up to the cross-rule translate state `ac_shadow_census` enumerates.
@@ -41,7 +41,7 @@ class Engine:
         suppressed_rows: list[int] = ...,
         *,
         rule_mode: str,
-    ) -> list[str]: ...
+    ) -> list[str] | None: ...  # None: the answer is past a nesting limit
     #: `ac_simplify_in_mode` with the rule steps it took: (answer, [(lhs instance, rhs
     #: instance)]), each fire's rule instance as prefix tokens, in firing order (the steps a whole
     #: answer is held to, each as its rule).
@@ -53,7 +53,7 @@ class Engine:
         explore_budget: int | None = ...,
         *,
         rule_mode: str,
-    ) -> tuple[list[str], list[tuple[list[str], list[str]]]]: ...
+    ) -> tuple[list[str] | None, list[tuple[list[str], list[str]]]]: ...  # None: past a nesting limit
     #: `ac_simplify_fires` with the folds of the call: (answer, [(lhs, rhs)], [(op, [operand],
     #: written)]), each fold the ground rule `op(operands) -> written` as prefix tokens (`op` is
     #: `*`, `+`, `literal` or `ground`), in the order made, discarded constructions included.
@@ -65,7 +65,7 @@ class Engine:
         explore_budget: int | None = ...,
         *,
         rule_mode: str,
-    ) -> tuple[list[str], list[tuple[list[str], list[str]]],
+    ) -> tuple[list[str] | None, list[tuple[list[str], list[str]]],
                list[tuple[str, list[list[str]], list[str]]]]: ...
     def ac_simplify_infix_in_mode(
         self,
@@ -74,7 +74,7 @@ class Engine:
         explore_budget: int | None = ...,  # None: until a round finds nothing
         *,
         rule_mode: Literal["default", "permissive"],
-    ) -> str: ...
+    ) -> str | None: ...  # None: the answer, as read, is past a nesting limit
     def prettify(
         self,
         tokens: list[str],
@@ -85,7 +85,7 @@ class Engine:
         check_structure: bool = ...,  # answer (display, whether it keeps the structure)
         keep_grouping: bool = ...,  # every sum grouped as the explicit tokens group it
         rule_mode: str,  # the mode whose constructors read the expression ('default': strict)
-    ) -> str | list[str] | tuple[str | list[str], bool]: ...
+    ) -> str | list[str] | tuple[str | list[str], bool] | None: ...  # None: the display is past a nesting limit
     def number_form(
         self,
         tokens: list[str],
@@ -102,7 +102,7 @@ class Engine:
         explore_budget: int = ...,
         *,
         rule_mode: Literal["default", "permissive"],
-    ) -> list[str]: ...
+    ) -> list[str] | None: ...  # None: the answer is past a nesting limit
     def ac_ordered_below_in(self, a: list[str], b: list[str], *, rule_mode: str) -> bool: ...
     #: Census of the nodes `mu` charges, over the bare canonical forms of a batch.
     def ac_node_census(self, exprs: list[list[str]]) -> dict[str, int]: ...
@@ -174,6 +174,9 @@ class Engine:
     def load_refusal(self, lhs: list[str], rhs: list[str], *, rule_mode: str,
                      canon: str | None = None) -> str | None: ...
     def slow_operator(self, lhs: list[str], rhs: list[str]) -> str | None: ...
+    #: the first side of `rules` past a nesting limit, as the refusal naming `set`, the rule and
+    #: the side; None when every side is within both limits
+    def rule_set_refusal(self, set: str, rules: list[tuple[list[str], list[str]]]) -> str | None: ...
     def nesting_depths(self, tokens: list[str]) -> tuple[int, int]: ...
     def is_valid(self, tokens: list[str]) -> bool: ...
     def prefix_to_infix(

@@ -382,18 +382,39 @@ class _Evaluation(_Reading):
             prefix = [identifier.get(t, t) for t in prefix]
             variables = [identifier.get(v, v) for v in variables]
         self._refuse_non_code_leaves(prefix, variables)
+        names = self._python_identifiers(prefix, variables)
         # Every literal is read as its nearest float64 (`evaluator_literal`): an integer
         # beyond 2^53 would otherwise reach Python as an exact int, which numpy's ufuncs and
         # float arithmetic reject above int64 and float64's range.
         prefix = [evaluator_literal(t) for t in prefix]
         # The locals of the single-assignment form (`_t0`, `_t1`, ...) are named apart from
-        # every name of the expression and of the signature.
-        names = set(prefix) | set(variables)
+        # every identifier of the expression and of the signature, as Python reads them.
         temporary = '_t'
         while any(n.startswith(temporary) and n[len(temporary):].isdigit() for n in names):
             temporary += '_'
         lines, result = self._core.prefix_to_assignments(list(prefix), 'func', True, temporary)
         return _codify_assignments(lines, result, variables)
+
+    def _python_identifiers(self, prefix: list[str], variables: list[str]) -> set[str]:
+        """The identifiers the code names: every variable and every name leaf of ``prefix``,
+        as Python reads it. Python reads an identifier in its NFKC form (PEP 3131), so ``ｘ1``
+        and ``x1`` are one identifier to it and two names to SimpliPy, which would otherwise
+        compute ``x1 - ｘ1`` as ``0`` and give ``variables=['x', 'ｘ']`` one parameter twice.
+        Two names with one identifier are refused (``ValueError`` naming both)."""
+        import unicodedata
+
+        arity = self._effective_arity
+        leaves = [t for t in prefix if not arity.get(t) and t.isidentifier()]
+        identifiers: dict[str, str] = {}
+        for name in dict.fromkeys([*variables, *leaves]):
+            identifier = unicodedata.normalize('NFKC', name)
+            first = identifiers.setdefault(identifier, name)
+            if first != name:
+                raise ValueError(
+                    f"the names {first!r} and {name!r} are one Python identifier, "
+                    f"{identifier!r} (Python reads a name in its NFKC form): the compiled "
+                    f"function could not tell them apart; rename one of them")
+        return set(identifiers)
 
     def _refuse_non_code_leaves(self, prefix: list[str], variables: list[str]) -> None:
         """Refuse, before anything is compiled, a leaf of ``prefix`` or an entry of ``variables``

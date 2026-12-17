@@ -27,6 +27,16 @@ from simplipy.utils import is_numeric_string
 _log = logging.getLogger('simplipy.engine')
 
 
+def _naming_the_rules_file(error: ValueError, files: dict[str, str | None]) -> ValueError | None:
+    """The core's refusal of a rule set (``rules: the <set> set's rule at index <index> (<side> side):
+    ...``) with the file ``files`` maps that set to named beside it; ``None`` for any other
+    error, or a set read from no file."""
+    for mode, path in files.items():
+        if path is not None and str(error).startswith(f"rules: the {mode} set's "):
+            return ValueError(f"{error}; the {mode} set was read from '{path}'")
+    return None
+
+
 def _sidecar_record(rules_path: str) -> dict | None:
     """The provenance sidecar beside ``rules_path`` (``<rules_path>.provenance.json``), read once
     for the load's checks of it; ``None`` where there is none, or none that reads as a record."""
@@ -394,7 +404,14 @@ class _Loading:
                 _log.warning("simplipy: building the %r rule set on first use from its "
                              "in-memory recipe (deferred by modes=%r); expect a pause while "
                              "it compiles", rule_mode, self._modes)
-            self._push_mode_rules(rule_mode, rules)
+            try:
+                self._push_mode_rules(rule_mode, rules)
+            except ValueError as error:
+                named = _naming_the_rules_file(
+                    error, {rule_mode: self._mode_rule_sources.get(rule_mode)})
+                if named is None:
+                    raise
+                raise named from None
             self._core_loaded_modes.add(rule_mode)
 
     def _serve(self, mode: Mode, call: Callable[[Any], Any]) -> Any:

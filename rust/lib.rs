@@ -175,7 +175,7 @@ fn ac_simplify_impl(
     mode: engine::RuleMode,
     form: engine::AcForm,
     explore_budget: usize,
-) -> PyResult<Py<PyList>> {
+) -> PyResult<Option<Py<PyList>>> {
     // ONE read guard for the whole call, taken with the GIL released: the validation and the
     // answer read the same engine, and a thread queued behind a waiting push never holds the
     // GIL while it waits.
@@ -187,19 +187,20 @@ fn ac_simplify_impl(
         // case `is_valid` rejects). Restored explicitly after the malformed-input
         // hardening accidentally made it raise.
         if tokens.is_empty() {
-            return Ok(Vec::new());
+            return Ok(Some(Vec::new()));
         }
         ensure_ac_well_formed(&inner, &tokens)?;
         // Budget 0 takes the chain's own entry, so unused exploration is byte-identical
         // BY ROUTING, not by trusting the explore path's early return.
-        if explore_budget > 0 {
+        let out = if explore_budget > 0 {
             inner.ac_explore_proj(&tokens, max_passes, mode, form, explore_budget)
         } else {
             inner.ac_simplify_proj(&tokens, max_passes, mode, form)
         }
-        .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))
+        .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))?;
+        PyResult::Ok(within_the_limits(&inner, &out).then_some(out))
     })?;
-    Ok(PyList::new(py, out)?.into())
+    out.map(|out| Ok(PyList::new(py, out)?.into())).transpose()
 }
 
 /// The infix twin of [`ac_simplify_impl`], behind `ac_simplify_infix_in_mode`.
@@ -210,7 +211,7 @@ fn ac_simplify_infix_impl(
     max_passes: usize,
     mode: engine::RuleMode,
     explore_budget: usize,
-) -> PyResult<String> {
+) -> PyResult<Option<String>> {
     // One read guard, GIL released, as in `ac_simplify_impl`.
     py.detach(|| {
         let inner = core.inner();
@@ -218,16 +219,17 @@ fn ac_simplify_infix_impl(
         crate::ac::rules::take_caps();
         // Empty-input contract, as in `ac_simplify`: the empty rendering.
         if tokens.is_empty() {
-            return Ok(String::new());
+            return Ok(Some(String::new()));
         }
         ensure_ac_well_formed(&inner, &tokens)?;
         // Same routing doctrine as `ac_simplify_impl`: budget 0 is the chain's own entry.
-        if explore_budget > 0 {
+        let infix = if explore_budget > 0 {
             inner.ac_simplify_infix_explore(&tokens, max_passes, mode, explore_budget)
         } else {
             inner.ac_simplify_infix(&tokens, max_passes, mode)
         }
-        .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))
+        .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))?;
+        Ok(text_within_the_limits(&inner, &infix).then_some(infix))
     })
 }
 
@@ -321,6 +323,35 @@ fn ensure_nesting(tokens: &[String], ops: &operators::Operators) -> PyResult<()>
         Some(message) => Err(PyValueError::new_err(message)),
         None => Ok(()),
     }
+}
+
+/// THE CLOSURE OF `simplify` AND `prettify`: does every entry read `measured`, the tokens of an
+/// answer (at most [`MAX_TOKENS`], within both nesting limits)? Where not, the call's status notes
+/// it ([`ac::rules::CAP_NESTING`]) and the entry answers `None`: the caller answers the input as
+/// it was written, which every entry read. An answer can pass a limit its input kept within: like
+/// terms collected at the deepest leaf (`x1 + x1 + x2` is `2*x1 + x2`), or a factor taken out.
+fn within_the_limits(inner: &engine::Engine, measured: &[String]) -> bool {
+    noted(
+        measured.len() <= MAX_TOKENS
+            && nesting::nesting_refusal(measured, inner.operators_ref()).is_none(),
+    )
+}
+
+/// [`within_the_limits`] for an answer written as infix text: does every entry read it within
+/// the limits (`convert::text_within_the_limits`, exact, read only where the text is longer than
+/// its length proves)? The text reads as its own tree, which can be deeper than the tokens of the
+/// same state: `5*x1/21` puts a `/` over the whole product, and the reader nests `a*b*c` to the
+/// left.
+fn text_within_the_limits(inner: &engine::Engine, text: &str) -> bool {
+    noted(convert::text_within_the_limits(text, inner.operators_ref()))
+}
+
+/// `within`, the call's status noting the nesting cap where it is false.
+fn noted(within: bool) -> bool {
+    if !within {
+        crate::ac::rules::note_cap(crate::ac::rules::CAP_NESTING);
+    }
+    within
 }
 
 fn ensure_well_formed(inner: &engine::Engine, tokens: &[String]) -> PyResult<()> {
@@ -586,8 +617,9 @@ impl PyEngine {
     /// or `"permissive"`. Each mode serves ONE DISTINCT, COMPLETE set, and every mode runs one
     /// walk: its chain, then the search.
     ///
-    /// The empty input answers empty; a malformed input raises `ValueError`. `form` is the
-    /// output projection (`"tagged"` or `"explicit"`).
+    /// The empty input answers empty; a malformed input raises `ValueError`; an answer that
+    /// would pass a nesting limit or the token cap is `None` ([`within_the_limits`]). `form` is
+    /// the output projection (`"tagged"` or `"explicit"`).
     /// `explore_budget` is the public `effort=`
     /// (see [`explore_budget_of`]: `None`, the default here as in `simplify`, explores until
     /// a round finds nothing). 0 routes to the chain's own entry, byte-identical behaviour.
@@ -601,7 +633,7 @@ impl PyEngine {
         form: &str,
         explore_budget: Option<usize>,
         rule_mode: &str,
-    ) -> PyResult<Py<PyList>> {
+    ) -> PyResult<Option<Py<PyList>>> {
         ac_simplify_impl(
             self,
             py,
@@ -636,18 +668,19 @@ impl PyEngine {
         explore_budget: Option<usize>,
         suppressed_rows: Vec<usize>,
         rule_mode: &str,
-    ) -> PyResult<Py<PyList>> {
+    ) -> PyResult<Option<Py<PyList>>> {
         let explore_budget = explore_budget_of(explore_budget);
         let mode = parse_rule_mode(rule_mode)?;
         if tokens.is_empty() {
-            return Ok(PyList::empty(py).into());
+            return Ok(Some(PyList::empty(py).into()));
         }
         let form = parse_ac_form(form)?;
         let suppressed: FxHashSet<usize> = suppressed_rows.into_iter().collect();
         let out = py.detach(|| {
             let inner = self.inner();
+            crate::ac::rules::take_caps();
             ensure_ac_well_formed(&inner, &tokens)?;
-            inner
+            let out = inner
                 .ac_simplify_proj_suppressed(
                     &tokens,
                     max_passes,
@@ -656,9 +689,10 @@ impl PyEngine {
                     &suppressed,
                     mode,
                 )
-                .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))
+                .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))?;
+            PyResult::Ok(within_the_limits(&inner, &out).then_some(out))
         })?;
-        Ok(PyList::new(py, out)?.into())
+        out.map(|out| Ok(PyList::new(py, out)?.into())).transpose()
     }
 
     /// `ac_simplify_in_mode` with the RULE STEPS it took (`Engine::ac_simplify_fires`):
@@ -674,19 +708,21 @@ impl PyEngine {
         form: &str,
         explore_budget: Option<usize>,
         rule_mode: &str,
-    ) -> PyResult<(Vec<String>, Vec<(Vec<String>, Vec<String>)>)> {
+    ) -> PyResult<(Option<Vec<String>>, Vec<(Vec<String>, Vec<String>)>)> {
         let explore_budget = explore_budget_of(explore_budget);
         let mode = parse_rule_mode(rule_mode)?;
         if tokens.is_empty() {
-            return Ok((Vec::new(), Vec::new()));
+            return Ok((Some(Vec::new()), Vec::new()));
         }
         let form = parse_ac_form(form)?;
         py.detach(|| {
             let inner = self.inner();
+            crate::ac::rules::take_caps();
             ensure_ac_well_formed(&inner, &tokens)?;
-            inner
+            let (answer, fires) = inner
                 .ac_simplify_fires(&tokens, max_passes, form, explore_budget, mode)
-                .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))
+                .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))?;
+            Ok((within_the_limits(&inner, &answer).then_some(answer), fires))
         })
     }
 
@@ -705,22 +741,28 @@ impl PyEngine {
         explore_budget: Option<usize>,
         rule_mode: &str,
     ) -> PyResult<(
-        Vec<String>,
+        Option<Vec<String>>,
         Vec<(Vec<String>, Vec<String>)>,
         Vec<(String, Vec<Vec<String>>, Vec<String>)>,
     )> {
         let explore_budget = explore_budget_of(explore_budget);
         let mode = parse_rule_mode(rule_mode)?;
         if tokens.is_empty() {
-            return Ok((Vec::new(), Vec::new(), Vec::new()));
+            return Ok((Some(Vec::new()), Vec::new(), Vec::new()));
         }
         let form = parse_ac_form(form)?;
         py.detach(|| {
             let inner = self.inner();
+            crate::ac::rules::take_caps();
             ensure_ac_well_formed(&inner, &tokens)?;
-            inner
+            let (answer, fires, folds) = inner
                 .ac_simplify_trace(&tokens, max_passes, form, explore_budget, mode)
-                .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))
+                .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))?;
+            Ok((
+                within_the_limits(&inner, &answer).then_some(answer),
+                fires,
+                folds,
+            ))
         })
     }
 
@@ -742,20 +784,22 @@ impl PyEngine {
         form: &str,
         explore_budget: usize,
         rule_mode: &str,
-    ) -> PyResult<Py<PyList>> {
+    ) -> PyResult<Option<Py<PyList>>> {
         let form = parse_ac_form(form)?;
         let mode = parse_rule_mode(rule_mode)?;
         if tokens.is_empty() {
-            return Ok(PyList::empty(py).into());
+            return Ok(Some(PyList::empty(py).into()));
         }
         let out = py.detach(|| {
             let inner = self.inner();
+            crate::ac::rules::take_caps();
             ensure_ac_well_formed(&inner, &tokens)?;
-            inner
+            let out = inner
                 .ac_explore_proj(&tokens, max_passes, mode, form, explore_budget)
-                .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))
+                .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))?;
+            PyResult::Ok(within_the_limits(&inner, &out).then_some(out))
         })?;
-        Ok(PyList::new(py, out)?.into())
+        out.map(|out| Ok(PyList::new(py, out)?.into())).transpose()
     }
 
     /// `ac_simplify_in_mode`'s answer as pretty infix text (see `ac_simplify_in_mode`, whose
@@ -768,7 +812,7 @@ impl PyEngine {
         max_passes: usize,
         explore_budget: Option<usize>,
         rule_mode: &str,
-    ) -> PyResult<String> {
+    ) -> PyResult<Option<String>> {
         ac_simplify_infix_impl(
             self,
             py,
@@ -955,7 +999,8 @@ impl PyEngine {
     /// its numbers read in the f64 number domain, written so that the display keeps the
     /// structure. Display only: it applies no rules, and nothing in the engine calls this or
     /// reads what it returns. `check_structure` answers `(display, kept)`: whether the display
-    /// reads back to the shape of the state after the display's folds. `keep_grouping` writes
+    /// reads back to the shape of the state after the display's folds. A display that would pass
+    /// a nesting limit or the token cap is `None` ([`within_the_limits`]). `keep_grouping` writes
     /// every sum and product with the grouping of the explicit token form. `rule_mode` is the mode
     /// whose constructors read the expression: a permissive answer read in `"permissive"` keeps the
     /// groups of its shared numbers.
@@ -1000,10 +1045,20 @@ impl PyEngine {
                     check_structure,
                 )
                 .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))
+                .map(|(out, kept)| {
+                    // What every entry reads: the tokens, or the text as the infix reader reads it
+                    // (which refuses text past a limit before converting it).
+                    let read = match &out {
+                        engine::Pretty::Tokens(t) => within_the_limits(&inner, t),
+                        engine::Pretty::Text(s) => text_within_the_limits(&inner, s),
+                    };
+                    (read.then_some(out), kept)
+                })
         })?;
         let shown = match out {
-            engine::Pretty::Text(s) => pyo3::types::PyString::new(py, &s).into_any().unbind(),
-            engine::Pretty::Tokens(t) => PyList::new(py, t)?.into_any().unbind(),
+            Some(engine::Pretty::Text(s)) => pyo3::types::PyString::new(py, &s).into_any().unbind(),
+            Some(engine::Pretty::Tokens(t)) => PyList::new(py, t)?.into_any().unbind(),
+            None => py.None(),
         };
         if !check_structure {
             return Ok(shown);
@@ -1260,6 +1315,23 @@ impl PyEngine {
                 ));
             }
             Ok(None)
+        })
+    }
+
+    /// The refusal of the rule set `rules` (`"strict"` or `"permissive"`, named `set`) where it
+    /// holds a side past a nesting limit (`nesting::rule_set_refusal`), `None` otherwise: the
+    /// constructor checks a set with it before it deduplicates the set.
+    fn rule_set_refusal(
+        &self,
+        py: Python<'_>,
+        set: &str,
+        rules: Vec<(Vec<String>, Vec<String>)>,
+    ) -> Option<String> {
+        py.detach(|| {
+            let sides = rules
+                .iter()
+                .map(|(lhs, rhs)| (lhs.as_slice(), rhs.as_slice()));
+            nesting::rule_set_refusal(set, sides, self.inner().operators_ref())
         })
     }
 
@@ -2134,12 +2206,24 @@ impl PyEngine {
     ) -> PyResult<()> {
         let mode = parse_rule_mode(rule_mode)?;
         let canon = parse_rule_canon(canon, mode)?;
-        // Same cap + alphabet as every other token-taking entry -- rule compile
-        // parses each side into a tree, recursively.
+        // Same cap + alphabet as every other token-taking entry, and the nesting limits as the
+        // constructor reads them -- rule compile parses each side into a tree, recursively.
         if let Some(rules) = &rules {
             for (lhs, rhs) in rules {
-                self.ensure_tokens(py, lhs)?;
-                self.ensure_tokens(py, rhs)?;
+                ensure_tokens_are_tokens(lhs)?;
+                ensure_tokens_are_tokens(rhs)?;
+            }
+            let set = match mode {
+                engine::RuleMode::Strict => "strict",
+                engine::RuleMode::Permissive => "permissive",
+            };
+            let sides = rules
+                .iter()
+                .map(|(lhs, rhs)| (lhs.as_slice(), rhs.as_slice()));
+            let refused =
+                py.detach(|| nesting::rule_set_refusal(set, sides, self.inner().operators_ref()));
+            if let Some(refusal) = refused {
+                return Err(PyValueError::new_err(refusal));
             }
         }
         py.detach(|| {
