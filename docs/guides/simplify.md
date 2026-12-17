@@ -831,14 +831,20 @@ refusal.split(' (')[0]  # -> 'expression nested too deeply: its collapsed depth 
 
 Within both limits every method runs on any thread of at least 2,000,000 bytes of stack, which is
 the default of every thread Python starts on the platforms SimpliPy ships wheels for: on Linux the
-main thread and `threading`'s threads take the stack limit (`ulimit -s`, 8 MiB by default; at least 2 MiB
-for threads where it is unlimited); on macOS CPython links the main thread with 16 MiB and starts its threads with 16 MiB
-(`THREAD_STACK_SIZE` 0x1000000 in `configure.ac`, which `Python/thread_pthread.h` applies, in
-CPython 3.12.0, 3.13.0 and 3.14.0); on Windows `python.exe` reserves 2,000,000 bytes, which its
-threads take as well (`StackReserveSize` in `PCbuild/python.vcxproj`, the same releases). Not
-covered: a thread started with less, for example after `threading.stack_size(2**20)`, a stack limit
-set below 2,000,000 bytes, a thread that native code starts outside Python on macOS, whose
-default is 512 KiB, and a build for a platform SimpliPy ships no wheel for.
+main thread and `threading`'s threads take the stack limit (`ulimit -s`, 8 MiB by default; at
+least 2 MiB for threads where it is unlimited); on macOS CPython links the main thread with 16 MiB
+and starts its threads with 16 MiB (`THREAD_STACK_SIZE` 0x1000000 in `configure.ac`, which
+`Python/thread_pthread.h` applies, in CPython 3.12.0, 3.13.0 and 3.14.0); on Windows `python.exe`
+reserves 2,000,000 bytes, which its threads reserve as well (`StackReserveSize` in
+`PCbuild/python.vcxproj`, the same releases; there `threading.stack_size` sets the stack a thread
+commits, not the stack it reserves, so it does not lower this). Measured on the wheels themselves,
+built and run on each system by SimpliPy's continuous integration, the deepest expressions within
+both limits need at most 928 KiB on Linux x86-64, 912 KiB on macOS arm64 and 1,088 KiB on Windows
+x64: 2.10, 2.14 and 1.80 times less than 2,000,000 bytes (the Linux aarch64 and macOS x86-64
+wheels are not measured). Not covered: a thread started with less, for example after
+`threading.stack_size(2**20)` on Linux or macOS, a stack limit set below 2,000,000 bytes, a thread
+that native code starts outside Python on macOS, whose default is 512 KiB, and a build for a
+platform SimpliPy ships no wheel for.
 
 `as_code` and `as_callable` compile every expression within the limits. An operation nested deeper
 than Python's parser reads (Python refuses source nesting 200 parentheses) is assigned to a local

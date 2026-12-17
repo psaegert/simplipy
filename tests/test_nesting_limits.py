@@ -381,10 +381,11 @@ def guard(tmp_path, inputs: dict, methods_: list[str], stack: int) -> subprocess
 
 def test_the_deepest_inputs_run_on_a_thread_of_one_and_a_half_mebibytes(engine, tmp_path) -> None:
     """THE DRIFT GUARD: the deepest inputs the limits admit, through every method, on a thread of
-    1.5 MiB. Measured, they need at most 912 KiB on x86_64 Linux (the readers' `-` chain and the
-    alternations; the rules add nothing); a change that grows the frames by about two thirds fails
-    here, before the documented promise (a thread of 2,000,000 bytes) breaks. The platform job
-    runs it on Linux, macOS and Windows."""
+    1.5 MiB. Measured on the CI's wheels (the platform job runs it on Linux, macOS and Windows), they
+    need at most 928 KiB on Linux x86-64, 912 KiB on macOS arm64 and 1,088 KiB on Windows x64 (the
+    readers' `-` chain and the alternations; the rules add nothing); a change that grows the frames
+    by about two thirds (by two fifths on Windows) fails here, before the documented promise (a
+    thread of 2,000,000 bytes) breaks."""
     done = guard(tmp_path, worst_inputs(engine), GUARDED, 1536 * 1024)
     assert done.returncode == 0, (done.returncode, done.stderr[-2000:])
     out = json.loads(done.stdout.strip().splitlines()[-1])
