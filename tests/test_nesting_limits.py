@@ -191,6 +191,8 @@ def methods(engine: SimpliPyEngine):
 
 
 METHODS = sorted(methods(None))
+# the guard runs is_valid too: it reads every expression, and answers False past a limit
+GUARDED = METHODS + ['is_valid']
 
 
 def test_the_list_holds_every_public_method_that_takes_an_expression() -> None:
@@ -297,20 +299,62 @@ def worst_inputs(engine: SimpliPyEngine) -> dict[str, list[str]]:
     }
 
 
+def quiet_crashes() -> None:
+    """A child that overflows its stack dies without writing a core file (POSIX) or opening an error
+    dialog (Windows)."""
+    try:
+        import resource
+    except ImportError:
+        import ctypes
+        # SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX
+        ctypes.windll.kernel32.SetErrorMode(0x0001 | 0x0002 | 0x8000)
+    else:
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+
+
+def on_a_thread(stack: int, run) -> None:
+    """Run `run` on a new thread whose stack holds `stack` bytes. On Windows `threading.stack_size`
+    sets the stack a thread commits, not the stack it reserves, which stays python.exe's 2,000,000
+    bytes whenever the size asked is smaller (CPython's `Python/thread_nt.h` passes no
+    `STACK_SIZE_PARAM_IS_A_RESERVATION`), so there the thread is created with that flag."""
+    if sys.platform != 'win32':
+        import threading
+        threading.stack_size(stack)
+        thread = threading.Thread(target=run)
+        thread.start()
+        thread.join()
+        return
+    import ctypes
+    from ctypes import wintypes
+    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    start = ctypes.WINFUNCTYPE(wintypes.DWORD, wintypes.LPVOID)
+    kernel32.CreateThread.restype = wintypes.HANDLE
+    kernel32.CreateThread.argtypes = [wintypes.LPVOID, ctypes.c_size_t, start, wintypes.LPVOID,
+                                      wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+    kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    body = start(lambda _: run() or 0)
+    handle = kernel32.CreateThread(None, stack, body, None, 0x00010000,  # a reservation
+                                   ctypes.byref(wintypes.DWORD()))
+    if not handle:
+        raise ctypes.WinError(ctypes.get_last_error())
+    kernel32.WaitForSingleObject(handle, 0xFFFFFFFF)
+    kernel32.CloseHandle(handle)
+
+
 GUARD_CHILD = r'''
-import json, resource, sys, threading, warnings
+import json, sys, warnings
 warnings.filterwarnings('ignore')
-resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 sys.path.insert(0, sys.argv[3])
 import yaml
 from simplipy import SimpliPyEngine
-from test_nesting_limits import methods
+from test_nesting_limits import methods, on_a_thread, quiet_crashes
+quiet_crashes()
 spec = json.load(open(sys.argv[1]))
 config = yaml.safe_load(open(spec['vocab']))
 engine = SimpliPyEngine(operators=config['operators'], rules=[], rules_permissive=[],
                         defined_functions=config['defined_functions'])
-table = methods(engine)
-threading.stack_size(int(sys.argv[2]))
+table = {**methods(engine), 'is_valid': engine.is_valid}
 out = {}
 def run():
     for name, tokens in spec['inputs'].items():
@@ -320,15 +364,14 @@ def run():
                 out[f'{name} :: {method}'] = 'returned'
             except Exception as error:
                 out[f'{name} :: {method}'] = f'{type(error).__name__}: {error}'[:200]
-t = threading.Thread(target=run)
-t.start()
-t.join()
+on_a_thread(int(sys.argv[2]), run)
 print(json.dumps(out))
 '''
 
 
 def guard(tmp_path, inputs: dict, methods_: list[str], stack: int) -> subprocess.CompletedProcess:
-    spec = tmp_path / 'guard.json'
+    label = methods_[0].replace(' ', '_') if len(methods_) == 1 else 'all'
+    spec = tmp_path / f'guard-{label}-{stack}.json'
     spec.write_text(json.dumps({'vocab': VOCAB32, 'inputs': inputs, 'methods': methods_}))
     return subprocess.run([sys.executable, '-c', GUARD_CHILD, str(spec), str(stack),
                            os.path.dirname(__file__)],
@@ -336,26 +379,78 @@ def guard(tmp_path, inputs: dict, methods_: list[str], stack: int) -> subprocess
                           env={**os.environ, 'PYTHONWARNINGS': 'ignore'})
 
 
-@pytest.mark.skipif(sys.platform == 'win32', reason='the child sets RLIMIT_CORE (POSIX)')
 def test_the_deepest_inputs_run_on_a_thread_of_one_and_a_half_mebibytes(engine, tmp_path) -> None:
     """THE DRIFT GUARD: the deepest inputs the limits admit, through every method, on a thread of
-    1.5 MiB. Measured, they need at most 928 KiB on x86_64 Linux (the readers' `-` chain and the
-    alternations); a change that grows the frames by about two thirds fails here, before the
-    documented promise (a thread of 2,000,000 bytes) breaks."""
-    done = guard(tmp_path, worst_inputs(engine), METHODS, 1536 * 1024)
+    1.5 MiB. Measured, they need at most 912 KiB on x86_64 Linux (the readers' `-` chain and the
+    alternations; the rules add nothing); a change that grows the frames by about two thirds fails
+    here, before the documented promise (a thread of 2,000,000 bytes) breaks. The platform job
+    runs it on Linux, macOS and Windows."""
+    done = guard(tmp_path, worst_inputs(engine), GUARDED, 1536 * 1024)
     assert done.returncode == 0, (done.returncode, done.stderr[-2000:])
     out = json.loads(done.stdout.strip().splitlines()[-1])
     refused = {k: v for k, v in out.items() if v != 'returned'}
     assert not refused, refused
 
 
-@pytest.mark.skipif(sys.platform == 'win32', reason='the child sets RLIMIT_CORE (POSIX)')
 def test_the_guard_fails_on_a_thread_too_small(engine, tmp_path) -> None:
     """The guard can fail: on a thread of 768 KiB, half the guard's, the deepest input overflows the
     stack (the child dies), so what the guard measures is the thread's size, not luck."""
     inputs = {'sub chain, then neg/+ alternation': worst_inputs(engine)['sub chain, then neg/+ alternation']}
     done = guard(tmp_path, inputs, ['simplify'], 768 * 1024)
     assert done.returncode != 0, done.stdout[-500:]
+
+
+@pytest.mark.skipif(not os.environ.get('SIMPLIPY_TEST_STACK_NEED'),
+                    reason='a measurement, run where SIMPLIPY_TEST_STACK_NEED is set (the platform job)')
+def test_the_stack_the_deepest_inputs_need(engine, tmp_path) -> None:
+    """A REPORT, for the documentation's per-platform numbers: for each method, the smallest thread
+    stack on which the deepest inputs run, to 16 KiB (64 KiB on Windows, whose stacks are reserved
+    in that granularity), and its margin under 2,000,000 bytes. Printed (`-s`) and, on a CI runner,
+    written to the job summary. It fails only where no thread up to 8 MiB runs a method; the guard
+    above is the gate."""
+    import platform
+    from concurrent.futures import ThreadPoolExecutor
+    inputs = worst_inputs(engine)
+    step = 64 if sys.platform == 'win32' else 16
+    floor = 64 if sys.platform == 'win32' else 32  # the smallest stack a thread is given
+
+    def runs(method: str, kib: int) -> bool:
+        return guard(tmp_path, inputs, [method], kib * 1024).returncode == 0
+
+    def need(method: str) -> str | None:
+        hi = 1536
+        while not runs(method, hi):
+            if hi == 8192:
+                return None
+            hi = min(2 * hi, 8192)
+        if runs(method, floor):
+            return f'at most {floor}'
+        lo = floor
+        while hi - lo > step:
+            mid = (lo + hi) // 2 // step * step
+            lo, hi = (lo, mid) if runs(method, mid) else (mid, hi)
+        return str(hi)
+
+    cpus = len(os.sched_getaffinity(0)) if hasattr(os, 'sched_getaffinity') else os.cpu_count()
+    with ThreadPoolExecutor(cpus or 2) as pool:
+        needs = dict(zip(GUARDED, pool.map(need, GUARDED)))
+
+    def kib(value: str | None) -> int:
+        return 10 ** 9 if value is None else int(value.split()[-1])
+
+    where = f'{platform.system()} {platform.machine()}, Python {platform.python_version()}'
+    lines = [f'Stack the deepest inputs need, {where}', '',
+             '| method | need KiB (lower is better) | margin under 2,000,000 bytes (higher is better, '
+             'must be above 1) |', '|---|---|---|']
+    for method, value in sorted(needs.items(), key=lambda kv: -kib(kv[1])):
+        margin = 'none' if value is None else f'{2_000_000 / (kib(value) * 1024):.2f}x'
+        lines.append(f'| `{method}` | {"more than 8192" if value is None else value} | {margin} |')
+    report = '\n'.join(lines)
+    print('\n' + report)
+    if os.environ.get('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
+            summary.write(report + '\n\n')
+    assert all(needs.values()), needs
 
 
 # ------------------------------------------------------------------ as_code's single assignment
