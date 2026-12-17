@@ -1172,7 +1172,17 @@ class SimpliPyEngine(_Evaluation):
             ``form='infix'``), else a token list. Where the display would pass a nesting limit or
             the token cap, which every method refuses (the canonical form can be a level deeper
             than the input at the deepest leaf, where like terms are collected: ``x1 + x1 + x2``
-            is ``2*x1 + x2``), it is the input as it was written, in the output form.
+            is ``2*x1 + x2``), it is the input as it was written: in its own form as given (a
+            realization name stays one), in another as :meth:`to_infix`, :meth:`to_prefix` or
+            :meth:`to_tagged` writes it.
+
+        Raises
+        ------
+        ValueError
+            Where the output form is ``'infix'``, the input is tokens, and neither its display nor
+            the input written as infix text is within the nesting limits as the infix reader
+            reads it (a negative number or a fraction at the deepest leaf of an input at a
+            limit: ``-1.5`` reads as ``neg 1.5``).
         """
         if isinstance(digits, bool) or not isinstance(digits, (int, np.integer)):
             raise TypeError(f"digits must be an int >= 1, not {type(digits).__name__} ({digits!r})")
@@ -1202,8 +1212,18 @@ class SimpliPyEngine(_Evaluation):
         # the input as it was written, in the form asked for.
         if target == in_form:
             return str(expression) if target == 'infix' else [str(t) for t in expression]
-        return {'infix': self.to_infix, 'explicit': self.to_prefix,
-                'tagged': self.to_tagged}[target](expression)
+        if target != 'infix':
+            return {'explicit': self.to_prefix, 'tagged': self.to_tagged}[target](expression)
+        # Infix text written from tokens can read deeper than they are (`-1.5` reads as `neg 1.5`,
+        # `-1/3` as `neg / 1 3`): held to the gate every infix answer passes.
+        text = self.to_infix(expression)
+        if not self._core.infix_within_the_limits(text):
+            raise ValueError(
+                'the expression cannot be written as infix within the nesting limits: its display '
+                'passes a limit, and so does its infix text as written (the infix reader reads the '
+                'sign and the fraction bar of a number as operators, a level deeper than its token); '
+                "form='explicit' or form='tagged' answers it")
+        return text
 
     def number_form(
             self,

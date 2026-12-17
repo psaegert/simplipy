@@ -130,7 +130,26 @@ pub(crate) struct Reading {
 /// function, `**`, an alias, a realization spelling), as the pass reads it; any other token is a
 /// leaf. Built once per operator table, on its first pass, so the pass reads one entry a token.
 #[derive(Debug, Default)]
-pub(crate) struct NestingTable(rustc_hash::FxHashMap<String, Reading>);
+pub(crate) struct NestingTable {
+    readings: rustc_hash::FxHashMap<String, Reading>,
+    /// [`calls_within_two_levels_per_character`], for this table.
+    calls_within: bool,
+}
+
+/// THE LENGTH GATE'S DEFINED FUNCTIONS (`convert::TEXT_READ_WITHIN`, its link 4): does a call of
+/// every defined function, written as infix text, add no more levels than its own characters
+/// allow? The measure counts a call as its definition, so a call of `f` with leaf arguments is
+/// as deep as `f`'s definition, where its tokens are 2 deep (1 for a function of no argument): it
+/// adds the difference. Its name of `L` characters and its parentheses take `L + 2` characters
+/// and are read as at most two tokens (an implicit `*` and the name), and the gate allows two
+/// levels per character: so `2 + added <= 2 (L + 2)` (`2 (L + 1)` without parentheses). Every
+/// defined function SimpliPy ships adds one level (`sec(x1)`, 2 tokens, is `inv cos x1`, 3 deep);
+/// a table defining `f` as fifty nested `sin` does not hold, and there the gate reads every text.
+pub(crate) fn calls_within_two_levels_per_character(ops: &Operators) -> bool {
+    ops.nesting
+        .get_or_init(|| NestingTable::build(ops))
+        .calls_within
+}
 
 impl NestingTable {
     fn build(ops: &Operators) -> Self {
@@ -166,7 +185,16 @@ impl NestingTable {
                 },
             );
         }
-        Self(table)
+        let calls_within = ops.defined.iter().all(|(name, def)| {
+            let (deepest, _) = definition_shape(def, ops);
+            let (as_tokens, parentheses) = if def.arity == 0 { (1, 0) } else { (2, 2) };
+            let added = deepest.saturating_sub(as_tokens);
+            2 + added <= 2 * (name.chars().count() + parentheses)
+        });
+        Self {
+            readings: table,
+            calls_within,
+        }
     }
 }
 
@@ -187,7 +215,10 @@ struct Frame<'a> {
 /// The two nesting depths of a token sequence in any dialect (explicit or tagged prefix, mixed,
 /// realization-spelled), in one pass, without recursion.
 pub(crate) fn nesting_depths(tokens: &[String], ops: &Operators) -> Depths {
-    let table = &ops.nesting.get_or_init(|| NestingTable::build(ops)).0;
+    let table = &ops
+        .nesting
+        .get_or_init(|| NestingTable::build(ops))
+        .readings;
     let mut stack: Vec<Frame> = Vec::new();
     let (mut explicit, mut collapsed) = (0usize, 0usize);
 
@@ -452,7 +483,10 @@ mod tests {
     fn the_converter_reads_no_operator_the_measure_does_not() {
         for e in [engine(), crate::legacy_sugar_engine()] {
             let ops = e.operators_ref();
-            let table = &ops.nesting.get_or_init(|| NestingTable::build(ops)).0;
+            let table = &ops
+                .nesting
+                .get_or_init(|| NestingTable::build(ops))
+                .readings;
             let mut tokens: Vec<String> = ops
                 .operator_arity_compat
                 .keys()

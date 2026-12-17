@@ -1710,16 +1710,12 @@ fn build_chain(ops_list: &[String], current_operand: Ir) -> Ir {
 
 // ---- parse --------------------------------------------------------------------------------------
 
-/// `parse`: `infix_to_prefix` reading the legacy call spellings ([`rewrite_legacy_calls`]) -> (if
-/// `convert`) `convert_expression` -> (if `mask_numbers`) `numbers_to_constant`. The high-level entry that
-/// closes `simplify(str)` and the flash-ansr canonicalization path. `Err` propagates a
-/// `convert_expression` raise. `strict` refuses a call of an undeclared name (the reading of
-/// every entry that knows only declared operators); without it the call is kept as written.
 /// THE LENGTH GATE OF A TEXT: the longest text, in UTF-8 bytes, that this reader reads within
 /// every limit it and the entries after it check ([`crate::MAX_TOKENS`] and both nesting limits),
-/// whatever the text says, on a table that declares no `pow<N>` and no `pow1_<N>` (every engine
-/// SimpliPy publishes). On such a table a text this short is within them unread;
-/// [`text_within_the_limits`] reads a longer one, and every text on a table that declares them.
+/// whatever the text says, on a table that declares no `pow<N>` and no `pow1_<N>` and no defined
+/// function whose call adds more levels than link 4 allows (every engine SimpliPy publishes). On
+/// such a table a text this short is within them unread; [`text_within_the_limits`] reads a
+/// longer one, and every text on any other table.
 ///
 /// THE BOUND, link by link (the property test `the_length_gate_bounds_every_reading` checks each
 /// on adversarial texts, and fails on a reader that emits a third token per character):
@@ -1744,7 +1740,15 @@ fn build_chain(ops_list: &[String], current_operand: Ir) -> Ir {
 ///    `max_fractional_power` are below 2). So converted tokens <= read tokens. A table that
 ///    declares them writes a power as a chain of them, one operator per factor: `x1**2**62` (14
 ///    characters) is 62 `pow2` on a table declaring only `pow2`, more than two per character.
-/// 4. Depth. Each level of a tree holds at least one token: either nesting depth <= tokens.
+/// 4. Depth. Each level of a tree holds at least one token: either nesting depth <= tokens. A
+///    defined function is the one exception, as the measure counts a call of one as its
+///    definition: `sec(x1)`, 2 tokens, is `inv cos x1`, 3 deep. A call adds the levels its
+///    definition is deeper than its tokens, and its name and parentheses, `L + 2` characters,
+///    are read as at most two tokens (an implicit `*` and the name); so where each call adds at
+///    most `2 (L + 2) - 2` levels (`nesting::calls_within_two_levels_per_character`), a call
+///    still accounts for at most two levels per character. Every defined function SimpliPy ships
+///    adds one; answers of `simplify` and `prettify` hold none (they are written in the
+///    definitions' operators), but the infix text `to_infix` writes from an input can.
 ///
 /// So on such a table a text of `b` bytes reads as at most `2b` tokens nested at most `2b` deep,
 /// before and after the conversion, and half the smallest limit is the gate. On any table,
@@ -1767,7 +1771,9 @@ pub(crate) const TEXT_READ_WITHIN: usize = {
 /// [`TEXT_READ_WITHIN`] proves it, else by this reader, which measures the tokens it reads and the
 /// tokens its conversion writes.
 pub(crate) fn text_within_the_limits(text: &str, ops: &Operators) -> bool {
-    (text.len() <= TEXT_READ_WITHIN && !writes_power_chains(ops))
+    (text.len() <= TEXT_READ_WITHIN
+        && !writes_power_chains(ops)
+        && crate::nesting::calls_within_two_levels_per_character(ops))
         || parse(text, ops, true, false, true).is_ok()
 }
 
@@ -1778,6 +1784,11 @@ fn writes_power_chains(ops: &Operators) -> bool {
     ops.max_power >= 2 || ops.max_fractional_power >= 2
 }
 
+/// `parse`: `infix_to_prefix` reading the legacy call spellings ([`rewrite_legacy_calls`]) -> (if
+/// `convert`) `convert_expression` -> (if `mask_numbers`) `numbers_to_constant`. The high-level entry that
+/// closes `simplify(str)` and the flash-ansr canonicalization path. `Err` propagates a
+/// `convert_expression` raise. `strict` refuses a call of an undeclared name (the reading of
+/// every entry that knows only declared operators); without it the call is kept as written.
 pub fn parse(
     infix_expression: &str,
     ops: &Operators,
@@ -1990,6 +2001,47 @@ mod tests {
         assert!(super::text_within_the_limits(&deep, ops));
         let deeper = format!("{}x1", "x1*".repeat(crate::nesting::MAX_EXPLICIT_DEPTH));
         assert!(!super::text_within_the_limits(&deeper, ops));
+    }
+
+    /// THE LENGTH GATE AND DEFINED FUNCTIONS (its link 4): the measure counts a call as its
+    /// definition. Every definition SimpliPy ships adds one level to a call, within the gate's
+    /// two levels per character; on a table defining `f` as fifty nested `sin`, a text of 50
+    /// characters is nested 801 deep, so the gate reads every text there, and refuses this one.
+    #[test]
+    fn a_definition_deeper_than_its_call_allows_takes_the_gate_away() {
+        use crate::nesting::{calls_within_two_levels_per_character, nesting_depths};
+        let shipped = Engine::from_strs(
+            include_str!("../assets/engines/acj-4-llm_0.16/config.yaml"),
+            "[]",
+        )
+        .unwrap();
+        assert!(calls_within_two_levels_per_character(
+            shipped.operators_ref()
+        ));
+        let body = format!("{}_0{}", "sin(".repeat(50), ")".repeat(50));
+        let yaml = include_str!("../tests/fixtures/vocab32/config.yaml").replacen(
+            "defined_functions:\n",
+            &format!("defined_functions:\n  f:\n    arity: 1\n    definition: \"{body}\"\n"),
+            1,
+        );
+        let deep = Engine::from_strs(&yaml, "[]").unwrap();
+        let ops = deep.operators_ref();
+        assert!(!calls_within_two_levels_per_character(ops));
+        let text = format!("{}x1{}", "f(".repeat(16), ")".repeat(16));
+        assert!(text.len() <= super::TEXT_READ_WITHIN);
+        let tokens: Vec<String> = std::iter::repeat("f")
+            .take(16)
+            .chain(["x1"])
+            .map(String::from)
+            .collect();
+        let d = nesting_depths(&tokens, ops);
+        assert_eq!((d.explicit, d.collapsed), (801, 801));
+        assert!(!super::text_within_the_limits(&text, ops));
+        let refused = super::parse(&text, ops, true, false, true).unwrap_err();
+        assert!(
+            refused.starts_with("expression nested too deeply"),
+            "{refused}"
+        );
     }
 
     /// A table that declares powers writes `** b n` as a chain of them, one level per factor of

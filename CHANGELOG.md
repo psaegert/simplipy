@@ -25,14 +25,15 @@
   leaf, where `x1 + x1 + x2` is `2*x1 + x2` or `x1 - x1/x2` is `x1*(1 - 1/x2)`), the call returns
   its input as it was written, and `simplify(..., return_status=True)` names `'nesting'` among
   its caps. An infix answer is measured as the infix reader reads it (`5*x1/21` is a division over
-  the whole product, and the reader nests `x1*x2*x3` to the left), so every answer of `simplify`
-  and `prettify`, in every form, is read by every method. Three known limits remain, each about one
-  of the conversions, which the guide states with what each shows: text written by `to_infix` or
-  `prefix_to_infix` from tokens at a limit whose deepest leaf is a negative number or a fraction
-  (the infix reader reads the sign and the fraction bar as operators, one or two levels deeper); a
-  tagged bag of more than 480 members, which the conversions write as a chain deeper than the
-  explicit limit; and a tagged expression whose bags, written as chains, take more than 4,096
-  tokens. None of the
+  the whole product, and the reader nests `x1*x2*x3` to the left), and `prettify(form='infix')`
+  raises `ValueError` where neither its display nor the input written as infix text reads within
+  the limits, so every answer of `simplify` and `prettify`, in every form, is read by every
+  method, except in the last two known limits. Three known limits
+  remain, each about one of the conversions, which the guide states with what each shows: text
+  written by `to_infix` or `prefix_to_infix` from tokens at a limit whose deepest leaf is a
+  negative number or a fraction (the infix reader reads the sign and the fraction bar as operators,
+  one or two levels deeper); a tagged expression whose bags, written as chains, nest deeper than
+  the explicit limit; and one whose bags, written as chains, take more than 4,096 tokens. None of the
   26,934 formulas of 126 published catalogs of symbolic regression benchmarks comes near any of
   them: the deepest has explicit depth 106 and collapsed depth 16, and the longest sum or
   product has 99 terms.

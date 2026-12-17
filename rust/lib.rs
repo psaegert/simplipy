@@ -1345,6 +1345,14 @@ impl PyEngine {
         })
     }
 
+    /// THE LENGTH GATE on infix text (`convert::text_within_the_limits`): does every entry read
+    /// `text` within both nesting limits and the token cap, as the infix reader reads it? The
+    /// gate `simplify`'s infix answers and `prettify`'s displays pass; `prettify` asks it of the
+    /// infix text its fallback writes from the input.
+    fn infix_within_the_limits(&self, py: Python<'_>, text: String) -> bool {
+        py.detach(|| convert::text_within_the_limits(&text, self.inner().operators_ref()))
+    }
+
     /// `is_valid`: is the prefix expression syntactically valid?
     /// Part of the drop-in-engine surface; the most-called simplipy method on the per-candidate
     /// inference path.

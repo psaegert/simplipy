@@ -803,8 +803,10 @@ Every method that reads an expression measures how deeply it nests before anythi
 (infix text is first read into tokens, by a reader that keeps its pending operators on the heap),
 and refuses one nested past either of two limits with a `ValueError` that names the measure, its
 value and the limit; `is_valid` answers `False`. The measure and the readers read one operator
-table: a token the engine declares no operator for is a leaf, and a power token the engine does not
-declare (`pow7`, `pow1_7`) is refused, as SimpliPy 0.2 refused it.
+table. A token the engine declares no operator for is a leaf, to the measure and to every method
+that reads tokens (`pow7 x1` is two leaves, which no method reads as one expression);
+`convert_expression` and every method that reads infix text refuse a power token the engine does
+not declare (`pow7`, `pow1_7`) by name, as SimpliPy 0.2 refused it.
 
 - The **explicit depth** counts the nodes on the longest path from the whole expression down to a
   leaf: every operator is one level, a tagged bag is one level, and the leaf is one. `sin(x1)` has
@@ -850,26 +852,39 @@ that native code starts outside Python on macOS, whose default is 512 KiB, and a
 platform SimpliPy ships no wheel for.
 
 Every answer of `simplify` and of `prettify`, in every form, is read by every method, `simplify`
-included. An answer can be deeper than its input: the canonical form can take one more level at the
+included, except where a tagged expression's bags, written as chains, pass a limit (the second and
+third known limits below). An answer can be deeper than its input: the canonical form can take one more level at the
 deepest leaf, where like terms are collected (`x1 + x1 + x2` is `2*x1 + x2`, a product inside the
 sum) or, in `simplify`, a factor is taken out (`x1 - x1/x2` is `x1*(1 - 1/x2)`). Infix text also
 reads as a tree of its own, which can be deeper than the tokens of the same answer: `5*x1/21` is a
 division over the whole product, and the reader nests `x1*x2*x3` to the left. Where an answer would
 pass a limit or the token cap (4,096 tokens), as the method that reads it next measures it, the
 call returns its input as it was written, which every method read, and
-`simplify(..., return_status=True)` names `'nesting'` among its caps; `prettify` returns the input
-in the form it was asked for. An infix answer is measured as the infix reader reads it, except that
-one of at most 100 bytes in UTF-8 is within every limit unread, on an engine that declares no
-`pow<N>` and no `pow1_<N>` (every engine SimpliPy publishes): the reader writes at most two tokens
-per character (a Unicode code point, one to four bytes), the conversion no more tokens than it
-reads, and an expression of n tokens is nested at most n deep.
+`simplify(..., return_status=True)` names `'nesting'` among its caps. `prettify` returns the input
+as it was written too: in its own form as given (a realization name stays one), in another form as
+`to_infix`, `to_prefix` or `to_tagged` writes it. Infix text written from tokens can read deeper
+than they are (the first known limit below), so where `prettify(form='infix')` of tokens would
+return such text past a limit, it raises a `ValueError` (`cannot be written as infix within the
+nesting limits`), and the input's own form answers. An infix answer is measured as the infix
+reader reads it, except that one of at most 100 bytes in UTF-8 is within every limit unread, on an
+engine that declares no `pow<N>` and no `pow1_<N>` (every engine SimpliPy publishes): the reader
+writes at most two tokens per character (a Unicode code point, one to four bytes), the conversion
+no more tokens than it reads, and an expression of n tokens is nested at most n deep, except that a
+defined function counts as its definition (`sec(x1)`, 2 tokens, is 3 deep). A call's name and
+parentheses, L + 2 characters, still account for at most two levels per character where its
+definition adds at most 2(L + 2) - 2 levels to it: every defined function SimpliPy publishes adds
+one, and on an engine with one that adds more, every text is read.
 
 `read_infix` and `convert_expression` are held to the limits on what they write as well as on what
 they read. On an engine that declares `pow<N>`, the conversion writes a power as a
 chain of them, one level per factor of its exponent: `x1**2**62` is 62 `pow2` where `pow2` is the
-only one. A text whose conversion would pass a limit raises the `ValueError` of the limit (`as
-converted, its explicit depth is at least 481`), which the conversion raises before its tree grows
-deeper than the limits.
+only one. The conversion's first pass writes a power with a negative or a fractional exponent as up to three
+levels for the one it read (an `inv`, a root and a power over the base), so there a text read
+within the limits can reach up to three times their depth: 197 powers of `(-3/5)` over a chain of
+280 subtractions reach 871 levels, which need 144 KiB of stack. The second pass, which writes the
+chains, measures each level it writes and raises the `ValueError` of the limit (`as converted, its
+explicit depth is at least 481`) as soon as one passes it. Measured on such an engine, the deepest
+inputs within the limits need at most 720 KiB, below the 928 KiB above.
 
 Three known limits remain, each about one of the conversions between the written forms. None of the
 26,934 formulas of 126 published catalogs of symbolic regression benchmarks comes near any of
@@ -880,16 +895,26 @@ them: the deepest has explicit depth 106 and collapsed depth 16, and the longest
   sign of `-1.5` and the bar of `1/3` as operators (`neg 1.5`, `/ 1 3`), so infix text written by
   `to_infix` or `prefix_to_infix` reads one or two levels deeper than the tokens it was written
   from. Where those tokens sit at a limit with such a number at the deepest leaf, the method that
-  reads the text raises the `ValueError` of the limit.
-- **A tagged bag of more than 480 members.** A bag is one level, but `to_infix`, `to_prefix` and
-  `as_code` write a sum or a product of n members as a chain of n - 1 binary operations, explicit
-  depth n. Past 480 members `to_infix`, `as_code` and `as_callable` raise the `ValueError` of the
-  explicit limit, and `to_prefix` returns tokens that every method refuses; `to_tagged` and
-  `simplify` answer the bag.
+  reads the text raises the `ValueError` of the limit; `prettify(form='infix')` raises instead of
+  returning such text (above).
+- **A tagged expression whose bags, written as chains, nest deeper than 480.** A bag is one level,
+  but `to_prefix`, `to_infix` and `as_code` write a sum or a product of n members as a chain of
+  n - 1 binary operations, and a bag that is the last member of another nests below that one's
+  whole chain. `simplify` answers the tagged product of a sum of 460 variables and 24 other
+  variables as `<mul> x461 ... x484 <add> x1 ... x460 </add> </mul>`, of tagged depth 3, whose
+  chains nest 484 deep; 120 bags of five members, each the last member of the one before, have
+  tagged depth 121 and nest 481 deep as chains; one bag of 485 members nests 485 deep. There
+  `to_prefix` returns tokens that every method refuses, and so does `prettify(form='explicit')`
+  where its own explicit display passes the limit too (484 deep for the answer above, 485 for the
+  bag; it writes the 120 bags 301 deep); `to_infix`, `as_code`, `as_callable`,
+  `written_complexity`, `to_realization`, `evaluate_constants`, `normalization.to_expression` and
+  `normalization.to_skeleton` raise the `ValueError` of the explicit limit, and so does
+  `prettify(form='infix')` where its infix display passes it (the bag of 485); `to_tagged`,
+  `simplify`, `complexity`, `mask`, `is_valid` and `prettify` in the tagged form answer the bags.
 - **A tagged expression whose bags, written as chains, take more than 4,096 tokens.**
-  `<add> x1 x2 ... x4094 </add>` is 4,096 tokens and 8,187 written as a chain: `to_prefix` returns
-  them, every method refuses them (`prefix expression too long`), and `to_infix`, `as_code` and
-  `as_callable` raise.
+  `<add> x1 x2 ... x4094 </add>` is 4,096 tokens and 8,187 written as a chain: `to_prefix` and
+  `prettify(form='explicit')` return them, every method refuses them (`prefix expression too
+  long`), and the methods the second limit names raise, `prettify(form='infix')` among them.
 
 `as_code` and `as_callable` compile every expression within the limits. An operation nested deeper
 than Python's parser reads (Python refuses source nesting 200 parentheses) is assigned to a local

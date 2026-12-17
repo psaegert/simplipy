@@ -350,6 +350,28 @@ def test_a_display_past_a_limit_is_the_input_as_written(engine) -> None:
     assert engine.prettify(deep[3:]) != deep[3:]  # two levels shallower: the display itself
 
 
+@pytest.mark.parametrize('leaf', [['*', '-1.5', 'x1'], ['*', '-1/3', 'x1'], ['-1.5'], ['-1/3']])
+def test_an_infix_display_past_the_limits_as_read_is_refused(engine, leaf) -> None:
+    """THE CLOSURE OF `prettify(form='infix')`: tokens at the collapsed limit with a negative number
+    at the deepest leaf. The display passes the limit as read (the infix reader reads `-1.5` as
+    `neg 1.5`, `-1/3` as `neg / 1 3`), and so does the input written as infix text, so the call
+    raises rather than return text every method refuses; the input's own form answers."""
+    import numpy as np
+    tokens = ['sin'] * (COLLAPSED - depths(engine, leaf)[1]) + leaf
+    assert depths(engine, tokens) == (COLLAPSED, COLLAPSED)
+    with pytest.raises(ValueError, match='nested too deeply'):
+        engine.read_infix(engine.to_infix(tokens))
+    for spelling in (tokens, tuple(tokens), np.array(tokens), engine.to_tagged(tokens)):
+        with pytest.raises(ValueError, match='cannot be written as infix within the nesting limits'):
+            engine.prettify(spelling, form='infix')
+        shown = engine.prettify(spelling)
+        assert engine.complexity(shown) is not None
+    # a positive fraction reads as deep as its token: its infix display is returned, and reads
+    within = ['sin'] * (COLLAPSED - 2) + ['*', '1/3', 'x1']
+    assert depths(engine, within) == (COLLAPSED, COLLAPSED)
+    assert engine.read_infix(engine.prettify(within, form='infix'))
+
+
 def test_as_code_compiles_every_depth_the_limits_admit(engine) -> None:
     import numpy as np
     x = np.linspace(-2.0, 2.0, 9)
