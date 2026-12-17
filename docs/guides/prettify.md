@@ -230,8 +230,9 @@ and a `'float'` coefficient of a product with a divisor as that divisor where it
 float64 holds as written (`x1/(243*x2)`). `mode=` reads the number as `prettify` reads it.
 
 Every finite number has a form. A number whose numerator or denominator is beyond 2^1022, which
-the f64 number domain keeps apart for its size and `prettify` writes as written, has the form of
-its exact value by the same rules:
+the f64 number domain keeps apart for its size, is written by `prettify` as every number is
+where that is one numeral, and as written where it would take several. It has the form of its
+exact value by the same rules:
 
 ```python
 engine.number_form(7e307)
@@ -239,6 +240,10 @@ engine.number_form(7e307)
 engine.number_form(1.37085999584293e-299)
 # -> 'float'
 ```
+
+Where that form takes several numerals, the form is still its value's, though `prettify` writes
+the literal as given: `3.141592653589793e-300` is `'pi'` (its value is `1e-300*pi`) and
+`5e-324` is `'exact'` (`1/2e323`); `prettify` writes each as given.
 
 ## Forms
 
