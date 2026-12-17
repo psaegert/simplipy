@@ -169,6 +169,35 @@ def codify(code_string: str, variables: list[str] | None = None) -> CodeType:
     return compile(func_string, filename, 'eval')
 
 
+# The code of `lambda: 0`, compiled once. Run, it makes a function of its one code constant and
+# returns it: `_codify_assignments` puts the code of the function it compiles in that place.
+_MAKES_A_FUNCTION = compile('lambda: 0', '<lambdifygenerated>', 'eval')
+
+
+def _codify_assignments(lines: list[tuple[str, str]], result: str,
+                        variables: list[str]) -> CodeType:
+    """Compile a SINGLE-ASSIGNMENT rendering (``SimpliPyEngine.prefix_to_assignments``: one
+    ``(name, rendering)`` per operation, in the order the nested rendering evaluates them, and the
+    rendering of the whole) into a code object that, run, returns the function of ``variables``
+    computing it -- what :func:`codify` returns for the nested rendering. The function is a
+    ``def`` whose body assigns each operation to a local of its own, so its source nests no deeper
+    than one operation, and it runs the nested rendering's operations in the nested rendering's
+    order; it is named ``<lambda>``, as :func:`codify`'s function is. With no lines the rendering
+    is the nested one, compiled as :func:`codify` compiles it."""
+    if not lines:
+        return codify(result, variables)
+    body = ''.join(f'    {name} = {rendering}\n' for name, rendering in lines)
+    source = f'def _simplipy_compiled({", ".join(variables)}):\n{body}    return {result}\n'
+    filename = f'<lambdifygenerated-{time.time_ns()}'
+    module = compile(source, filename, 'exec')
+    function = next(c for c in module.co_consts if isinstance(c, CodeType))
+    function = function.replace(co_name='<lambda>', co_qualname='<lambda>')
+    return _MAKES_A_FUNCTION.replace(
+        co_consts=tuple(function if isinstance(c, CodeType) else c
+                        for c in _MAKES_A_FUNCTION.co_consts),
+        co_filename=filename)
+
+
 def get_used_modules(infix_expression: str) -> list[str]:
     """Return the names of top-level Python modules referenced in an infix expression.
 

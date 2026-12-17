@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+- **Nesting limits.** Every method that reads an expression now measures how deeply it nests, in
+  one pass before anything walks it, and refuses one past either limit with a `ValueError` that
+  names the measure, its value and the limit: an EXPLICIT depth (every operator one level, a
+  tagged bag one level, a leaf one) of at most 480, and a COLLAPSED depth (the same, except that a
+  `+` or `-` directly inside a `+`, `-` or `<add>`, and a `*` or `/` directly inside a `*`, `/` or
+  `<mul>`, adds no level) of at most 200. `x1 - (x2 - (x3 - x4))` is explicit 4 and collapsed 2; a
+  defined function counts as its definition. `is_valid` answers `False` past a limit, and an
+  engine whose rules hold a side past a limit refuses to load. Before, an expression nested deeply
+  enough overflowed the stack and killed the process (from a few hundred levels on a thread of
+  1 MiB, more on larger stacks). Within both limits every method runs on any thread of at least
+  2,000,000 bytes of stack, the default of every thread Python starts on the platforms wheels ship
+  for; the simplify guide's "How deeply an expression may nest" has the measures, examples, and
+  what the stack statement does not cover. The methods that newly raise on input past the limits:
+  `simplify`, `prettify`, `complexity`, `written_complexity`, `to_prefix`, `to_infix`, `to_tagged`,
+  `to_realization`, `prefix_to_infix`, `infix_to_prefix`, `read_infix`, `convert_expression`,
+  `operators_to_realizations`, `realizations_to_operators`, `evaluate_constants`,
+  `expression_variables`, `mask`, `as_code` and `as_callable`. No answer within the limits
+  changes.
+- **`as_code` and `as_callable` compile every expression within the nesting limits.** Before,
+  Python refused to compile an expression whose rendering nested about 200 parentheses
+  (`SyntaxError: too many nested parentheses`). Where the nested rendering would nest that deep,
+  the code now assigns an operation to a local of its own, in the order Python evaluates the
+  nested rendering, so the function runs the same operations on the same operands in the same
+  order and returns the same values, bit for bit; an expression nested less than 32 levels deep
+  compiles to the same code as before. The compiled function is named `<lambda>` and takes the
+  same parameters, as before.
 - **A section marker of the other kind in a tagged bag is malformed.** `<sub>` belongs to an `<add>`
   bag and `<div>` to a `<mul>` bag, once each. A marker of the other kind (`<mul> x1 <sub> x2 </mul>`)
   now makes `is_valid` answer `False` and `simplify` raise `ValueError` in every mode, as every

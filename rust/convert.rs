@@ -47,34 +47,167 @@ pub fn prefix_to_infix(
     power: Power,
     realization: bool,
 ) -> Result<String, String> {
+    render(tokens, ops, power, realization, None, "")
+}
+
+/// The levels of nested rendering at which [`prefix_to_assignments`] gives a node a line of its
+/// own by default: far below the 200 nested parentheses Python's parser reads, and high enough
+/// that lines are rare (Python compiles each statement at a cost of its own; a line per node made
+/// small expressions 27-79 % slower to compile). Every height of at least 2 evaluates the same
+/// operations in the same order; 2 gives every operator node a line.
+pub const LINE_HEIGHT: usize = 32;
+
+/// [`prefix_to_infix`] in SINGLE-ASSIGNMENT form: lines `(name, rendering)` and the rendering of
+/// the whole, which read the lines' names. A node whose nested rendering reaches `height` levels
+/// (a leaf one level, a node one more than its deepest operand, a line's name a leaf) is a line
+/// of its own, and so is every operand that Python evaluates before an operand holding a line (a
+/// leaf excepted: reading one does nothing); the rest renders nested, as [`prefix_to_infix`]
+/// renders it. The lines come in the order Python evaluates the nested rendering, each named
+/// `temporary` and its place in that order, so they run the nested rendering's operations in its
+/// order, and no line nests `height` levels or more: an expression of any depth parses as Python
+/// source. `height` 2 gives every operator node a line.
+pub fn prefix_to_assignments(
+    tokens: &[String],
+    ops: &Operators,
+    power: Power,
+    realization: bool,
+    temporary: &str,
+    height: usize,
+) -> Result<(Vec<(String, String)>, String), String> {
+    let mut lines = Vec::new();
+    let whole = render(
+        tokens,
+        ops,
+        power,
+        realization,
+        Some((&mut lines, height.max(2))),
+        temporary,
+    )?;
+    Ok((lines, whole))
+}
+
+/// What the single-assignment form knows of an operand while it renders (`render`).
+#[derive(Clone, Copy)]
+struct Inline {
+    /// the operator node's token index while the node renders nested (`None`: a leaf, or the
+    /// name of a line)
+    node: Option<usize>,
+    /// the levels of its nested rendering
+    height: usize,
+    /// whether a line computes a part of it
+    lined: bool,
+}
+
+/// A leaf, or the name of a line computing nothing else: one level.
+const LEAF: Inline = Inline {
+    node: None,
+    height: 1,
+    lined: false,
+};
+
+/// How [`render`] reads `token`: the operator it spells (a realization spelling read back), its
+/// canonical operator (an alias resolved), and its arity (`None`: a leaf). A token is an operator
+/// when its canonical spelling is an operator token, it spells an alias, or the infix tables give
+/// it an arity; its arity is the infix tables' (1 when they give none).
+fn render_reading<'a>(token: &'a str, ops: &'a Operators) -> (&'a str, &'a str, Option<usize>) {
+    // operator = realization_to_operator.get(token, token): an already-realized input token
+    // (e.g. 'simplipy.operators.sin') maps back to canonical first.
+    let operator: &str = ops
+        .realization_to_operator
+        .get(token)
+        .map(|s| s.as_str())
+        .unwrap_or(token);
+    // canonical_operator = operator_aliases.get(operator, operator).
+    let canonical: &str = ops
+        .operator_aliases
+        .get(operator)
+        .map(|s| s.as_str())
+        .unwrap_or(operator);
+    // membership: 3-way OR.
+    let is_op = ops.is_operator_token(canonical)
+        || ops.operator_aliases.contains_key(operator)
+        || ops.operator_arity_compat.contains_key(canonical);
+    // arity = operator_arity_compat.get(canonical, 1).
+    let arity = is_op.then(|| {
+        ops.operator_arity_compat
+            .get(canonical)
+            .copied()
+            .unwrap_or(1) as usize
+    });
+    (operator, canonical, arity)
+}
+
+/// Each operator token's place in the order Python evaluates the nested rendering: arguments
+/// left to right, an operator after its arguments (`None` for a leaf, and for an operator a
+/// malformed sequence leaves open). The single-assignment lines come in this order, so they run
+/// the nested rendering's operations in its order.
+fn evaluation_ranks(tokens: &[String], ops: &Operators) -> Vec<Option<usize>> {
+    let mut ranks = vec![None; tokens.len()];
+    let mut open: Vec<(usize, usize)> = Vec::new(); // (index, arguments still owed)
+    let mut next = 0usize;
+    for (i, token) in tokens.iter().enumerate() {
+        match render_reading(token, ops).2 {
+            Some(arity) if arity > 0 => {
+                open.push((i, arity));
+                continue;
+            }
+            Some(_) => {
+                // an operator of no arguments is complete at once
+                ranks[i] = Some(next);
+                next += 1;
+            }
+            None => {} // a leaf
+        }
+        // an argument of the innermost open operator is complete, and so is every operator
+        // it completes
+        while let Some(top) = open.last_mut() {
+            top.1 -= 1;
+            if top.1 > 0 {
+                break;
+            }
+            if let Some((j, _)) = open.pop() {
+                ranks[j] = Some(next);
+                next += 1;
+            }
+        }
+    }
+    ranks
+}
+
+/// The renderer behind [`prefix_to_infix`] and [`prefix_to_assignments`] (`assignments`: the
+/// lines of the single-assignment form and the height at which a node is a line, `None` for the
+/// nested rendering).
+fn render(
+    tokens: &[String],
+    ops: &Operators,
+    power: Power,
+    realization: bool,
+    assignments: Option<(&mut Vec<(String, String)>, usize)>,
+    temporary: &str,
+) -> Result<String, String> {
     if tokens.is_empty() {
         return Ok(String::new());
     }
 
     const INF: f64 = f64::INFINITY; // FUNC_PRECEDENCE = TERMINAL_PRECEDENCE
     let mut stack: Vec<Item> = Vec::with_capacity(tokens.len());
+    // the single-assignment form: each operator node's place in the evaluation order, the
+    // operands' shapes (beside `stack`), and the lines, with their places
+    let line_height = assignments.as_ref().map(|(_, height)| *height);
+    let ranks = line_height.map(|_| evaluation_ranks(tokens, ops));
+    let rank_of = |node: usize| {
+        ranks
+            .as_ref()
+            .and_then(|r| r[node])
+            .ok_or_else(|| "Invalid prefix expression: an operator is never complete".to_string())
+    };
+    let mut inline: Vec<Inline> = Vec::new();
+    let mut numbered: Vec<(usize, String)> = Vec::new();
 
-    for token in tokens.iter().rev() {
-        // operator = realization_to_operator.get(token, token): an already-realized input token
-        // (e.g. 'simplipy.operators.sin') maps back to canonical first.
-        let operator: &str = ops
-            .realization_to_operator
-            .get(token)
-            .map(|s| s.as_str())
-            .unwrap_or(token);
-        // canonical_operator = operator_aliases.get(operator, operator).
-        let canonical: &str = ops
-            .operator_aliases
-            .get(operator)
-            .map(|s| s.as_str())
-            .unwrap_or(operator);
+    for (i, token) in tokens.iter().enumerate().rev() {
+        let (operator, canonical, arity) = render_reading(token, ops);
 
-        // membership: 3-way OR.
-        let is_op = ops.is_operator_token(canonical)
-            || ops.operator_aliases.contains_key(operator)
-            || ops.operator_arity_compat.contains_key(canonical);
-
-        if !is_op {
+        let Some(arity) = arity else {
             // AN INTEGER ZERO WITH A SIGN (`-0`) is the integer 0, as `0` is (an integer has one
             // zero), while the infix text `-0` reads as the negation of 0, float64's -0 in
             // `strict`: it renders as the unsigned spelling, so the rendering reads back as it.
@@ -100,15 +233,10 @@ pub fn prefix_to_infix(
                 INF
             };
             stack.push((token.to_string(), precedence, None)); // terminal
+            inline.push(LEAF);
             continue;
-        }
+        };
 
-        // arity = operator_arity_compat.get(canonical, 1).
-        let arity = ops
-            .operator_arity_compat
-            .get(canonical)
-            .copied()
-            .unwrap_or(1) as usize;
         if stack.len() < arity {
             // ValueError with the RESOLVED operator var (pre-alias).
             return Err(format!(
@@ -116,7 +244,26 @@ pub fn prefix_to_infix(
             ));
         }
         // operands_data = [stack.pop() for _ in range(arity)] -> [0]=left, [1]=right.
-        let operands_data: Vec<Item> = (0..arity).map(|_| stack.pop().unwrap()).collect();
+        let mut operands_data: Vec<Item> = (0..arity).map(|_| stack.pop().unwrap()).collect();
+        let mut operands_inline: Vec<Inline> =
+            (0..arity).map(|_| inline.pop().unwrap_or(LEAF)).collect();
+        // SINGLE ASSIGNMENT, ORDER: Python evaluates the operands left to right, so an operand
+        // before one that holds a line is a line too, ahead of it; a leaf needs none
+        if line_height.is_some() {
+            if let Some(last) = operands_inline.iter().rposition(|o| o.lined) {
+                for k in 0..last {
+                    if let Some(node) = operands_inline[k].node {
+                        let rank = rank_of(node)?;
+                        let name = (format!("{temporary}{rank}"), INF, None);
+                        numbered.push((rank, std::mem::replace(&mut operands_data[k], name).0));
+                        operands_inline[k] = Inline {
+                            lined: true,
+                            ..LEAF
+                        };
+                    }
+                }
+            }
+        }
 
         // write_operator: realization ? realization_map[canonical] : canonical. The map is
         // CLOSED over the core serialization language (`Operators::from_specs` fills any the
@@ -131,183 +278,38 @@ pub fn prefix_to_infix(
             canonical.to_string()
         };
 
-        // realization '.'-in-name OR arity>2 -> pure func-form, PREEMPTS all special-cases.
-        if realization && (write_operator.contains('.') || arity > 2) {
-            let joined = join_operands(&operands_data);
-            stack.push((
-                format!("{write_operator}({joined})"),
-                INF,
-                Some(canonical.to_string()),
-            ));
-            continue;
+        let node = render_node(
+            canonical,
+            write_operator,
+            operands_data,
+            arity,
+            ops,
+            power,
+            realization,
+        );
+        let height = 1 + operands_inline.iter().map(|o| o.height).max().unwrap_or(0);
+        let lined = operands_inline.iter().any(|o| o.lined);
+        match line_height {
+            // SINGLE ASSIGNMENT, NESTING: a node whose rendering reaches the height is a line of
+            // its own, named by its place in the evaluation order; it stands for its name, a leaf
+            Some(limit) if height >= limit => {
+                let rank = rank_of(i)?;
+                numbered.push((rank, node.0));
+                stack.push((format!("{temporary}{rank}"), INF, None));
+                inline.push(Inline {
+                    lined: true,
+                    ..LEAF
+                });
+            }
+            _ => {
+                stack.push(node);
+                inline.push(Inline {
+                    node: Some(i),
+                    height,
+                    lined,
+                });
+            }
         }
-
-        // current_precedence = op_precedence.get(canonical, op_precedence.get('pow', INF)).
-        let mut current_precedence = ops
-            .precedence_get(canonical)
-            .unwrap_or_else(|| ops.precedence_get("pow").unwrap_or(INF));
-        // current_assoc = op_associativity.get(canonical, 'left').
-        let mut current_assoc = associativity(canonical);
-
-        if arity == 2 {
-            let (mut left_str, left_prec, _left_root) = operands_data[0].clone();
-            let (mut right_str, right_prec, right_root) = operands_data[1].clone();
-            let mut write_operator = write_operator;
-
-            // `rootn` is a FUNCTION in every dialect: the infix parser reads
-            // `rootn(x, n)` as a call, so the generic binary-infix rendering it used to
-            // fall into (`x0 rootn 3`) is not merely ugly -- it does not round-trip.
-            // Now that even indices survive canonicalization instead of turning into
-            // `pow(x, 1/n)`, this path is reached constantly.
-            if canonical == "rootn" {
-                stack.push((
-                    format!("{write_operator}({left_str}, {right_str})"),
-                    INF,
-                    Some(canonical.to_string()),
-                ));
-                continue;
-            }
-            // pow under power='func' -> func-form.
-            if canonical == "pow" && power == Power::Func {
-                stack.push((
-                    format!("{write_operator}({left_str}, {right_str})"),
-                    INF,
-                    Some(canonical.to_string()),
-                ));
-                continue;
-            }
-            // ANY OTHER binary operator has no infix SYMBOL in this language. The reader
-            // (`infix_to_prefix`) knows `+ - * /` and `**`; everything else it reads as a
-            // function CALL, so the generic binary-infix rendering emitted strings this
-            // engine cannot read back (`neg(x0) hypot2 <constant>` for a config-declared
-            // `hypot2`) -- a serialization that does not re-parse, the same defect the
-            // `rootn` arm above was added for. Config-declared binaries render as calls.
-            if !matches!(canonical, "+" | "-" | "*" | "/" | "pow" | "**") {
-                // `max` and `min` are lattice bags: a right operand of the same head is one
-                // call with it, `max(a, max(b, c))` is `max(a, b, c)`, which the reader nests to
-                // the right again (`VARIADIC`), so the rendering re-reads as the same tokens. A
-                // realization is a binary function and keeps its nesting.
-                let inner = (!realization
-                    && VARIADIC.contains(&canonical)
-                    && right_root.as_deref() == Some(canonical))
-                .then(|| {
-                    right_str
-                        .strip_prefix(&format!("{write_operator}("))
-                        .and_then(|r| r.strip_suffix(')'))
-                })
-                .flatten();
-                let joined = inner.unwrap_or(&right_str);
-                stack.push((
-                    format!("{write_operator}({left_str}, {joined})"),
-                    INF,
-                    Some(canonical.to_string()),
-                ));
-                continue;
-            }
-            // pow under power='**' -> switch to infix '**', right-assoc.
-            if canonical == "pow" && power == Power::StarStar {
-                write_operator = "**".to_string();
-                current_precedence = ops.precedence_get("**").unwrap_or(current_precedence);
-                current_assoc = "right";
-            }
-
-            // left paren: left_prec < cur OR (== AND assoc right).
-            if left_prec < current_precedence
-                || (left_prec == current_precedence && current_assoc == "right")
-            {
-                left_str = format!("({left_str})");
-            }
-            // A LEADING UNARY MINUS must parenthesize under '**'
-            // regardless of precedence bookkeeping -- a bare negative literal is one
-            // atomic-precedence token, so the generic rule above never fires, yet the
-            // re-parse (this engine, Python, and SymPy 1.14 alike) binds '**' TIGHTER
-            // than the minus: '-2 ** x0' reads as -(2 ** x0), a value change. Measured
-            // as an exact bijection: 59/5,494 canonical outputs broke, every one a
-            // `pow <negative literal>` base (verify_X10). Composites are already
-            // wrapped by the generic rule and never start with '-'.
-            if write_operator == "**" && left_str.starts_with('-') {
-                left_str = format!("({left_str})");
-            }
-            // right paren: right_prec < cur OR (== AND assoc left). An equal-precedence right
-            // operand always keeps its parens (no flattening) -- paired with the left-assoc parse
-            // in `infix_to_prefix`, this preserves prefix<->infix round-trip identity.
-            if right_prec < current_precedence
-                || (right_prec == current_precedence && current_assoc == "left")
-            {
-                right_str = format!("({right_str})");
-            }
-            stack.push((
-                format!("{left_str} {write_operator} {right_str}"),
-                current_precedence,
-                Some(canonical.to_string()),
-            ));
-            continue;
-        }
-
-        if arity == 1 {
-            let (mut operand_str, operand_prec, _operand_root) = operands_data[0].clone();
-            let is_pow_op = pow_power(canonical).is_some(); // r'pow\d+(?!_)'
-            let is_frac_pow_op = pow1_power(canonical).is_some(); // r'pow1_\d+'
-
-            if canonical == "neg" {
-                // parens iff operand_prec STRICT-< current.
-                if operand_prec < current_precedence {
-                    operand_str = format!("({operand_str})");
-                }
-                stack.push((
-                    format!("-{operand_str}"),
-                    current_precedence,
-                    Some(canonical.to_string()),
-                ));
-                continue;
-            }
-            if canonical == "inv" {
-                // parens iff operand_prec <= current; PUSH op_precedence['/'] (=2), not its own.
-                if operand_prec <= current_precedence {
-                    operand_str = format!("({operand_str})");
-                }
-                let inv_precedence = ops.precedence_get("/").unwrap_or(current_precedence);
-                stack.push((
-                    format!("1/{operand_str}"),
-                    inv_precedence,
-                    Some(canonical.to_string()),
-                ));
-                continue;
-            }
-            if power == Power::StarStar && (is_pow_op || is_frac_pow_op) {
-                // x**N / x**(1/N); operand parens iff operand_prec <= power_prec.
-                let power_precedence = ops.precedence_get("**").unwrap_or(current_precedence);
-                if operand_prec <= power_precedence || operand_str.starts_with('-') {
-                    // the leading-minus arm is render site 2: same defect,
-                    // same re-parse inversion -- see the binary '**' site's comment.
-                    operand_str = format!("({operand_str})");
-                }
-                let rendered = if is_pow_op {
-                    let exponent = pow_power(canonical).unwrap(); // int(op[3:])
-                    format!("{operand_str}**{exponent}")
-                } else {
-                    let denominator = pow1_power(canonical).unwrap(); // int(op[5:])
-                    format!("{operand_str}**(1/{denominator})")
-                };
-                stack.push((rendered, power_precedence, Some(canonical.to_string())));
-                continue;
-            }
-            // func fallback.
-            stack.push((
-                format!("{write_operator}({operand_str})"),
-                INF,
-                Some(canonical.to_string()),
-            ));
-            continue;
-        }
-
-        // nullary / arity>2 fallback (DEAD for the shipped asset; max arity 2, no nullary ops).
-        let joined = join_operands(&operands_data);
-        stack.push((
-            format!("{write_operator}({joined})"),
-            INF,
-            Some(canonical.to_string()),
-        ));
     }
 
     if stack.len() != 1 {
@@ -319,7 +321,198 @@ pub fn prefix_to_infix(
             parts.join(", ")
         ));
     }
+    if let Some((lines, _)) = assignments {
+        numbered.sort_unstable_by_key(|(rank, _)| *rank);
+        lines.extend(
+            numbered
+                .into_iter()
+                .map(|(rank, line)| (format!("{temporary}{rank}"), line)),
+        );
+    }
     Ok(stack.into_iter().next().unwrap().0)
+}
+
+/// One operator node's rendering from its operands' (`operands_data`, `[0]` the left): the
+/// string, its precedence and its root (the loop of [`render`]).
+#[allow(clippy::too_many_arguments)]
+fn render_node(
+    canonical: &str,
+    write_operator: String,
+    operands_data: Vec<Item>,
+    arity: usize,
+    ops: &Operators,
+    power: Power,
+    realization: bool,
+) -> Item {
+    const INF: f64 = f64::INFINITY; // FUNC_PRECEDENCE = TERMINAL_PRECEDENCE
+                                    // realization '.'-in-name OR arity>2 -> pure func-form, PREEMPTS all special-cases.
+    if realization && (write_operator.contains('.') || arity > 2) {
+        let joined = join_operands(&operands_data);
+        return (
+            format!("{write_operator}({joined})"),
+            INF,
+            Some(canonical.to_string()),
+        );
+    }
+
+    // current_precedence = op_precedence.get(canonical, op_precedence.get('pow', INF)).
+    let mut current_precedence = ops
+        .precedence_get(canonical)
+        .unwrap_or_else(|| ops.precedence_get("pow").unwrap_or(INF));
+    // current_assoc = op_associativity.get(canonical, 'left').
+    let mut current_assoc = associativity(canonical);
+
+    if arity == 2 {
+        let (mut left_str, left_prec, _left_root) = operands_data[0].clone();
+        let (mut right_str, right_prec, right_root) = operands_data[1].clone();
+        let mut write_operator = write_operator;
+
+        // `rootn` is a FUNCTION in every dialect: the infix parser reads
+        // `rootn(x, n)` as a call, so the generic binary-infix rendering it used to
+        // fall into (`x0 rootn 3`) is not merely ugly -- it does not round-trip.
+        // Now that even indices survive canonicalization instead of turning into
+        // `pow(x, 1/n)`, this path is reached constantly.
+        if canonical == "rootn" {
+            return (
+                format!("{write_operator}({left_str}, {right_str})"),
+                INF,
+                Some(canonical.to_string()),
+            );
+        }
+        // pow under power='func' -> func-form.
+        if canonical == "pow" && power == Power::Func {
+            return (
+                format!("{write_operator}({left_str}, {right_str})"),
+                INF,
+                Some(canonical.to_string()),
+            );
+        }
+        // ANY OTHER binary operator has no infix SYMBOL in this language. The reader
+        // (`infix_to_prefix`) knows `+ - * /` and `**`; everything else it reads as a
+        // function CALL, so the generic binary-infix rendering emitted strings this
+        // engine cannot read back (`neg(x0) hypot2 <constant>` for a config-declared
+        // `hypot2`) -- a serialization that does not re-parse, the same defect the
+        // `rootn` arm above was added for. Config-declared binaries render as calls.
+        if !matches!(canonical, "+" | "-" | "*" | "/" | "pow" | "**") {
+            // `max` and `min` are lattice bags: a right operand of the same head is one
+            // call with it, `max(a, max(b, c))` is `max(a, b, c)`, which the reader nests to
+            // the right again (`VARIADIC`), so the rendering re-reads as the same tokens. A
+            // realization is a binary function and keeps its nesting.
+            let inner = (!realization
+                && VARIADIC.contains(&canonical)
+                && right_root.as_deref() == Some(canonical))
+            .then(|| {
+                right_str
+                    .strip_prefix(&format!("{write_operator}("))
+                    .and_then(|r| r.strip_suffix(')'))
+            })
+            .flatten();
+            let joined = inner.unwrap_or(&right_str);
+            return (
+                format!("{write_operator}({left_str}, {joined})"),
+                INF,
+                Some(canonical.to_string()),
+            );
+        }
+        // pow under power='**' -> switch to infix '**', right-assoc.
+        if canonical == "pow" && power == Power::StarStar {
+            write_operator = "**".to_string();
+            current_precedence = ops.precedence_get("**").unwrap_or(current_precedence);
+            current_assoc = "right";
+        }
+
+        // left paren: left_prec < cur OR (== AND assoc right).
+        if left_prec < current_precedence
+            || (left_prec == current_precedence && current_assoc == "right")
+        {
+            left_str = format!("({left_str})");
+        }
+        // A LEADING UNARY MINUS must parenthesize under '**'
+        // regardless of precedence bookkeeping -- a bare negative literal is one
+        // atomic-precedence token, so the generic rule above never fires, yet the
+        // re-parse (this engine, Python, and SymPy 1.14 alike) binds '**' TIGHTER
+        // than the minus: '-2 ** x0' reads as -(2 ** x0), a value change. Measured
+        // as an exact bijection: 59/5,494 canonical outputs broke, every one a
+        // `pow <negative literal>` base (verify_X10). Composites are already
+        // wrapped by the generic rule and never start with '-'.
+        if write_operator == "**" && left_str.starts_with('-') {
+            left_str = format!("({left_str})");
+        }
+        // right paren: right_prec < cur OR (== AND assoc left). An equal-precedence right
+        // operand always keeps its parens (no flattening) -- paired with the left-assoc parse
+        // in `infix_to_prefix`, this preserves prefix<->infix round-trip identity.
+        if right_prec < current_precedence
+            || (right_prec == current_precedence && current_assoc == "left")
+        {
+            right_str = format!("({right_str})");
+        }
+        return (
+            format!("{left_str} {write_operator} {right_str}"),
+            current_precedence,
+            Some(canonical.to_string()),
+        );
+    }
+
+    if arity == 1 {
+        let (mut operand_str, operand_prec, _operand_root) = operands_data[0].clone();
+        let is_pow_op = pow_power(canonical).is_some(); // r'pow\d+(?!_)'
+        let is_frac_pow_op = pow1_power(canonical).is_some(); // r'pow1_\d+'
+
+        if canonical == "neg" {
+            // parens iff operand_prec STRICT-< current.
+            if operand_prec < current_precedence {
+                operand_str = format!("({operand_str})");
+            }
+            return (
+                format!("-{operand_str}"),
+                current_precedence,
+                Some(canonical.to_string()),
+            );
+        }
+        if canonical == "inv" {
+            // parens iff operand_prec <= current; PUSH op_precedence['/'] (=2), not its own.
+            if operand_prec <= current_precedence {
+                operand_str = format!("({operand_str})");
+            }
+            let inv_precedence = ops.precedence_get("/").unwrap_or(current_precedence);
+            return (
+                format!("1/{operand_str}"),
+                inv_precedence,
+                Some(canonical.to_string()),
+            );
+        }
+        if power == Power::StarStar && (is_pow_op || is_frac_pow_op) {
+            // x**N / x**(1/N); operand parens iff operand_prec <= power_prec.
+            let power_precedence = ops.precedence_get("**").unwrap_or(current_precedence);
+            if operand_prec <= power_precedence || operand_str.starts_with('-') {
+                // the leading-minus arm is render site 2: same defect,
+                // same re-parse inversion -- see the binary '**' site's comment.
+                operand_str = format!("({operand_str})");
+            }
+            let rendered = if is_pow_op {
+                let exponent = pow_power(canonical).unwrap(); // int(op[3:])
+                format!("{operand_str}**{exponent}")
+            } else {
+                let denominator = pow1_power(canonical).unwrap(); // int(op[5:])
+                format!("{operand_str}**(1/{denominator})")
+            };
+            return (rendered, power_precedence, Some(canonical.to_string()));
+        }
+        // func fallback.
+        return (
+            format!("{write_operator}({operand_str})"),
+            INF,
+            Some(canonical.to_string()),
+        );
+    }
+
+    // nullary / arity>2 fallback (DEAD for the shipped asset; max arity 2, no nullary ops).
+    let joined = join_operands(&operands_data);
+    (
+        format!("{write_operator}({joined})"),
+        INF,
+        Some(canonical.to_string()),
+    )
 }
 
 /// `', '.join(op_str for op_str, _, _ in operands_data)`: join the rendered
@@ -1521,6 +1714,10 @@ pub fn parse(
              spelling ('5', '0.5', '1e-05', '1/3', float(\"inf\"), float(\"-inf\"), \
              float(\"nan\"))"
         ));
+    }
+    // The nesting limits (`crate::nesting`), on the prefix read, before the conversion walks it.
+    if let Some(refusal) = crate::nesting::nesting_refusal(&parsed, ops) {
+        return Err(refusal);
     }
     let parsed = if convert {
         convert_expression(&parsed, ops)?

@@ -128,8 +128,11 @@ class TestTheWrittenDocstring:
             engine.written_complexity([token])
 
     def test_the_token_cap(self, engine: SimpliPyEngine) -> None:
-        # 4,096 tokens are read (a chain 4,096 deep included); one more is refused, never recursed into
-        assert engine.written_complexity(['neg'] * 4095 + ['x0']) == 4095 * MILLI + 6000
+        # a chain is read to the nesting limits and refused one level more; past 4,096 tokens
+        # the token cap refuses first, never recursed into
+        assert engine.written_complexity(['neg'] * 199 + ['x0']) == 199 * MILLI + 6000
+        with pytest.raises(ValueError, match='nested too deeply'):
+            engine.written_complexity(['neg'] * 200 + ['x0'])
         with pytest.raises(ValueError, match='too long'):
             engine.written_complexity(['neg'] * 4096 + ['x0'])
 

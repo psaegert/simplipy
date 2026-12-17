@@ -155,6 +155,9 @@ pub struct Operators {
     pub family: FxHashMap<String, String>,
     /// The operators declared `slow: true` (`OperatorSpec::slow`).
     pub slow: FxHashSet<String>,
+    /// How the nesting pass (`crate::nesting`) reads every token a reader reads as an operator,
+    /// built on the first pass and dropped when a defined function is added.
+    pub(crate) nesting: std::sync::OnceLock<crate::nesting::NestingTable>,
 }
 
 impl Operators {
@@ -254,6 +257,7 @@ impl Operators {
             operator_realizations,
             realization_to_operator,
             defined: crate::defined::DefinedTable::default(),
+            nesting: std::sync::OnceLock::new(),
             family,
             slow,
         }
@@ -266,6 +270,7 @@ impl Operators {
         self.operator_arity_compat
             .insert(name.clone(), function.arity);
         self.defined.insert(name, function);
+        self.nesting.take();
     }
 
     /// The arity a READER or PRINTER gives a token: an operator's ([`Operators::arity_of`]) or

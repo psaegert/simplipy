@@ -340,18 +340,23 @@ class _Evaluation(_Reading):
         identifier: anything else (``__import__('os').getpid()``, ``?0``, an anonymous
         ``<constant>``) raises ``ValueError`` before anything is compiled.
 
-        The code is Python source, so it inherits the Python parser's limit of 200 nested
-        parentheses: an expression whose calls and parenthesized groups nest deeper than 200
-        (``sin`` applied 201 times) raises ``SyntaxError`` here, although every other entry
-        reads it (up to the 4,096-token cap). :meth:`evaluate_constants` folds a variable-free
-        one at any depth.
+        The code is the nested rendering (:meth:`prefix_to_infix` with ``realization=True``) as
+        a lambda, except where it would nest deeper than Python's parser reads (about 200
+        parentheses): there an operation whose rendering reaches 32 levels is assigned to a local
+        of its own (single assignment), and so is every operand Python evaluates before it, in the
+        order Python evaluates the nested rendering. So every expression within the nesting limits
+        compiles (see "How deeply an expression may nest" in the simplify guide), and the function
+        runs the nested rendering's operations on the same operands in the same order: its values,
+        and the exception it raises, are the nested rendering's. The height of 32 keeps the
+        statements few, since Python compiles each statement at a cost of its own: an expression
+        nested less than 32 levels deep compiles to exactly the nested lambda, as before.
 
         .. warning::
            Compiling runs the expression's realizations through :func:`compile`, so the
            usual trust rules apply -- the evaluation namespace is scoping, not a sandbox
            (:mod:`simplipy.trust`).
         """
-        from .utils import codify, evaluator_literal
+        from .utils import _codify_assignments, evaluator_literal
         written = self.to_prefix(expression)
         named: list[str] = []
         for t in written:
@@ -381,7 +386,14 @@ class _Evaluation(_Reading):
         # beyond 2^53 would otherwise reach Python as an exact int, which numpy's ufuncs and
         # float arithmetic reject above int64 and float64's range.
         prefix = [evaluator_literal(t) for t in prefix]
-        return codify(self.prefix_to_infix(prefix, realization=True), variables)
+        # The locals of the single-assignment form (`_t0`, `_t1`, ...) are named apart from
+        # every name of the expression and of the signature.
+        names = set(prefix) | set(variables)
+        temporary = '_t'
+        while any(n.startswith(temporary) and n[len(temporary):].isdigit() for n in names):
+            temporary += '_'
+        lines, result = self._core.prefix_to_assignments(list(prefix), 'func', True, temporary)
+        return _codify_assignments(lines, result, variables)
 
     def _refuse_non_code_leaves(self, prefix: list[str], variables: list[str]) -> None:
         """Refuse, before anything is compiled, a leaf of ``prefix`` or an entry of ``variables``

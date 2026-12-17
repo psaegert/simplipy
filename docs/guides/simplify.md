@@ -797,6 +797,54 @@ sp.normalize_variable_token('sin')
 
 See the [Normalization](../api.md#normalization) API reference for details.
 
+## How deeply an expression may nest
+
+Every method that reads an expression measures how deeply it nests before it reads it, and refuses
+one nested past either of two limits with a `ValueError` that names the measure, its value and the
+limit; `is_valid` answers `False`.
+
+- The **explicit depth** counts the nodes on the longest path from the whole expression down to a
+  leaf: every operator is one level, a tagged bag is one level, and the leaf is one. `sin(x1)` has
+  explicit depth 2, `x1 - (x2 - (x3 - x4))` has 4. The limit is 480.
+- The **collapsed depth** counts the same path, except that a `+` or `-` directly inside a `+`, `-`
+  or `<add>`, and a `*` or `/` directly inside a `*`, `/` or `<mul>`, adds no level: a sum or a
+  product counts once, however it is written. `x1 - (x2 - (x3 - x4))` has collapsed depth 2, while
+  `x1 - x2/(x3 - x4/x5)`, whose levels alternate between a sum and a product, has 5. The limit is
+  200.
+
+A defined function counts as its definition: `sec(x1)`, defined as `inv(cos(x1))`, has depth 3.
+
+```python
+chain = 'x1 - (' * 479 + 'x2' + ')' * 479   # explicit depth 480, collapsed depth 2
+engine.is_valid(chain)  # -> True
+engine.simplify(chain)  # -> 'x1 - x2'
+engine.is_valid('x1 - (' + chain + ')')  # -> False
+
+fraction = 'x1 - x1/(' * 99 + 'x2' + ')' * 99   # explicit and collapsed depth 199
+engine.is_valid(fraction)  # -> True
+try:
+    engine.simplify('x1 - x1/(' * 100 + 'x2' + ')' * 100)
+except ValueError as error:
+    refusal = str(error)
+refusal.split(' (')[0]  # -> 'expression nested too deeply: its collapsed depth is 201 and the limit is 200'
+```
+
+Within both limits every method runs on any thread of at least 2,000,000 bytes of stack, which is
+the default of every thread Python starts on the platforms SimpliPy ships wheels for: on Linux the
+main thread and `threading`'s threads take the stack limit (`ulimit -s`, 8 MiB by default; at least 2 MiB
+for threads where it is unlimited); on macOS CPython links the main thread with 16 MiB and starts its threads with 16 MiB
+(`THREAD_STACK_SIZE` 0x1000000 in `configure.ac`, which `Python/thread_pthread.h` applies, in
+CPython 3.12.0, 3.13.0 and 3.14.0); on Windows `python.exe` reserves 2,000,000 bytes, which its
+threads take as well (`StackReserveSize` in `PCbuild/python.vcxproj`, the same releases). Not
+covered: a thread started with less, for example after `threading.stack_size(2**20)`, a stack limit
+set below 2,000,000 bytes, a thread that native code starts outside Python on macOS, whose
+default is 512 KiB, and a build for a platform SimpliPy ships no wheel for.
+
+`as_code` and `as_callable` compile every expression within the limits. An operation nested deeper
+than Python's parser reads (Python refuses source nesting 200 parentheses) is assigned to a local
+of its own, in the order Python evaluates the nested expression, so the function computes the same
+operations in the same order and returns the same value, bit for bit.
+
 ## Performance
 
 The inline phase (`simplify`, conversions, validation) runs in a compiled Rust extension
