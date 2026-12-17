@@ -22,6 +22,7 @@ Pinned here:
 * the API: digits, form, dialects, empty input.
 """
 import ast
+import itertools
 import math
 import os
 import re
@@ -1137,3 +1138,56 @@ def test_a_literal_kept_apart_is_written_as_its_in_range_analog(eng, precision):
     low = eng.prettify(['*', 'x1', P299], form='infix', **kw)
     high = eng.prettify(['*', 'x1', P299.replace('e-299', 'e-200')], form='infix', **kw)
     assert low.replace('e-299', 'e-200') == high
+
+
+# Beside a number past the f64 domain a display is still its own display. 2^1100 + 1 is an integer
+# beyond the exact domain's cap, 2^1050 + 1 one within the cap but past float64's range, and the
+# 400-digit literal near 1 is beyond the cap by its denominator. Each stands beside fractions the
+# digit budget or a precision shortens.
+PAST = {
+    'an integer beyond the cap': str(2**1100 + 1),
+    'an integer within the cap, past the doubles': str(2**1050 + 1),
+    'a literal beyond the cap by its digits': '1.' + '0' * 399 + '1',
+}
+BESIDE = ['x1^{n}*{f}', 'x1^({n}*{f})', 'x1^{n}*x2*{f}', 'x1^{n}*{f} + x2', 'sin(x1^{n}*{f})', '{n}*{f}*x1']
+
+
+@pytest.mark.parametrize('mode', ['strict', 'permissive'])
+@pytest.mark.parametrize('past', PAST)
+def test_beside_a_number_past_the_f64_domain_a_display_is_its_own_display(eng, past, mode):
+    """`prettify(prettify(x)) == prettify(x)`. A literal past the f64 domain whose short spelling
+    changes its value is decided as every such number is: where that spelling would let reading the
+    display build another structure (`1.2e316/3`, an integer, for the fraction `(2^1050 + 1)/3`;
+    `1` for the 400-digit literal, which reads back as no power), the literal is written exactly
+    or as written."""
+    moved = []
+    for f, template, digits, precision in itertools.product(
+            ['1/3', '1/7', '2/3', '22/7'], BESIDE, (1, 2), (None, 1, 2)):
+        kw = {'digits': digits, 'precision': precision, 'mode': mode}
+        once = eng.prettify(template.format(n=PAST[past], f=f), **kw)
+        twice = eng.prettify(once, **kw)
+        if twice != once:
+            moved.append((template, f, digits, precision, once[:60], twice[:60]))
+    assert not moved, (len(moved), moved[:3])
+
+
+N1100, N1050, NEAR_ONE = PAST.values()
+KEPT_APART = [
+    # an integer beyond the cap is an integer within it at precision 1: the structure stays
+    (f'x1^{N1100}/3', {'digits': 1, 'precision': 1}, '0.3*x1^1e331'),
+    (f'x1^{N1100}', {'digits': 1, 'precision': 1}, 'x1^1e331'),
+    # 1.2e316/3 is an integer, (2^1050 + 1)/3 is not: the integer is written exactly
+    (f'x1^({N1050}/3)', {'digits': 2, 'precision': 2}, f'x1^({N1050[0]}.{N1050[1:]}e316/3)'),
+    # 1e316/3 is no integer either: the short spelling stands
+    (f'x1^({N1050}/3)', {'digits': 1, 'precision': 1}, 'x1^((0.3 + 1/30)*1e316)'),
+    # the literal near 1 is 1 at precision 1, and x1^1 reads back as x1: written as written
+    (f'x1^{NEAR_ONE}', {'digits': 1, 'precision': 1}, f'x1^{NEAR_ONE}'),
+]
+
+
+@pytest.mark.parametrize('text,kw,expected', KEPT_APART)
+def test_a_literal_past_the_f64_domain_is_written_short_where_the_structure_stays(eng, text, kw, expected):
+    shown = eng.prettify(text, **kw)
+    assert shown == expected
+    assert eng.prettify(shown, **kw) == shown
+

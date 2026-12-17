@@ -83,7 +83,9 @@
 //!    display combines them. A literal the state keeps apart for its size is written as every
 //!    number is where that is one numeral (`1.37085999584293e-299` is `1e-299` at precision 1,
 //!    a 314-digit power of ten `1e313`), and as written where it would take several: reading
-//!    the display back finds the one literal that stood there.
+//!    the display back finds the one literal that stood there. Its short spelling is decided as
+//!    every number's is (rule 3): where it would let reading the display build another
+//!    structure, the literal is written exactly (beyond the exact domain's cap, as written).
 //! 10. **Grouping** (`keep_grouping`, off by default): every sum and product is written with
 //!     the grouping of SimpliPy's explicit token form, the order in which it evaluates the
 //!     state. A sum's positive terms are a right-nested chain, then each subtracted term follows
@@ -341,10 +343,22 @@ enum Rest {
     Exact,
 }
 
-/// The choice for each number, and the choice of every number not named.
+/// The magnitude of a number whose short spelling changes its value: a value of the exact domain,
+/// or the value `p/q` (lowest terms, both positive) of a literal beyond its cap, which only a
+/// literal the state keeps apart for its size holds.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Magnitude {
+    Rat(Rat),
+    Big(num_bigint::BigInt, num_bigint::BigInt),
+}
+
+/// The choice for each number, and the choice of every number not named. A literal beyond the
+/// exact domain's cap is written short or as written: every choice but `Short` writes it as
+/// written.
 #[derive(Clone, Debug, Default)]
 pub struct Choices {
     named: rustc_hash::FxHashMap<Rat, Choice>,
+    big: rustc_hash::FxHashMap<(num_bigint::BigInt, num_bigint::BigInt), Choice>,
     rest: Choice,
 }
 
@@ -353,16 +367,24 @@ impl Choices {
     pub fn all(choice: Choice) -> Self {
         Choices {
             named: Default::default(),
+            big: Default::default(),
             rest: choice,
         }
     }
 
-    pub fn set(&mut self, magnitude: Rat, choice: Choice) {
-        self.named.insert(magnitude, choice);
+    pub fn set(&mut self, magnitude: Magnitude, choice: Choice) {
+        match magnitude {
+            Magnitude::Rat(r) => self.named.insert(r, choice),
+            Magnitude::Big(p, q) => self.big.insert((p, q), choice),
+        };
     }
 
     fn get(&self, magnitude: &Rat) -> Choice {
         self.named.get(magnitude).copied().unwrap_or(self.rest)
+    }
+
+    fn get_big(&self, magnitude: &(num_bigint::BigInt, num_bigint::BigInt)) -> Choice {
+        self.big.get(magnitude).copied().unwrap_or(self.rest)
     }
 }
 
@@ -387,7 +409,7 @@ impl ExactParts {
 }
 
 /// The form of a number beyond the exact domain's cap, `p/q` (`q != 0`), which the canonical
-/// state never holds and the display writes as written: `Exact` where its decimal, or else its
+/// state never holds and the display writes by its digits alone: `Exact` where its decimal, or else its
 /// fraction `p/q` in lowest terms, fits the digit budget by rule 1's count (`1e400` counts 1),
 /// `Float` otherwise. No short sum and no pi are recognised there.
 pub(crate) fn digits_form(
@@ -431,15 +453,16 @@ pub(crate) fn digits_form(
 }
 
 /// The text of a positive number beyond the exact domain's cap (a numerator or denominator past
-/// 2^1100), by its digits alone: a decimal whose significant digits fit the budget, exactly; else,
-/// at a precision `k`, its first `k` significant digits (half to even). In rule 8's notation
-/// (`1e400`, `3.3e-401`). `None` where neither applies.
+/// 2^1100), by its digits alone, and whether it writes the number's value: a decimal whose
+/// significant digits fit the budget, exactly; else, at a precision `k`, its first `k` significant
+/// digits (half to even), another value. In rule 8's notation (`1e400`, `3.3e-401`). `None` where
+/// neither applies.
 fn big_literal_text(
     p: &num_bigint::BigInt,
     q: &num_bigint::BigInt,
     digits: usize,
     precision: Option<usize>,
-) -> Option<String> {
+) -> Option<(String, bool)> {
     use num_bigint::BigInt;
     use num_integer::Integer;
     use num_traits::{One, Zero};
@@ -491,10 +514,10 @@ fn big_literal_text(
         }
         k
     });
-    let (n, t) = match (precision, exact_digits) {
+    let (n, t, exact) = match (precision, exact_digits) {
         (_, Some(d)) if d <= digits => {
             let (n, t, _) = scaled(d);
-            (n, t)
+            (n, t, true)
         }
         (Some(k), d) if d.is_none_or(|d| d > k) => {
             let (mut n, t, _) = scaled(k);
@@ -507,7 +530,7 @@ fn big_literal_text(
             if twice > den || (twice == den && n.is_odd()) {
                 n += 1u8;
             }
-            (n, t)
+            (n, t, false)
         }
         _ => return None,
     };
@@ -522,11 +545,11 @@ fn big_literal_text(
         } else {
             Rat::from_big(n, ten(-t))
         };
-        return value.map(|v| float_text(&v));
+        return value.map(|v| (float_text(&v), exact));
     }
     let (head, tail) = body.split_at(1);
     let point = if tail.is_empty() { "" } else { "." };
-    Some(format!("{head}{point}{tail}e{lead}"))
+    Some((format!("{head}{point}{tail}e{lead}"), exact))
 }
 
 /// The significant digits a numeral writes (rule 1): the digits of its mantissa from the first
@@ -715,7 +738,7 @@ pub struct Display<'a, 'v> {
     /// rebuilt coefficient keeps the split.
     derived: RefCell<rustc_hash::FxHashMap<Rat, Choice>>,
     /// The magnitudes whose short spelling changes their value, in the order first written.
-    changed: RefCell<Vec<Rat>>,
+    changed: RefCell<Vec<Magnitude>>,
     /// The expression displayed holds the symbol pi (rule 4).
     holds_pi: Cell<bool>,
     /// A number is written with pi factored out as the symbol.
@@ -786,7 +809,7 @@ impl<'a, 'v> Display<'a, 'v> {
     }
 
     /// The magnitudes whose short spelling changes their value, in the order first written.
-    pub fn changed(&self) -> Vec<Rat> {
+    pub fn changed(&self) -> Vec<Magnitude> {
         self.changed.borrow().clone()
     }
 
@@ -810,9 +833,24 @@ impl<'a, 'v> Display<'a, 'v> {
 
     /// Note `a` as a number whose short spelling changes its value.
     fn note(&self, a: &Rat) {
-        if !self.changed.borrow().contains(a) {
-            self.changed.borrow_mut().push(a.clone());
+        let noted =
+            (self.changed.borrow().iter()).any(|m| matches!(m, Magnitude::Rat(r) if r == a));
+        if !noted {
+            self.changed.borrow_mut().push(Magnitude::Rat(a.clone()));
         }
+    }
+
+    /// Note a literal beyond the exact domain's cap, of magnitude `p/q` (lowest terms), as a number
+    /// whose short spelling changes its value, and answer whether the choices write it short.
+    fn note_big(&self, p: num_bigint::BigInt, q: num_bigint::BigInt) -> bool {
+        let key = (p, q);
+        let short = self.choices.get_big(&key) == Choice::Short;
+        let noted = (self.changed.borrow().iter())
+            .any(|m| matches!(m, Magnitude::Big(p, q) if (p, q) == (&key.0, &key.1)));
+        if !noted {
+            self.changed.borrow_mut().push(Magnitude::Big(key.0, key.1));
+        }
+        short
     }
 
     /// The choice for the number `a`.
@@ -1383,12 +1421,26 @@ impl<'a, 'v> Display<'a, 'v> {
     /// one literal that stood there. A float with no normal double, which rule 9 writes exactly,
     /// is at a precision its first `k` significant digits, a decimal no double has to stand for
     /// (`1.2345678e-310` is `1e-310` at precision 1). Beyond the exact domain's cap (2^1100), by
-    /// its digits alone ([`big_literal_text`]). `None` for any other expression.
+    /// its digits alone ([`big_literal_text`]). A spelling at another value is the number's short
+    /// spelling, noted as every such one is and written only where the choices say so: the number
+    /// is otherwise written exactly, or as written, so that the display keeps the structure.
+    /// `None` for any other expression.
     fn leaf_number_node(&self, e: &Ex) -> Option<Node> {
         let (p, q) = leaf_number(e, self.cx)?;
         let _exact = number_domain(false);
         let Some(r) = Rat::from_big(p.clone(), q.clone()) else {
-            return big_literal_text(&p, &q, self.digits, self.precision).map(Node::Num);
+            let (text, exact) = big_literal_text(&p, &q, self.digits, self.precision)?;
+            if !exact {
+                use num_integer::Integer;
+                let magnitude =
+                    |n: &num_bigint::BigInt| num_bigint::BigInt::from(n.magnitude().clone());
+                let (p, q) = (magnitude(&p), magnitude(&q));
+                let g = p.gcd(&q);
+                if !self.note_big(p / &g, q / &g) {
+                    return None;
+                }
+            }
+            return Some(Node::Num(text));
         };
         let subnormal_float = !writable(r.to_f64_nearest())
             && self.number_form(&r, NumberPlace::Alone) == NumberForm::Float;
@@ -1398,8 +1450,11 @@ impl<'a, 'v> Display<'a, 'v> {
             .and_then(|k| round_significant(&r.abs(), k))
             .filter(|s| *s != r.abs());
         if let Some(s) = rounded {
-            let node = Node::Num(float_text(&s));
-            return Some(if r.is_negative() { negate(node) } else { node });
+            self.note(&r.abs());
+            if self.choice(&r.abs()) == Choice::Short {
+                let node = Node::Num(float_text(&s));
+                return Some(if r.is_negative() { negate(node) } else { node });
+            }
         }
         let (node, _) = self.number(&r);
         let one_numeral = match &node {
@@ -2052,7 +2107,7 @@ pub fn shape(e: &Ex, cx: &Cx) -> String {
     match e {
         Ex::Mul(_) | Ex::Pow(..) => {
             let mut members = Vec::new();
-            product_members(e, &Rat::ONE, cx, &mut members);
+            product_members(e, &Value::Rat(Rat::ONE), cx, &mut members);
             members.sort();
             members.dedup_by(|a, b| *a == "#" && *b == "#");
             if members.len() == 1 {
@@ -2110,7 +2165,7 @@ fn leaf_number(e: &Ex, cx: &Cx) -> Option<(num_bigint::BigInt, num_bigint::BigIn
 /// to an integer taken member by member, an even root as the power it is, a number as a number,
 /// and the sign `-1` as no member (a sign is no structure: reading a display can trade it across
 /// an odd function or a joined reciprocal).
-fn product_members(e: &Ex, k: &Rat, cx: &Cx, out: &mut Vec<String>) {
+fn product_members(e: &Ex, k: &Value, cx: &Cx, out: &mut Vec<String>) {
     match e {
         Ex::Mul(v) => v.iter().for_each(|f| product_members(f, k, cx, out)),
         Ex::Num(r) if *r == Rat::NEG_ONE => {}
@@ -2118,10 +2173,7 @@ fn product_members(e: &Ex, k: &Rat, cx: &Cx, out: &mut Vec<String>) {
         Ex::Pow(b, x) => match number_value(x, cx) {
             Some(j) => {
                 let _exact = number_domain(false);
-                match j.checked_mul(k) {
-                    Some(jk) => raised(b, &jk, cx, out),
-                    None => out.push(format!("^({},#)", shape(b, cx))),
-                }
+                raised(b, &j.mul(k), cx, out)
             }
             None => {
                 let power = format!("^({},{})", shape(b, cx), shape(x, cx));
@@ -2137,7 +2189,7 @@ fn product_members(e: &Ex, k: &Rat, cx: &Cx, out: &mut Vec<String>) {
 }
 
 /// The members of `b^k` in a product.
-fn raised(b: &Ex, k: &Rat, cx: &Cx, out: &mut Vec<String>) {
+fn raised(b: &Ex, k: &Value, cx: &Cx, out: &mut Vec<String>) {
     let _exact = number_domain(false);
     match b {
         b if is_number(b, cx) => out.push("#".to_string()),
@@ -2145,15 +2197,15 @@ fn raised(b: &Ex, k: &Rat, cx: &Cx, out: &mut Vec<String>) {
         // An integer power of a power whose exponent is a number of pi: the power of their
         // product, as the canonical constructors build it for a number.
         Ex::Pow(inner, x) if k.is_integer() && !matches!(&**x, Ex::Num(_)) => {
-            match number_value(x, cx).and_then(|j| j.checked_mul(k)) {
-                Some(jk) => raised(inner, &jk, cx, out),
+            match number_value(x, cx) {
+                Some(j) => raised(inner, &j.mul(k), cx, out),
                 None => out.push(power_shape(b, k, cx)),
             }
         }
         Ex::Fun(f, args) => match args.as_slice() {
             [base, Ex::Num(n)] if cx.view.tok_is(*f, "rootn") && n.is_even_integer() => {
-                match n.checked_inv().and_then(|inv| inv.checked_mul(k)) {
-                    Some(e) => raised(base, &e, cx, out),
+                match n.checked_inv() {
+                    Some(inv) => raised(base, &Value::Rat(inv).mul(k), cx, out),
                     None => out.push(power_shape(b, k, cx)),
                 }
             }
@@ -2175,36 +2227,116 @@ fn is_number(e: &Ex, cx: &Cx) -> bool {
     }
 }
 
+/// An exact value the shape reads ([`number_value`]): a number of the exact domain, or beyond the
+/// domain's cap the fraction `p/q` (lowest terms, `q > 0`) of a literal, and the sums, products
+/// and quotients of such values, exact at any size: the size of the literals they are made of.
+/// So a shape does not change where a value crosses the cap, as a literal beyond it can where the
+/// display writes it short (`2^1100 + 1`, an integer beyond the cap, is `1e331` at precision 1,
+/// an integer within it).
+#[derive(Clone, Debug)]
+enum Value {
+    Rat(Rat),
+    Big(num_bigint::BigInt, num_bigint::BigInt),
+}
+
+impl Value {
+    /// `p/q` (`q != 0`) in lowest terms: the number of the exact domain where it is one.
+    fn of(p: num_bigint::BigInt, q: num_bigint::BigInt) -> Value {
+        use num_integer::Integer;
+        use num_traits::Signed;
+        let g = p.gcd(&q);
+        let (p, q) = (p / &g, q / &g);
+        let (p, q) = if q.is_negative() { (-p, -q) } else { (p, q) };
+        let _exact = number_domain(false);
+        match Rat::from_big(p.clone(), q.clone()) {
+            Some(r) => Value::Rat(r),
+            None => Value::Big(p, q),
+        }
+    }
+
+    fn parts(&self) -> (num_bigint::BigInt, num_bigint::BigInt) {
+        match self {
+            Value::Rat(r) => r.big_parts(),
+            Value::Big(p, q) => (p.clone(), q.clone()),
+        }
+    }
+
+    fn mul(&self, o: &Value) -> Value {
+        if let (Value::Rat(a), Value::Rat(b)) = (self, o) {
+            let _exact = number_domain(false);
+            if let Some(r) = a.checked_mul(b) {
+                return Value::Rat(r);
+            }
+        }
+        let ((a, b), (c, d)) = (self.parts(), o.parts());
+        Value::of(a * c, b * d)
+    }
+
+    fn add(&self, o: &Value) -> Value {
+        if let (Value::Rat(a), Value::Rat(b)) = (self, o) {
+            let _exact = number_domain(false);
+            if let Some(r) = a.checked_add(b) {
+                return Value::Rat(r);
+            }
+        }
+        let ((a, b), (c, d)) = (self.parts(), o.parts());
+        Value::of(a * &d + c * &b, b * d)
+    }
+
+    /// The reciprocal; `None` for 0.
+    fn inv(&self) -> Option<Value> {
+        let (p, q) = self.parts();
+        (!num_traits::Zero::is_zero(&p)).then(|| Value::of(q, p))
+    }
+
+    fn is_integer(&self) -> bool {
+        match self {
+            Value::Rat(r) => r.is_integer(),
+            Value::Big(_, q) => num_traits::One::is_one(q),
+        }
+    }
+
+    fn is_one(&self) -> bool {
+        matches!(self, Value::Rat(r) if r.is_one())
+    }
+}
+
 /// The exact value of numbers, numeric literal leaves and pi (the literal it is written for)
-/// under sums, products and integer powers; `None` for anything else.
-fn number_value(e: &Ex, cx: &Cx) -> Option<Rat> {
+/// under sums, products, reciprocals and integer powers: a power of a number within the exact
+/// domain's cap only, since its size is not the size of the literals it is made of. `None` for
+/// anything else.
+fn number_value(e: &Ex, cx: &Cx) -> Option<Value> {
     let _exact = number_domain(false);
     match e {
-        Ex::Num(r) => Some(r.clone()),
-        Ex::Pi => Some(pi_value().clone()),
-        Ex::Leaf(_) => leaf_number(e, cx).and_then(|(p, q)| Rat::from_big(p, q)),
-        Ex::Add(v) => v
-            .iter()
-            .try_fold(Rat::ZERO, |acc, t| acc.checked_add(&number_value(t, cx)?)),
-        Ex::Mul(v) => v
-            .iter()
-            .try_fold(Rat::ONE, |acc, t| acc.checked_mul(&number_value(t, cx)?)),
+        Ex::Num(r) => Some(Value::Rat(r.clone())),
+        Ex::Pi => Some(Value::Rat(pi_value().clone())),
+        Ex::Leaf(_) => leaf_number(e, cx).map(|(p, q)| Value::of(p, q)),
+        Ex::Add(v) => v.iter().try_fold(Value::Rat(Rat::ZERO), |acc, t| {
+            Some(acc.add(&number_value(t, cx)?))
+        }),
+        Ex::Mul(v) => v.iter().try_fold(Value::Rat(Rat::ONE), |acc, t| {
+            Some(acc.mul(&number_value(t, cx)?))
+        }),
         Ex::Pow(b, x) => match &**x {
-            Ex::Num(k) if k.is_integer() => number_value(b, cx)?.checked_pow_integer(k),
+            Ex::Num(k) if *k == Rat::NEG_ONE => number_value(b, cx)?.inv(),
+            Ex::Num(k) if k.is_integer() => match number_value(b, cx)? {
+                Value::Rat(r) => r.checked_pow_integer(k).map(Value::Rat),
+                Value::Big(..) => None,
+            },
             _ => None,
         },
         _ => None,
     }
 }
 
-fn power_shape(b: &Ex, k: &Rat, cx: &Cx) -> String {
+fn power_shape(b: &Ex, k: &Value, cx: &Cx) -> String {
     if k.is_one() {
         return shape(b, cx);
     }
     format!("^({},{})", shape(b, cx), exponent_class(k))
 }
 
-fn exponent_class(k: &Rat) -> &'static str {
+fn exponent_class(k: &Value) -> &'static str {
     if k.is_integer() {
         "#i"
     } else {

@@ -36,7 +36,8 @@ use crate::ac::convert::from_prefix;
 use crate::ac::convert::NumberPlace;
 use crate::ac::expr::{canon, Cx, Ex};
 use crate::ac::prettify::{
-    shape, to_infix, to_prefix, to_tagged, Choice, Choices, Display, Layout, Node, NumberForm,
+    shape, to_infix, to_prefix, to_tagged, Choice, Choices, Display, Layout, Magnitude, Node,
+    NumberForm,
 };
 use crate::ac::rat::Rat;
 use num_bigint::BigInt;
@@ -209,7 +210,8 @@ impl Engine {
     ///
     /// A number the f64 domain keeps apart for its size (a literal with a numerator or
     /// denominator beyond 2^1022: `7e307`, `5e-324`, `1.37085999584293e-299`) is no number of the
-    /// canonical state, and the display writes it as written. Its form is the form of its exact
+    /// canonical state; the display writes it as every number is where that is one numeral, and
+    /// as written where it would take several. Its form is the form of its exact
     /// value by the same rules, read in the exact domain (`1.37085999584293e-299` is a float,
     /// `7e307` exact), and beyond that domain's cap by its digits alone
     /// ([`crate::ac::prettify::digits_form`]). `Some(None)` where the tokens read as no number,
@@ -358,7 +360,7 @@ impl Engine {
         bare.mode = mode;
         let _domain = crate::ac::rat::number_domain(true);
         let state = canon(from_prefix(&toks, &bare)?, &bare);
-        let pass = |choices: &Choices| -> (Pretty, Vec<Rat>, bool) {
+        let pass = |choices: &Choices| -> (Pretty, Vec<Magnitude>, bool) {
             let display = Display::new(&bare, digits, precision, form.layout())
                 .with_choices(choices.clone())
                 .with_grouping(keep_grouping);
