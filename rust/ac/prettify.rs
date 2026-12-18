@@ -106,7 +106,7 @@ use num_bigint::BigUint;
 
 use super::convert::{infix_number_parts, NumberPlace};
 use super::expr::{add, fun, mul, mul_factor_cmp, negate_term, pow, Cx, Ex};
-use super::rat::{number_domain, Rat, CAP_BITS};
+use super::rat::{big_gcd, number_domain, Rat, CAP_BITS};
 
 /// The literal pi is recognised as (the float64 nearest to pi, in its shortest form).
 pub const PI_LITERAL: &str = "3.141592653589793";
@@ -731,9 +731,10 @@ type ShortSums = rustc_hash::FxHashMap<(Rat, usize), Option<(Spelling, usize)>>;
 /// ([`Display::with_spellings`]): deciding the numbers whose short spelling changes their value
 /// takes a display per trial, and spelling every number anew in each took most of its time.
 #[derive(Clone, Default)]
-pub struct Spellings(
-    std::rc::Rc<RefCell<rustc_hash::FxHashMap<(Rat, NumberPlace), (Spelling, Rat, NumberForm)>>>,
-);
+pub struct Spellings(std::rc::Rc<RefCell<SpellingMap>>);
+
+/// A short spelling by value and place: the spelling, the value it writes and its form.
+type SpellingMap = rustc_hash::FxHashMap<(Rat, NumberPlace), (Spelling, Rat, NumberForm)>;
 
 /// The DISPLAY of one canonical state under a digit budget.
 pub struct Display<'a, 'v> {
@@ -2340,7 +2341,7 @@ impl Value {
                 let g = big_gcd(p, q);
                 let (p, q) = (p / &g, q / &g);
                 let _exact = number_domain(false);
-                match exact_rat(&p, &q) {
+                match Rat::from_big(p.clone(), q.clone()) {
                     Some(r) => Value::Rat(r),
                     None => Value::Big(p, q),
                 }
@@ -2396,36 +2397,6 @@ impl Value {
             Value::Big(p, q) => p == q,
         }
     }
-}
-
-/// `gcd(a, b)`, non-negative, by one division first: a binary gcd takes a pass over the larger
-/// number for each bit it removes, so a literal's numerator beside a small denominator (an
-/// integer's 1, a decimal's power of ten) costs time quadratic in the numerator's size; after
-/// `a mod b` both numbers are the smaller one's size.
-fn big_gcd(a: &num_bigint::BigInt, b: &num_bigint::BigInt) -> num_bigint::BigInt {
-    use num_integer::Integer;
-    let (a, b) = (a.magnitude(), b.magnitude());
-    let (big, small) = if a >= b { (a, b) } else { (b, a) };
-    if num_traits::Zero::is_zero(small) {
-        return num_bigint::BigInt::from(big.clone());
-    }
-    num_bigint::BigInt::from(small.gcd(&(big % small)))
-}
-
-/// `p/q` (`q != 0`) as a number of the exact domain, `None` where it is none ([`Rat::from_big`]),
-/// without a binary gcd of a part beyond the cap: where a part is beyond it by more than the
-/// other part's size it would be reduced too, and a reduced part beyond it is none.
-fn exact_rat(p: &num_bigint::BigInt, q: &num_bigint::BigInt) -> Option<Rat> {
-    let (bp, bq) = (p.bits(), q.bits());
-    if bp > CAP_BITS + bq || bq > CAP_BITS + bp {
-        return None;
-    }
-    let g = big_gcd(p, q);
-    let (p, q) = (p / &g, q / &g);
-    if p.bits() > CAP_BITS || q.bits() > CAP_BITS {
-        return None;
-    }
-    Rat::from_big(p, q)
 }
 
 /// The exact value of numbers, numeric literal leaves and pi (the literal it is written for)

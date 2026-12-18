@@ -129,6 +129,19 @@ fn gcd(mut a: i128, mut b: i128) -> i128 {
     a.abs()
 }
 
+/// `gcd(a, b)`, non-negative, by one division first: a binary gcd takes a pass over the larger
+/// number for each bit it removes, so a literal's numerator beside a small denominator (an
+/// integer's 1, a decimal's power of ten) costs time quadratic in the numerator's size; after
+/// `a mod b` both numbers are the smaller one's size.
+pub(crate) fn big_gcd(a: &BigInt, b: &BigInt) -> BigInt {
+    let (a, b) = (a.magnitude(), b.magnitude());
+    let (big, small) = if a >= b { (a, b) } else { (b, a) };
+    if small.is_zero() {
+        return BigInt::from(big.clone());
+    }
+    BigInt::from(small.gcd(&(big % small)))
+}
+
 /// `x` as a small-form component (`i128`, never `i128::MIN`).
 fn small_of(x: &BigInt) -> Option<i128> {
     x.to_i128().filter(|&v| v != i128::MIN)
@@ -216,13 +229,20 @@ impl Rat {
 
     /// Build `p/q` from big integers, normalized and in the small form whenever it fits.
     /// `None` if `q == 0`, a reduced component exceeds `CAP_BITS`, or -- in the f64 domain -- the
-    /// number is not admissible (see [`number_domain`]).
+    /// number is not admissible (see [`number_domain`]). A component beyond the cap by more than
+    /// the other's bits stays beyond it reduced (`p/g >= p/q` for `g <= q`), so it is `None`
+    /// without a gcd: a literal beyond the cap is read as no number at each reading, and its gcd
+    /// with its denominator took the time of many readings.
     pub fn from_big(p: BigInt, q: BigInt) -> Option<Rat> {
         if q.is_zero() {
             return None;
         }
         let (p, q) = if q.is_negative() { (-p, -q) } else { (p, q) };
-        let g = p.gcd(&q);
+        let (bp, bq) = (p.bits(), q.bits());
+        if !p.is_zero() && (bp > CAP_BITS + bq || bq > CAP_BITS + bp) {
+            return None;
+        }
+        let g = big_gcd(&p, &q);
         let (p, q) = if g.is_one() || g.is_zero() {
             (p, q)
         } else {
