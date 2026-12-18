@@ -24,13 +24,13 @@
 //!
 //! THE ALLOWANCE: the default search (`effort=None`) spends at most the allowance `A(n)` of
 //! the call's work (`meter`, THE CALL'S WORK: every member the constructors are handed, every node
-//! the walk visits, every rule it tries, every certificate's cells, ..., all in one deterministic
-//! count), `n` the nodes of the input as read. Once its own work reaches `A(n)`, the search stops
-//! before its next rebuild or descent and returns the cheapest state an accepted candidate read back
-//! as, as an `effort` cap does, and the call says so (`rules::CAP_ALLOWANCE`); a certificate the
-//! search's last step asks past it fails closed. The count is a function of the input and the
-//! engine alone, never of time, the machine or what any cache holds. The unbounded search
-//! (`effort=UNBOUNDED`) and an `effort=k` cap read no allowance.
+//! the walk visits, every rule it tries, every node of every candidate state, every certificate's
+//! cells, ..., all in one deterministic count), `n` the nodes of the input as read. Once its own
+//! work reaches `A(n)`, the search stops before its next rebuild or descent and returns the
+//! cheapest state an accepted candidate read back as, as an `effort` cap does, and the call says so
+//! (`rules::CAP_ALLOWANCE`); a certificate the search's last step asks past it fails closed. The
+//! count is a function of the input and the engine alone, never of time, the machine or what any
+//! cache holds. The unbounded search (`effort=UNBOUNDED`) and an `effort=k` cap read no allowance.
 //!
 //! MEASURE-AGNOSTIC by construction: no measure number appears anywhere in this module --
 //! acceptance is the `ordered_below` predicate, the same Knuth-Bendix orientation the chain
@@ -238,6 +238,8 @@ fn search(
         // of the best state itself: its price, its nestings and its shape's hash (`expr::Vals`).
         let bags = RoundBags::default();
         let best_vals = crate::ac::expr::vals(&best, pass.cx);
+        // Each candidate is a whole state, charged by its nodes (`meter::CANDIDATE_NODE`).
+        let candidate_work = crate::meter::CANDIDATE_NODE * crate::meter::nodes(&best);
         for groups in [Groups::Whole, Groups::Pairs] {
             let mut sites: Vec<Site> = Vec::new();
             // Nothing reads the zero of the answer itself (`expr::land_root`).
@@ -272,6 +274,7 @@ fn search(
                     return answer;
                 }
                 crate::count!("moved_nodes", crate::counters::nodes(&moved));
+                crate::meter::charge(candidate_work);
                 // The candidate and what the search reads of it (`expr::Vals`): from its sum's summary where
                 // the move rebuilt the best state's sum (`BagSummary::vals`), else walked.
                 let (rebuilt, known) = crate::timed!(

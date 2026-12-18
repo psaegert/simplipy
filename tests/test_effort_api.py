@@ -268,11 +268,21 @@ class TestTheDefaultCallHasAnAllowance:
 
     @pytest.mark.parametrize('mode', [Mode.strict, Mode.permissive])
     def test_an_input_within_its_allowance_gets_the_unbounded_answer(self, engine, mode) -> None:
-        # srbf's friedman-random-100d-1pct searches without finding anything; its allowance grows
-        # with its 500-odd nodes and holds its search, so the default answer is the unbounded one.
-        source = _friedman()['input']
+        # Four copies of PARTIAL take 13 descents, within the allowance their 127 nodes set, so
+        # the default answer is the unbounded one.
+        source = _copies(4)
         answer, status = engine.simplify(source, mode=mode, return_status=True)
         assert status == SimplifyStatus(interrupted=False, caps=())
+        assert answer == engine.simplify(source, mode=mode, effort=UNBOUNDED)
+
+    @pytest.mark.parametrize('mode', [Mode.strict, Mode.permissive])
+    def test_a_search_that_finds_nothing_gets_the_unbounded_answer(self, engine, mode) -> None:
+        # srbf's friedman-random-100d-1pct searches without finding anything. Each candidate is
+        # charged by its state's nodes, so its search of 500-odd nodes can take more than its
+        # allowance, which then ends it; the answer is the unbounded one.
+        source = _friedman()['input']
+        answer, status = engine.simplify(source, mode=mode, return_status=True)
+        assert status.caps in ((), ('allowance',))
         assert answer == engine.simplify(source, mode=mode, effort=UNBOUNDED)
 
 
@@ -327,8 +337,10 @@ class TestTheSearchRunsUntilItSettles:
         # What a search needs grows with the expression: the first copy takes five descents and
         # each further one three (its numbers group with the first copy's), so 2 copies reach
         # the uncapped answer within 6, 4 need 12 and 5 need 15, and a cap of 8 falls short here.
+        # The uncapped answer is the unbounded call's: at 5 copies the default call's allowance
+        # ends the search first.
         t = _copies(k)
-        once = shipped.simplify(t)
+        once = shipped.simplify(t, effort=UNBOUNDED)
         assert shipped.simplify(once) == once
         capped = shipped.simplify(t, effort=8)
         assert shipped.complexity(once) < shipped.complexity(capped)
