@@ -235,7 +235,10 @@ where that is one numeral, and as written where it would take several. Unlike tw
 the domain, it is not written alike with another number: where its short spelling would read as
 the value another number's spelling reads as, reading the display back would take the two for
 one number, so it is written as given (`1.37085999584293e-299*x1 + 1.37085999584291e-299*x2`
-keeps both literals at `precision=1`). It has the form of its exact value by the same rules:
+keeps both literals at `precision=1`). Another literal of the same value is such a number,
+however either is written: `x1^7e307 + x1^7.0e307` keeps both texts, and
+`3.33333333e-400*x1 + 3.3e-400*x2` keeps the long literal at `precision=2`, where `3.3e-400`
+is the other's text. It has the form of its exact value by the same rules:
 
 ```python
 engine.number_form(7e307)

@@ -86,10 +86,25 @@
   (`1e-299` is a number of the domain, which reading adds to `22/7`). Numbers the display keeps
   apart are one number at the values they are written at: `2*1.37085999584293e-299*x1` is
   `2e-299*x1` at `precision=1`. A literal kept apart is not written alike with another
-  number: where its short spelling reads as the value another number's spelling reads as,
-  reading would take the two for one number, and it is written as given
-  (`1.37085999584293e-299*x1 + 1.37085999584291e-299*x2` keeps both at `precision=1`). Displays of numbers within the domain are unchanged; `simplify`
-  is unchanged.
+  number: where its spelling reads as the value another number's spelling reads as, reading
+  would take the two for one number, and it is written as given, without trying its short
+  spelling (`1.37085999584293e-299*x1 + 1.37085999584291e-299*x2` keeps both at
+  `precision=1`). Another literal of the same value is such a number, however either is
+  written: `x1^7e307 + x1^7.0e307` keeps both texts, two terms, and `3.33333333e-400*x1 +
+  3.3e-400*x2` keeps the long literal at `precision=2`, since `3.3e-400` is the other's. The
+  rule asks only whether two spellings read as one value, so it also keeps a literal as given
+  beside a number that reading would not merge with it (`sin(L*x1) + cos(1e-299*x2)`, with
+  `L` a literal that reads as `1e-299` short): deciding which pairs merge takes a display
+  and its reading each, the cost the rule avoids. A sum's zero, which `strict` keeps for
+  float64's signed zeros and the display does not write (as before), is no member of the
+  structure the display keeps: `3.33333333e-400*x1 + 0` is `3.3e-400*x1` at `precision=2` in
+  `strict`, as without the zero. Displays of numbers within the domain are unchanged;
+  `simplify` is unchanged.
+- **The tables each thread keeps of literals' values and prices and of big values' decimal
+  parts are bounded by the bytes they hold, 4 MiB each, not by their entries.** 65,536 entries
+  of literals thousands of digits long held hundreds of megabytes: 16,000 distinct literals of
+  4,000 digits, each simplified in `strict`, grew a process by 208 MB; it now peaks 77 MB above
+  its start and ends 34 MB above it.
 
 ## 0.16.2 (2026-12-13)
 

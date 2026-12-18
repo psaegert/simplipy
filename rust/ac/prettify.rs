@@ -107,6 +107,7 @@ use num_bigint::BigUint;
 use super::convert::{infix_number_parts, NumberPlace};
 use super::expr::{add, fun, mul, mul_factor_cmp, negate_term, pow, Cx, Ex};
 use super::rat::{big_gcd, number_domain, Rat, CAP_BITS};
+use crate::tokens::Tok;
 
 /// The literal pi is recognised as (the float64 nearest to pi, in its shortest form).
 pub const PI_LITERAL: &str = "3.141592653589793";
@@ -755,13 +756,28 @@ type SpellingMap = rustc_hash::FxHashMap<(Rat, NumberPlace), (Spelling, Rat, Num
 /// The values a display writes its numbers at ([`Display::with_census`]).
 #[derive(Default)]
 struct Census {
-    /// Each value written, and the magnitude of the first number written at it.
-    at: rustc_hash::FxHashMap<Magnitude, Magnitude>,
-    /// The values at which numbers of two magnitudes are written.
+    /// Each value written, and the first number written at it.
+    at: rustc_hash::FxHashMap<Magnitude, Partner>,
+    /// The values at which two numbers are written.
     shared: rustc_hash::FxHashSet<Magnitude>,
-    /// The literals the f64 domain keeps apart, and the values they are written at.
-    apart: Vec<(Magnitude, Magnitude)>,
+    /// The literals the f64 domain keeps apart, the magnitude whose short spelling the display
+    /// notes for each (none where its spelling is at its value), and the values they are
+    /// written at.
+    apart: Vec<(Tok, Option<Magnitude>, Magnitude)>,
 }
+
+/// A number as the census tells numbers apart: a number of the domain by its magnitude, as
+/// reading tells them apart (two of one value are one number), and a literal the f64 domain
+/// keeps apart by its token, as the state does (`7e307` and `7.0e307` are two literals of one
+/// value, `x1^7e307 + x1^7.0e307` two terms).
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum Partner {
+    Number(Magnitude),
+    Literal(Tok),
+}
+
+/// The literals a display writes as written, by their tokens ([`Display::with_as_given`]).
+pub type AsGiven = rustc_hash::FxHashSet<Tok>;
 
 /// The DISPLAY of one canonical state under a digit budget.
 pub struct Display<'a, 'v> {
@@ -783,6 +799,11 @@ pub struct Display<'a, 'v> {
     noted: RefCell<rustc_hash::FxHashSet<Magnitude>>,
     /// Where on ([`Display::with_census`]), the values the numbers are written at.
     census: Option<RefCell<Census>>,
+    /// The literals written as written, by their tokens ([`Display::with_as_given`]).
+    as_given: AsGiven,
+    /// The literal whose number is being written: the census counts its numbers as that
+    /// literal, not as a number of the domain alike with it.
+    literal: Cell<Option<Tok>>,
     /// Set while a number is spelled only to learn the value it reads as, not written.
     unwritten: Cell<bool>,
     /// The expression displayed holds the symbol pi (rule 4).
@@ -819,6 +840,8 @@ impl<'a, 'v> Display<'a, 'v> {
             changed: RefCell::new(Vec::new()),
             noted: RefCell::new(Default::default()),
             census: None,
+            as_given: AsGiven::default(),
+            literal: Cell::new(None),
             unwritten: Cell::new(false),
             holds_pi: Cell::new(false),
             wrote_pi_symbol: Cell::new(false),
@@ -865,39 +888,65 @@ impl<'a, 'v> Display<'a, 'v> {
         self
     }
 
+    /// The display writing the literals of `given` as written, whatever their choices.
+    pub fn with_as_given(mut self, given: AsGiven) -> Self {
+        self.as_given = given;
+        self
+    }
+
     /// The literals the f64 domain keeps apart (rule 8) that the display writes at a value
-    /// another number is also written at: reading the display back takes the two for one
-    /// number. Empty without a census.
-    pub fn written_alike(&self) -> rustc_hash::FxHashSet<Magnitude> {
+    /// another number is also written at, another literal of the same value included: reading
+    /// the display back takes the two for one number. Their tokens, and the magnitudes whose
+    /// short spelling the display noted for them. Empty without a census.
+    pub fn written_alike(&self) -> (AsGiven, rustc_hash::FxHashSet<Magnitude>) {
         let Some(census) = &self.census else {
             return Default::default();
         };
         let census = census.borrow();
-        (census.apart.iter())
-            .filter(|(_, at)| census.shared.contains(at))
-            .map(|(m, _)| m.clone())
-            .collect()
+        let alike = || (census.apart.iter()).filter(|(_, _, at)| census.shared.contains(at));
+        (
+            alike().map(|(t, _, _)| *t).collect(),
+            alike().filter_map(|(_, m, _)| m.clone()).collect(),
+        )
     }
 
     /// Note, where the census is on, that the number of magnitude `number` is written at the
-    /// value `at`; `apart`: it is a literal the f64 domain keeps apart.
-    fn count(&self, number: &Magnitude, at: Magnitude, apart: bool) {
+    /// value `at`.
+    fn count(&self, number: &Magnitude, at: Magnitude) {
+        let partner = match self.literal.get() {
+            Some(t) => Partner::Literal(t),
+            None => Partner::Number(number.clone()),
+        };
+        self.count_written(partner, at);
+    }
+
+    /// Note, where the census is on, that the literal `token`, which the f64 domain keeps apart,
+    /// is written at the value `at`; `noted`: the magnitude whose short spelling the display
+    /// notes for it, if any.
+    fn count_literal(&self, token: Tok, noted: Option<Magnitude>, at: Magnitude) {
+        if self.census.is_none() || self.unwritten.get() {
+            return;
+        }
+        self.count_written(Partner::Literal(token), at.clone());
+        if let Some(census) = &self.census {
+            census.borrow_mut().apart.push((token, noted, at));
+        }
+    }
+
+    fn count_written(&self, number: Partner, at: Magnitude) {
         let Some(census) = &self.census else { return };
         if self.unwritten.get() {
             return;
         }
         let mut census = census.borrow_mut();
         match census.at.get(&at) {
-            Some(first) if first != number => {
-                census.shared.insert(at.clone());
+            Some(first) if *first != number => {
+                census.shared.insert(at);
             }
             Some(_) => {}
             None => {
-                census.at.insert(at.clone(), number.clone());
+                census.at.insert(at, number);
             }
-        }
-        if apart {
-            census.apart.push((number.clone(), at));
         }
     }
 
@@ -985,11 +1034,7 @@ impl<'a, 'v> Display<'a, 'v> {
     /// The spelling of `a > 0` given its short spelling: that spelling where it keeps `a`'s
     /// value, else as the choices say.
     fn choose(&self, a: &Rat, short: (Spelling, Rat)) -> (Spelling, Rat) {
-        self.count(
-            &Magnitude::Rat(a.clone()),
-            Magnitude::Rat(short.1.clone()),
-            false,
-        );
+        self.count(&Magnitude::Rat(a.clone()), Magnitude::Rat(short.1.clone()));
         let short = self.pi_written(a, short);
         if short.1 == *a {
             return short;
@@ -1584,20 +1629,46 @@ impl<'a, 'v> Display<'a, 'v> {
     /// [`Display::leaf_number_node`]'s numeral.
     fn leaf_number_written(&self, e: &Ex) -> Option<Node> {
         let (p, q) = leaf_number(e, self.cx)?;
+        let token = match e {
+            Ex::Leaf(t) => Some(*t),
+            _ => None,
+        };
+        // Written alike with another number, the literal is written as written.
+        if token.is_some_and(|t| self.as_given.contains(&t)) {
+            return None;
+        }
         let _exact = number_domain(false);
+        // Each literal is counted at the value its text reads as, whichever way it is written:
+        // another literal can be written at that value, as written, exactly or short.
+        let census = token.filter(|_| self.census.is_some());
         let Some(r) = Rat::from_big(p.clone(), q.clone()) else {
-            let (text, exact) = big_literal_text(&p, &q, self.digits, self.precision)?;
-            if !exact {
+            let spelled = big_literal_text(&p, &q, self.digits, self.precision);
+            let own = || {
                 let magnitude =
                     |n: &num_bigint::BigInt| num_bigint::BigInt::from(n.magnitude().clone());
                 let (p, q) = (magnitude(&p), magnitude(&q));
                 let g = big_gcd(&p, &q);
-                let (p, q) = (p / &g, q / &g);
-                if self.census.is_some() {
-                    if let Some(at) = written_magnitude(&text) {
-                        self.count(&Magnitude::Big(p.clone(), q.clone()), at, true);
+                (p / &g, q / &g)
+            };
+            if let Some(t) = census {
+                let (noted, at) = match &spelled {
+                    Some((text, true)) => (None, written_magnitude(text)),
+                    Some((text, false)) => {
+                        let (p, q) = own();
+                        (Some(Magnitude::Big(p, q)), written_magnitude(text))
                     }
+                    None => {
+                        let (p, q) = own();
+                        (None, Some(Magnitude::Big(p, q)))
+                    }
+                };
+                if let Some(at) = at {
+                    self.count_literal(t, noted, at);
                 }
+            }
+            let (text, exact) = spelled?;
+            if !exact {
+                let (p, q) = own();
                 if !self.note_big(p, q) {
                     return None;
                 }
@@ -1611,25 +1682,38 @@ impl<'a, 'v> Display<'a, 'v> {
             .filter(|_| subnormal_float)
             .and_then(|k| round_significant(&r.abs(), k))
             .filter(|s| *s != r.abs());
-        if let Some(s) = &rounded {
-            self.count(&Magnitude::Rat(r.abs()), Magnitude::Rat(s.clone()), true);
-        } else if self.census.is_some() {
-            let at = self.spell_short(&r.abs(), NumberPlace::Alone).1;
-            self.count(&Magnitude::Rat(r.abs()), Magnitude::Rat(at), true);
-        }
+        // the value its short spelling reads as
+        let at = match (census, &rounded) {
+            (None, _) => None,
+            (Some(_), Some(s)) => Some(s.clone()),
+            (Some(_), None) => Some(self.spell_short(&r.abs(), NumberPlace::Alone).1),
+        };
+        let count = |at: Rat| {
+            if let Some(t) = census {
+                let noted = (at != r.abs()).then(|| Magnitude::Rat(r.abs()));
+                self.count_literal(t, noted, Magnitude::Rat(at));
+            }
+        };
         if let Some(s) = rounded {
             self.note(&r.abs());
             if self.choice(&r.abs()) == Choice::Short {
+                count(s.clone());
                 let node = Node::Num(float_text(&s));
                 return Some(if r.is_negative() { negate(node) } else { node });
             }
         }
+        let was = self.literal.replace(token);
         let (node, _) = self.number(&r);
+        self.literal.set(was);
         let one_numeral = match &node {
             Node::Num(_) => true,
             Node::Neg(inner) => matches!(&**inner, Node::Num(_)),
             _ => false,
         };
+        // A spelling of several numerals leaves the literal written as written.
+        if let Some(at) = at {
+            count(if one_numeral { at } else { r.abs() });
+        }
         one_numeral.then_some(node)
     }
 
@@ -1746,13 +1830,13 @@ impl<'a, 'v> Display<'a, 'v> {
                 {
                     Written::Divisor(d, inv) => {
                         if let Some(w) = inv.checked_inv() {
-                            self.count(&a, Magnitude::Rat(w), false);
+                            self.count(&a, Magnitude::Rat(w));
                         }
                         lead_den.push(d);
                     }
                     Written::Spelled(sp, value) => {
                         if !value.is_one() {
-                            self.count(&a, Magnitude::Rat(value), false);
+                            self.count(&a, Magnitude::Rat(value));
                             let (n, d) = sp.parts();
                             lead = n;
                             lead_den = d;

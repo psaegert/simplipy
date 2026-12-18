@@ -35,6 +35,47 @@ use num_traits::{One, Signed, ToPrimitive, Zero};
 /// subnormal is 2^-1074), and srbf's largest number needs 375 bits.
 pub const CAP_BITS: u64 = 1100;
 
+/// A thread's table of the answers it computed, emptied when the bytes its entries hold would
+/// pass [`MEMO_BYTES`]: a bound on memory whatever the size of the numbers, which a count of
+/// entries is not (65,536 literals of 4,000 digits hold over half a gigabyte).
+pub(crate) struct BoundedMemo<K, V> {
+    map: rustc_hash::FxHashMap<K, V>,
+    bytes: usize,
+}
+
+/// The bytes one thread's [`BoundedMemo`] holds at most, one entry larger than this alone aside.
+pub(crate) const MEMO_BYTES: usize = 4 << 20;
+
+impl<K: std::hash::Hash + Eq, V: Clone> BoundedMemo<K, V> {
+    pub(crate) fn new() -> Self {
+        BoundedMemo {
+            map: Default::default(),
+            bytes: 0,
+        }
+    }
+
+    pub(crate) fn get<Q>(&self, key: &Q) -> Option<V>
+    where
+        K: std::borrow::Borrow<Q>,
+        Q: std::hash::Hash + Eq + ?Sized,
+    {
+        self.map.get(key).cloned()
+    }
+
+    /// Remember `value` for `key`, an entry holding about `bytes` bytes besides the table's own
+    /// share.
+    pub(crate) fn insert(&mut self, key: K, value: V, bytes: usize) {
+        let bytes = bytes + 64;
+        if self.bytes + bytes > MEMO_BYTES {
+            self.map.clear();
+            self.bytes = 0;
+        }
+        if self.map.insert(key, value).is_none() {
+            self.bytes += bytes;
+        }
+    }
+}
+
 thread_local! {
     /// The current thread's number domain: f64 (`true`, the default and every mode) or exact
     /// (`false`: the table's and the prices' readings of a literal).
@@ -873,8 +914,8 @@ impl Rat {
     ///
     /// A big value's parts take a division per factor of two and five in its denominator, and a
     /// display asks for them at every number it writes in every display it tries, so each
-    /// thread remembers the parts of the big values it decomposed, emptying the table at 65,536
-    /// entries.
+    /// thread remembers the parts of the big values it decomposed, in a table bounded by the
+    /// bytes it holds ([`BoundedMemo`]).
     pub fn decimal_parts(&self) -> Option<DecimalParts> {
         if let Some((p, q)) = self.small_parts() {
             if let Ok(parts) = decimal_parts_small(p, q) {
@@ -882,22 +923,17 @@ impl Rat {
             }
         }
         thread_local! {
-            static BIG_DECIMALS: std::cell::RefCell<
-                rustc_hash::FxHashMap<Rat, Option<DecimalParts>>,
-            > = std::cell::RefCell::new(rustc_hash::FxHashMap::default());
+            static BIG_DECIMALS: std::cell::RefCell<BoundedMemo<Rat, Option<DecimalParts>>> =
+                std::cell::RefCell::new(BoundedMemo::new());
         }
-        if let Some(v) = BIG_DECIMALS.with(|m| m.borrow().get(self).cloned()) {
+        if let Some(v) = BIG_DECIMALS.with(|m| m.borrow().get(self)) {
             return v;
         }
         let (p, q) = self.big_parts();
         let v = decimal_parts_big(&p, &q);
-        BIG_DECIMALS.with(|m| {
-            let mut m = m.borrow_mut();
-            if m.len() >= 1 << 16 {
-                m.clear();
-            }
-            m.insert(self.clone(), v.clone());
-        });
+        // the value, and its decimal digits about as many bytes again
+        let bytes = 2 * (p.bits() + q.bits()).div_ceil(8) as usize;
+        BIG_DECIMALS.with(|m| m.borrow_mut().insert(self.clone(), v.clone(), bytes));
         v
     }
 

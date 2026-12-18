@@ -36,8 +36,8 @@ use crate::ac::convert::from_prefix;
 use crate::ac::convert::NumberPlace;
 use crate::ac::expr::{canon, Cx, Ex};
 use crate::ac::prettify::{
-    shape, to_infix, to_prefix, to_tagged, Choice, Choices, Display, Layout, Magnitude, Node,
-    NumberForm, Spellings,
+    shape, to_infix, to_prefix, to_tagged, AsGiven, Choice, Choices, Display, Layout, Magnitude,
+    Node, NumberForm, Spellings,
 };
 use crate::ac::rat::Rat;
 use num_bigint::BigInt;
@@ -271,15 +271,45 @@ impl Engine {
     /// input: infix text through the strict infix parse, tokens as they stand, then the
     /// canonical constructors in the f64 number domain.
     fn read_shape(&self, shown: &Pretty, mode: crate::engine::RuleMode) -> Option<String> {
-        let tokens = self.read_display(shown)?;
+        self.tokens_shape(&self.read_display(shown)?, mode)
+    }
+
+    /// The shape of the state `tokens` read as, in the f64 number domain.
+    fn tokens_shape(&self, tokens: &[String], mode: crate::engine::RuleMode) -> Option<String> {
         let ctx = SimplifyCtx::new(self.tokens.len());
-        let toks = self.intern_seq(&tokens, &ctx);
+        let toks = self.intern_seq(tokens, &ctx);
         let view = self.view(&ctx);
         let mut bare = Cx::bare(&view);
         bare.mode = mode;
         let _domain = crate::ac::rat::number_domain(true);
         let state = canon(from_prefix(&toks, &bare)?, &bare);
         Some(shape(&state, &bare))
+    }
+
+    /// The display of `tokens` with every number as their state holds it: exactly, and every
+    /// literal the f64 domain keeps apart as written. Reading it gives that state back.
+    fn display_as_given(&self, tokens: &[String], options: PrettyOptions) -> Option<Pretty> {
+        let PrettyOptions {
+            digits,
+            precision,
+            form,
+            keep_grouping,
+            mode,
+        } = options;
+        let ctx = SimplifyCtx::new(self.tokens.len());
+        let toks = self.intern_seq(tokens, &ctx);
+        let view = self.view(&ctx);
+        let mut bare = Cx::bare(&view);
+        bare.mode = mode;
+        let _domain = crate::ac::rat::number_domain(true);
+        let state = canon(from_prefix(&toks, &bare)?, &bare);
+        let mut given = AsGiven::default();
+        leaves(&state, &mut given);
+        let display = Display::new(&bare, digits, precision, form.layout())
+            .with_choices(Choices::all(Choice::Exact))
+            .with_as_given(given)
+            .with_grouping(keep_grouping);
+        Some(render(&display.node(&state), form, keep_grouping))
     }
 
     /// `prettify`: the display of `tokens` (any dialect) as `options` say (the digit budget, a
@@ -324,14 +354,17 @@ impl Engine {
         let Some(read) = self.read_display(&first.shown) else {
             return Some((first.shown, first.kept));
         };
-        match self.display_keeping(&read, options, true) {
-            Some(again)
-                if again.kept && self.read_shape(&again.shown, options.mode) == first.reference =>
-            {
-                Some((again.shown, true))
+        if let Some(again) = self.display_keeping(&read, options, true) {
+            if again.kept && self.read_shape(&again.shown, options.mode) == first.reference {
+                return Some((again.shown, true));
             }
-            _ => Some((first.shown, first.kept)),
         }
+        // Without the second look, the first display where its reading keeps the structure,
+        // else every number as the state holds it: never a display whose reading does not.
+        if self.tokens_shape(&read, options.mode) == first.reference {
+            return Some((first.shown, true));
+        }
+        Some((self.display_as_given(tokens, options)?, true))
     }
 
     /// The tokens a display is read back from, as `prettify` reads its input: infix text through
@@ -367,9 +400,10 @@ impl Engine {
         let state = canon(from_prefix(&toks, &bare)?, &bare);
         // Every display of the state spells a number alike: one spelling of each, for all.
         let spellings = Spellings::default();
-        let display = |choices: &Choices| {
+        let display = |choices: &Choices, given: &AsGiven| {
             Display::new(&bare, digits, precision, form.layout())
                 .with_choices(choices.clone())
+                .with_as_given(given.clone())
                 .with_spellings(spellings.clone())
                 .with_grouping(keep_grouping)
         };
@@ -381,7 +415,6 @@ impl Engine {
                 display.pi_symbol_written() || display.folds() || display.respells(),
             )
         };
-        let pass = |choices: &Choices| written(&display(choices));
         let reference = Some(
             Display::new(&bare, digits, precision, form.layout())
                 .with_choices(Choices::all(Choice::Exact))
@@ -399,31 +432,34 @@ impl Engine {
         } else {
             Choices::default()
         };
-        let census = display(&first).with_census();
+        let census = display(&first, &AsGiven::default()).with_census();
         let (shown, changed, reorders) = written(&census);
-        if changed.is_empty() {
-            // Every number is written at its value.
-            let held = !verify || kept(&shown);
-            return Some(Kept {
-                shown,
-                kept: held,
-                reference,
-                reorders,
-            });
+        // A literal the f64 domain keeps apart is not written alike with another number, another
+        // literal of the same value included: where its spelling reads as the value another
+        // number's spelling reads as, reading the display back would take the two for one
+        // number, so it is written as written, without a trial.
+        let (given, alike) = census.written_alike();
+        if given.is_empty() {
+            if changed.is_empty() {
+                // Every number is written at its value, and no two numbers alike.
+                let held = !verify || kept(&shown);
+                return Some(Kept {
+                    shown,
+                    kept: held,
+                    reference,
+                    reorders,
+                });
+            }
+            if kept(&shown) {
+                return Some(Kept {
+                    shown,
+                    kept: true,
+                    reference,
+                    reorders,
+                });
+            }
         }
-        // A literal the f64 domain keeps apart is not written alike with another number: where
-        // its short spelling reads as the value another number's spelling reads as, reading
-        // the display back would take the two for one number, so it is written exactly, or
-        // as written beyond the cap, without a trial.
-        let alike = census.written_alike();
-        if alike.is_empty() && kept(&shown) {
-            return Some(Kept {
-                shown,
-                kept: true,
-                reference,
-                reorders,
-            });
-        }
+        let pass = |choices: &Choices| written(&display(choices, &given));
         let changed: Vec<Magnitude> = changed.into_iter().filter(|m| !alike.contains(m)).collect();
         // Each magnitude, in the order first written, takes the first choice that keeps the
         // structure with the earlier ones decided and the later ones exact: short, else split,
@@ -497,5 +533,21 @@ impl Engine {
             reference,
             reorders,
         })
+    }
+}
+
+/// The leaves of `e`, by their tokens.
+fn leaves(e: &Ex, out: &mut AsGiven) {
+    match e {
+        Ex::Leaf(t) => {
+            out.insert(*t);
+        }
+        Ex::Add(v) | Ex::Mul(v) => v.iter().for_each(|x| leaves(x, out)),
+        Ex::Pow(b, x) => {
+            leaves(b, out);
+            leaves(x, out);
+        }
+        Ex::Fun(_, args) => args.iter().for_each(|x| leaves(x, out)),
+        _ => {}
     }
 }

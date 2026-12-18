@@ -1280,3 +1280,42 @@ def test_many_literals_written_alike_are_displayed_in_time(eng):
         shown = eng.prettify(text, **kw)
         assert eng.prettify(shown, **kw) == shown
     assert time.perf_counter() - t0 < 2.0           # 5.9 s before (3.1 s, 1.5 s and 1.25 s)
+
+
+# Two literals of one value are two numbers of the state, as two literals of two values are
+# (`x1^7e307 + x1^7.0e307` holds two terms): written with one text, reading the display back would
+# take them for one number, so each is written as given. The same holds for a literal past the cap
+# written exactly, or as written, at the value another one is written short at.
+SAME_VALUE = [
+    ('x1^7e307 + x1^7.0e307', {}, 'x1^7.0e307 + x1^7e307'),
+    ('x1/1e400 + x1/1.0e400', {}, 'x1/1.0e400 + x1/1e400'),
+    ('sin(7e307*x1) + sin(7.0e307*x1)', {}, 'sin(7.0e307*x1) + sin(7e307*x1)'),
+    ('x1^1e400 + x1^1E400', {}, 'x1^1E400 + x1^1e400'),
+    ('7e307*x1 + 7.00e307*x1', {}, '7.00e307*x1 + 7e307*x1'),
+    ('x1^(7e307*7.0e307)', {}, 'x1^(7.0e307*7e307)'),
+    ('(1e400 + x1)*(10e399 + x1)', {}, '(1e400 + x1)*(10e399 + x1)'),
+    ('x1^7e307 + x2^7.0e307', {}, 'x1^7e307 + x2^7.0e307'),
+    ('x1^1.0013333333e-400 + x1^1.001e-400', {'precision': 4}, 'x1^1.001e-400 + x1^1.0013333333e-400'),
+    ('x1^1.001e-400 + x2^1.0013333333e-400', {'precision': 4}, 'x1^1.001e-400 + x2^1.0013333333e-400'),
+    ('3.33333333e-400*x1 + 3.3e-400*x2', {'precision': 2}, '3.3e-400*x2 + 3.33333333e-400*x1'),
+]
+
+
+@pytest.mark.parametrize('mode', ['strict', 'permissive'])
+@pytest.mark.parametrize('text,kw,expected', SAME_VALUE)
+def test_literals_of_one_value_are_not_written_alike(eng, text, kw, expected, mode):
+    shown = eng.prettify(text, mode=mode, **kw)
+    assert shown == expected
+    assert eng.prettify(shown, mode=mode, **kw) == shown
+
+
+def test_literals_written_at_an_exact_partners_value_are_displayed_in_time(eng):
+    """Pairs of literals past the cap, one written short at the value the other, exact at the
+    precision, is written at as written. While the exact one was not counted, each short one took
+    a display and its reading: 21 s at 100 pairs, the time growing with the square of their number."""
+    ks = [k for k in range(1, 1000) if k % 10]
+    text = ' + '.join(f'x1^1.{k:03d}3333333e-400 + x1^1.{k:03d}e-400' for k in ks[:100])
+    t0 = time.perf_counter()
+    shown = eng.prettify(text, precision=4)
+    assert eng.prettify(shown, precision=4) == shown
+    assert time.perf_counter() - t0 < 2.0           # 43 s before (21.4 s a display)
