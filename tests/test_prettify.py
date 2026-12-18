@@ -1190,4 +1190,3 @@ def test_a_literal_past_the_f64_domain_is_written_short_where_the_structure_stay
     shown = eng.prettify(text, **kw)
     assert shown == expected
     assert eng.prettify(shown, **kw) == shown
-
