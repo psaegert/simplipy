@@ -231,8 +231,11 @@ float64 holds as written (`x1/(243*x2)`). `mode=` reads the number as `prettify`
 
 Every finite number has a form. A number whose numerator or denominator is beyond 2^1022, which
 the f64 number domain keeps apart for its size, is written by `prettify` as every number is
-where that is one numeral, and as written where it would take several. It has the form of its
-exact value by the same rules:
+where that is one numeral, and as written where it would take several. Unlike two numbers of
+the domain, it is not written alike with another number: where its short spelling would read as
+the value another number's spelling reads as, reading the display back would take the two for
+one number, so it is written as given (`1.37085999584293e-299*x1 + 1.37085999584291e-299*x2`
+keeps both literals at `precision=1`). It has the form of its exact value by the same rules:
 
 ```python
 engine.number_form(7e307)

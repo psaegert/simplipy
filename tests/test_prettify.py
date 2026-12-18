@@ -1235,3 +1235,48 @@ def test_many_long_literals_are_displayed_in_time(eng):
         shown = eng.prettify(text, precision=precision)
         assert eng.prettify(shown, precision=precision) == shown
     assert time.perf_counter() - t0 < 10.0          # 176 s before (84 s, 32 s and 61 s)
+
+
+# A literal the f64 domain keeps apart is not written alike with another number: where its short
+# spelling reads as the value another number's spelling reads as, reading the display back would
+# take the two for one number, so it is written as given. The literals `L(i)` differ from the
+# 23rd digit on and all read as `1e-299` short.
+def L(i):
+    return f'1.{i:022d}e-299'
+
+
+WRITTEN_ALIKE = [
+    (f'x1/{L(1)} + x1/{L(2)} + x1/{L(3)}', {}, f'x1/{L(1)} + x1/{L(2)} + x1/{L(3)}'),
+    (f'{L(1)}*x1 + {L(2)}*x1^2', {}, f'{L(1)}*x1 + {L(2)}*x1^2'),
+    (f'sin({L(1)}*x1) + cos({L(2)}*x2)', {}, f'cos({L(2)}*x2) + sin({L(1)}*x1)'),
+    (f'sin({L(1)}*x1) + cos(1e-299*x2)', {}, f'cos(1e-299*x2) + sin({L(1)}*x1)'),
+    ('1.37085999584293e-299*x1 + 1.37085999584291e-299*x2', {'precision': 1},
+     '1.37085999584291e-299*x2 + 1.37085999584293e-299*x1'),
+    # a short spelling no other number shares is taken
+    (f'{L(1)}*x1 + 2*x2', {}, '1e-299*x1 + 2*x2'),
+    ('x1^(31234567890123456789012345678901234567890e360*32345678901234567890123456789012345678e362)',
+     {'precision': 1}, 'x1^(3e399*3e400)'),
+]
+
+
+@pytest.mark.parametrize('text,kw,expected', WRITTEN_ALIKE)
+def test_a_kept_apart_literal_is_not_written_alike_with_another_number(eng, text, kw, expected):
+    shown = eng.prettify(text, **kw)
+    assert shown == expected
+    assert eng.prettify(shown, **kw) == shown
+
+
+def test_many_literals_written_alike_are_displayed_in_time(eng):
+    """Many literals whose short spellings read as one value, each decided by a display and its
+    reading: 1.25 s to 3.1 s a display, the time growing with the square of their number."""
+    rng = random.Random(400)
+    numbers = [str(rng.randint(10**399, 10**400 - 1)) for _ in range(224)][-128:]
+    many = 'x1^(' + '*'.join(numbers) + ')'
+    cases = [(' + '.join(f'x1/{L(i)}' for i in range(1, 65)), {}),
+             (' + '.join(f'{L(i)}*x1^{i}' for i in range(1, 65)), {}),
+             (many, {'precision': 1})]
+    t0 = time.perf_counter()
+    for text, kw in cases:
+        shown = eng.prettify(text, **kw)
+        assert eng.prettify(shown, **kw) == shown
+    assert time.perf_counter() - t0 < 2.0           # 5.9 s before (3.1 s, 1.5 s and 1.25 s)

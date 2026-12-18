@@ -367,11 +367,13 @@ impl Engine {
         let state = canon(from_prefix(&toks, &bare)?, &bare);
         // Every display of the state spells a number alike: one spelling of each, for all.
         let spellings = Spellings::default();
-        let pass = |choices: &Choices| -> (Pretty, Vec<Magnitude>, bool) {
-            let display = Display::new(&bare, digits, precision, form.layout())
+        let display = |choices: &Choices| {
+            Display::new(&bare, digits, precision, form.layout())
                 .with_choices(choices.clone())
                 .with_spellings(spellings.clone())
-                .with_grouping(keep_grouping);
+                .with_grouping(keep_grouping)
+        };
+        let written = |display: &Display| -> (Pretty, Vec<Magnitude>, bool) {
             let node = display.node(&state);
             (
                 render(&node, form, keep_grouping),
@@ -379,6 +381,7 @@ impl Engine {
                 display.pi_symbol_written() || display.folds() || display.respells(),
             )
         };
+        let pass = |choices: &Choices| written(&display(choices));
         let reference = Some(
             Display::new(&bare, digits, precision, form.layout())
                 .with_choices(Choices::all(Choice::Exact))
@@ -396,7 +399,8 @@ impl Engine {
         } else {
             Choices::default()
         };
-        let (shown, changed, reorders) = pass(&first);
+        let census = display(&first).with_census();
+        let (shown, changed, reorders) = written(&census);
         if changed.is_empty() {
             // Every number is written at its value.
             let held = !verify || kept(&shown);
@@ -407,7 +411,12 @@ impl Engine {
                 reorders,
             });
         }
-        if kept(&shown) {
+        // A literal the f64 domain keeps apart is not written alike with another number: where
+        // its short spelling reads as the value another number's spelling reads as, reading
+        // the display back would take the two for one number, so it is written exactly, or
+        // as written beyond the cap, without a trial.
+        let alike = census.written_alike();
+        if alike.is_empty() && kept(&shown) {
             return Some(Kept {
                 shown,
                 kept: true,
@@ -415,6 +424,7 @@ impl Engine {
                 reorders,
             });
         }
+        let changed: Vec<Magnitude> = changed.into_iter().filter(|m| !alike.contains(m)).collect();
         // Each magnitude, in the order first written, takes the first choice that keeps the
         // structure with the earlier ones decided and the later ones exact: short, else split,
         // else (at a precision) split with its rest in full, else split exactly. At full

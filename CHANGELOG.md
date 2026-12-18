@@ -85,7 +85,10 @@
   text reads back as, so `x1^(1.0000000000000000000003e-299 + 22/7)` is `x1^3.142857142857143`
   (`1e-299` is a number of the domain, which reading adds to `22/7`). Numbers the display keeps
   apart are one number at the values they are written at: `2*1.37085999584293e-299*x1` is
-  `2e-299*x1` at `precision=1`. Displays of numbers within the domain are unchanged; `simplify`
+  `2e-299*x1` at `precision=1`. A literal kept apart is not written alike with another
+  number: where its short spelling reads as the value another number's spelling reads as,
+  reading would take the two for one number, and it is written as given
+  (`1.37085999584293e-299*x1 + 1.37085999584291e-299*x2` keeps both at `precision=1`). Displays of numbers within the domain are unchanged; `simplify`
   is unchanged.
 
 ## 0.16.2 (2026-12-13)

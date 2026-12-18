@@ -408,6 +408,22 @@ impl ExactParts {
     }
 }
 
+/// The magnitude of the value a numeral the display writes reads as: of the exact domain, or past
+/// its cap as `p/q` in lowest terms.
+fn written_magnitude(text: &str) -> Option<Magnitude> {
+    let (p, q) = super::rat::token_rational(text)?;
+    let (p, q) = (
+        num_bigint::BigInt::from(p.magnitude().clone()),
+        num_bigint::BigInt::from(q.magnitude().clone()),
+    );
+    let _exact = number_domain(false);
+    if let Some(r) = Rat::from_big(p.clone(), q.clone()) {
+        return Some(Magnitude::Rat(r));
+    }
+    let g = big_gcd(&p, &q);
+    Some(Magnitude::Big(p / &g, q / &g))
+}
+
 /// The form of a number beyond the exact domain's cap, `p/q` (`q != 0`), which the canonical
 /// state never holds and the display writes by its digits alone: `Exact` where its decimal, or else its
 /// fraction `p/q` in lowest terms, fits the digit budget by rule 1's count (`1e400` counts 1),
@@ -736,6 +752,17 @@ pub struct Spellings(std::rc::Rc<RefCell<SpellingMap>>);
 /// A short spelling by value and place: the spelling, the value it writes and its form.
 type SpellingMap = rustc_hash::FxHashMap<(Rat, NumberPlace), (Spelling, Rat, NumberForm)>;
 
+/// The values a display writes its numbers at ([`Display::with_census`]).
+#[derive(Default)]
+struct Census {
+    /// Each value written, and the magnitude of the first number written at it.
+    at: rustc_hash::FxHashMap<Magnitude, Magnitude>,
+    /// The values at which numbers of two magnitudes are written.
+    shared: rustc_hash::FxHashSet<Magnitude>,
+    /// The literals the f64 domain keeps apart, and the values they are written at.
+    apart: Vec<(Magnitude, Magnitude)>,
+}
+
 /// The DISPLAY of one canonical state under a digit budget.
 pub struct Display<'a, 'v> {
     cx: &'a Cx<'v>,
@@ -752,6 +779,12 @@ pub struct Display<'a, 'v> {
     derived: RefCell<rustc_hash::FxHashMap<Rat, Choice>>,
     /// The magnitudes whose short spelling changes their value, in the order first written.
     changed: RefCell<Vec<Magnitude>>,
+    /// The magnitudes in `changed`.
+    noted: RefCell<rustc_hash::FxHashSet<Magnitude>>,
+    /// Where on ([`Display::with_census`]), the values the numbers are written at.
+    census: Option<RefCell<Census>>,
+    /// Set while a number is spelled only to learn the value it reads as, not written.
+    unwritten: Cell<bool>,
     /// The expression displayed holds the symbol pi (rule 4).
     holds_pi: Cell<bool>,
     /// A number is written with pi factored out as the symbol.
@@ -784,6 +817,9 @@ impl<'a, 'v> Display<'a, 'v> {
             choices: Choices::default(),
             derived: RefCell::new(Default::default()),
             changed: RefCell::new(Vec::new()),
+            noted: RefCell::new(Default::default()),
+            census: None,
+            unwritten: Cell::new(false),
             holds_pi: Cell::new(false),
             wrote_pi_symbol: Cell::new(false),
             folds: Cell::new(false),
@@ -820,6 +856,49 @@ impl<'a, 'v> Display<'a, 'v> {
     pub fn with_spellings(mut self, spellings: Spellings) -> Self {
         self.spellings = spellings;
         self
+    }
+
+    /// The display noting the value each number is written at, which reading gives it
+    /// ([`Display::written_alike`]).
+    pub fn with_census(mut self) -> Self {
+        self.census = Some(RefCell::new(Census::default()));
+        self
+    }
+
+    /// The literals the f64 domain keeps apart (rule 8) that the display writes at a value
+    /// another number is also written at: reading the display back takes the two for one
+    /// number. Empty without a census.
+    pub fn written_alike(&self) -> rustc_hash::FxHashSet<Magnitude> {
+        let Some(census) = &self.census else {
+            return Default::default();
+        };
+        let census = census.borrow();
+        (census.apart.iter())
+            .filter(|(_, at)| census.shared.contains(at))
+            .map(|(m, _)| m.clone())
+            .collect()
+    }
+
+    /// Note, where the census is on, that the number of magnitude `number` is written at the
+    /// value `at`; `apart`: it is a literal the f64 domain keeps apart.
+    fn count(&self, number: &Magnitude, at: Magnitude, apart: bool) {
+        let Some(census) = &self.census else { return };
+        if self.unwritten.get() {
+            return;
+        }
+        let mut census = census.borrow_mut();
+        match census.at.get(&at) {
+            Some(first) if first != number => {
+                census.shared.insert(at.clone());
+            }
+            Some(_) => {}
+            None => {
+                census.at.insert(at.clone(), number.clone());
+            }
+        }
+        if apart {
+            census.apart.push((number.clone(), at));
+        }
     }
 
     /// Does the display write a number with pi factored out as the symbol? The symbol reads
@@ -868,12 +947,20 @@ impl<'a, 'v> Display<'a, 'v> {
         self.choose(a, short)
     }
 
+    /// `f`, spelling numbers only to learn the values they read as: the census does not count
+    /// them, as the display does not write them there.
+    fn unwritten<T>(&self, f: impl FnOnce() -> T) -> T {
+        let was = self.unwritten.replace(true);
+        let out = f();
+        self.unwritten.set(was);
+        out
+    }
+
     /// Note `a` as a number whose short spelling changes its value.
     fn note(&self, a: &Rat) {
-        let noted =
-            (self.changed.borrow().iter()).any(|m| matches!(m, Magnitude::Rat(r) if r == a));
-        if !noted {
-            self.changed.borrow_mut().push(Magnitude::Rat(a.clone()));
+        let m = Magnitude::Rat(a.clone());
+        if self.noted.borrow_mut().insert(m.clone()) {
+            self.changed.borrow_mut().push(m);
         }
     }
 
@@ -882,10 +969,9 @@ impl<'a, 'v> Display<'a, 'v> {
     fn note_big(&self, p: num_bigint::BigInt, q: num_bigint::BigInt) -> bool {
         let key = (p, q);
         let short = self.choices.get_big(&key) == Choice::Short;
-        let noted = (self.changed.borrow().iter())
-            .any(|m| matches!(m, Magnitude::Big(p, q) if (p, q) == (&key.0, &key.1)));
-        if !noted {
-            self.changed.borrow_mut().push(Magnitude::Big(key.0, key.1));
+        let m = Magnitude::Big(key.0, key.1);
+        if self.noted.borrow_mut().insert(m.clone()) {
+            self.changed.borrow_mut().push(m);
         }
         short
     }
@@ -899,6 +985,11 @@ impl<'a, 'v> Display<'a, 'v> {
     /// The spelling of `a > 0` given its short spelling: that spelling where it keeps `a`'s
     /// value, else as the choices say.
     fn choose(&self, a: &Rat, short: (Spelling, Rat)) -> (Spelling, Rat) {
+        self.count(
+            &Magnitude::Rat(a.clone()),
+            Magnitude::Rat(short.1.clone()),
+            false,
+        );
         let short = self.pi_written(a, short);
         if short.1 == *a {
             return short;
@@ -1501,7 +1592,13 @@ impl<'a, 'v> Display<'a, 'v> {
                     |n: &num_bigint::BigInt| num_bigint::BigInt::from(n.magnitude().clone());
                 let (p, q) = (magnitude(&p), magnitude(&q));
                 let g = big_gcd(&p, &q);
-                if !self.note_big(p / &g, q / &g) {
+                let (p, q) = (p / &g, q / &g);
+                if self.census.is_some() {
+                    if let Some(at) = written_magnitude(&text) {
+                        self.count(&Magnitude::Big(p.clone(), q.clone()), at, true);
+                    }
+                }
+                if !self.note_big(p, q) {
                     return None;
                 }
             }
@@ -1514,6 +1611,12 @@ impl<'a, 'v> Display<'a, 'v> {
             .filter(|_| subnormal_float)
             .and_then(|k| round_significant(&r.abs(), k))
             .filter(|s| *s != r.abs());
+        if let Some(s) = &rounded {
+            self.count(&Magnitude::Rat(r.abs()), Magnitude::Rat(s.clone()), true);
+        } else if self.census.is_some() {
+            let at = self.spell_short(&r.abs(), NumberPlace::Alone).1;
+            self.count(&Magnitude::Rat(r.abs()), Magnitude::Rat(at), true);
+        }
         if let Some(s) = rounded {
             self.note(&r.abs());
             if self.choice(&r.abs()) == Choice::Short {
@@ -1535,7 +1638,7 @@ impl<'a, 'v> Display<'a, 'v> {
         if let Ex::Pow(b, x) = f {
             if let Ex::Num(r) = &**x {
                 if !matches!(&**b, Ex::Num(z) if z.is_zero()) {
-                    let (_, k) = self.number_at(r, NumberPlace::Exponent);
+                    let (_, k) = self.unwritten(|| self.number_at(r, NumberPlace::Exponent));
                     return if k.is_negative() {
                         (true, self.power(b, &k.abs()))
                     } else {
@@ -1636,10 +1739,20 @@ impl<'a, 'v> Display<'a, 'v> {
         match self.coefficient_of(&numbers, &divisors) {
             Some(c) => {
                 neg = c.is_negative();
-                match self.coefficient(&c.abs(), !num.is_empty(), !den.is_empty()) {
-                    Written::Divisor(d, _) => lead_den.push(d),
+                // Counted where it is written: a coefficient that reads as 1 is not.
+                let a = Magnitude::Rat(c.abs());
+                match self
+                    .unwritten(|| self.coefficient(&c.abs(), !num.is_empty(), !den.is_empty()))
+                {
+                    Written::Divisor(d, inv) => {
+                        if let Some(w) = inv.checked_inv() {
+                            self.count(&a, Magnitude::Rat(w), false);
+                        }
+                        lead_den.push(d);
+                    }
                     Written::Spelled(sp, value) => {
                         if !value.is_one() {
+                            self.count(&a, Magnitude::Rat(value), false);
                             let (n, d) = sp.parts();
                             lead = n;
                             lead_den = d;
@@ -1715,7 +1828,8 @@ impl<'a, 'v> Display<'a, 'v> {
             Some(c) => {
                 // The coefficient as the display writes it: its numerator beside the factors,
                 // its denominator in the joined reciprocal, which keeps the sign it holds.
-                let (top, bottom) = self.written(&c.abs(), !items.is_empty(), !den.is_empty())?;
+                let (top, bottom) =
+                    self.unwritten(|| self.written(&c.abs(), !items.is_empty(), !den.is_empty()))?;
                 items.push(Ex::Num(if c.is_negative() {
                     top.checked_neg()?
                 } else {
