@@ -985,13 +985,37 @@ fn piece_value(e: &Ex, view: &TokenView) -> Option<Rat> {
 }
 
 /// The exact value of a numeric-string leaf as the exact number domain holds it (see
-/// [`piece_value`]). The caller enters the exact domain.
+/// [`piece_value`]). The caller enters the exact domain. A function of the string there, read
+/// at every piece priced (a sum's orientations price it again and again), so each thread
+/// remembers the values it read, as it remembers their prices ([`mu_numeric_leaf`]), emptying
+/// the table at 65,536 entries.
 fn leaf_value(s: &str) -> Option<Rat> {
     if !numeric_leaf(s) {
         return None;
     }
-    let (p, q) = crate::ac::rat::token_rational(s)?;
-    Rat::from_big(p, q)
+    let read = || {
+        let (p, q) = crate::ac::rat::token_rational(s)?;
+        Rat::from_big(p, q)
+    };
+    if crate::ac::rat::f64_numbers() {
+        return read();
+    }
+    thread_local! {
+        static LEAF_VALUES: std::cell::RefCell<rustc_hash::FxHashMap<Box<str>, Option<Rat>>> =
+            std::cell::RefCell::new(rustc_hash::FxHashMap::default());
+    }
+    if let Some(v) = LEAF_VALUES.with(|m| m.borrow().get(s).cloned()) {
+        return v;
+    }
+    let v = read();
+    LEAF_VALUES.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() >= 1 << 16 {
+            m.clear();
+        }
+        m.insert(s.into(), v.clone());
+    });
+    v
 }
 
 /// The exact sum (`sum`) or product of pieces ([`piece_value`]), formed exactly and capped once,

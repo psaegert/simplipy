@@ -248,6 +248,14 @@ impl Rat {
         } else {
             (p / &g, q / &g)
         };
+        Rat::reduced_big(p, q)
+    }
+
+    /// [`Rat::from_big`] of a fraction in lowest terms (`gcd(p, q) == 1`, `q > 0`), which needs no
+    /// gcd: a reciprocal and an integer power of a reduced fraction are in lowest terms. The
+    /// caller vouches for the pair; `0/q` must be `0/1`.
+    fn reduced_big(p: BigInt, q: BigInt) -> Option<Rat> {
+        debug_assert!(q.is_positive() && big_gcd(&p, &q).is_one());
         if let (Some(ps), Some(qs)) = (small_of(&p), small_of(&q)) {
             return Some(Rat::small(ps, qs));
         }
@@ -568,7 +576,8 @@ impl Rat {
         }
         match &self.0 {
             Repr::Small { p, q } => Rat::new(*q, *p),
-            Repr::Big(b) => Rat::from_big(b.q.clone(), b.p.clone()),
+            Repr::Big(b) if b.p.is_negative() => Rat::reduced_big(-b.q.clone(), -b.p.clone()),
+            Repr::Big(b) => Rat::reduced_big(b.q.clone(), b.p.clone()),
         }
     }
 
@@ -642,7 +651,7 @@ impl Rat {
             }
         }
         let n32 = u32::try_from(n_u).ok()?;
-        Rat::from_big(
+        Rat::reduced_big(
             num_traits::pow(p, n32 as usize),
             num_traits::pow(q, n32 as usize),
         )
@@ -861,14 +870,35 @@ impl Rat {
 
     /// The value as `±mantissa × 10^exp` if it has a finite decimal expansion (`q == 2^a * 5^b`,
     /// every integer included), `None` for e.g. `1/3`. See [`DecimalParts`].
+    ///
+    /// A big value's parts take a division per factor of two and five in its denominator, and a
+    /// display asks for them at every number it writes in every display it tries, so each
+    /// thread remembers the parts of the big values it decomposed, emptying the table at 65,536
+    /// entries.
     pub fn decimal_parts(&self) -> Option<DecimalParts> {
         if let Some((p, q)) = self.small_parts() {
             if let Ok(parts) = decimal_parts_small(p, q) {
                 return parts;
             }
         }
+        thread_local! {
+            static BIG_DECIMALS: std::cell::RefCell<
+                rustc_hash::FxHashMap<Rat, Option<DecimalParts>>,
+            > = std::cell::RefCell::new(rustc_hash::FxHashMap::default());
+        }
+        if let Some(v) = BIG_DECIMALS.with(|m| m.borrow().get(self).cloned()) {
+            return v;
+        }
         let (p, q) = self.big_parts();
-        decimal_parts_big(&p, &q)
+        let v = decimal_parts_big(&p, &q);
+        BIG_DECIMALS.with(|m| {
+            let mut m = m.borrow_mut();
+            if m.len() >= 1 << 16 {
+                m.clear();
+            }
+            m.insert(self.clone(), v.clone());
+        });
+        v
     }
 
     /// The exact decimal string, if one exists ([`DecimalParts::spelling`]): `1/2 -> "0.5"`,
