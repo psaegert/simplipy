@@ -238,7 +238,12 @@ one number, so it is written as given (`1.37085999584293e-299*x1 + 1.37085999584
 keeps both literals at `precision=1`). Another literal of the same value is such a number,
 however either is written: `x1^7e307 + x1^7.0e307` keeps both texts, and
 `3.33333333e-400*x1 + 3.3e-400*x2` keeps the long literal at `precision=2`, where `3.3e-400`
-is the other's text. It has the form of its exact value by the same rules:
+is the other's text. Nor is it written short where its short spelling is a number of the domain
+that would be combined where the display does not combine it: as the coefficient of a term alike
+another, which reading collects into one term, and inside a function of numbers, which a display
+folds (`sin(1.37085999584293e-299)*x1` is `x1*sin(1.37085999584293e-299)` at `precision=4`,
+where `x1*sin(1.371e-299)` would display as `1.371e-299*x1`). It has the form of its exact value
+by the same rules:
 
 ```python
 engine.number_form(7e307)

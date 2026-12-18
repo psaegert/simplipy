@@ -95,16 +95,26 @@
   rule asks only whether two spellings read as one value, so it also keeps a literal as given
   beside a number that reading would not merge with it (`sin(L*x1) + cos(1e-299*x2)`, with
   `L` a literal that reads as `1e-299` short): deciding which pairs merge takes a display
-  and its reading each, the cost the rule avoids. A sum's zero, which `strict` keeps for
-  float64's signed zeros and the display does not write (as before), is no member of the
-  structure the display keeps: `3.33333333e-400*x1 + 0` is `3.3e-400*x1` at `precision=2` in
-  `strict`, as without the zero. Displays of numbers within the domain are unchanged;
-  `simplify` is unchanged.
-- **The tables each thread keeps of literals' values and prices and of big values' decimal
-  parts are bounded by the bytes they hold, 4 MiB each, not by their entries.** 65,536 entries
-  of literals thousands of digits long held hundreds of megabytes: 16,000 distinct literals of
-  4,000 digits, each simplified in `strict`, grew a process by 208 MB; it now peaks 77 MB above
-  its start and ends 34 MB above it.
+  and its reading each, the cost the rule avoids. Nor is a literal kept apart written short
+  where its short spelling is a number of the domain that reading, or the display of what it
+  reads, would combine where the display does not: as the coefficient of a term alike another,
+  which reading collects (`1.0010000000000000000000003e-299*x1^2 +
+  1.0040000000000000000000003e-299*x1^2` keeps both texts, where `1.001e-299*x1^2 +
+  1.004e-299*x1^2` reads back as one term), and inside a function of numbers, which the display
+  of the reading folds (`sin(1.37085999584293e-299)*x1` is `x1*sin(1.37085999584293e-299)` at
+  `precision=4`, where `x1*sin(1.371e-299)` displays as `1.371e-299*x1`). Such a literal too is
+  written as given without a trial. A display whose own display is refused is returned only
+  where it is that display; otherwise every number is written as the state holds it. A sum's
+  zero, which `strict` keeps for float64's signed zeros and the display does not write (as
+  before), is no member of the structure the display keeps: `3.33333333e-400*x1 + 0` is
+  `3.3e-400*x1` at `precision=2` in `strict`, as without the zero. Displays of numbers within
+  the domain are unchanged; `simplify` is unchanged.
+- **The tables each thread keeps of literals' values and prices and of big values' decimal parts are
+  bounded by the bytes they hold, 4 MiB each, not by their entries.** A literal's entry counts its
+  text and the bits of its value's numerator and denominator (`1e-330` holds 1,097 bits). At 65,536
+  entries, a table of literals thousands of digits long could hold hundreds of megabytes:
+  simplifying `x1*L + x2` in `strict` for 16,000 distinct literals `L` of 4,000 digits grew a
+  process by 64 MB, which it kept; it now peaks 16 MB above its start and ends 7 MB above it.
 
 ## 0.16.2 (2026-12-13)
 

@@ -1319,3 +1319,71 @@ def test_literals_written_at_an_exact_partners_value_are_displayed_in_time(eng):
     shown = eng.prettify(text, precision=4)
     assert eng.prettify(shown, precision=4) == shown
     assert time.perf_counter() - t0 < 2.0           # 43 s before (21.4 s a display)
+
+
+# A literal kept apart whose short spelling is a number of the domain is written as given where
+# reading the display, or displaying what it reads, would combine that number where the display
+# does not: as the coefficient of a term alike another, which reading collects, and inside a
+# function of numbers, which the display of the reading folds. Written short,
+# `sin(1.37085999584293e-299)*x1` was `x1*sin(1.371e-299)`, which displays as `1.371e-299*x1`.
+A299, B299 = '1.0010000000000000000000003e-299', '1.0040000000000000000000003e-299'
+COMBINING = [
+    ('sin(1.37085999584293e-299)*x1', {'precision': 4}, 'x1*sin(1.37085999584293e-299)'),
+    ('exp(1.37085999584293e-299) + x1', {'precision': 4}, 'x1 + exp(1.37085999584293e-299)'),
+    ('x1^cos(9.87654321e-305)', {'precision': 2, 'digits': 1}, 'x1^cos(9.87654321e-305)'),
+    (f'exp({L299} + 0.5)*x1', {'digits': 1}, f'x1*exp({L299} + 0.5)'),
+    ('sin(1.37085999584293e-299)*x1 + 0.333333333333*x2', {'precision': 4},
+     '0.3333*x2 + x1*sin(1.37085999584293e-299)'),
+    (f'{A299}*x1^2 + {B299}*x1^2', {}, f'{A299}*x1^2 + {B299}*x1^2'),
+    (f'{A299}*x1^2 + x1^2', {}, f'x1^2 + {A299}*x1^2'),
+    (f'{A299}*x1*x2 + {B299}*x2*x1', {}, f'{A299}*x1*x2 + {B299}*x1*x2'),
+    (f'{A299}*sin(x1) + {B299}*sin(x1) + 0.333333333333*x2', {'precision': 4},
+     f'0.3333*x2 + {A299}*sin(x1) + {B299}*sin(x1)'),
+    # terms not alike take their short spellings
+    (f'{A299}*x1^2 + {B299}*x1^3', {}, '1.001e-299*x1^2 + 1.004e-299*x1^3'),
+]
+
+
+@pytest.mark.parametrize('mode', ['strict', 'permissive'])
+@pytest.mark.parametrize('text,kw,expected', COMBINING)
+def test_a_kept_apart_literal_is_not_written_as_a_number_that_would_be_combined(eng, text, kw, expected, mode):
+    shown = eng.prettify(text, mode=mode, **kw)
+    assert shown == expected
+    assert eng.prettify(shown, mode=mode, **kw) == shown
+
+
+def test_many_literals_on_alike_terms_are_displayed_in_time(eng):
+    """Literals of distinct values on three monomials: written short, each is a number that reading
+    collects with the others on its monomial, while no two are written at one value. Each was
+    decided by a display and its reading, the time growing with the square of their number."""
+    ks = [k for k in range(1, 1000) if k % 10]
+    text = ' + '.join(f'1.{k:03d}0000000000000000000003e-299*x1^{i % 3 + 2}' for i, k in enumerate(ks[:200]))
+    t0 = time.perf_counter()
+    shown = eng.prettify(text)
+    assert eng.prettify(shown) == shown
+    assert time.perf_counter() - t0 < 2.0           # 46.7 s before
+
+
+# Every display is its own display, over literals kept apart (and some within the domain), the
+# places a number stands in (functions, sums and products of numbers, powers, alike terms) and the
+# options. Each place holds the literal `{L}` and another, `{M}`.
+FP_LITERALS = ['1.37085999584293e-299', '1.0000000000000000000003e-299', '2.718281828459045e-300',
+               '9.87654321e-305', '7.123456789e307', '1.2345678e-310', '3.33333333e-400', '6.02214076e-320']
+FP_PLACES = ['exp({L}) + x1', 'sin({L})*x1', 'x1^cos({L})', 'log(1 + {L}) + x2', 'exp({L} + 0.5)*x1',
+             'sqrt({L}) + x1', 'exp(-{L})/x1', 'tanh({L}*3) + x1', '{L}*x1^2 + {M}*x1^2', '{L}*x1 + x1',
+             '2*{L}*x1 + 3*x1', 'x1^({L} + 22/7)', '{L}^2*x1', '{L}*x1/7 + {M}*x2', 'x1/({L} + x2)',
+             '{L}*sin(x1) + {M}*sin(x1)']
+
+
+@pytest.mark.parametrize('place', FP_PLACES)
+def test_every_display_is_its_own_display(eng, place):
+    moved = []
+    for i, lit in enumerate(FP_LITERALS):
+        text = place.format(L=lit, M=FP_LITERALS[(i + 1) % len(FP_LITERALS)])
+        for precision, digits, mode in itertools.product((None, 1, 2, 4, 6), (1, 2, 4), ('strict', 'permissive')):
+            kw = {'precision': precision, 'digits': digits, 'mode': mode}
+            shown = eng.prettify(text, **kw)
+            again = eng.prettify(shown, **kw)
+            if again != shown:
+                moved.append(f'{kw}: {text} -> {shown} -> {again}')
+    assert not moved, f'{len(moved)} displays are not their own display, e.g. {moved[:3]}'

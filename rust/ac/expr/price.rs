@@ -1009,8 +1009,13 @@ fn leaf_value(s: &str) -> Option<Rat> {
         return v;
     }
     let v = read();
-    // the text, and the value about as many bytes again
-    LEAF_VALUES.with(|m| m.borrow_mut().insert(s.into(), v.clone(), 2 * s.len()));
+    // the text, and the value's numerator and denominator: a short text can hold a long value
+    // (`1e-330` is a denominator of 1,097 bits)
+    let value = v.as_ref().map_or(0, |r| {
+        let (p, q) = r.big_parts();
+        (p.bits() + q.bits()).div_ceil(8) as usize
+    });
+    LEAF_VALUES.with(|m| m.borrow_mut().insert(s.into(), v.clone(), s.len() + value));
     v
 }
 

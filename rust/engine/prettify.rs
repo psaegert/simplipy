@@ -354,14 +354,21 @@ impl Engine {
         let Some(read) = self.read_display(&first.shown) else {
             return Some((first.shown, first.kept));
         };
-        if let Some(again) = self.display_keeping(&read, options, true) {
-            if again.kept && self.read_shape(&again.shown, options.mode) == first.reference {
+        let own = match self.display_keeping(&read, options, true) {
+            Some(again)
+                if again.kept && self.read_shape(&again.shown, options.mode) == first.reference =>
+            {
                 return Some((again.shown, true));
             }
-        }
-        // Without the second look, the first display where its reading keeps the structure,
-        // else every number as the state holds it: never a display whose reading does not.
-        if self.tokens_shape(&read, options.mode) == first.reference {
+            Some(again) => again.shown == first.shown,
+            None => false,
+        };
+        // Without the second look, the first display where it is its own display and its
+        // reading keeps the structure, else every number as the state holds it: never a display
+        // whose reading does not keep the structure, nor one that displays as another. (The
+        // reading of `x1*sin(1.371e-299)` keeps the structure of `sin(1.37085999584293e-299)*x1`,
+        // but displays as `1.371e-299*x1`, the function of a number of the domain folded.)
+        if own && self.tokens_shape(&read, options.mode) == first.reference {
             return Some((first.shown, true));
         }
         Some((self.display_as_given(tokens, options)?, true))
@@ -438,7 +445,13 @@ impl Engine {
         // literal of the same value included: where its spelling reads as the value another
         // number's spelling reads as, reading the display back would take the two for one
         // number, so it is written as written, without a trial.
-        let (given, alike) = census.written_alike();
+        let (mut given, mut alike) = census.written_alike();
+        // So is one whose text is a number of the domain where that number would be combined
+        // with another: as a coefficient of a term alike another, beside another number, inside
+        // a function or power of numbers ([`Display::combining`]).
+        let (combined, noted) = census.combining(&state);
+        given.extend(combined);
+        alike.extend(noted);
         if given.is_empty() {
             if changed.is_empty() {
                 // Every number is written at its value, and no two numbers alike.

@@ -910,6 +910,40 @@ impl<'a, 'v> Display<'a, 'v> {
         )
     }
 
+    /// The literals the f64 domain keeps apart (rule 8) whose written text is a number of the
+    /// domain where reading the display, or displaying what it reads, would combine that number
+    /// where the display does not: as the coefficient of a term that another term of its sum is
+    /// alike to once both coefficients are numbers, which reading collects
+    /// (`1.0010000000000000000000003e-299*x1^2 + 1.0040000000000000000000003e-299*x1^2` written
+    /// `1.001e-299*x1^2 + 1.004e-299*x1^2` reads back as one term), or inside a function of
+    /// numbers, which the display of the reading folds (rule 6), where the literal was a leaf
+    /// (`sin(1.37085999584293e-299)*x1` written `x1*sin(1.371e-299)` displays again as
+    /// `1.371e-299*x1`). Their tokens, and the magnitudes whose short spelling the display noted
+    /// for them. Each is written as written, without a trial: the trials would break the
+    /// structure at each one in turn. (Beside another number in a product or a sum such a
+    /// literal is combined by the display itself, at the values written (rule 9), and that
+    /// display reads back as it is.) Empty without a census.
+    pub fn combining(&self, e: &Ex) -> (AsGiven, rustc_hash::FxHashSet<Magnitude>) {
+        let Some(census) = &self.census else {
+            return Default::default();
+        };
+        let census = census.borrow();
+        let numbers: AsGiven = (census.apart.iter())
+            .filter(|(_, _, at)| reads_as_number(at))
+            .map(|(t, _, _)| *t)
+            .collect();
+        if numbers.is_empty() {
+            return Default::default();
+        }
+        let mut out = AsGiven::default();
+        combined_in(e, &numbers, &mut out);
+        let noted = (census.apart.iter())
+            .filter(|(t, _, _)| out.contains(t))
+            .filter_map(|(_, m, _)| m.clone())
+            .collect();
+        (out, noted)
+    }
+
     /// Note, where the census is on, that the number of magnitude `number` is written at the
     /// value `at`.
     fn count(&self, number: &Magnitude, at: Magnitude) {
@@ -2430,6 +2464,120 @@ fn leaf_number(e: &Ex, cx: &Cx) -> Option<(num_bigint::BigInt, num_bigint::BigIn
                 .flatten()
         })
         .filter(|(p, _)| !num_traits::Zero::is_zero(p))
+}
+
+/// Does a literal written at `at` read back as a number of the f64 domain, which reading
+/// combines with the numbers beside it, where the literal itself is a leaf of its own?
+fn reads_as_number(at: &Magnitude) -> bool {
+    let Magnitude::Rat(r) = at else { return false };
+    let (p, q) = r.big_parts();
+    let _f64 = number_domain(true);
+    Rat::from_big(p, q).is_some()
+}
+
+/// [`Display::combining`] over `e`: into `out`, the literals of `numbers` (those whose written
+/// text reads as a number of the domain) that reading the display or displaying what it reads
+/// would combine with another number.
+fn combined_in(e: &Ex, numbers: &AsGiven, out: &mut AsGiven) {
+    let number = |x: &Ex| match x {
+        Ex::Num(_) => true,
+        Ex::Leaf(t) => numbers.contains(t),
+        _ => false,
+    };
+    let literal = |x: &Ex| match x {
+        Ex::Leaf(t) if numbers.contains(t) => Some(*t),
+        _ => None,
+    };
+    match e {
+        // a function of numbers alone: the display folds it (rule 6). A power of numbers is
+        // combined only where its value is a number of the domain (`1.001e-299^2` stays the
+        // power it is), which the trials see.
+        Ex::Fun(..) if of_numbers(e, numbers) => {
+            literals_in(e, numbers, out);
+            return;
+        }
+        // Terms whose factors other than numbers are alike are collected into one. (The numbers
+        // of one product or of one sum the display combines itself, at the values they are
+        // written at (rule 9): that display reads back as it is.)
+        Ex::Add(v) => {
+            let rest = |t: &'_ Ex| -> Vec<Ex> {
+                match t {
+                    Ex::Mul(f) => f.iter().filter(|x| !number(x)).cloned().collect(),
+                    t if number(t) => Vec::new(),
+                    t => vec![t.clone()],
+                }
+            };
+            let coefficient = |t: &Ex| -> Vec<Tok> {
+                match t {
+                    Ex::Mul(f) => f.iter().filter_map(literal).collect(),
+                    _ => Vec::new(),
+                }
+            };
+            let mut alike: rustc_hash::FxHashMap<Vec<Ex>, (usize, bool)> = Default::default();
+            let rests: Vec<Vec<Ex>> = v.iter().map(rest).collect();
+            for (t, r) in v.iter().zip(&rests) {
+                // a fitted constant's terms are never collected
+                if r.is_empty() || r.iter().any(|x| matches!(x, Ex::Const(_))) {
+                    continue;
+                }
+                let entry = alike.entry(r.clone()).or_default();
+                entry.0 += 1;
+                entry.1 |= !coefficient(t).is_empty();
+            }
+            for (t, r) in v.iter().zip(&rests) {
+                if alike.get(r).is_some_and(|&(n, any)| n > 1 && any) {
+                    out.extend(coefficient(t));
+                }
+            }
+        }
+        _ => {}
+    }
+    match e {
+        Ex::Add(v) | Ex::Mul(v) | Ex::Fun(_, v) => {
+            v.iter().for_each(|x| combined_in(x, numbers, out))
+        }
+        Ex::Pow(b, x) => {
+            combined_in(b, numbers, out);
+            combined_in(x, numbers, out);
+        }
+        _ => {}
+    }
+}
+
+/// Is `e` an expression of numbers alone (numbers, pi, e and the literals of `numbers`) that
+/// holds one of those literals?
+fn of_numbers(e: &Ex, numbers: &AsGiven) -> bool {
+    fn ground(e: &Ex, numbers: &AsGiven, held: &mut bool) -> bool {
+        match e {
+            Ex::Num(_) | Ex::Pi | Ex::E => true,
+            Ex::Leaf(t) if numbers.contains(t) => {
+                *held = true;
+                true
+            }
+            Ex::Add(v) | Ex::Mul(v) | Ex::Fun(_, v) => v.iter().all(|x| ground(x, numbers, held)),
+            Ex::Pow(b, x) => ground(b, numbers, held) && ground(x, numbers, held),
+            _ => false,
+        }
+    }
+    let mut held = false;
+    ground(e, numbers, &mut held) && held
+}
+
+/// The literals of `numbers` inside `e`, into `out`.
+fn literals_in(e: &Ex, numbers: &AsGiven, out: &mut AsGiven) {
+    match e {
+        Ex::Leaf(t) if numbers.contains(t) => {
+            out.insert(*t);
+        }
+        Ex::Add(v) | Ex::Mul(v) | Ex::Fun(_, v) => {
+            v.iter().for_each(|x| literals_in(x, numbers, out))
+        }
+        Ex::Pow(b, x) => {
+            literals_in(b, numbers, out);
+            literals_in(x, numbers, out);
+        }
+        _ => {}
+    }
 }
 
 /// The members of the product `e^k`: each factor with its exponent times `k`, a product raised
