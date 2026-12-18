@@ -24,6 +24,23 @@
   - `x1/200`, written `0.005*x1` before, is `x1/200`, as `simplify` writes it.
 
   `number_form` follows: `1000`, `0.005` and `33/40` are `'exact'` at `digits=3`.
+- **`simplify`'s memory stays bounded over a long search.** A call remembers the sign decisions
+  its product and sum constructors make, so the search, which rebuilds every candidate through
+  them, makes each one once. The call kept every decision, keyed by the factors as they arrived,
+  and the search's candidates are whole states, so a search over a large product grew by about
+  its state's size for every candidate of every round. A quotient of two sums of 32 units
+  `C/(xa/xb + (C*xc + xd)/xb)` (`C` the placeholder `<constant>`, no two units alike; 1,011
+  tokens) grew by 547 MB at `effort=40`, and one of two sums of 64 units (2,035 tokens) by 2.8 GB
+  under the default call. The decisions are now kept in two generations bounded by the nodes
+  they hold, 2^20 each (about 115 MB at most): a decision in use moves to the newer generation,
+  and one that was dropped is made again where it is met again, the same decision. The quotient
+  of 1,011 tokens at `effort=40` grows by 141 MB and takes about a quarter longer (3.3 s against
+  2.65 s, on one machine), its answer the same. Over the gate corpora (301,456 `simplify` calls
+  in both modes) no answer changes: six calls fill a generation, and their answers are the same.
+  A dropped decision made again is work the default call counts again, so where a generation is
+  dropped and the allowance binds, the call stops a little sooner: the bound is part of the
+  default call's algorithm, and an answer the allowance caps can depend on it. An answer at
+  `effort=k` never does.
 
 ## 0.16.2 (2026-12-13)
 
