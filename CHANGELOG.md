@@ -58,12 +58,15 @@
     `ceil(0.5^-1e-300)` is, and `floor(3.1e-323*1e300*1e23)` is `2` (exactly, 3).
 
   Known limit: `strict` evaluates a part in float64, whose exponent is bounded, so these answers
-  follow float64's range where an operation on the way overflows or underflows. An evaluation
-  that rounds each operation to 53 bits but never overflows or underflows would write
-  `1e300*exp(-1000)` as `5.0759588975494566e-135` and `floor(3.1e-323*1e300*1e23)` as `3`, and
-  would also stop writing `exp(-1000)` and `1/1e400` as `0`: it changes answers, and this release
-  does not make that change. Of the 15,025 expressions of the test corpora, 17 meet an overflow
-  or underflow in a `strict` fold, and 8 of them would change.
+  follow float64's range where an operation on the way overflows or underflows. That includes
+  NaN where a zero and an infinity reached that way meet: `1e300*exp(-1000)*exp(1000)` is `nan`
+  (exactly, 1e300), as in 0.16.2. An evaluation that rounds each operation to 53 bits but never
+  overflows or underflows would write `1e300*exp(-1000)` as `5.075958897549457e-135` (the exact
+  value's double is `5.0759588975494566e-135`) and `floor(3.1e-323*1e300*1e23)` as `3`, would
+  write no `nan` for `1e300*exp(-1000)*exp(1000)`, and would also stop writing `exp(-1000)` and
+  `1/1e400` as `0`: it changes answers, and this release does not make that change. Of the
+  15,025 expressions of the test corpora, 17 meet an overflow or underflow in a `strict` fold,
+  and 8 of them would change.
 
   `permissive` and the miner's canon, which do not fold to float64's value, are unchanged.
 - **`prettify` applies the digit budget and a precision to a number beyond the f64 domain.**
@@ -78,9 +81,12 @@
   its own is `1/2e323`). Where a short spelling would let reading the display build another
   structure, the literal is written exactly or as given, as every number is: `(2^1050 + 1)/3`
   stays a fraction in an exponent, not `1.2e316/3`, an integer. A display is its own display, as
-  every display is. Numbers the display keeps apart are one number at the values they are
-  written at: `2*1.37085999584293e-299*x1` is `2e-299*x1` at `precision=1`. Displays of numbers
-  within the domain are unchanged; `simplify` is unchanged.
+  every display is: a literal written with other text than its own is displayed as what that
+  text reads back as, so `x1^(1.0000000000000000000003e-299 + 22/7)` is `x1^3.142857142857143`
+  (`1e-299` is a number of the domain, which reading adds to `22/7`). Numbers the display keeps
+  apart are one number at the values they are written at: `2*1.37085999584293e-299*x1` is
+  `2e-299*x1` at `precision=1`. Displays of numbers within the domain are unchanged; `simplify`
+  is unchanged.
 
 ## 0.16.2 (2026-12-13)
 

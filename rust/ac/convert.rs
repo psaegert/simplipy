@@ -2082,7 +2082,7 @@ fn infix_num(r: &Rat) -> String {
 }
 
 /// Where the infix text writes a number.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum NumberPlace {
     /// On its own: a term of a sum, an argument, a base.
     Alone,

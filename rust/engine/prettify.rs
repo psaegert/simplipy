@@ -37,7 +37,7 @@ use crate::ac::convert::NumberPlace;
 use crate::ac::expr::{canon, Cx, Ex};
 use crate::ac::prettify::{
     shape, to_infix, to_prefix, to_tagged, Choice, Choices, Display, Layout, Magnitude, Node,
-    NumberForm,
+    NumberForm, Spellings,
 };
 use crate::ac::rat::Rat;
 use num_bigint::BigInt;
@@ -304,8 +304,13 @@ impl Engine {
     /// of a sum's terms (`3.141592653589793*x2 + sin(x1)` reads back from `pi*x2 + sin(x1)` as
     /// `sin(x1) + pi*x2`). So does a number written where the state holds another expression, a
     /// function of floats folded or numbers combined at their floats: `cos(c) - x2` folds to
-    /// `-x2 - 0.997`, which reads back as `-(x2 + 0.997)`. At full precision with neither,
-    /// rounding to the nearest float keeps every order, and the display needs no second look.
+    /// `-x2 - 0.997`, which reads back as `-(x2 + 0.997)`. So does a numeric literal leaf
+    /// written with other text than its token: the leaf it reads back as takes its text's place
+    /// in the canonical order, and a text that is a number of the domain is combined with the
+    /// numbers beside it (`x1^(1.0000000000000000000003e-299 + 22/7)` is written
+    /// `x1^(1e-299 + 22/7)`, which reads back as `x1^3.142857142857143`). At full precision with
+    /// none of these, rounding to the nearest float keeps every order, and the display needs no
+    /// second look.
     pub fn ac_prettify_structure(
         &self,
         tokens: &[String],
@@ -360,20 +365,24 @@ impl Engine {
         bare.mode = mode;
         let _domain = crate::ac::rat::number_domain(true);
         let state = canon(from_prefix(&toks, &bare)?, &bare);
+        // Every display of the state spells a number alike: one spelling of each, for all.
+        let spellings = Spellings::default();
         let pass = |choices: &Choices| -> (Pretty, Vec<Magnitude>, bool) {
             let display = Display::new(&bare, digits, precision, form.layout())
                 .with_choices(choices.clone())
+                .with_spellings(spellings.clone())
                 .with_grouping(keep_grouping);
             let node = display.node(&state);
             (
                 render(&node, form, keep_grouping),
                 display.changed(),
-                display.pi_symbol_written() || display.folds(),
+                display.pi_symbol_written() || display.folds() || display.respells(),
             )
         };
         let reference = Some(
             Display::new(&bare, digits, precision, form.layout())
                 .with_choices(Choices::all(Choice::Exact))
+                .with_spellings(spellings.clone())
                 .kept_shape(&state),
         );
         let kept = |p: &Pretty| self.read_shape(p, mode) == reference;
@@ -406,25 +415,69 @@ impl Engine {
                 reorders,
             });
         }
-        let mut choices = Choices::all(Choice::Exact);
-        // At full precision a split's rest is already written in full.
-        let order: &[Choice] = if precision.is_some() {
-            &[
-                Choice::Short,
-                Choice::Split,
-                Choice::SplitFull,
-                Choice::SplitExact,
-            ]
+        // Each magnitude, in the order first written, takes the first choice that keeps the
+        // structure with the earlier ones decided and the later ones exact: short, else split,
+        // else (at a precision) split with its rest in full, else split exactly. At full
+        // precision a split's rest is already written in full.
+        let after_short: &[Choice] = if precision.is_some() {
+            &[Choice::Split, Choice::SplitFull, Choice::SplitExact]
         } else {
-            &[Choice::Short, Choice::Split, Choice::SplitExact]
+            &[Choice::Split, Choice::SplitExact]
         };
-        for a in changed {
-            for &choice in order {
-                choices.set(a.clone(), choice);
-                if choice == Choice::SplitExact || kept(&pass(&choices).0) {
+        let with_short = |base: &Choices, run: &[Magnitude]| {
+            let mut c = base.clone();
+            run.iter().for_each(|a| c.set(a.clone(), Choice::Short));
+            c
+        };
+        let keeps = |c: &Choices| kept(&pass(c).0);
+        // A run of magnitudes that keeps the structure written short is found at once, by a
+        // galloping search for the first magnitude whose short spelling breaks it and a
+        // bisection of the last step: trials logarithmic in the run's length, where a trial per
+        // magnitude, each a display and its reading, takes time quadratic in their number.
+        // Wherever writing more numbers short only breaks a structure that fewer keep, this is
+        // the choice made magnitude by magnitude; every choice taken has kept the structure.
+        let mut choices = Choices::all(Choice::Exact);
+        let mut i = 0;
+        while i < changed.len() {
+            // `changed[i..lo]` short keeps the structure; `changed[i..hi]` short breaks it
+            let (mut lo, mut step) = (i, 1);
+            let mut hi = None;
+            while lo < changed.len() {
+                let probe = (lo + step).min(changed.len());
+                if keeps(&with_short(&choices, &changed[i..probe])) {
+                    lo = probe;
+                    step *= 2;
+                } else {
+                    hi = Some(probe);
                     break;
                 }
             }
+            if let Some(mut hi) = hi {
+                while hi - lo > 1 {
+                    let mid = lo + (hi - lo) / 2;
+                    if keeps(&with_short(&choices, &changed[i..mid])) {
+                        lo = mid;
+                    } else {
+                        hi = mid;
+                    }
+                }
+            }
+            choices = with_short(&choices, &changed[i..lo]);
+            let Some(a) = changed.get(lo) else { break };
+            if matches!(a, Magnitude::Big(..)) {
+                // A literal beyond the exact domain's cap is written as written by every choice
+                // but the short one: the display its short spelling was tried against.
+                choices.set(a.clone(), Choice::Exact);
+                i = lo + 1;
+                continue;
+            }
+            for &choice in after_short {
+                choices.set(a.clone(), choice);
+                if choice == Choice::SplitExact || keeps(&choices) {
+                    break;
+                }
+            }
+            i = lo + 1;
         }
         let (shown, _, reorders) = pass(&choices);
         let held = kept(&shown);

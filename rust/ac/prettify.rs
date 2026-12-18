@@ -106,7 +106,7 @@ use num_bigint::BigUint;
 
 use super::convert::{infix_number_parts, NumberPlace};
 use super::expr::{add, fun, mul, mul_factor_cmp, negate_term, pow, Cx, Ex};
-use super::rat::{number_domain, Rat};
+use super::rat::{number_domain, Rat, CAP_BITS};
 
 /// The literal pi is recognised as (the float64 nearest to pi, in its shortest form).
 pub const PI_LITERAL: &str = "3.141592653589793";
@@ -417,12 +417,11 @@ pub(crate) fn digits_form(
     q: &num_bigint::BigInt,
     digits: usize,
 ) -> NumberForm {
-    use num_integer::Integer;
     use num_traits::{One, Zero};
     if p.is_zero() {
         return NumberForm::Exact;
     }
-    let g = p.gcd(q);
+    let g = big_gcd(p, q);
     let (p, q) = ((p / &g).magnitude().clone(), (q / &g).magnitude().clone());
     // a terminating decimal: q = 2^a 5^b, the value m / 10^max(a, b)
     let (mut rest, mut a, mut b) = (q.clone(), 0usize, 0usize);
@@ -500,19 +499,22 @@ fn big_literal_text(
         let (n, r) = num.div_rem(&den);
         (n, t, r.is_zero())
     };
-    // the exact decimal's significant digits, where it is a decimal (q = 2^a 5^b)
-    let mut rest = q.clone() / p.gcd(&q);
-    for f in [2u8, 5u8] {
+    // the exact decimal's significant digits, where it is a decimal (q = 2^a 5^b; p/q is in
+    // lowest terms): those of the integer m = p/q 10^max(a, b), counted on its digits once (a
+    // search over the count, one division each, would take time cubic in the literal's size)
+    let (mut rest, mut twos, mut fives) = (q.clone(), 0usize, 0usize);
+    for (f, count) in [(2u8, &mut twos), (5u8, &mut fives)] {
         while (&rest % f).is_zero() {
             rest /= f;
+            *count += 1;
         }
     }
     let exact_digits = rest.is_one().then(|| {
-        let mut k = 1usize;
-        while !scaled(k).2 {
-            k += 1;
-        }
-        k
+        let t = twos.max(fives);
+        let m = &p
+            * num_traits::pow(BigInt::from(2u8), t - twos)
+            * num_traits::pow(BigInt::from(5u8), t - fives);
+        significant_of(&m.to_string())
     });
     let (n, t, exact) = match (precision, exact_digits) {
         (_, Some(d)) if d <= digits => {
@@ -723,6 +725,16 @@ pub enum Layout {
 /// The short sums of [`Display::short_sum`], by value and budget, with the digits each writes.
 type ShortSums = rustc_hash::FxHashMap<(Rat, usize), Option<(Spelling, usize)>>;
 
+/// The short spellings of [`Display::spell_short_form`], by value and place. A spelling is a
+/// function of the display's budget, precision and number domain alone, not of its choices, so
+/// the displays of one state that differ in their choices share them
+/// ([`Display::with_spellings`]): deciding the numbers whose short spelling changes their value
+/// takes a display per trial, and spelling every number anew in each took most of its time.
+#[derive(Clone, Default)]
+pub struct Spellings(
+    std::rc::Rc<RefCell<rustc_hash::FxHashMap<(Rat, NumberPlace), (Spelling, Rat, NumberForm)>>>,
+);
+
 /// The DISPLAY of one canonical state under a digit budget.
 pub struct Display<'a, 'v> {
     cx: &'a Cx<'v>,
@@ -747,12 +759,17 @@ pub struct Display<'a, 'v> {
     /// written at (rule 9): the display writes a number where the state holds another
     /// expression.
     folds: Cell<bool>,
+    /// A numeric literal leaf is written with other text than its token (rule 8): reading the
+    /// display back gives the leaf that text, or a number of the domain where the text is one.
+    respells: Cell<bool>,
     /// Sums and products are written with the grouping of the explicit token form (rule 10).
     keep_grouping: bool,
     /// The number domain the display reads back in (f64: `f64` and `permissive`).
     f64_domain: bool,
     /// The short sums found, by value and budget (rule 3).
     sums: RefCell<ShortSums>,
+    /// The short spellings found, by value and place.
+    spellings: Spellings,
 }
 
 impl<'a, 'v> Display<'a, 'v> {
@@ -769,9 +786,11 @@ impl<'a, 'v> Display<'a, 'v> {
             holds_pi: Cell::new(false),
             wrote_pi_symbol: Cell::new(false),
             folds: Cell::new(false),
+            respells: Cell::new(false),
             keep_grouping: false,
             f64_domain: super::rat::f64_numbers(),
             sums: RefCell::new(Default::default()),
+            spellings: Spellings::default(),
         }
     }
 
@@ -795,6 +814,13 @@ impl<'a, 'v> Display<'a, 'v> {
         self
     }
 
+    /// The display sharing `spellings` with the displays of the same budget, precision, layout
+    /// and number domain ([`Spellings`]).
+    pub fn with_spellings(mut self, spellings: Spellings) -> Self {
+        self.spellings = spellings;
+        self
+    }
+
     /// Does the display write a number with pi factored out as the symbol? The symbol reads
     /// back as a factor, which takes its own place in the canonical order of a sum's terms.
     pub fn pi_symbol_written(&self) -> bool {
@@ -806,6 +832,16 @@ impl<'a, 'v> Display<'a, 'v> {
     /// That number reads back with its own place in the canonical order and orientation.
     pub fn folds(&self) -> bool {
         self.folds.get()
+    }
+
+    /// Does the display write a numeric literal leaf with other text than its token? The text
+    /// reads back as a leaf of its own, whose place in the canonical order is its text's
+    /// (`1.0000000000000000000000001e400*7e307*x1` is written `1e400*7e307*x1`, which reads back
+    /// as `7e307*1e400*x1`), or as a number of the domain, which reading combines with the
+    /// numbers beside it (`x1^(1.0000000000000000000003e-299 + 22/7)` is written
+    /// `x1^(1e-299 + 22/7)`, which reads back as `x1^3.142857142857143`).
+    pub fn respells(&self) -> bool {
+        self.respells.get()
     }
 
     /// The magnitudes whose short spelling changes their value, in the order first written.
@@ -1024,6 +1060,17 @@ impl<'a, 'v> Display<'a, 'v> {
     /// [`Display::spell_short`] with the form it takes: the one place the display decides a
     /// number's form, so [`Display::number_form`] answers the decision the display makes.
     fn spell_short_form(&self, a: &Rat, place: NumberPlace) -> (Spelling, Rat, NumberForm) {
+        let key = (a.clone(), place);
+        if let Some(found) = self.spellings.0.borrow().get(&key) {
+            return found.clone();
+        }
+        let found = self.spell_short_form_anew(a, place);
+        self.spellings.0.borrow_mut().insert(key, found.clone());
+        found
+    }
+
+    /// [`Display::spell_short_form`], computed.
+    fn spell_short_form_anew(&self, a: &Rat, place: NumberPlace) -> (Spelling, Rat, NumberForm) {
         let _exact = number_domain(false);
         if let Some(f) = exact_fit(a, self.digits, place) {
             return (f.spelling(), a.clone(), NumberForm::Exact);
@@ -1426,16 +1473,33 @@ impl<'a, 'v> Display<'a, 'v> {
     /// is otherwise written exactly, or as written, so that the display keeps the structure.
     /// `None` for any other expression.
     fn leaf_number_node(&self, e: &Ex) -> Option<Node> {
+        let node = self.leaf_number_written(e)?;
+        let Ex::Leaf(t) = e else { return Some(node) };
+        let text = match &node {
+            Node::Num(s) => Some(s.clone()),
+            Node::Neg(inner) => match &**inner {
+                Node::Num(s) => Some(format!("-{s}")),
+                _ => None,
+            },
+            _ => None,
+        };
+        if !self.cx.view.with_str(*t, |s| text.as_deref() == Some(s)) {
+            self.respells.set(true);
+        }
+        Some(node)
+    }
+
+    /// [`Display::leaf_number_node`]'s numeral.
+    fn leaf_number_written(&self, e: &Ex) -> Option<Node> {
         let (p, q) = leaf_number(e, self.cx)?;
         let _exact = number_domain(false);
         let Some(r) = Rat::from_big(p.clone(), q.clone()) else {
             let (text, exact) = big_literal_text(&p, &q, self.digits, self.precision)?;
             if !exact {
-                use num_integer::Integer;
                 let magnitude =
                     |n: &num_bigint::BigInt| num_bigint::BigInt::from(n.magnitude().clone());
                 let (p, q) = (magnitude(&p), magnitude(&q));
-                let g = p.gcd(&q);
+                let g = big_gcd(&p, &q);
                 if !self.note_big(p / &g, q / &g) {
                     return None;
                 }
@@ -2117,7 +2181,15 @@ pub fn shape(e: &Ex, cx: &Cx) -> String {
             }
         }
         Ex::Add(v) => {
-            let mut terms: Vec<String> = v.iter().map(|t| shape(t, cx)).collect();
+            // The display writes no zero term (`ceil(x1) + 0`, kept in `strict` for float64's
+            // signed zeros, is written `ceil(x1)`), so a sum's zero is no member.
+            let mut terms: Vec<String> = (v.iter())
+                .filter(|t| !matches!(t, Ex::Num(r) if r.is_zero()))
+                .map(|t| shape(t, cx))
+                .collect();
+            if terms.len() == 1 {
+                return terms.pop().unwrap();
+            }
             terms.sort();
             terms.dedup_by(|a, b| *a == "#" && *b == "#");
             format!("+[{}]", terms.join(","))
@@ -2228,11 +2300,17 @@ fn is_number(e: &Ex, cx: &Cx) -> bool {
 }
 
 /// An exact value the shape reads ([`number_value`]): a number of the exact domain, or beyond the
-/// domain's cap the fraction `p/q` (lowest terms, `q > 0`) of a literal, and the sums, products
-/// and quotients of such values, exact at any size: the size of the literals they are made of.
-/// So a shape does not change where a value crosses the cap, as a literal beyond it can where the
-/// display writes it short (`2^1100 + 1`, an integer beyond the cap, is `1e331` at precision 1,
-/// an integer within it).
+/// domain's cap the fraction `p/q` (`q > 0`) of a literal, and the sums, products and quotients
+/// of such values, exact at any size: the size of the literals they are made of. So a shape does
+/// not change where a value crosses the cap, as a literal beyond it can where the display writes
+/// it short (`2^1100 + 1`, an integer beyond the cap, is `1e331` at precision 1, an integer
+/// within it).
+///
+/// Beyond the cap the fraction is NOT REDUCED: a shape asks of a value only whether it is an
+/// integer (`q` divides `p`), whether it is 1 (`p == q`), and, for an integer power, whether it
+/// is a number of the exact domain (reduced there, [`Value::reduced`]). A gcd at every sum and
+/// product would cost time cubic in the size of the literals (a binary gcd takes a pass over the
+/// number for each bit it removes): `x1^(N1*...*N64)` of 400-digit integers took 84 s.
 #[derive(Clone, Debug)]
 enum Value {
     Rat(Rat),
@@ -2240,17 +2318,33 @@ enum Value {
 }
 
 impl Value {
-    /// `p/q` (`q != 0`) in lowest terms: the number of the exact domain where it is one.
+    /// `p/q` (`q != 0`): the number of the exact domain where both parts are within its cap and
+    /// it is one, else the fraction as it stands, its sign on `p`.
     fn of(p: num_bigint::BigInt, q: num_bigint::BigInt) -> Value {
-        use num_integer::Integer;
         use num_traits::Signed;
-        let g = p.gcd(&q);
-        let (p, q) = (p / &g, q / &g);
         let (p, q) = if q.is_negative() { (-p, -q) } else { (p, q) };
         let _exact = number_domain(false);
-        match Rat::from_big(p.clone(), q.clone()) {
-            Some(r) => Value::Rat(r),
-            None => Value::Big(p, q),
+        if p.bits() <= CAP_BITS && q.bits() <= CAP_BITS {
+            if let Some(r) = Rat::from_big(p.clone(), q.clone()) {
+                return Value::Rat(r);
+            }
+        }
+        Value::Big(p, q)
+    }
+
+    /// The value in lowest terms: the number of the exact domain where it is one.
+    fn reduced(&self) -> Value {
+        match self {
+            Value::Rat(_) => self.clone(),
+            Value::Big(p, q) => {
+                let g = big_gcd(p, q);
+                let (p, q) = (p / &g, q / &g);
+                let _exact = number_domain(false);
+                match exact_rat(&p, &q) {
+                    Some(r) => Value::Rat(r),
+                    None => Value::Big(p, q),
+                }
+            }
         }
     }
 
@@ -2292,13 +2386,46 @@ impl Value {
     fn is_integer(&self) -> bool {
         match self {
             Value::Rat(r) => r.is_integer(),
-            Value::Big(_, q) => num_traits::One::is_one(q),
+            Value::Big(p, q) => num_traits::One::is_one(q) || num_traits::Zero::is_zero(&(p % q)),
         }
     }
 
     fn is_one(&self) -> bool {
-        matches!(self, Value::Rat(r) if r.is_one())
+        match self {
+            Value::Rat(r) => r.is_one(),
+            Value::Big(p, q) => p == q,
+        }
     }
+}
+
+/// `gcd(a, b)`, non-negative, by one division first: a binary gcd takes a pass over the larger
+/// number for each bit it removes, so a literal's numerator beside a small denominator (an
+/// integer's 1, a decimal's power of ten) costs time quadratic in the numerator's size; after
+/// `a mod b` both numbers are the smaller one's size.
+fn big_gcd(a: &num_bigint::BigInt, b: &num_bigint::BigInt) -> num_bigint::BigInt {
+    use num_integer::Integer;
+    let (a, b) = (a.magnitude(), b.magnitude());
+    let (big, small) = if a >= b { (a, b) } else { (b, a) };
+    if num_traits::Zero::is_zero(small) {
+        return num_bigint::BigInt::from(big.clone());
+    }
+    num_bigint::BigInt::from(small.gcd(&(big % small)))
+}
+
+/// `p/q` (`q != 0`) as a number of the exact domain, `None` where it is none ([`Rat::from_big`]),
+/// without a binary gcd of a part beyond the cap: where a part is beyond it by more than the
+/// other part's size it would be reduced too, and a reduced part beyond it is none.
+fn exact_rat(p: &num_bigint::BigInt, q: &num_bigint::BigInt) -> Option<Rat> {
+    let (bp, bq) = (p.bits(), q.bits());
+    if bp > CAP_BITS + bq || bq > CAP_BITS + bp {
+        return None;
+    }
+    let g = big_gcd(p, q);
+    let (p, q) = (p / &g, q / &g);
+    if p.bits() > CAP_BITS || q.bits() > CAP_BITS {
+        return None;
+    }
+    Rat::from_big(p, q)
 }
 
 /// The exact value of numbers, numeric literal leaves and pi (the literal it is written for)
@@ -2319,7 +2446,7 @@ fn number_value(e: &Ex, cx: &Cx) -> Option<Value> {
         }),
         Ex::Pow(b, x) => match &**x {
             Ex::Num(k) if *k == Rat::NEG_ONE => number_value(b, cx)?.inv(),
-            Ex::Num(k) if k.is_integer() => match number_value(b, cx)? {
+            Ex::Num(k) if k.is_integer() => match number_value(b, cx)?.reduced() {
                 Value::Rat(r) => r.checked_pow_integer(k).map(Value::Rat),
                 Value::Big(..) => None,
             },

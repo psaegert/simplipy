@@ -25,7 +25,9 @@ import ast
 import itertools
 import math
 import os
+import random
 import re
+import time
 from decimal import Decimal
 from fractions import Fraction
 
@@ -1190,3 +1192,46 @@ def test_a_literal_past_the_f64_domain_is_written_short_where_the_structure_stay
     shown = eng.prettify(text, **kw)
     assert shown == expected
     assert eng.prettify(shown, **kw) == shown
+
+
+# A literal kept apart for its size and written with other text than its token reads back as a
+# leaf of that text, which takes its text's place in the canonical order, or as a number of the
+# domain, which reading combines with the numbers beside it: the display of what it reads back as
+# is the display. And a sum's zero, which `strict` keeps for float64's signed zeros and the display
+# does not write, is no member of the structure the display keeps.
+L299 = '1.0000000000000000000003e-299'
+RESPELLED = [
+    (f'x1^({L299} + 22/7)', {}, 'x1^3.142857142857143'),
+    (f'0.1/({L299}*x1)', {}, '1e298/x1'),
+    (f'{L299}*x1/7', {}, 'x1/7e299'),
+    (f'2*{L299}*x1', {}, '2e-299*x1'),
+    (f'x1^({L299}/3)', {}, 'x1^(1/3e299)'),
+    (f'x1^({L299} + 0.1)', {'digits': 6}, 'x1^(0.1 + 1e-299)'),
+    (f'(x1 + {L299})^3', {'digits': 6}, '(x1 + 1e-299)^3'),
+    (f'x1/({L299} + x2)', {'digits': 2, 'mode': 'permissive'}, 'x1/(x2 + 1e-299)'),
+    (f'({L299} + 2.5e-309)*x1', {'digits': 2}, 'x1*(2.5e-309 + 1e-299)'),
+    ('3.33333333e-400*x1 + 0', {'mode': 'strict', 'precision': 2}, '3.3e-400*x1'),
+    ('3.33333333e-400*x1 + 0', {'mode': 'strict', 'precision': 1, 'keep_grouping': True}, '3e-400*x1'),
+]
+
+
+@pytest.mark.parametrize('text,kw,expected', RESPELLED)
+def test_a_respelled_literal_is_displayed_as_what_it_reads_back_as(eng, text, kw, expected):
+    shown = eng.prettify(text, **kw)
+    assert shown == expected
+    assert eng.prettify(shown, **kw) == shown
+
+
+def test_many_long_literals_are_displayed_in_time(eng):
+    """Products of many literals past the f64 domain, each of hundreds or thousands of digits, whose
+    short spellings at a precision collide. Each display took 30 s to 85 s while every sum and product
+    of their values took a gcd, the digits of each were counted one division at a time, and the
+    numbers were decided one display and reading at a time, each spelling every number anew."""
+    rng = random.Random(400)
+    many = 'x1^(' + '*'.join(str(rng.randint(10**399, 10**400 - 1)) for _ in range(64)) + ')'
+    long = 'x1^(' + '*'.join(str(rng.randint(10**3999, 10**4000 - 1)) for _ in range(16)) + ')'
+    t0 = time.perf_counter()
+    for text, precision in ((many, 1), (many, 3), (long, 1)):
+        shown = eng.prettify(text, precision=precision)
+        assert eng.prettify(shown, precision=precision) == shown
+    assert time.perf_counter() - t0 < 10.0          # 176 s before (84 s, 32 s and 61 s)
