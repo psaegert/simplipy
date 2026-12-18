@@ -155,16 +155,23 @@ pub struct Operators {
     pub family: FxHashMap<String, String>,
     /// The operators declared `slow: true` (`OperatorSpec::slow`).
     pub slow: FxHashSet<String>,
+    /// How the nesting pass (`crate::nesting`) reads every token a reader reads as an operator,
+    /// built on the first pass and dropped when a defined function is added.
+    pub(crate) nesting: std::sync::OnceLock<crate::nesting::NestingTable>,
 }
 
 impl Operators {
     pub fn from_specs(order: Vec<String>, specs: FxHashMap<String, OperatorSpec>) -> Self {
         let arity: FxHashMap<String, u8> =
             specs.iter().map(|(k, v)| (k.clone(), v.arity)).collect();
-        let max_power = order.iter().filter_map(|t| pow_power(t)).max().unwrap_or(0);
+        let max_power = order
+            .iter()
+            .filter_map(|t| pow_power(t).and_then(|p| i64::try_from(p).ok()))
+            .max()
+            .unwrap_or(0);
         let max_fractional_power = order
             .iter()
-            .filter_map(|t| pow1_power(t))
+            .filter_map(|t| pow1_power(t).and_then(|p| i64::try_from(p).ok()))
             .max()
             .unwrap_or(0);
         // operator_precedence_compat: declared precedence, else the config enumeration index, then
@@ -254,6 +261,7 @@ impl Operators {
             operator_realizations,
             realization_to_operator,
             defined: crate::defined::DefinedTable::default(),
+            nesting: std::sync::OnceLock::new(),
             family,
             slow,
         }
@@ -266,6 +274,7 @@ impl Operators {
         self.operator_arity_compat
             .insert(name.clone(), function.arity);
         self.defined.insert(name, function);
+        self.nesting.take();
     }
 
     /// The arity a READER or PRINTER gives a token: an operator's ([`Operators::arity_of`]) or
@@ -314,13 +323,27 @@ impl Operators {
     pub fn is_operator_token(&self, token: &str) -> bool {
         self.arity.contains_key(token)
     }
+
+    /// The operator `token` names to the converter (`convert::convert_expression`), and its
+    /// arity: a declared operator, `**`, or an alias of either. `None`: a leaf. The nesting
+    /// measure reads every token this reads at this arity at least (`nesting::read_token`), so
+    /// the two cannot disagree on what an operator is.
+    pub fn declared_reading<'a>(&'a self, token: &'a str) -> Option<(&'a str, u8)> {
+        let operator = self
+            .operator_aliases
+            .get(token)
+            .map_or(token, String::as_str);
+        self.operator_arity_compat
+            .get(operator)
+            .map(|&arity| (operator, arity))
+    }
 }
 
 /// Match the Python regex `^pow\d+(?!_)` and return `int(token[3:])` if it matches, else `None`.
 /// `pow2` -> Some(2); `pow10` -> Some(10); `pow2_3` -> None (the `_` fails the negative lookahead);
 /// `power` / `pow` (no digits) -> None. Greedy `\d+` consumes ALL trailing digits, so the lookahead
 /// only inspects the single char after the last digit (end-of-string passes).
-pub(crate) fn pow_power(token: &str) -> Option<i64> {
+pub(crate) fn pow_power(token: &str) -> Option<i128> {
     let rest = token.strip_prefix("pow")?;
     // one-or-more leading digits
     let digit_end = rest
@@ -336,18 +359,22 @@ pub(crate) fn pow_power(token: &str) -> Option<i64> {
     // `int(op[3:])`: faithful only when the entire post-`pow` slice is digits (true for dev_7-3
     // `pow2..pow5`). If a non-digit/non-`_` tail ever appears, Python's `int(op[3:])` would raise;
     // we mirror "no contribution" rather than panic, since such tokens are absent from the grammar.
-    rest[..digit_end].parse::<i64>().ok()
+    // i128, the width at which the converter mints `pow<N>` from a `**` (`x1**2**63` is
+    // `pow9223372036854775808 x1` in pass 1): a narrower reading made pass 2 read the token it was
+    // handed as a leaf and write malformed prefix.
+    rest[..digit_end].parse::<i128>().ok()
 }
 
 /// Match the Python regex `^pow1_\d+` and return `int(token[5:])` if it matches, else `None`.
 /// `pow1_2` -> Some(2); `pow1_5` -> Some(5); `pow2` -> None (no `1_` infix); `pow1_` -> None
 /// (`\d+` needs at least one digit). `int(op[5:])` reads ALL chars after `pow1_`; for dev_7-3
 /// (`pow1_2..pow1_5`) that is exactly the digit run.
-pub(crate) fn pow1_power(token: &str) -> Option<i64> {
+pub(crate) fn pow1_power(token: &str) -> Option<i128> {
     let rest = token.strip_prefix("pow1_")?;
     // `\d+`: require at least one leading digit, then `int(op[5:])` parses the whole tail.
     if !rest.chars().next().is_some_and(|c| c.is_ascii_digit()) {
         return None;
     }
-    rest.parse::<i64>().ok()
+    // i128, the width the converter mints `pow1_<N>` at, as for `pow_power`.
+    rest.parse::<i128>().ok()
 }

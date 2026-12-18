@@ -2,6 +2,68 @@
 
 ## Unreleased
 
+- **Nesting limits.** Every method that reads an expression now measures how deeply it nests, in
+  one pass before anything walks its tree, and refuses one past either limit with a `ValueError` that
+  names the measure, its value and the limit: an EXPLICIT depth (every operator one level, a
+  tagged bag one level, a leaf one) of at most 480, and a COLLAPSED depth (the same, except that a
+  `+` or `-` directly inside a `+`, `-` or `<add>`, and a `*` or `/` directly inside a `*`, `/` or
+  `<mul>`, adds no level) of at most 200. `x1 - (x2 - (x3 - x4))` is explicit 4 and collapsed 2; a
+  defined function counts as its definition. `is_valid` answers `False` past a limit, and an
+  engine whose rules hold a side past a limit refuses to load. Before, an expression nested deeply
+  enough overflowed the stack and killed the process (from a few hundred levels on a thread of
+  1 MiB, more on larger stacks). Within both limits every method runs on any thread of at least
+  2,000,000 bytes of stack, the default of every thread Python starts on the platforms wheels ship
+  for; the simplify guide's "How deeply an expression may nest" has the measures, examples, and
+  what the stack statement does not cover. The methods that newly raise on input past the limits:
+  `simplify`, `prettify`, `complexity`, `written_complexity`, `to_prefix`, `to_infix`, `to_tagged`,
+  `to_realization`, `prefix_to_infix`, `infix_to_prefix`, `read_infix`, `convert_expression`,
+  `operators_to_realizations`, `realizations_to_operators`, `evaluate_constants`,
+  `expression_variables`, `mask`, `as_code`, `as_callable` and `number_form`, and
+  `simplipy.normalization.to_expression` and `to_skeleton`. Within the limits one kind of answer
+  changes: where the answer of `simplify` or `prettify` would pass a limit or the token cap, which
+  every method refuses (the canonical form can be one level deeper than the input at its deepest
+  leaf, where `x1 + x1 + x2` is `2*x1 + x2` or `x1 - x1/x2` is `x1*(1 - 1/x2)`), the call returns
+  its input as it was written, and `simplify(..., return_status=True)` names `'nesting'` among
+  its caps. An infix answer is measured as the infix reader reads it (`5*x1/21` is a division over
+  the whole product, and the reader nests `x1*x2*x3` to the left), and `prettify(form='infix')`
+  raises `ValueError` where neither its display nor the input written as infix text reads within
+  the limits, so every answer of `simplify` and `prettify`, in every form, is read by every
+  method, except in the last two known limits. Three known limits
+  remain, each about one of the conversions, which the guide states with what each shows: text
+  written by `to_infix` or `prefix_to_infix` from tokens at a limit whose deepest leaf is a
+  negative number or a fraction (the infix reader reads the sign and the fraction bar as operators,
+  one or two levels deeper); a tagged expression whose bags, written as chains, nest deeper than
+  the explicit limit; and one whose bags, written as chains, take more than 4,096 tokens. None of the
+  26,934 formulas of 126 published catalogs of symbolic regression benchmarks comes near any of
+  them: the deepest has explicit depth 106 and collapsed depth 16, and the longest sum or
+  product has 99 terms.
+- **A `pow<N>` the engine does not declare is refused.** `convert_expression`, and every method
+  that reads infix text, now raises `ValueError` (`undeclared operator "pow7": this engine declares
+  no pow7`) on a power token such as `pow7` or `pow1_7` that the engine's operators do not declare,
+  as SimpliPy 0.2 did (with a `KeyError`). Since 0.3 such a token was read as a one-argument
+  operator by the conversion alone, while every other reader read it as a leaf: `pow7 x1` came back
+  as written, and a long chain of it overflowed the stack within the nesting limits. Every engine
+  SimpliPy publishes declares no `pow<N>` and writes powers as `pow`, so the declared spellings
+  read as before. On an engine that declares them, the conversion writes a power as a chain of
+  them, one per factor of its exponent (`x1**2**62` is 62 `pow2` where `pow2` is the only one): it
+  now measures the depth it writes and refuses past a limit, where a text within both limits was
+  written thousands of levels deep and needed about as much stack as a 2,000,000-byte thread holds,
+  and it reads back every `pow<N>` it writes, where an exponent of 2^63 or more came back as
+  malformed prefix.
+- **`as_code` and `as_callable` refuse two names that Python reads as one.** Python reads every
+  identifier in its NFKC form, so `ｘ1` (fullwidth) is `x1` to it. Two distinct names of an
+  expression or of `variables` that share one such form now raise `ValueError` naming both. Before,
+  `x1 - ｘ1` compiled to a function that answered `0`, and two such parameters raised Python's
+  `SyntaxError` (duplicate argument). A name with no other of its form compiles as before, and the
+  locals of the single-assignment code are named apart from every name as Python reads it.
+- **`as_code` and `as_callable` compile every expression within the nesting limits.** Before,
+  Python refused to compile an expression whose rendering nested about 200 parentheses
+  (`SyntaxError: too many nested parentheses`). Where the nested rendering would nest that deep,
+  the code now assigns an operation to a local of its own, in the order Python evaluates the
+  nested rendering, so the function runs the same operations on the same operands in the same
+  order and returns the same values, bit for bit; an expression nested less than 32 levels deep
+  compiles to the same code as before. The compiled function is named `<lambda>` and takes the
+  same parameters, as before.
 - **A section marker of the other kind in a tagged bag is malformed.** `<sub>` belongs to an `<add>`
   bag and `<div>` to a `<mul>` bag, once each. A marker of the other kind (`<mul> x1 <sub> x2 </mul>`)
   now makes `is_valid` answer `False` and `simplify` raise `ValueError` in every mode, as every

@@ -175,7 +175,7 @@ fn ac_simplify_impl(
     mode: engine::RuleMode,
     form: engine::AcForm,
     explore_budget: usize,
-) -> PyResult<Py<PyList>> {
+) -> PyResult<Option<Py<PyList>>> {
     // ONE read guard for the whole call, taken with the GIL released: the validation and the
     // answer read the same engine, and a thread queued behind a waiting push never holds the
     // GIL while it waits.
@@ -187,19 +187,20 @@ fn ac_simplify_impl(
         // case `is_valid` rejects). Restored explicitly after the malformed-input
         // hardening accidentally made it raise.
         if tokens.is_empty() {
-            return Ok(Vec::new());
+            return Ok(Some(Vec::new()));
         }
         ensure_ac_well_formed(&inner, &tokens)?;
         // Budget 0 takes the chain's own entry, so unused exploration is byte-identical
         // BY ROUTING, not by trusting the explore path's early return.
-        if explore_budget > 0 {
+        let out = if explore_budget > 0 {
             inner.ac_explore_proj(&tokens, max_passes, mode, form, explore_budget)
         } else {
             inner.ac_simplify_proj(&tokens, max_passes, mode, form)
         }
-        .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))
+        .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))?;
+        PyResult::Ok(within_the_limits(&inner, &out).then_some(out))
     })?;
-    Ok(PyList::new(py, out)?.into())
+    out.map(|out| Ok(PyList::new(py, out)?.into())).transpose()
 }
 
 /// The infix twin of [`ac_simplify_impl`], behind `ac_simplify_infix_in_mode`.
@@ -210,7 +211,7 @@ fn ac_simplify_infix_impl(
     max_passes: usize,
     mode: engine::RuleMode,
     explore_budget: usize,
-) -> PyResult<String> {
+) -> PyResult<Option<String>> {
     // One read guard, GIL released, as in `ac_simplify_impl`.
     py.detach(|| {
         let inner = core.inner();
@@ -218,16 +219,17 @@ fn ac_simplify_infix_impl(
         crate::ac::rules::take_caps();
         // Empty-input contract, as in `ac_simplify`: the empty rendering.
         if tokens.is_empty() {
-            return Ok(String::new());
+            return Ok(Some(String::new()));
         }
         ensure_ac_well_formed(&inner, &tokens)?;
         // Same routing doctrine as `ac_simplify_impl`: budget 0 is the chain's own entry.
-        if explore_budget > 0 {
+        let infix = if explore_budget > 0 {
             inner.ac_simplify_infix_explore(&tokens, max_passes, mode, explore_budget)
         } else {
             inner.ac_simplify_infix(&tokens, max_passes, mode)
         }
-        .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))
+        .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))?;
+        Ok(text_within_the_limits(&inner, &infix).then_some(infix))
     })
 }
 
@@ -238,6 +240,7 @@ fn ac_simplify_infix_impl(
 /// returning it UNCHANGED would pass garbage silently). The length cap applies to both.
 fn ensure_ac_well_formed(inner: &engine::Engine, tokens: &[String]) -> PyResult<()> {
     ensure_tokens_are_tokens(tokens)?;
+    ensure_nesting(tokens, inner.operators_ref())?;
     // Tagged-form tokens and the `rootn` built-in live outside `is_valid`'s config
     // vocabulary; the AC parser is the arbiter for such inputs -- a malformed sequence
     // fails the parse and RAISES at the FFI (kernel `None`). Legacy hyper-operator
@@ -313,6 +316,44 @@ fn ensure_tokens_are_tokens(tokens: &[String]) -> PyResult<()> {
     Ok(())
 }
 
+/// THE NESTING LIMITS (`nesting`): an expression nested deeper than a limit allows is refused
+/// with one `ValueError` naming the measure over its limit, before anything walks its tree.
+fn ensure_nesting(tokens: &[String], ops: &operators::Operators) -> PyResult<()> {
+    match nesting::nesting_refusal(tokens, ops) {
+        Some(message) => Err(PyValueError::new_err(message)),
+        None => Ok(()),
+    }
+}
+
+/// THE CLOSURE OF `simplify` AND `prettify`: does every entry read `measured`, the tokens of an
+/// answer (at most [`MAX_TOKENS`], within both nesting limits)? Where not, the call's status notes
+/// it ([`ac::rules::CAP_NESTING`]) and the entry answers `None`: the caller answers the input as
+/// it was written, which every entry read. An answer can pass a limit its input kept within: like
+/// terms collected at the deepest leaf (`x1 + x1 + x2` is `2*x1 + x2`), or a factor taken out.
+fn within_the_limits(inner: &engine::Engine, measured: &[String]) -> bool {
+    noted(
+        measured.len() <= MAX_TOKENS
+            && nesting::nesting_refusal(measured, inner.operators_ref()).is_none(),
+    )
+}
+
+/// [`within_the_limits`] for an answer written as infix text: does every entry read it within
+/// the limits (`convert::text_within_the_limits`, exact, read only where the text is longer than
+/// its length proves)? The text reads as its own tree, which can be deeper than the tokens of the
+/// same state: `5*x1/21` puts a `/` over the whole product, and the reader nests `a*b*c` to the
+/// left.
+fn text_within_the_limits(inner: &engine::Engine, text: &str) -> bool {
+    noted(convert::text_within_the_limits(text, inner.operators_ref()))
+}
+
+/// `within`, the call's status noting the nesting cap where it is false.
+fn noted(within: bool) -> bool {
+    if !within {
+        crate::ac::rules::note_cap(crate::ac::rules::CAP_NESTING);
+    }
+    within
+}
+
 fn ensure_well_formed(inner: &engine::Engine, tokens: &[String]) -> PyResult<()> {
     ensure_tokens_are_tokens(tokens)?; // alphabet + the MAX_TOKENS recursion cap
     if !tokens.is_empty() && !inner.is_valid(tokens) {
@@ -339,6 +380,7 @@ mod hiprec;
 mod interval;
 mod meter;
 mod named_steps;
+mod nesting;
 mod numeric;
 mod operators;
 mod rules;
@@ -470,6 +512,14 @@ impl PyEngine {
     /// it is released before the thread waits for the GIL again. Taken outside, a reader
     /// could hold the guard while waiting for the GIL, held by a thread queued behind a
     /// waiting push: a deadlock.
+    /// The token grammar and the length cap (`ensure_tokens_are_tokens`), then the nesting
+    /// limits under this engine's operator table (`ensure_nesting`). The read guard is taken
+    /// inside the detached closure, as [`PyEngine::inner`] requires.
+    fn ensure_tokens(&self, py: Python<'_>, tokens: &[String]) -> PyResult<()> {
+        ensure_tokens_are_tokens(tokens)?;
+        py.detach(|| ensure_nesting(tokens, self.inner().operators_ref()))
+    }
+
     fn inner(&self) -> std::sync::RwLockReadGuard<'_, engine::Engine> {
         self.engine
             .read()
@@ -567,8 +617,9 @@ impl PyEngine {
     /// or `"permissive"`. Each mode serves ONE DISTINCT, COMPLETE set, and every mode runs one
     /// walk: its chain, then the search.
     ///
-    /// The empty input answers empty; a malformed input raises `ValueError`. `form` is the
-    /// output projection (`"tagged"` or `"explicit"`).
+    /// The empty input answers empty; a malformed input raises `ValueError`; an answer that
+    /// would pass a nesting limit or the token cap is `None` ([`within_the_limits`]). `form` is
+    /// the output projection (`"tagged"` or `"explicit"`).
     /// `explore_budget` is the public `effort=`
     /// (see [`explore_budget_of`]: `None`, the default here as in `simplify`, explores until
     /// a round finds nothing). 0 routes to the chain's own entry, byte-identical behaviour.
@@ -582,7 +633,7 @@ impl PyEngine {
         form: &str,
         explore_budget: Option<usize>,
         rule_mode: &str,
-    ) -> PyResult<Py<PyList>> {
+    ) -> PyResult<Option<Py<PyList>>> {
         ac_simplify_impl(
             self,
             py,
@@ -617,18 +668,19 @@ impl PyEngine {
         explore_budget: Option<usize>,
         suppressed_rows: Vec<usize>,
         rule_mode: &str,
-    ) -> PyResult<Py<PyList>> {
+    ) -> PyResult<Option<Py<PyList>>> {
         let explore_budget = explore_budget_of(explore_budget);
         let mode = parse_rule_mode(rule_mode)?;
         if tokens.is_empty() {
-            return Ok(PyList::empty(py).into());
+            return Ok(Some(PyList::empty(py).into()));
         }
         let form = parse_ac_form(form)?;
         let suppressed: FxHashSet<usize> = suppressed_rows.into_iter().collect();
         let out = py.detach(|| {
             let inner = self.inner();
+            crate::ac::rules::take_caps();
             ensure_ac_well_formed(&inner, &tokens)?;
-            inner
+            let out = inner
                 .ac_simplify_proj_suppressed(
                     &tokens,
                     max_passes,
@@ -637,9 +689,10 @@ impl PyEngine {
                     &suppressed,
                     mode,
                 )
-                .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))
+                .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))?;
+            PyResult::Ok(within_the_limits(&inner, &out).then_some(out))
         })?;
-        Ok(PyList::new(py, out)?.into())
+        out.map(|out| Ok(PyList::new(py, out)?.into())).transpose()
     }
 
     /// `ac_simplify_in_mode` with the RULE STEPS it took (`Engine::ac_simplify_fires`):
@@ -655,19 +708,21 @@ impl PyEngine {
         form: &str,
         explore_budget: Option<usize>,
         rule_mode: &str,
-    ) -> PyResult<(Vec<String>, Vec<(Vec<String>, Vec<String>)>)> {
+    ) -> PyResult<(Option<Vec<String>>, Vec<(Vec<String>, Vec<String>)>)> {
         let explore_budget = explore_budget_of(explore_budget);
         let mode = parse_rule_mode(rule_mode)?;
         if tokens.is_empty() {
-            return Ok((Vec::new(), Vec::new()));
+            return Ok((Some(Vec::new()), Vec::new()));
         }
         let form = parse_ac_form(form)?;
         py.detach(|| {
             let inner = self.inner();
+            crate::ac::rules::take_caps();
             ensure_ac_well_formed(&inner, &tokens)?;
-            inner
+            let (answer, fires) = inner
                 .ac_simplify_fires(&tokens, max_passes, form, explore_budget, mode)
-                .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))
+                .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))?;
+            Ok((within_the_limits(&inner, &answer).then_some(answer), fires))
         })
     }
 
@@ -686,22 +741,28 @@ impl PyEngine {
         explore_budget: Option<usize>,
         rule_mode: &str,
     ) -> PyResult<(
-        Vec<String>,
+        Option<Vec<String>>,
         Vec<(Vec<String>, Vec<String>)>,
         Vec<(String, Vec<Vec<String>>, Vec<String>)>,
     )> {
         let explore_budget = explore_budget_of(explore_budget);
         let mode = parse_rule_mode(rule_mode)?;
         if tokens.is_empty() {
-            return Ok((Vec::new(), Vec::new(), Vec::new()));
+            return Ok((Some(Vec::new()), Vec::new(), Vec::new()));
         }
         let form = parse_ac_form(form)?;
         py.detach(|| {
             let inner = self.inner();
+            crate::ac::rules::take_caps();
             ensure_ac_well_formed(&inner, &tokens)?;
-            inner
+            let (answer, fires, folds) = inner
                 .ac_simplify_trace(&tokens, max_passes, form, explore_budget, mode)
-                .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))
+                .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))?;
+            Ok((
+                within_the_limits(&inner, &answer).then_some(answer),
+                fires,
+                folds,
+            ))
         })
     }
 
@@ -723,20 +784,22 @@ impl PyEngine {
         form: &str,
         explore_budget: usize,
         rule_mode: &str,
-    ) -> PyResult<Py<PyList>> {
+    ) -> PyResult<Option<Py<PyList>>> {
         let form = parse_ac_form(form)?;
         let mode = parse_rule_mode(rule_mode)?;
         if tokens.is_empty() {
-            return Ok(PyList::empty(py).into());
+            return Ok(Some(PyList::empty(py).into()));
         }
         let out = py.detach(|| {
             let inner = self.inner();
+            crate::ac::rules::take_caps();
             ensure_ac_well_formed(&inner, &tokens)?;
-            inner
+            let out = inner
                 .ac_explore_proj(&tokens, max_passes, mode, form, explore_budget)
-                .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))
+                .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))?;
+            PyResult::Ok(within_the_limits(&inner, &out).then_some(out))
         })?;
-        Ok(PyList::new(py, out)?.into())
+        out.map(|out| Ok(PyList::new(py, out)?.into())).transpose()
     }
 
     /// `ac_simplify_in_mode`'s answer as pretty infix text (see `ac_simplify_in_mode`, whose
@@ -749,7 +812,7 @@ impl PyEngine {
         max_passes: usize,
         explore_budget: Option<usize>,
         rule_mode: &str,
-    ) -> PyResult<String> {
+    ) -> PyResult<Option<String>> {
         ac_simplify_infix_impl(
             self,
             py,
@@ -770,8 +833,8 @@ impl PyEngine {
         b: Vec<String>,
         rule_mode: &str,
     ) -> PyResult<bool> {
-        ensure_tokens_are_tokens(&a)?;
-        ensure_tokens_are_tokens(&b)?;
+        self.ensure_tokens(py, &a)?;
+        self.ensure_tokens(py, &b)?;
         let mode = parse_rule_mode(rule_mode)?;
         py.detach(|| self.inner().ac_ordered_below_in(&a, &b, mode))
             .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))
@@ -784,7 +847,13 @@ impl PyEngine {
         py: Python<'_>,
         exprs: Vec<Vec<String>>,
     ) -> PyResult<std::collections::HashMap<String, u64>> {
-        Ok(py.detach(|| self.inner().ac_node_census(&exprs)))
+        py.detach(|| {
+            let inner = self.inner();
+            for e in &exprs {
+                ensure_nesting(e, inner.operators_ref())?;
+            }
+            Ok(inner.ac_node_census(&exprs))
+        })
     }
 
     /// THE DEDUP KEY (internal): the BARE-CONTEXT canonical serialization of each
@@ -810,7 +879,7 @@ impl PyEngine {
         canon: Option<&str>,
     ) -> PyResult<Vec<Option<Vec<String>>>> {
         for e in &exprs {
-            ensure_tokens_are_tokens(e)?;
+            self.ensure_tokens(py, e)?;
         }
         let mode = parse_rule_mode(rule_mode)?;
         let canon = parse_rule_canon(canon, mode)?;
@@ -848,7 +917,7 @@ impl PyEngine {
         source: Vec<String>,
         rule_mode: &str,
     ) -> PyResult<Vec<String>> {
-        ensure_tokens_are_tokens(&source)?;
+        self.ensure_tokens(py, &source)?;
         let mode = parse_rule_mode(rule_mode)?;
         py.detach(|| self.inner().mine_mark(&source, mode))
             .map(|m| m.tokens().to_vec())
@@ -865,7 +934,7 @@ impl PyEngine {
         candidate: Vec<String>,
         rule_mode: &str,
     ) -> PyResult<Option<(Vec<String>, Vec<String>)>> {
-        ensure_tokens_are_tokens(&candidate)?;
+        self.ensure_tokens(py, &candidate)?;
         let mode = parse_rule_mode(rule_mode)?;
         Ok(py.detach(|| self.inner().candidate_class(&candidate, mode)))
     }
@@ -881,7 +950,7 @@ impl PyEngine {
         rule_mode: &str,
     ) -> PyResult<Vec<Vec<String>>> {
         for e in &enumerated {
-            ensure_tokens_are_tokens(e)?;
+            self.ensure_tokens(py, e)?;
         }
         let mode = parse_rule_mode(rule_mode)?;
         Ok(py.detach(|| self.inner().mine_sources(&enumerated, mode)))
@@ -898,8 +967,8 @@ impl PyEngine {
         rule_mode: &str,
     ) -> PyResult<Vec<ServedRule>> {
         for (l, r) in &rules {
-            ensure_tokens_are_tokens(l)?;
-            ensure_tokens_are_tokens(r)?;
+            self.ensure_tokens(py, l)?;
+            self.ensure_tokens(py, r)?;
         }
         let mode = parse_rule_mode(rule_mode)?;
         Ok(py.detach(|| self.inner().ac_translate_preview(&rules, mode)))
@@ -916,8 +985,8 @@ impl PyEngine {
         rhs: Vec<String>,
         rule_mode: &str,
     ) -> PyResult<Option<String>> {
-        ensure_tokens_are_tokens(&lhs)?;
-        ensure_tokens_are_tokens(&rhs)?;
+        self.ensure_tokens(py, &lhs)?;
+        self.ensure_tokens(py, &rhs)?;
         let mode = parse_rule_mode(rule_mode)?;
         py.detach(|| self.inner().law_instance(&lhs, &rhs, mode))
             .map(|v| v.map(str::to_string))
@@ -930,7 +999,8 @@ impl PyEngine {
     /// its numbers read in the f64 number domain, written so that the display keeps the
     /// structure. Display only: it applies no rules, and nothing in the engine calls this or
     /// reads what it returns. `check_structure` answers `(display, kept)`: whether the display
-    /// reads back to the shape of the state after the display's folds. `keep_grouping` writes
+    /// reads back to the shape of the state after the display's folds. A display that would pass
+    /// a nesting limit or the token cap is `None` ([`within_the_limits`]). `keep_grouping` writes
     /// every sum and product with the grouping of the explicit token form. `rule_mode` is the mode
     /// whose constructors read the expression: a permissive answer read in `"permissive"` keeps the
     /// groups of its shared numbers.
@@ -975,10 +1045,20 @@ impl PyEngine {
                     check_structure,
                 )
                 .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))
+                .map(|(out, kept)| {
+                    // What every entry reads: the tokens, or the text as the infix reader reads it
+                    // (which refuses text past a limit before converting it).
+                    let read = match &out {
+                        engine::Pretty::Tokens(t) => within_the_limits(&inner, t),
+                        engine::Pretty::Text(s) => text_within_the_limits(&inner, s),
+                    };
+                    (read.then_some(out), kept)
+                })
         })?;
         let shown = match out {
-            engine::Pretty::Text(s) => pyo3::types::PyString::new(py, &s).into_any().unbind(),
-            engine::Pretty::Tokens(t) => PyList::new(py, t)?.into_any().unbind(),
+            Some(engine::Pretty::Text(s)) => pyo3::types::PyString::new(py, &s).into_any().unbind(),
+            Some(engine::Pretty::Tokens(t)) => PyList::new(py, t)?.into_any().unbind(),
+            None => py.None(),
         };
         if !check_structure {
             return Ok(shown);
@@ -1170,8 +1250,8 @@ impl PyEngine {
         rule_mode: &str,
         canon: Option<&str>,
     ) -> PyResult<Option<String>> {
-        ensure_tokens_are_tokens(&lhs)?;
-        ensure_tokens_are_tokens(&rhs)?;
+        self.ensure_tokens(py, &lhs)?;
+        self.ensure_tokens(py, &rhs)?;
         let mode = parse_rule_mode(rule_mode)?;
         let canon = parse_rule_canon(canon, mode)?;
         Ok(py.detach(|| self.inner().load_refusal(&lhs, &rhs, mode, canon)))
@@ -1180,9 +1260,14 @@ impl PyEngine {
     /// THE SLOW-OPERATOR POLICY for one rule (`engine::refusals::slow_operator`): the first
     /// operator its right side brings in that the config declares slow and of whose family its
     /// left side holds no operator, or None.
-    fn slow_operator(&self, lhs: Vec<String>, rhs: Vec<String>) -> PyResult<Option<String>> {
-        ensure_tokens_are_tokens(&lhs)?;
-        ensure_tokens_are_tokens(&rhs)?;
+    fn slow_operator(
+        &self,
+        py: Python<'_>,
+        lhs: Vec<String>,
+        rhs: Vec<String>,
+    ) -> PyResult<Option<String>> {
+        self.ensure_tokens(py, &lhs)?;
+        self.ensure_tokens(py, &rhs)?;
         Ok(
             engine::refusals::slow_operator(&lhs, &rhs, self.inner().operators_ref())
                 .map(str::to_string),
@@ -1205,7 +1290,11 @@ impl PyEngine {
         target: Vec<String>,
         var_names: Vec<String>,
     ) -> PyResult<Option<String>> {
-        Ok(py.detach(|| {
+        py.detach(|| {
+            let inner = self.inner();
+            for side in [&source, &mark, &target] {
+                ensure_nesting(side, inner.operators_ref())?;
+            }
             let mut vars = var_names;
             for t in source.iter().chain(target.iter()) {
                 let wild = t.len() >= 2
@@ -1216,17 +1305,52 @@ impl PyEngine {
                 }
             }
             if let Some(r) = engine::refusals::mint_refusals(&source, &mark, &target, &vars) {
-                return Some(r.name().to_string());
+                return Ok(Some(r.name().to_string()));
             }
-            if self.inner().mint_pole_refusal(&source, &target, &vars) {
-                return Some(
+            if inner.mint_pole_refusal(&source, &target, &vars) {
+                return Ok(Some(
                     engine::refusals::Refusal::PoleClassChange
                         .name()
                         .to_string(),
-                );
+                ));
             }
-            None
-        }))
+            Ok(None)
+        })
+    }
+
+    /// The refusal of the rule set `rules` (`"strict"` or `"permissive"`, named `set`) where it
+    /// holds a side past a nesting limit (`nesting::rule_set_refusal`), `None` otherwise: the
+    /// constructor checks a set with it before it deduplicates the set.
+    fn rule_set_refusal(
+        &self,
+        py: Python<'_>,
+        set: &str,
+        rules: Vec<(Vec<String>, Vec<String>)>,
+    ) -> Option<String> {
+        py.detach(|| {
+            let sides = rules
+                .iter()
+                .map(|(lhs, rhs)| (lhs.as_slice(), rhs.as_slice()));
+            nesting::rule_set_refusal(set, sides, self.inner().operators_ref())
+        })
+    }
+
+    /// THE NESTING DEPTHS of a token sequence under this engine's operator table
+    /// (`nesting::nesting_depths`): `(explicit, collapsed)`. Measures any sequence, malformed
+    /// or too deep included; the limits are checked at the entries.
+    fn nesting_depths(&self, py: Python<'_>, tokens: Vec<String>) -> (usize, usize) {
+        py.detach(|| {
+            let d = nesting::nesting_depths(&tokens, self.inner().operators_ref());
+            (d.explicit, d.collapsed)
+        })
+    }
+
+    /// THE LENGTH GATE on infix text (`convert::text_within_the_limits`): does every entry read
+    /// `text` within both nesting limits and the token cap, as the infix reader reads it? The
+    /// gate `simplify`'s infix answers and `prettify`'s displays pass; `prettify` asks it of the
+    /// infix text its fallback writes from the input.
+    fn infix_within_the_limits(&self, py: Python<'_>, text: String) -> bool {
+        py.detach(|| convert::text_within_the_limits(&text, self.inner().operators_ref()))
     }
 
     /// `is_valid`: is the prefix expression syntactically valid?
@@ -1256,7 +1380,7 @@ impl PyEngine {
                 )))
             }
         };
-        ensure_tokens_are_tokens(&tokens)?;
+        self.ensure_tokens(py, &tokens)?;
         py.detach(|| {
             self.inner()
                 .prefix_to_infix(&tokens, power_mode, realization)
@@ -1264,10 +1388,48 @@ impl PyEngine {
         .map_err(pyo3::exceptions::PyValueError::new_err)
     }
 
+    /// `prefix_to_infix` in SINGLE-ASSIGNMENT form (`convert::prefix_to_assignments`): lines
+    /// `(name, rendering)` in the order Python evaluates the nested rendering, named `temporary`
+    /// and their place in it, and the rendering of the whole; a node whose rendering reaches
+    /// `height` levels is a line (2: every operator node). What `as_code` compiles: no line nests
+    /// `height` levels, so an expression of any depth the limits admit parses as Python source.
+    #[pyo3(signature = (tokens, power="func", realization=false, temporary="_t", height=convert::LINE_HEIGHT))]
+    fn prefix_to_assignments(
+        &self,
+        py: Python<'_>,
+        tokens: Vec<String>,
+        power: &str,
+        realization: bool,
+        temporary: &str,
+        height: usize,
+    ) -> PyResult<(Vec<(String, String)>, String)> {
+        let power_mode = match power {
+            "func" => convert::Power::Func,
+            "**" => convert::Power::StarStar,
+            other => {
+                return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                    "power must be 'func' or '**', got {other:?}"
+                )))
+            }
+        };
+        self.ensure_tokens(py, &tokens)?;
+        py.detach(|| {
+            convert::prefix_to_assignments(
+                &tokens,
+                self.inner().operators_ref(),
+                power_mode,
+                realization,
+                temporary,
+                height,
+            )
+        })
+        .map_err(pyo3::exceptions::PyValueError::new_err)
+    }
+
     /// SYNTACTIC prefix -> tagged regrouping (`forms.rs`): the notation half of the
     /// conversion/simplification split. Never consults the ruleset.
     fn to_tagged_syntactic(&self, py: Python<'_>, tokens: Vec<String>) -> PyResult<Py<PyList>> {
-        ensure_tokens_are_tokens(&tokens)?;
+        self.ensure_tokens(py, &tokens)?;
         let out = py
             .detach(|| self.inner().to_tagged_syntactic(&tokens))
             .map_err(pyo3::exceptions::PyValueError::new_err)?;
@@ -1276,7 +1438,7 @@ impl PyEngine {
 
     /// SYNTACTIC tagged -> explicit binary prefix expansion (`forms.rs`).
     fn to_prefix_syntactic(&self, py: Python<'_>, tokens: Vec<String>) -> PyResult<Py<PyList>> {
-        ensure_tokens_are_tokens(&tokens)?;
+        self.ensure_tokens(py, &tokens)?;
         let out = py
             .detach(|| self.inner().to_prefix_syntactic(&tokens))
             .map_err(pyo3::exceptions::PyValueError::new_err)?;
@@ -1288,7 +1450,7 @@ impl PyEngine {
     /// canonical state. `ValueError` for a tagged sequence, a malformed one, or a head that is
     /// neither an operator nor a defined function of the engine.
     fn written_complexity(&self, py: Python<'_>, tokens: Vec<String>) -> PyResult<u64> {
-        ensure_tokens_are_tokens(&tokens)?;
+        self.ensure_tokens(py, &tokens)?;
         py.detach(|| self.inner().written_complexity(&tokens))
             .map_err(PyValueError::new_err)
     }
@@ -1298,30 +1460,35 @@ impl PyEngine {
     /// with no defined head; a malformed sequence comes back unchanged for its consumer to
     /// refuse.
     fn expand_defined(&self, py: Python<'_>, tokens: Vec<String>) -> PyResult<Py<PyList>> {
-        ensure_tokens_are_tokens(&tokens)?;
+        self.ensure_tokens(py, &tokens)?;
         let out = py.detach(|| self.inner().expand_defined(&tokens));
         Ok(PyList::new(py, out)?.into())
     }
 
     /// Well-formedness in either token dialect; `ValueError` names the malformation.
     fn check_form(&self, py: Python<'_>, tokens: Vec<String>) -> PyResult<()> {
-        ensure_tokens_are_tokens(&tokens)?;
+        self.ensure_tokens(py, &tokens)?;
         py.detach(|| self.inner().check_form(&tokens))
             .map_err(pyo3::exceptions::PyValueError::new_err)
     }
 
     /// `infix_to_prefix`. Part of the drop-in-engine surface.
     fn infix_to_prefix(&self, py: Python<'_>, infix_expression: &str) -> PyResult<Py<PyList>> {
-        let out = py
-            .detach(|| self.inner().infix_to_prefix(infix_expression))
-            .map_err(pyo3::exceptions::PyValueError::new_err)?;
+        let out = py.detach(|| {
+            let inner = self.inner();
+            let out = inner
+                .infix_to_prefix(infix_expression)
+                .map_err(pyo3::exceptions::PyValueError::new_err)?;
+            ensure_nesting(&out, inner.operators_ref())?;
+            Ok::<_, PyErr>(out)
+        })?;
         Ok(PyList::new(py, out)?.into())
     }
 
     /// `convert_expression`. Raises `ValueError` where Python raises
     /// (the exact exception kind differs; failure-parity, not message text).
     fn convert_expression(&self, py: Python<'_>, prefix_expr: Vec<String>) -> PyResult<Py<PyList>> {
-        ensure_tokens_are_tokens(&prefix_expr)?;
+        self.ensure_tokens(py, &prefix_expr)?;
         let out = py
             .detach(|| self.inner().convert_expression(&prefix_expr))
             .map_err(pyo3::exceptions::PyValueError::new_err)?;
@@ -1356,7 +1523,12 @@ impl PyEngine {
         py: Python<'_>,
         tokens: Vec<String>,
     ) -> PyResult<Py<PyList>> {
-        let out = py.detach(|| self.inner().operators_to_realizations(&tokens));
+        // a token-by-token map, under the nesting limits every entry shares
+        let out = py.detach(|| {
+            let inner = self.inner();
+            ensure_nesting(&tokens, inner.operators_ref())?;
+            Ok::<_, PyErr>(inner.operators_to_realizations(&tokens))
+        })?;
         Ok(PyList::new(py, out)?.into())
     }
 
@@ -1366,7 +1538,12 @@ impl PyEngine {
         py: Python<'_>,
         tokens: Vec<String>,
     ) -> PyResult<Py<PyList>> {
-        let out = py.detach(|| self.inner().realizations_to_operators(&tokens));
+        // a token-by-token map, under the nesting limits every entry shares
+        let out = py.detach(|| {
+            let inner = self.inner();
+            ensure_nesting(&tokens, inner.operators_ref())?;
+            Ok::<_, PyErr>(inner.realizations_to_operators(&tokens))
+        })?;
         Ok(PyList::new(py, out)?.into())
     }
 
@@ -1378,7 +1555,7 @@ impl PyEngine {
         py: Python<'_>,
         tokens: Vec<String>,
     ) -> PyResult<Option<String>> {
-        ensure_tokens_are_tokens(&tokens)?;
+        self.ensure_tokens(py, &tokens)?;
         Ok(py.detach(|| self.inner().evaluate_constant_subtree(&tokens)))
     }
 
@@ -1407,7 +1584,7 @@ impl PyEngine {
         n_rows: usize,
         params: Vec<f64>,
     ) -> PyResult<Vec<f64>> {
-        ensure_tokens_are_tokens(&tokens)?;
+        self.ensure_tokens(py, &tokens)?;
         py.detach(|| {
             self.inner()
                 .evaluate_batch(&tokens, &var_names, &x_flat, n_rows, &params)
@@ -1432,7 +1609,7 @@ impl PyEngine {
     /// constant tails of `tanh` and `atan`). No caller inside the package: kept as a probe of
     /// the certificate layer for scripts that query `_core` directly.
     fn interval_finite_ae(&self, py: Python<'_>, tokens: Vec<String>) -> PyResult<bool> {
-        ensure_tokens_are_tokens(&tokens)?;
+        self.ensure_tokens(py, &tokens)?;
         Ok(py.detach(|| crate::interval::finite_ae(&tokens, self.inner().operators_ref(), false)))
     }
 
@@ -1442,7 +1619,7 @@ impl PyEngine {
     /// No caller inside the package: kept as a probe of the certificate layer for scripts
     /// that query `_core` directly.
     fn interval_class(&self, py: Python<'_>, tokens: Vec<String>) -> PyResult<String> {
-        ensure_tokens_are_tokens(&tokens)?;
+        self.ensure_tokens(py, &tokens)?;
         let class =
             py.detach(|| crate::interval::value_class(&tokens, self.inner().operators_ref()));
         Ok(match class {
@@ -1461,7 +1638,7 @@ impl PyEngine {
         py: Python<'_>,
         tokens: Vec<String>,
     ) -> PyResult<Option<(bool, bool, bool, bool)>> {
-        ensure_tokens_are_tokens(&tokens)?;
+        self.ensure_tokens(py, &tokens)?;
         Ok(py.detach(|| {
             crate::interval::value_set(
                 &tokens,
@@ -1563,7 +1740,7 @@ impl PyEngine {
         his: Vec<f64>,
         real: bool,
     ) -> PyResult<Option<ValueSetBox>> {
-        ensure_tokens_are_tokens(&tokens)?;
+        self.ensure_tokens(py, &tokens)?;
         if los.len() != his.len() || los.is_empty() {
             return Ok(None);
         }
@@ -1594,8 +1771,8 @@ impl PyEngine {
         target: Vec<String>,
     ) -> PyResult<Option<f64>> {
         // The guard its four sibling probes already run (alphabet + cap).
-        ensure_tokens_are_tokens(&source)?;
-        ensure_tokens_are_tokens(&target)?;
+        self.ensure_tokens(py, &source)?;
+        self.ensure_tokens(py, &target)?;
         Ok(py.detach(|| {
             crate::interval::domain_extension(&source, &target, self.inner().operators_ref())
         }))
@@ -1615,8 +1792,8 @@ impl PyEngine {
         target: Vec<String>,
         tgt_params: Vec<f64>,
     ) -> PyResult<Option<f64>> {
-        ensure_tokens_are_tokens(&source)?;
-        ensure_tokens_are_tokens(&target)?;
+        self.ensure_tokens(py, &source)?;
+        self.ensure_tokens(py, &target)?;
         Ok(py.detach(|| {
             crate::interval::domain_extension_p(
                 &source,
@@ -1652,9 +1829,9 @@ impl PyEngine {
         min_informative: Option<usize>,
         rule_mode: &str,
     ) -> PyResult<Option<Vec<String>>> {
-        ensure_tokens_are_tokens(&source)?;
+        self.ensure_tokens(py, &source)?;
         for c in &candidates {
-            ensure_tokens_are_tokens(c)?;
+            self.ensure_tokens(py, c)?;
         }
         // Universal floor: an EXPLICIT 0 would silently disable the evidence gate, and no
         // gate is switched off by a bare numeric argument.
@@ -1701,7 +1878,7 @@ impl PyEngine {
         rule_mode: &str,
     ) -> PyResult<PyCandidateLibrary> {
         for c in &candidates {
-            ensure_tokens_are_tokens(c)?;
+            self.ensure_tokens(py, c)?;
         }
         let mode = parse_rule_mode(rule_mode)?;
         let inner = py
@@ -1744,7 +1921,7 @@ impl PyEngine {
         exclusions: Vec<Vec<String>>,
         node_budget: Option<u32>,
     ) -> PyResult<Option<Vec<String>>> {
-        ensure_tokens_are_tokens(&source)?;
+        self.ensure_tokens(py, &source)?;
         let spec = mine_spec(
             &library,
             rule_mode,
@@ -1807,7 +1984,7 @@ impl PyEngine {
         Option<Vec<String>>,
         Vec<(Vec<String>, Vec<String>, &'static str)>,
     )> {
-        ensure_tokens_are_tokens(&source)?;
+        self.ensure_tokens(py, &source)?;
         let spec = mine_spec(
             &library,
             rule_mode,
@@ -1870,8 +2047,8 @@ impl PyEngine {
         exclusions: Vec<Vec<String>>,
         node_budget: Option<u32>,
     ) -> PyResult<(bool, String)> {
-        ensure_tokens_are_tokens(&source)?;
-        ensure_tokens_are_tokens(&hint)?;
+        self.ensure_tokens(py, &source)?;
+        self.ensure_tokens(py, &hint)?;
         let spec = mine_spec(
             &library,
             rule_mode,
@@ -1926,8 +2103,8 @@ impl PyEngine {
         rtol: f64,
         atol: f64,
     ) -> PyResult<Option<bool>> {
-        ensure_tokens_are_tokens(&source)?;
-        ensure_tokens_are_tokens(&target)?;
+        self.ensure_tokens(py, &source)?;
+        self.ensure_tokens(py, &target)?;
         py.detach(|| {
             self.inner()
                 .prefilter_agrees(&source, &target, &var_names, &x_flat, n_rows, rtol, atol)
@@ -1948,7 +2125,7 @@ impl PyEngine {
         var_names: Vec<String>,
         node_budget: Option<u32>,
     ) -> PyResult<bool> {
-        ensure_tokens_are_tokens(&source)?;
+        self.ensure_tokens(py, &source)?;
         Ok(py.detach(|| {
             self.inner()
                 .mint_undecided(&source, &var_names, node_budget)
@@ -1979,8 +2156,8 @@ impl PyEngine {
         min_informative: Option<usize>,
         rule_mode: &str,
     ) -> PyResult<(bool, String)> {
-        ensure_tokens_are_tokens(&source)?;
-        ensure_tokens_are_tokens(&target)?;
+        self.ensure_tokens(py, &source)?;
+        self.ensure_tokens(py, &target)?;
         let mode = parse_rule_mode(rule_mode)?;
         let spec = engine::MineSpec {
             mode,
@@ -2037,12 +2214,24 @@ impl PyEngine {
     ) -> PyResult<()> {
         let mode = parse_rule_mode(rule_mode)?;
         let canon = parse_rule_canon(canon, mode)?;
-        // Same cap + alphabet as every other token-taking entry -- rule compile
-        // parses each side into a tree, recursively.
+        // Same cap + alphabet as every other token-taking entry, and the nesting limits as the
+        // constructor reads them -- rule compile parses each side into a tree, recursively.
         if let Some(rules) = &rules {
             for (lhs, rhs) in rules {
                 ensure_tokens_are_tokens(lhs)?;
                 ensure_tokens_are_tokens(rhs)?;
+            }
+            let set = match mode {
+                engine::RuleMode::Strict => "strict",
+                engine::RuleMode::Permissive => "permissive",
+            };
+            let sides = rules
+                .iter()
+                .map(|(lhs, rhs)| (lhs.as_slice(), rhs.as_slice()));
+            let refused =
+                py.detach(|| nesting::rule_set_refusal(set, sides, self.inner().operators_ref()));
+            if let Some(refusal) = refused {
+                return Err(PyValueError::new_err(refusal));
             }
         }
         py.detach(|| {
@@ -2123,7 +2312,7 @@ impl PyEngine {
         }
         let exclusions = exclusions.unwrap_or_default();
         for src in &sources {
-            ensure_tokens_are_tokens(src)?;
+            self.ensure_tokens(py, src)?;
         }
         let spec = mine_spec(
             &library,
@@ -2176,7 +2365,7 @@ impl PyEngine {
         rtol: f64,
         atol: f64,
     ) -> PyResult<Option<bool>> {
-        ensure_tokens_are_tokens(&candidate)?;
+        self.ensure_tokens(py, &candidate)?;
         py.detach(|| {
             self.inner().exist_constants_fit_linear(
                 &candidate, &var_names, &x_flat, n_rows, &y_target, rtol, atol,
@@ -2205,7 +2394,7 @@ impl PyEngine {
         n_restarts: usize,
         seed: u64,
     ) -> PyResult<bool> {
-        ensure_tokens_are_tokens(&candidate)?;
+        self.ensure_tokens(py, &candidate)?;
         py.detach(|| {
             self.inner().exist_constants_fit(
                 &candidate, &var_names, &x_flat, n_rows, &y_target, rtol, atol, n_restarts, seed,
@@ -2304,6 +2493,9 @@ fn range_event(op: &str, args: Vec<f64>, value: f64) -> Option<bool> {
     crate::numeric::range_event(op, &args, value)
 }
 
+/// A deployed f64 bar's verdict (`f64_bar`): `(agree, probes, first differing probe)`.
+type F64BarVerdict = (bool, usize, Option<Vec<f64>>);
+
 /// THE f64 REALISATION BAR of a rule spelled with a 0.15 head (`battery::f64_bar`), under an
 /// operator table of `arity`: `None` when the ordinary realisation axis decides, else the
 /// deployed bar's `(agree, probes, first differing probe)`. `simplipy.verify._contract` ANDs it
@@ -2315,14 +2507,18 @@ fn f64_bar(
     rhs: Vec<String>,
     var_names: Vec<String>,
     arity: std::collections::BTreeMap<String, u8>,
-) -> Option<(bool, usize, Option<Vec<f64>>)> {
+) -> PyResult<Option<F64BarVerdict>> {
     let ops = arity_table(arity);
-    py.detach(|| {
-        crate::interval::with_default_budget(|| {
-            crate::battery::f64_bar(&lhs, &rhs, &var_names, &ops)
+    ensure_nesting(&lhs, &ops)?;
+    ensure_nesting(&rhs, &ops)?;
+    Ok({
+        py.detach(|| {
+            crate::interval::with_default_budget(|| {
+                crate::battery::f64_bar(&lhs, &rhs, &var_names, &ops)
+            })
         })
+        .map(|d| (d.ok, d.probes, d.first))
     })
-    .map(|d| (d.ok, d.probes, d.first))
 }
 
 /// What `f64_bar_sorted` returns: `(agree, probes, first differing probe, range probes)`.
@@ -2343,20 +2539,26 @@ fn f64_bar_sorted(
     sorts: String,
     arity: std::collections::BTreeMap<String, u8>,
     kinds: bool,
-) -> Option<SortedBar> {
+) -> PyResult<Option<SortedBar>> {
     let ops = arity_table(arity);
-    let sorts: Vec<char> = sorts.chars().collect();
-    let agreement = if kinds {
-        crate::battery::Agreement::Kind
-    } else {
-        crate::battery::Agreement::Float64
-    };
-    py.detach(|| {
-        crate::interval::with_default_budget(|| {
-            crate::battery::f64_bar_sorted(&lhs, &rhs, &var_names, &sorts, true, agreement, &ops)
+    ensure_nesting(&lhs, &ops)?;
+    ensure_nesting(&rhs, &ops)?;
+    Ok({
+        let sorts: Vec<char> = sorts.chars().collect();
+        let agreement = if kinds {
+            crate::battery::Agreement::Kind
+        } else {
+            crate::battery::Agreement::Float64
+        };
+        py.detach(|| {
+            crate::interval::with_default_budget(|| {
+                crate::battery::f64_bar_sorted(
+                    &lhs, &rhs, &var_names, &sorts, true, agreement, &ops,
+                )
+            })
         })
+        .map(|d| (d.ok, d.probes, d.first, d.range_rows, d.kind_rows))
     })
-    .map(|d| (d.ok, d.probes, d.first, d.range_rows, d.kind_rows))
 }
 
 /// What `zero_sign_bar_sorted` returns: `(holds, probes, first refusing probe, its event, first
@@ -2381,19 +2583,23 @@ fn zero_sign_bar_sorted(
     var_names: Vec<String>,
     sorts: String,
     arity: std::collections::BTreeMap<String, u8>,
-) -> Option<ZeroSignBarOut> {
+) -> PyResult<Option<ZeroSignBarOut>> {
     let ops = arity_table(arity);
-    let sorts: Vec<char> = sorts.chars().collect();
-    py.detach(|| crate::battery::zero_sign_bar_sorted(&lhs, &rhs, &var_names, &sorts, &ops))
-        .map(|z| {
-            (
-                z.ok,
-                z.probes,
-                z.first,
-                z.event.map(|e| e.name().to_string()),
-                z.turns,
-            )
-        })
+    ensure_nesting(&lhs, &ops)?;
+    ensure_nesting(&rhs, &ops)?;
+    Ok({
+        let sorts: Vec<char> = sorts.chars().collect();
+        py.detach(|| crate::battery::zero_sign_bar_sorted(&lhs, &rhs, &var_names, &sorts, &ops))
+            .map(|z| {
+                (
+                    z.ok,
+                    z.probes,
+                    z.first,
+                    z.event.map(|e| e.name().to_string()),
+                    z.turns,
+                )
+            })
+    })
 }
 
 /// THE READING OF AN ANSWER'S OWN RANGE EVENT as the contract judge reads it
@@ -2411,12 +2617,16 @@ fn answer_range_bar(
     sorts: String,
     arity: std::collections::BTreeMap<String, u8>,
     ladder: bool,
-) -> Option<Vec<f64>> {
+) -> PyResult<Option<Vec<f64>>> {
     let ops = arity_table(arity);
-    let sorts: Vec<char> = sorts.chars().collect();
-    py.detach(|| {
-        crate::interval::with_default_budget(|| {
-            crate::battery::answer_range_bar(&lhs, &rhs, &var_names, &sorts, ladder, &ops)
+    ensure_nesting(&lhs, &ops)?;
+    ensure_nesting(&rhs, &ops)?;
+    Ok({
+        let sorts: Vec<char> = sorts.chars().collect();
+        py.detach(|| {
+            crate::interval::with_default_budget(|| {
+                crate::battery::answer_range_bar(&lhs, &rhs, &var_names, &sorts, ladder, &ops)
+            })
         })
     })
 }
@@ -2438,10 +2648,14 @@ fn division_bar(
     sorts: String,
     arity: std::collections::BTreeMap<String, u8>,
     ladder: bool,
-) -> Option<Vec<f64>> {
+) -> PyResult<Option<Vec<f64>>> {
     let ops = arity_table(arity);
-    let sorts: Vec<char> = sorts.chars().collect();
-    py.detach(|| crate::battery::division_bar(&lhs, &rhs, &var_names, &sorts, ladder, &ops))
+    ensure_nesting(&lhs, &ops)?;
+    ensure_nesting(&rhs, &ops)?;
+    Ok({
+        let sorts: Vec<char> = sorts.chars().collect();
+        py.detach(|| crate::battery::division_bar(&lhs, &rhs, &var_names, &sorts, ladder, &ops))
+    })
 }
 
 /// STRICT'S READING OF A ZERO'S SIGN AT ONE POINT (`battery::zero_sign_refusal`): the event of
@@ -2537,17 +2751,22 @@ fn table_extension_width(
     tgt_params: Vec<f64>,
     arity: std::collections::BTreeMap<String, u8>,
     f64: bool,
-) -> Option<f64> {
+) -> PyResult<Option<f64>> {
     let ops = arity_table(arity);
-    let measure =
-        || crate::interval::domain_extension_p(&source, &src_params, &target, &tgt_params, &ops);
-    py.detach(|| {
-        crate::interval::with_default_budget(|| {
-            if f64 {
-                crate::interval::with_reading(false, measure)
-            } else {
-                crate::interval::with_real_reading(measure)
-            }
+    ensure_nesting(&source, &ops)?;
+    ensure_nesting(&target, &ops)?;
+    Ok({
+        let measure = || {
+            crate::interval::domain_extension_p(&source, &src_params, &target, &tgt_params, &ops)
+        };
+        py.detach(|| {
+            crate::interval::with_default_budget(|| {
+                if f64 {
+                    crate::interval::with_reading(false, measure)
+                } else {
+                    crate::interval::with_real_reading(measure)
+                }
+            })
         })
     })
 }
@@ -2564,9 +2783,11 @@ fn collapse_spans(
     rhs: Vec<String>,
     var_names: Vec<String>,
     arity: std::collections::BTreeMap<String, u8>,
-) -> Option<Vec<(usize, usize, usize)>> {
+) -> PyResult<Option<Vec<(usize, usize, usize)>>> {
     let ops = arity_table(arity);
-    crate::fit::collapse_spans(&lhs, &rhs, &ops, &var_names)
+    ensure_nesting(&lhs, &ops)?;
+    ensure_nesting(&rhs, &ops)?;
+    Ok(crate::fit::collapse_spans(&lhs, &rhs, &ops, &var_names))
 }
 
 /// THE ENGINE'S NONCONSTANT-ENTIRE CERTIFICATE (`interval::nonconstant_entire`, the one the
@@ -2580,11 +2801,14 @@ fn nonconstant_entire(
     tokens: Vec<String>,
     arity: std::collections::BTreeMap<String, u8>,
     f64: bool,
-) -> bool {
+) -> PyResult<bool> {
     let ops = arity_table(arity);
-    py.detach(|| {
-        crate::interval::with_default_budget(|| {
-            crate::interval::nonconstant_entire(&tokens, &ops, f64)
+    ensure_nesting(&tokens, &ops)?;
+    Ok({
+        py.detach(|| {
+            crate::interval::with_default_budget(|| {
+                crate::interval::nonconstant_entire(&tokens, &ops, f64)
+            })
         })
     })
 }
@@ -2631,10 +2855,13 @@ fn table_evidence(
     tokens: Vec<String>,
     arity: std::collections::BTreeMap<String, u8>,
     f64: bool,
-) -> Option<bool> {
+) -> PyResult<Option<bool>> {
     let ops = arity_table(arity);
-    py.detach(|| {
-        crate::interval::with_default_budget(|| crate::interval::evidence(&tokens, &ops, f64))
+    ensure_nesting(&tokens, &ops)?;
+    Ok({
+        py.detach(|| {
+            crate::interval::with_default_budget(|| crate::interval::evidence(&tokens, &ops, f64))
+        })
     })
 }
 
@@ -2650,6 +2877,7 @@ fn table_mode_evidence(
 ) -> PyResult<Option<bool>> {
     let mode = parse_rule_mode(mode)?;
     let ops = arity_table(arity);
+    ensure_nesting(&tokens, &ops)?;
     Ok(py.detach(|| {
         crate::interval::with_default_budget(|| crate::interval::evidence_in(&tokens, &ops, mode))
     }))
@@ -2672,24 +2900,28 @@ fn table_float_resolution(
     values: Vec<TableSpec>,
     arity: std::collections::BTreeMap<String, u8>,
     enclosure_only: bool,
-) -> Option<(String, f64, f64)> {
+) -> PyResult<Option<(String, f64, f64)>> {
     let ops = arity_table(arity);
-    let reading = py.detach(|| {
-        crate::interval::with_default_budget(|| {
-            if enclosure_only {
-                crate::interval::float_resolution_enclosed(&lhs, &rhs, &names, &values, &ops)
-                    .unwrap_or(crate::interval::FloatReading::Unread)
-            } else {
-                crate::interval::float_resolution(&lhs, &rhs, &names, &values, &ops)
-            }
-        })
-    });
-    match reading {
-        crate::interval::FloatReading::Agree => Some(("agree".into(), f64::NAN, f64::NAN)),
-        crate::interval::FloatReading::Differ => Some(("differ".into(), f64::NAN, f64::NAN)),
-        crate::interval::FloatReading::Doubles(a, b) => Some(("doubles".into(), a, b)),
-        crate::interval::FloatReading::Unread => None,
-    }
+    ensure_nesting(&lhs, &ops)?;
+    ensure_nesting(&rhs, &ops)?;
+    Ok({
+        let reading = py.detach(|| {
+            crate::interval::with_default_budget(|| {
+                if enclosure_only {
+                    crate::interval::float_resolution_enclosed(&lhs, &rhs, &names, &values, &ops)
+                        .unwrap_or(crate::interval::FloatReading::Unread)
+                } else {
+                    crate::interval::float_resolution(&lhs, &rhs, &names, &values, &ops)
+                }
+            })
+        });
+        match reading {
+            crate::interval::FloatReading::Agree => Some(("agree".into(), f64::NAN, f64::NAN)),
+            crate::interval::FloatReading::Differ => Some(("differ".into(), f64::NAN, f64::NAN)),
+            crate::interval::FloatReading::Doubles(a, b) => Some(("doubles".into(), a, b)),
+            crate::interval::FloatReading::Unread => None,
+        }
+    })
 }
 
 /// ELIGIBILITY: does `tokens`, its `<constant>`s bound to `params`, owe
@@ -2704,11 +2936,14 @@ fn table_owes_at(
     params: Vec<f64>,
     arity: std::collections::BTreeMap<String, u8>,
     f64: bool,
-) -> bool {
+) -> PyResult<bool> {
     let ops = arity_table(arity);
-    py.detach(|| {
-        crate::interval::with_default_budget(|| {
-            crate::interval::owes_at(&tokens, &params, &ops, f64)
+    ensure_nesting(&tokens, &ops)?;
+    Ok({
+        py.detach(|| {
+            crate::interval::with_default_budget(|| {
+                crate::interval::owes_at(&tokens, &params, &ops, f64)
+            })
         })
     })
 }
@@ -2728,19 +2963,22 @@ fn table_value_set(
     tokens: Vec<String>,
     arity: std::collections::BTreeMap<String, u8>,
     f64: bool,
-) -> Option<WholeValueSet> {
+) -> PyResult<Option<WholeValueSet>> {
     let ops = arity_table(arity);
-    let whole = || crate::interval::value_set(&tokens, &ops, &crate::interval::Vs::reals());
-    py.detach(|| {
-        crate::interval::with_default_budget(|| {
-            if f64 {
-                crate::interval::with_reading(false, whole)
-            } else {
-                crate::interval::with_real_reading(whole)
-            }
+    ensure_nesting(&tokens, &ops)?;
+    Ok({
+        let whole = || crate::interval::value_set(&tokens, &ops, &crate::interval::Vs::reals());
+        py.detach(|| {
+            crate::interval::with_default_budget(|| {
+                if f64 {
+                    crate::interval::with_reading(false, whole)
+                } else {
+                    crate::interval::with_real_reading(whole)
+                }
+            })
         })
+        .map(|v| (v.has_fin, v.pinf, v.ninf, v.nan, v.lo, v.hi))
     })
-    .map(|v| (v.has_fin, v.pinf, v.ninf, v.nan, v.lo, v.hi))
 }
 
 /// An operator table from a name -> arity map (no realizations: the core's own kernels).
@@ -2934,6 +3172,7 @@ impl PyTableExpr {
         names: Vec<String>,
         arity: std::collections::BTreeMap<String, u8>,
     ) -> PyResult<Self> {
+        ensure_nesting(&tokens, &arity_table(arity.clone()))?;
         let arity: std::collections::HashMap<String, u8> = arity.into_iter().collect();
         table::Expr::compile(&tokens, &names, &arity)
             .map(|inner| PyTableExpr { inner })
@@ -3093,6 +3332,10 @@ fn table_f64_same(a: f64, b: f64) -> bool {
     table::f64_same(a, b)
 }
 
+/// A ground check's verdict (`ground_rule_verdict`): `(same_double, same_real_in_kind, reals,
+/// permissive)`.
+type GroundVerdict = (bool, bool, Option<bool>, bool);
+
 /// THE GROUND CHECK of a fully numeric rule (`ground::rule_verdict`), the one the engine's fold
 /// and verify-mine's gate read: `(same_double, same_real_in_kind, reals, permissive)` -- strict's
 /// (a), strict's (b), the reals' comparison (`None`: unread), permissive's reading of the table at
@@ -3103,10 +3346,14 @@ fn ground_rule_verdict(
     lhs: Vec<String>,
     rhs: Vec<String>,
     arity: std::collections::BTreeMap<String, u8>,
-) -> Option<(bool, bool, Option<bool>, bool)> {
+) -> PyResult<Option<GroundVerdict>> {
     let ops = arity_table(arity);
-    py.detach(|| ground::rule_verdict(&lhs, &rhs, &ops))
-        .map(|v| (v.same_double, v.same_real_in_kind, v.reals, v.permissive))
+    ensure_nesting(&lhs, &ops)?;
+    ensure_nesting(&rhs, &ops)?;
+    Ok({
+        py.detach(|| ground::rule_verdict(&lhs, &rhs, &ops))
+            .map(|v| (v.same_double, v.same_real_in_kind, v.reals, v.permissive))
+    })
 }
 
 /// The structural f64 comparison (has the deployed algebra diverged?).

@@ -159,26 +159,39 @@ def test_the_token_cap_refuses_before_any_recursion(engine) -> None:
         with pytest.raises(ValueError, match=r'too long \(4097 tokens > 4096\)'):
             getattr(engine, entry)(deep)
     assert engine.is_valid(deep) is False
-    # one under the cap reads, and the core's recursion holds at that depth
-    assert engine.simplify(['sin'] * 4095 + ['x0']) == ['sin'] * 4095 + ['x0']
+    # one under the cap reads where it nests within the limits (a balanced sum of 2,048 leaves,
+    # 12 levels deep); a chain that long is refused as nested too deeply
+    wide = ['x0']
+    while len(wide) < 4095:
+        wide = ['+'] + wide + wide
+    assert len(wide) == 4095 and engine.is_valid(wide)
+    engine.simplify(wide)
+    with pytest.raises(ValueError, match='nested too deeply'):
+        engine.simplify(['sin'] * 4095 + ['x0'])
 
 
-# Fixed in 0.15: below the 4,096-token cap, `mask` (and through it
-# `normalization.to_skeleton`) recursed in Python and raised RecursionError from depth 1,000 on.
-# The role walk is iterative now; `as_callable` keeps Python's parser limit of 200 nested
-# parentheses, which its docstring states.
+# Fixed in 0.15: `mask` (and through it `normalization.to_skeleton`) recursed in Python and
+# raised RecursionError from depth 1,000 on; the role walk is iterative. Every entry now reads to
+# the nesting limits (a chain of functions to collapsed depth 200, a chain of `-` to explicit
+# depth 480), `as_callable` included, and refuses one level more with ValueError.
 def test_mask_reads_every_depth_the_core_reads(engine) -> None:
     from simplipy.normalization import to_skeleton
-    deep = ['sin'] * 4095 + ['x0']
+    deep = ['sin'] * 199 + ['x0']
     assert engine.simplify(deep) == deep
     assert engine.mask(deep) == deep
     assert engine.mask(deep, 'fittable') == deep
-    tagged = ['sin'] * 3000 + ['<mul>', '2', 'x0', '</mul>']
-    assert engine.mask(tagged) == ['sin'] * 3000 + ['<mul>', '<constant>', 'x0', '</mul>']
-    assert to_skeleton(['sin'] * 3000 + ['*', '2', 'x0'], engine) == ['sin'] * 3000 + ['*', '<constant>', 'x0']
-    engine.as_callable(['sin'] * 200 + ['x0'])
-    with pytest.raises(SyntaxError, match='too many nested parentheses'):
-        engine.as_callable(['sin'] * 201 + ['x0'])
+    tagged = ['sin'] * 197 + ['<mul>', '2', 'x0', '</mul>']
+    assert engine.mask(tagged) == ['sin'] * 197 + ['<mul>', '<constant>', 'x0', '</mul>']
+    assert to_skeleton(['sin'] * 197 + ['*', '2', 'x0'], engine) == ['sin'] * 197 + ['*', '<constant>', 'x0']
+    chain = ['-', 'x0'] * 479 + ['x0']
+    assert engine.mask(chain) == chain
+    engine.as_callable(deep)
+    engine.as_callable(chain)
+    for past in (['sin'] * 200 + ['x0'], ['-', 'x0'] * 480 + ['x0']):
+        with pytest.raises(ValueError, match='nested too deeply'):
+            engine.as_callable(past)
+        with pytest.raises(ValueError, match='nested too deeply'):
+            engine.mask(past)
 
 
 @pytest.mark.parametrize('literal', ['1e999999999999', '1e-999999999999', '1.' + '3' * 5000, '9' * 4000])

@@ -685,8 +685,9 @@ def _permissive_reading(engine: Any, source: tuple[str, ...],
     form."""
     core = engine._core
     try:
-        reading = [str(t) for t in core.ac_simplify_in_mode(list(source), 0, 'explicit', 0,
-                                                            rule_mode='permissive')]
+        reading = core.ac_simplify_in_mode(list(source), 0, 'explicit', 0, rule_mode='permissive')
+        # None: the reading is past a nesting limit, where simplify answers the source itself
+        reading = [str(t) for t in (source if reading is None else reading)]
         if len(reading) <= 1 or (core.mine_sources([list(source)], rule_mode='permissive')
                                  == core.mine_sources([reading], rule_mode='permissive')):
             return tuple(source)
@@ -889,6 +890,8 @@ def _unjoined_overlaps(engine: Any, rule_mode: str, rules: Any, prog: Any = None
                                             rule_mode=rule_mode)
         bare = core.ac_simplify_suppressed(list(instance), 48, 'explicit', _UNBOUNDED_WIRE, every_row,
                                            rule_mode=rule_mode)
+        # None: the answer is past a nesting limit, where simplify answers the instance itself
+        other, bare = (list(instance) if x is None else x for x in (other, bare))
         if other == bare:
             continue
         a = list(core.mine_mark(list(other), rule_mode=rule_mode))

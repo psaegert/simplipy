@@ -47,34 +47,167 @@ pub fn prefix_to_infix(
     power: Power,
     realization: bool,
 ) -> Result<String, String> {
+    render(tokens, ops, power, realization, None, "")
+}
+
+/// The levels of nested rendering at which [`prefix_to_assignments`] gives a node a line of its
+/// own by default: far below the 200 nested parentheses Python's parser reads, and high enough
+/// that lines are rare (Python compiles each statement at a cost of its own; a line per node made
+/// small expressions 27-79 % slower to compile). Every height of at least 2 evaluates the same
+/// operations in the same order; 2 gives every operator node a line.
+pub const LINE_HEIGHT: usize = 32;
+
+/// [`prefix_to_infix`] in SINGLE-ASSIGNMENT form: lines `(name, rendering)` and the rendering of
+/// the whole, which read the lines' names. A node whose nested rendering reaches `height` levels
+/// (a leaf one level, a node one more than its deepest operand, a line's name a leaf) is a line
+/// of its own, and so is every operand that Python evaluates before an operand holding a line (a
+/// leaf excepted: reading one does nothing); the rest renders nested, as [`prefix_to_infix`]
+/// renders it. The lines come in the order Python evaluates the nested rendering, each named
+/// `temporary` and its place in that order, so they run the nested rendering's operations in its
+/// order, and no line nests `height` levels or more: an expression of any depth parses as Python
+/// source. `height` 2 gives every operator node a line.
+pub fn prefix_to_assignments(
+    tokens: &[String],
+    ops: &Operators,
+    power: Power,
+    realization: bool,
+    temporary: &str,
+    height: usize,
+) -> Result<(Vec<(String, String)>, String), String> {
+    let mut lines = Vec::new();
+    let whole = render(
+        tokens,
+        ops,
+        power,
+        realization,
+        Some((&mut lines, height.max(2))),
+        temporary,
+    )?;
+    Ok((lines, whole))
+}
+
+/// What the single-assignment form knows of an operand while it renders (`render`).
+#[derive(Clone, Copy)]
+struct Inline {
+    /// the operator node's token index while the node renders nested (`None`: a leaf, or the
+    /// name of a line)
+    node: Option<usize>,
+    /// the levels of its nested rendering
+    height: usize,
+    /// whether a line computes a part of it
+    lined: bool,
+}
+
+/// A leaf, or the name of a line computing nothing else: one level.
+const LEAF: Inline = Inline {
+    node: None,
+    height: 1,
+    lined: false,
+};
+
+/// How [`render`] reads `token`: the operator it spells (a realization spelling read back), its
+/// canonical operator (an alias resolved), and its arity (`None`: a leaf). A token is an operator
+/// when its canonical spelling is an operator token, it spells an alias, or the infix tables give
+/// it an arity; its arity is the infix tables' (1 when they give none).
+fn render_reading<'a>(token: &'a str, ops: &'a Operators) -> (&'a str, &'a str, Option<usize>) {
+    // operator = realization_to_operator.get(token, token): an already-realized input token
+    // (e.g. 'simplipy.operators.sin') maps back to canonical first.
+    let operator: &str = ops
+        .realization_to_operator
+        .get(token)
+        .map(|s| s.as_str())
+        .unwrap_or(token);
+    // canonical_operator = operator_aliases.get(operator, operator).
+    let canonical: &str = ops
+        .operator_aliases
+        .get(operator)
+        .map(|s| s.as_str())
+        .unwrap_or(operator);
+    // membership: 3-way OR.
+    let is_op = ops.is_operator_token(canonical)
+        || ops.operator_aliases.contains_key(operator)
+        || ops.operator_arity_compat.contains_key(canonical);
+    // arity = operator_arity_compat.get(canonical, 1).
+    let arity = is_op.then(|| {
+        ops.operator_arity_compat
+            .get(canonical)
+            .copied()
+            .unwrap_or(1) as usize
+    });
+    (operator, canonical, arity)
+}
+
+/// Each operator token's place in the order Python evaluates the nested rendering: arguments
+/// left to right, an operator after its arguments (`None` for a leaf, and for an operator a
+/// malformed sequence leaves open). The single-assignment lines come in this order, so they run
+/// the nested rendering's operations in its order.
+fn evaluation_ranks(tokens: &[String], ops: &Operators) -> Vec<Option<usize>> {
+    let mut ranks = vec![None; tokens.len()];
+    let mut open: Vec<(usize, usize)> = Vec::new(); // (index, arguments still owed)
+    let mut next = 0usize;
+    for (i, token) in tokens.iter().enumerate() {
+        match render_reading(token, ops).2 {
+            Some(arity) if arity > 0 => {
+                open.push((i, arity));
+                continue;
+            }
+            Some(_) => {
+                // an operator of no arguments is complete at once
+                ranks[i] = Some(next);
+                next += 1;
+            }
+            None => {} // a leaf
+        }
+        // an argument of the innermost open operator is complete, and so is every operator
+        // it completes
+        while let Some(top) = open.last_mut() {
+            top.1 -= 1;
+            if top.1 > 0 {
+                break;
+            }
+            if let Some((j, _)) = open.pop() {
+                ranks[j] = Some(next);
+                next += 1;
+            }
+        }
+    }
+    ranks
+}
+
+/// The renderer behind [`prefix_to_infix`] and [`prefix_to_assignments`] (`assignments`: the
+/// lines of the single-assignment form and the height at which a node is a line, `None` for the
+/// nested rendering).
+fn render(
+    tokens: &[String],
+    ops: &Operators,
+    power: Power,
+    realization: bool,
+    assignments: Option<(&mut Vec<(String, String)>, usize)>,
+    temporary: &str,
+) -> Result<String, String> {
     if tokens.is_empty() {
         return Ok(String::new());
     }
 
     const INF: f64 = f64::INFINITY; // FUNC_PRECEDENCE = TERMINAL_PRECEDENCE
     let mut stack: Vec<Item> = Vec::with_capacity(tokens.len());
+    // the single-assignment form: each operator node's place in the evaluation order, the
+    // operands' shapes (beside `stack`), and the lines, with their places
+    let line_height = assignments.as_ref().map(|(_, height)| *height);
+    let ranks = line_height.map(|_| evaluation_ranks(tokens, ops));
+    let rank_of = |node: usize| {
+        ranks
+            .as_ref()
+            .and_then(|r| r[node])
+            .ok_or_else(|| "Invalid prefix expression: an operator is never complete".to_string())
+    };
+    let mut inline: Vec<Inline> = Vec::new();
+    let mut numbered: Vec<(usize, String)> = Vec::new();
 
-    for token in tokens.iter().rev() {
-        // operator = realization_to_operator.get(token, token): an already-realized input token
-        // (e.g. 'simplipy.operators.sin') maps back to canonical first.
-        let operator: &str = ops
-            .realization_to_operator
-            .get(token)
-            .map(|s| s.as_str())
-            .unwrap_or(token);
-        // canonical_operator = operator_aliases.get(operator, operator).
-        let canonical: &str = ops
-            .operator_aliases
-            .get(operator)
-            .map(|s| s.as_str())
-            .unwrap_or(operator);
+    for (i, token) in tokens.iter().enumerate().rev() {
+        let (operator, canonical, arity) = render_reading(token, ops);
 
-        // membership: 3-way OR.
-        let is_op = ops.is_operator_token(canonical)
-            || ops.operator_aliases.contains_key(operator)
-            || ops.operator_arity_compat.contains_key(canonical);
-
-        if !is_op {
+        let Some(arity) = arity else {
             // AN INTEGER ZERO WITH A SIGN (`-0`) is the integer 0, as `0` is (an integer has one
             // zero), while the infix text `-0` reads as the negation of 0, float64's -0 in
             // `strict`: it renders as the unsigned spelling, so the rendering reads back as it.
@@ -100,15 +233,10 @@ pub fn prefix_to_infix(
                 INF
             };
             stack.push((token.to_string(), precedence, None)); // terminal
+            inline.push(LEAF);
             continue;
-        }
+        };
 
-        // arity = operator_arity_compat.get(canonical, 1).
-        let arity = ops
-            .operator_arity_compat
-            .get(canonical)
-            .copied()
-            .unwrap_or(1) as usize;
         if stack.len() < arity {
             // ValueError with the RESOLVED operator var (pre-alias).
             return Err(format!(
@@ -116,7 +244,26 @@ pub fn prefix_to_infix(
             ));
         }
         // operands_data = [stack.pop() for _ in range(arity)] -> [0]=left, [1]=right.
-        let operands_data: Vec<Item> = (0..arity).map(|_| stack.pop().unwrap()).collect();
+        let mut operands_data: Vec<Item> = (0..arity).map(|_| stack.pop().unwrap()).collect();
+        let mut operands_inline: Vec<Inline> =
+            (0..arity).map(|_| inline.pop().unwrap_or(LEAF)).collect();
+        // SINGLE ASSIGNMENT, ORDER: Python evaluates the operands left to right, so an operand
+        // before one that holds a line is a line too, ahead of it; a leaf needs none
+        if line_height.is_some() {
+            if let Some(last) = operands_inline.iter().rposition(|o| o.lined) {
+                for k in 0..last {
+                    if let Some(node) = operands_inline[k].node {
+                        let rank = rank_of(node)?;
+                        let name = (format!("{temporary}{rank}"), INF, None);
+                        numbered.push((rank, std::mem::replace(&mut operands_data[k], name).0));
+                        operands_inline[k] = Inline {
+                            lined: true,
+                            ..LEAF
+                        };
+                    }
+                }
+            }
+        }
 
         // write_operator: realization ? realization_map[canonical] : canonical. The map is
         // CLOSED over the core serialization language (`Operators::from_specs` fills any the
@@ -131,183 +278,38 @@ pub fn prefix_to_infix(
             canonical.to_string()
         };
 
-        // realization '.'-in-name OR arity>2 -> pure func-form, PREEMPTS all special-cases.
-        if realization && (write_operator.contains('.') || arity > 2) {
-            let joined = join_operands(&operands_data);
-            stack.push((
-                format!("{write_operator}({joined})"),
-                INF,
-                Some(canonical.to_string()),
-            ));
-            continue;
+        let node = render_node(
+            canonical,
+            write_operator,
+            operands_data,
+            arity,
+            ops,
+            power,
+            realization,
+        );
+        let height = 1 + operands_inline.iter().map(|o| o.height).max().unwrap_or(0);
+        let lined = operands_inline.iter().any(|o| o.lined);
+        match line_height {
+            // SINGLE ASSIGNMENT, NESTING: a node whose rendering reaches the height is a line of
+            // its own, named by its place in the evaluation order; it stands for its name, a leaf
+            Some(limit) if height >= limit => {
+                let rank = rank_of(i)?;
+                numbered.push((rank, node.0));
+                stack.push((format!("{temporary}{rank}"), INF, None));
+                inline.push(Inline {
+                    lined: true,
+                    ..LEAF
+                });
+            }
+            _ => {
+                stack.push(node);
+                inline.push(Inline {
+                    node: Some(i),
+                    height,
+                    lined,
+                });
+            }
         }
-
-        // current_precedence = op_precedence.get(canonical, op_precedence.get('pow', INF)).
-        let mut current_precedence = ops
-            .precedence_get(canonical)
-            .unwrap_or_else(|| ops.precedence_get("pow").unwrap_or(INF));
-        // current_assoc = op_associativity.get(canonical, 'left').
-        let mut current_assoc = associativity(canonical);
-
-        if arity == 2 {
-            let (mut left_str, left_prec, _left_root) = operands_data[0].clone();
-            let (mut right_str, right_prec, right_root) = operands_data[1].clone();
-            let mut write_operator = write_operator;
-
-            // `rootn` is a FUNCTION in every dialect: the infix parser reads
-            // `rootn(x, n)` as a call, so the generic binary-infix rendering it used to
-            // fall into (`x0 rootn 3`) is not merely ugly -- it does not round-trip.
-            // Now that even indices survive canonicalization instead of turning into
-            // `pow(x, 1/n)`, this path is reached constantly.
-            if canonical == "rootn" {
-                stack.push((
-                    format!("{write_operator}({left_str}, {right_str})"),
-                    INF,
-                    Some(canonical.to_string()),
-                ));
-                continue;
-            }
-            // pow under power='func' -> func-form.
-            if canonical == "pow" && power == Power::Func {
-                stack.push((
-                    format!("{write_operator}({left_str}, {right_str})"),
-                    INF,
-                    Some(canonical.to_string()),
-                ));
-                continue;
-            }
-            // ANY OTHER binary operator has no infix SYMBOL in this language. The reader
-            // (`infix_to_prefix`) knows `+ - * /` and `**`; everything else it reads as a
-            // function CALL, so the generic binary-infix rendering emitted strings this
-            // engine cannot read back (`neg(x0) hypot2 <constant>` for a config-declared
-            // `hypot2`) -- a serialization that does not re-parse, the same defect the
-            // `rootn` arm above was added for. Config-declared binaries render as calls.
-            if !matches!(canonical, "+" | "-" | "*" | "/" | "pow" | "**") {
-                // `max` and `min` are lattice bags: a right operand of the same head is one
-                // call with it, `max(a, max(b, c))` is `max(a, b, c)`, which the reader nests to
-                // the right again (`VARIADIC`), so the rendering re-reads as the same tokens. A
-                // realization is a binary function and keeps its nesting.
-                let inner = (!realization
-                    && VARIADIC.contains(&canonical)
-                    && right_root.as_deref() == Some(canonical))
-                .then(|| {
-                    right_str
-                        .strip_prefix(&format!("{write_operator}("))
-                        .and_then(|r| r.strip_suffix(')'))
-                })
-                .flatten();
-                let joined = inner.unwrap_or(&right_str);
-                stack.push((
-                    format!("{write_operator}({left_str}, {joined})"),
-                    INF,
-                    Some(canonical.to_string()),
-                ));
-                continue;
-            }
-            // pow under power='**' -> switch to infix '**', right-assoc.
-            if canonical == "pow" && power == Power::StarStar {
-                write_operator = "**".to_string();
-                current_precedence = ops.precedence_get("**").unwrap_or(current_precedence);
-                current_assoc = "right";
-            }
-
-            // left paren: left_prec < cur OR (== AND assoc right).
-            if left_prec < current_precedence
-                || (left_prec == current_precedence && current_assoc == "right")
-            {
-                left_str = format!("({left_str})");
-            }
-            // A LEADING UNARY MINUS must parenthesize under '**'
-            // regardless of precedence bookkeeping -- a bare negative literal is one
-            // atomic-precedence token, so the generic rule above never fires, yet the
-            // re-parse (this engine, Python, and SymPy 1.14 alike) binds '**' TIGHTER
-            // than the minus: '-2 ** x0' reads as -(2 ** x0), a value change. Measured
-            // as an exact bijection: 59/5,494 canonical outputs broke, every one a
-            // `pow <negative literal>` base (verify_X10). Composites are already
-            // wrapped by the generic rule and never start with '-'.
-            if write_operator == "**" && left_str.starts_with('-') {
-                left_str = format!("({left_str})");
-            }
-            // right paren: right_prec < cur OR (== AND assoc left). An equal-precedence right
-            // operand always keeps its parens (no flattening) -- paired with the left-assoc parse
-            // in `infix_to_prefix`, this preserves prefix<->infix round-trip identity.
-            if right_prec < current_precedence
-                || (right_prec == current_precedence && current_assoc == "left")
-            {
-                right_str = format!("({right_str})");
-            }
-            stack.push((
-                format!("{left_str} {write_operator} {right_str}"),
-                current_precedence,
-                Some(canonical.to_string()),
-            ));
-            continue;
-        }
-
-        if arity == 1 {
-            let (mut operand_str, operand_prec, _operand_root) = operands_data[0].clone();
-            let is_pow_op = pow_power(canonical).is_some(); // r'pow\d+(?!_)'
-            let is_frac_pow_op = pow1_power(canonical).is_some(); // r'pow1_\d+'
-
-            if canonical == "neg" {
-                // parens iff operand_prec STRICT-< current.
-                if operand_prec < current_precedence {
-                    operand_str = format!("({operand_str})");
-                }
-                stack.push((
-                    format!("-{operand_str}"),
-                    current_precedence,
-                    Some(canonical.to_string()),
-                ));
-                continue;
-            }
-            if canonical == "inv" {
-                // parens iff operand_prec <= current; PUSH op_precedence['/'] (=2), not its own.
-                if operand_prec <= current_precedence {
-                    operand_str = format!("({operand_str})");
-                }
-                let inv_precedence = ops.precedence_get("/").unwrap_or(current_precedence);
-                stack.push((
-                    format!("1/{operand_str}"),
-                    inv_precedence,
-                    Some(canonical.to_string()),
-                ));
-                continue;
-            }
-            if power == Power::StarStar && (is_pow_op || is_frac_pow_op) {
-                // x**N / x**(1/N); operand parens iff operand_prec <= power_prec.
-                let power_precedence = ops.precedence_get("**").unwrap_or(current_precedence);
-                if operand_prec <= power_precedence || operand_str.starts_with('-') {
-                    // the leading-minus arm is render site 2: same defect,
-                    // same re-parse inversion -- see the binary '**' site's comment.
-                    operand_str = format!("({operand_str})");
-                }
-                let rendered = if is_pow_op {
-                    let exponent = pow_power(canonical).unwrap(); // int(op[3:])
-                    format!("{operand_str}**{exponent}")
-                } else {
-                    let denominator = pow1_power(canonical).unwrap(); // int(op[5:])
-                    format!("{operand_str}**(1/{denominator})")
-                };
-                stack.push((rendered, power_precedence, Some(canonical.to_string())));
-                continue;
-            }
-            // func fallback.
-            stack.push((
-                format!("{write_operator}({operand_str})"),
-                INF,
-                Some(canonical.to_string()),
-            ));
-            continue;
-        }
-
-        // nullary / arity>2 fallback (DEAD for the shipped asset; max arity 2, no nullary ops).
-        let joined = join_operands(&operands_data);
-        stack.push((
-            format!("{write_operator}({joined})"),
-            INF,
-            Some(canonical.to_string()),
-        ));
     }
 
     if stack.len() != 1 {
@@ -319,7 +321,198 @@ pub fn prefix_to_infix(
             parts.join(", ")
         ));
     }
+    if let Some((lines, _)) = assignments {
+        numbered.sort_unstable_by_key(|(rank, _)| *rank);
+        lines.extend(
+            numbered
+                .into_iter()
+                .map(|(rank, line)| (format!("{temporary}{rank}"), line)),
+        );
+    }
     Ok(stack.into_iter().next().unwrap().0)
+}
+
+/// One operator node's rendering from its operands' (`operands_data`, `[0]` the left): the
+/// string, its precedence and its root (the loop of [`render`]).
+#[allow(clippy::too_many_arguments)]
+fn render_node(
+    canonical: &str,
+    write_operator: String,
+    operands_data: Vec<Item>,
+    arity: usize,
+    ops: &Operators,
+    power: Power,
+    realization: bool,
+) -> Item {
+    const INF: f64 = f64::INFINITY; // FUNC_PRECEDENCE = TERMINAL_PRECEDENCE
+                                    // realization '.'-in-name OR arity>2 -> pure func-form, PREEMPTS all special-cases.
+    if realization && (write_operator.contains('.') || arity > 2) {
+        let joined = join_operands(&operands_data);
+        return (
+            format!("{write_operator}({joined})"),
+            INF,
+            Some(canonical.to_string()),
+        );
+    }
+
+    // current_precedence = op_precedence.get(canonical, op_precedence.get('pow', INF)).
+    let mut current_precedence = ops
+        .precedence_get(canonical)
+        .unwrap_or_else(|| ops.precedence_get("pow").unwrap_or(INF));
+    // current_assoc = op_associativity.get(canonical, 'left').
+    let mut current_assoc = associativity(canonical);
+
+    if arity == 2 {
+        let (mut left_str, left_prec, _left_root) = operands_data[0].clone();
+        let (mut right_str, right_prec, right_root) = operands_data[1].clone();
+        let mut write_operator = write_operator;
+
+        // `rootn` is a FUNCTION in every dialect: the infix parser reads
+        // `rootn(x, n)` as a call, so the generic binary-infix rendering it used to
+        // fall into (`x0 rootn 3`) is not merely ugly -- it does not round-trip.
+        // Now that even indices survive canonicalization instead of turning into
+        // `pow(x, 1/n)`, this path is reached constantly.
+        if canonical == "rootn" {
+            return (
+                format!("{write_operator}({left_str}, {right_str})"),
+                INF,
+                Some(canonical.to_string()),
+            );
+        }
+        // pow under power='func' -> func-form.
+        if canonical == "pow" && power == Power::Func {
+            return (
+                format!("{write_operator}({left_str}, {right_str})"),
+                INF,
+                Some(canonical.to_string()),
+            );
+        }
+        // ANY OTHER binary operator has no infix SYMBOL in this language. The reader
+        // (`infix_to_prefix`) knows `+ - * /` and `**`; everything else it reads as a
+        // function CALL, so the generic binary-infix rendering emitted strings this
+        // engine cannot read back (`neg(x0) hypot2 <constant>` for a config-declared
+        // `hypot2`) -- a serialization that does not re-parse, the same defect the
+        // `rootn` arm above was added for. Config-declared binaries render as calls.
+        if !matches!(canonical, "+" | "-" | "*" | "/" | "pow" | "**") {
+            // `max` and `min` are lattice bags: a right operand of the same head is one
+            // call with it, `max(a, max(b, c))` is `max(a, b, c)`, which the reader nests to
+            // the right again (`VARIADIC`), so the rendering re-reads as the same tokens. A
+            // realization is a binary function and keeps its nesting.
+            let inner = (!realization
+                && VARIADIC.contains(&canonical)
+                && right_root.as_deref() == Some(canonical))
+            .then(|| {
+                right_str
+                    .strip_prefix(&format!("{write_operator}("))
+                    .and_then(|r| r.strip_suffix(')'))
+            })
+            .flatten();
+            let joined = inner.unwrap_or(&right_str);
+            return (
+                format!("{write_operator}({left_str}, {joined})"),
+                INF,
+                Some(canonical.to_string()),
+            );
+        }
+        // pow under power='**' -> switch to infix '**', right-assoc.
+        if canonical == "pow" && power == Power::StarStar {
+            write_operator = "**".to_string();
+            current_precedence = ops.precedence_get("**").unwrap_or(current_precedence);
+            current_assoc = "right";
+        }
+
+        // left paren: left_prec < cur OR (== AND assoc right).
+        if left_prec < current_precedence
+            || (left_prec == current_precedence && current_assoc == "right")
+        {
+            left_str = format!("({left_str})");
+        }
+        // A LEADING UNARY MINUS must parenthesize under '**'
+        // regardless of precedence bookkeeping -- a bare negative literal is one
+        // atomic-precedence token, so the generic rule above never fires, yet the
+        // re-parse (this engine, Python, and SymPy 1.14 alike) binds '**' TIGHTER
+        // than the minus: '-2 ** x0' reads as -(2 ** x0), a value change. Measured
+        // as an exact bijection: 59/5,494 canonical outputs broke, every one a
+        // `pow <negative literal>` base (verify_X10). Composites are already
+        // wrapped by the generic rule and never start with '-'.
+        if write_operator == "**" && left_str.starts_with('-') {
+            left_str = format!("({left_str})");
+        }
+        // right paren: right_prec < cur OR (== AND assoc left). An equal-precedence right
+        // operand always keeps its parens (no flattening) -- paired with the left-assoc parse
+        // in `infix_to_prefix`, this preserves prefix<->infix round-trip identity.
+        if right_prec < current_precedence
+            || (right_prec == current_precedence && current_assoc == "left")
+        {
+            right_str = format!("({right_str})");
+        }
+        return (
+            format!("{left_str} {write_operator} {right_str}"),
+            current_precedence,
+            Some(canonical.to_string()),
+        );
+    }
+
+    if arity == 1 {
+        let (mut operand_str, operand_prec, _operand_root) = operands_data[0].clone();
+        let is_pow_op = pow_power(canonical).is_some(); // r'pow\d+(?!_)'
+        let is_frac_pow_op = pow1_power(canonical).is_some(); // r'pow1_\d+'
+
+        if canonical == "neg" {
+            // parens iff operand_prec STRICT-< current.
+            if operand_prec < current_precedence {
+                operand_str = format!("({operand_str})");
+            }
+            return (
+                format!("-{operand_str}"),
+                current_precedence,
+                Some(canonical.to_string()),
+            );
+        }
+        if canonical == "inv" {
+            // parens iff operand_prec <= current; PUSH op_precedence['/'] (=2), not its own.
+            if operand_prec <= current_precedence {
+                operand_str = format!("({operand_str})");
+            }
+            let inv_precedence = ops.precedence_get("/").unwrap_or(current_precedence);
+            return (
+                format!("1/{operand_str}"),
+                inv_precedence,
+                Some(canonical.to_string()),
+            );
+        }
+        if power == Power::StarStar && (is_pow_op || is_frac_pow_op) {
+            // x**N / x**(1/N); operand parens iff operand_prec <= power_prec.
+            let power_precedence = ops.precedence_get("**").unwrap_or(current_precedence);
+            if operand_prec <= power_precedence || operand_str.starts_with('-') {
+                // the leading-minus arm is render site 2: same defect,
+                // same re-parse inversion -- see the binary '**' site's comment.
+                operand_str = format!("({operand_str})");
+            }
+            let rendered = if is_pow_op {
+                let exponent = pow_power(canonical).unwrap(); // int(op[3:])
+                format!("{operand_str}**{exponent}")
+            } else {
+                let denominator = pow1_power(canonical).unwrap(); // int(op[5:])
+                format!("{operand_str}**(1/{denominator})")
+            };
+            return (rendered, power_precedence, Some(canonical.to_string()));
+        }
+        // func fallback.
+        return (
+            format!("{write_operator}({operand_str})"),
+            INF,
+            Some(canonical.to_string()),
+        );
+    }
+
+    // nullary / arity>2 fallback (DEAD for the shipped asset; max arity 2, no nullary ops).
+    let joined = join_operands(&operands_data);
+    (
+        format!("{write_operator}({joined})"),
+        INF,
+        Some(canonical.to_string()),
+    )
 }
 
 /// `', '.join(op_str for op_str, _, _ in operands_data)`: join the rendered
@@ -1278,25 +1471,21 @@ pub fn convert_expression(prefix_expr: &[String], ops: &Operators) -> Result<Vec
     // ---- PASS 1: build the nested-list IR (right-to-left) ----
     let mut stack: Vec<Ir> = Vec::new();
     for token in prefix_expr.iter().rev() {
-        let is_op = ops.operator_arity_compat.contains_key(token)
-            || ops.operator_aliases.contains_key(token)
-            || pow_power(token).is_some()
-            || pow1_power(token).is_some();
-        if !is_op {
+        // An operator is what the operator table declares (`Operators::declared_reading`, the
+        // reading the nesting measure shares). A `pow<N>` it does not declare is refused, as the
+        // original Python refused it (its arity lookup raised `KeyError`): this pass would read
+        // it as unary where every other reader reads a leaf. Pass 2 reads the `pow<N>` tokens
+        // THIS pass makes from `**`, which are unary by construction.
+        let Some((operator, arity)) = ops.declared_reading(token) else {
+            if pow_power(token).is_some() || pow1_power(token).is_some() {
+                return Err(format!(
+                    "undeclared operator {token:?}: this engine declares no {token}"
+                ));
+            }
             stack.push(Ir::L(vec![Ir::S(token.clone())])); // [token]
             continue;
-        }
-        let operator = ops
-            .operator_aliases
-            .get(token)
-            .map(|s| s.as_str())
-            .unwrap_or(token);
-        // arity: graceful default 1 for a raw unconfigured `powN` token, like pass-2's `.get`.
-        let arity = ops
-            .operator_arity_compat
-            .get(operator)
-            .map(|a| *a as usize)
-            .unwrap_or(1);
+        };
+        let arity = usize::from(arity);
         if operator == "neg" {
             match stack.last().and_then(first_str).and_then(negated_literal) {
                 Some(new) => {
@@ -1321,7 +1510,24 @@ pub fn convert_expression(prefix_expr: &[String], ops: &Operators) -> Result<Vec
     let need_to_convert = flatten_list(&stack); // flatten_nested_list(stack)[::-1]
 
     // ---- PASS 2: combine pow-chains (right-to-left) ----
+    // `depth2[i]` is the explicit depth of `stack2[i]` as written. Combining a chain of powers and
+    // factorizing its exponent into the declared `pow<N>` writes a power as up to one operator per
+    // factor (an exponent of 2^62 on a table declaring only `pow2` is 62 of them), so this pass
+    // measures what it writes and refuses past the explicit limit before its tree, whose derived
+    // `Clone` and `Drop` recurse, grows deeper than the limits every method reads within.
     let mut stack2: Vec<Ir> = Vec::new();
+    let mut depth2: Vec<usize> = Vec::new();
+    let written = |depth: usize| -> Result<usize, String> {
+        if depth > crate::nesting::MAX_EXPLICIT_DEPTH {
+            return Err(format!(
+                "expression nested too deeply: as converted, its explicit depth is at least \
+                 {depth} and the limit is {} (this engine writes a power as a chain of its \
+                 pow<N> operators, one level each)",
+                crate::nesting::MAX_EXPLICIT_DEPTH
+            ));
+        }
+        Ok(depth)
+    };
     for token in need_to_convert.iter().rev() {
         let is_pow_token = pow_power(token).is_some() || pow1_power(token).is_some(); // r'pow\d+(?!_)' | r'pow1_\d+'
         if is_pow_token {
@@ -1371,7 +1577,7 @@ pub fn convert_expression(prefix_expr: &[String], ops: &Operators) -> Result<Vec
             let mut p: i128 = 1;
             for op in &operator_chain {
                 let e = if is_frac {
-                    pow1_power(op).map(|x| x as i128)
+                    pow1_power(op)
                 } else {
                     int_chain_exp(op)
                 }
@@ -1385,37 +1591,59 @@ pub fn convert_expression(prefix_expr: &[String], ops: &Operators) -> Result<Vec
             };
             let base_str = if is_frac { "pow1_" } else { "pow" };
 
-            let new_chain = match crate::utils::factorize_to_at_most(p, max_p, 1000) {
-                Ok(factors) => {
-                    let new_operators: Vec<String> =
-                        factors.iter().map(|f| format!("{base_str}{f}")).collect();
-                    build_chain(&new_operators, current_operand)
-                }
-                Err(()) => build_chain(&operator_chain, current_operand), // VE fallback: original chain
-            };
+            let new_operators: Vec<String> =
+                match crate::utils::factorize_to_at_most(p, max_p, 1000) {
+                    Ok(factors) => factors.iter().map(|f| format!("{base_str}{f}")).collect(),
+                    Err(()) => operator_chain.clone(), // VE fallback: original chain
+                };
+            // The chain's operand sits one level below the top operand per power absorbed, and
+            // the chain is written around it one level per operator.
+            let operand_depth = depth2
+                .last()
+                .map_or(0, |d| d.saturating_sub(operator_chain.len() - 1));
+            let depth = written(operand_depth + new_operators.len())?;
+            let new_chain = build_chain(&new_operators, current_operand);
             for _ in 0..arity {
                 stack2.pop();
+                depth2.pop();
             }
             stack2.push(new_chain);
-        } else if ops.operator_arity_compat.contains_key(token)
-            || ops.operator_aliases.contains_key(token)
-        {
-            let operator = ops
-                .operator_aliases
-                .get(token)
-                .map(|s| s.as_str())
-                .unwrap_or(token);
-            let arity = *ops.operator_arity_compat.get(operator).unwrap() as usize;
+            depth2.push(depth);
+        } else if let Some((operator, arity)) = ops.declared_reading(token) {
+            let arity = usize::from(arity);
             let operands = take_reversed_tail(&stack2, arity)?;
+            let depth = written(
+                1 + depth2[depth2.len() - arity..]
+                    .iter()
+                    .max()
+                    .map_or(0, |d| *d),
+            )?;
             for _ in 0..arity {
                 stack2.pop();
+                depth2.pop();
             }
             stack2.push(Ir::L(vec![Ir::S(operator.into()), Ir::L(operands)]));
+            depth2.push(depth);
         } else {
             stack2.push(Ir::L(vec![Ir::S(token.clone())])); // [token]
+            depth2.push(1);
         }
     }
-    Ok(flatten_list(&stack2))
+    let converted = flatten_list(&stack2);
+    // What the conversion wrote is held to the limits every method reads within, as what it read
+    // was: `read_infix` and `convert_expression` answer only what every method reads.
+    if converted.len() > crate::MAX_TOKENS {
+        return Err(format!(
+            "prefix expression too long as converted ({} tokens > {}); refusing to risk a \
+             deep-recursion stack overflow",
+            converted.len(),
+            crate::MAX_TOKENS
+        ));
+    }
+    if let Some(refusal) = crate::nesting::nesting_refusal(&converted, ops) {
+        return Err(refusal);
+    }
+    Ok(converted)
 }
 
 /// The numeral that writes `neg s` as one literal, where `s` is a numeral and the numeral so
@@ -1482,6 +1710,80 @@ fn build_chain(ops_list: &[String], current_operand: Ir) -> Ir {
 
 // ---- parse --------------------------------------------------------------------------------------
 
+/// THE LENGTH GATE OF A TEXT: the longest text, in UTF-8 bytes, that this reader reads within
+/// every limit it and the entries after it check ([`crate::MAX_TOKENS`] and both nesting limits),
+/// whatever the text says, on a table that declares no `pow<N>` and no `pow1_<N>` and no defined
+/// function whose call adds more levels than link 4 allows (every engine SimpliPy publishes). On
+/// such a table a text this short is within them unread; [`text_within_the_limits`] reads a
+/// longer one, and every text on any other table.
+///
+/// THE BOUND, link by link (the property test `the_length_gate_bounds_every_reading` checks each
+/// on adversarial texts, and fails on a reader that emits a third token per character):
+///
+/// 1. Characters. [`tokenize_infix`] reads the text's Unicode scalar values (`str::chars`, the
+///    code points Python's `len` counts), with no normalization (no NFKC: `ﬃ` stays one
+///    character, and one the reader has no token for), and every token it pushes takes at least
+///    one of them (`1 e-5` joins an exponent onto the token before it, pushing none). A scalar
+///    value takes one to four bytes. So tokens <= characters <= bytes.
+/// 2. The read. [`read_infix_tokens`] writes at most two tokens per token of the tokenizer:
+///    `(`, `)` and `,` write none, every other token one (`^` as `**`, a unary `-` as `neg`, `pi`
+///    as `np.pi`); [`insert_implicit_products`] adds at most one `*` before a token (`2x1` is
+///    `* 2 x1`); [`close_group`] adds one token, a copy of the callee's name, per comma of a
+///    variadic `max`/`min` after its first (`max(a, b, c)` is `max a max b c`: the name, never an
+///    argument); [`rewrite_legacy_calls`] drops `pow1` or renames `pow_1`. So read tokens <= 2 x
+///    tokenizer tokens.
+/// 3. The conversion. On a table that declares no `pow<N>` and no `pow1_<N>`,
+///    [`convert_expression`] writes at most one token per token it reads: an operator or a leaf
+///    as itself (an alias as its name), a `neg` folded into its number, `** b e` as `pow b e`, as
+///    `1`, as `b` or as `inv b`. It writes a `pow<N>` only where `factorize_to_at_most` splits the
+///    exponent into declared powers, which fails on such a table (its `max_power` and
+///    `max_fractional_power` are below 2). So converted tokens <= read tokens. A table that
+///    declares them writes a power as a chain of them, one operator per factor: `x1**2**62` (14
+///    characters) is 62 `pow2` on a table declaring only `pow2`, more than two per character.
+/// 4. Depth. Each level of a tree holds at least one token: either nesting depth <= tokens. A
+///    defined function is the one exception, as the measure counts a call of one as its
+///    definition: `sec(x1)`, 2 tokens, is `inv cos x1`, 3 deep. A call adds the levels its
+///    definition is deeper than its tokens, and its name and parentheses, `L + 2` characters,
+///    are read as at most two tokens (an implicit `*` and the name); so where each call adds at
+///    most `2 (L + 2) - 2` levels (`nesting::calls_within_two_levels_per_character`), a call
+///    still accounts for at most two levels per character. Every defined function SimpliPy ships
+///    adds one; answers of `simplify` and `prettify` hold none (they are written in the
+///    definitions' operators), but the infix text `to_infix` writes from an input can.
+///
+/// So on such a table a text of `b` bytes reads as at most `2b` tokens nested at most `2b` deep,
+/// before and after the conversion, and half the smallest limit is the gate. On any table,
+/// [`parse`] measures the tokens it reads and [`convert_expression`] the tokens it writes, so a
+/// text is within the limits exactly when [`parse`] reads it.
+pub(crate) const TEXT_READ_WITHIN: usize = {
+    let smallest = if crate::nesting::MAX_COLLAPSED_DEPTH < crate::nesting::MAX_EXPLICIT_DEPTH {
+        crate::nesting::MAX_COLLAPSED_DEPTH
+    } else {
+        crate::nesting::MAX_EXPLICIT_DEPTH
+    };
+    (if smallest < crate::MAX_TOKENS {
+        smallest
+    } else {
+        crate::MAX_TOKENS
+    }) / 2
+};
+
+/// Does every entry read `text` within the limits? Exactly as the entries read it: unread where
+/// [`TEXT_READ_WITHIN`] proves it, else by this reader, which measures the tokens it reads and the
+/// tokens its conversion writes.
+pub(crate) fn text_within_the_limits(text: &str, ops: &Operators) -> bool {
+    (text.len() <= TEXT_READ_WITHIN
+        && !writes_power_chains(ops)
+        && crate::nesting::calls_within_two_levels_per_character(ops))
+        || parse(text, ops, true, false, true).is_ok()
+}
+
+/// Does the conversion write a power as a chain of `pow<N>` / `pow1_<N>` on this table? Only
+/// where it declares one of exponent 2 or more (`factorize_to_at_most` refuses a largest factor
+/// below 2).
+fn writes_power_chains(ops: &Operators) -> bool {
+    ops.max_power >= 2 || ops.max_fractional_power >= 2
+}
+
 /// `parse`: `infix_to_prefix` reading the legacy call spellings ([`rewrite_legacy_calls`]) -> (if
 /// `convert`) `convert_expression` -> (if `mask_numbers`) `numbers_to_constant`. The high-level entry that
 /// closes `simplify(str)` and the flash-ansr canonicalization path. `Err` propagates a
@@ -1522,6 +1824,10 @@ pub fn parse(
              float(\"nan\"))"
         ));
     }
+    // The nesting limits (`crate::nesting`), on the prefix read, before the conversion walks it.
+    if let Some(refusal) = crate::nesting::nesting_refusal(&parsed, ops) {
+        return Err(refusal);
+    }
     let parsed = if convert {
         convert_expression(&parsed, ops)?
     } else {
@@ -1550,6 +1856,236 @@ mod tests {
     fn p2i(e: &Engine, toks: &[&str], power: Power, realization: bool) -> Result<String, String> {
         let t: Vec<String> = toks.iter().map(|s| s.to_string()).collect();
         e.prefix_to_infix(&t, power, realization)
+    }
+
+    /// THE LENGTH GATE'S BOUND (`super::TEXT_READ_WITHIN`), each link on its own: the reader
+    /// writes at most two tokens per character of the text, the conversion no more tokens than
+    /// it reads, and neither nesting depth passes the token count; so every text up to the gate
+    /// reads within every limit. On the shipped table and on the legacy-sugar one (which declares
+    /// `pow<N>` and the legacy calls), over adversarial texts and every word of up to four
+    /// fragments. A reader that wrote a third token per character fails it.
+    #[test]
+    fn the_length_gate_bounds_every_reading() {
+        use crate::nesting::nesting_depths;
+        let shipped = Engine::from_strs(
+            include_str!("../assets/engines/acj-4-llm_0.16/config.yaml"),
+            "[]",
+        )
+        .unwrap();
+        let sugar = crate::legacy_sugar_engine();
+        let mut texts: Vec<String> = [
+            // implicit products: the one token the reader writes for no character of its own
+            "2x1",
+            "2(x1)",
+            "(x1)(x2)(x3)",
+            "2(x1)3",
+            "(x1)2",
+            "2x1(x2)(x3)(x4)",
+            "1(2)(3)(4)(5)",
+            // variadic max/min: one copy of the callee's name per comma after the first
+            "max(x1, x2, x3, x4, x5)",
+            "min(max(x1, x2, x3), min(x4, x5, x6), x7)",
+            "max(1,2,3,4,5,6,7,8,9)",
+            "max(max(max(1,2,3),4,5),6,7)",
+            // powers: `**`, `^`, negative exponents, chains, the legacy spellings
+            "x1**2",
+            "x1 ** - - 2",
+            "x1^-2",
+            "x1^-2^-3^-4",
+            "2^2^2^2^2",
+            "pow2(x1)",
+            "pow1(x1)",
+            "pow_1(x1)",
+            "pow1_3(x1)",
+            "pow3(pow2(x1))",
+            "rootn(x1, 3)",
+            "x1**(1/3)",
+            "x1**-0.5",
+            "x1**0",
+            "(x1**2)**3",
+            // unary minus runs, numbers, the review's literal inputs
+            "--x1",
+            "-(-(-(-x1)))",
+            "x1 - 1/3",
+            "-1.5",
+            "x1 - -1/3",
+            "1 e-5",
+            "1e-5*x1",
+            "float(\"-inf\")",
+            "inf - nan",
+            "pi*e",
+            // names: one character each where Unicode writes it in several bytes
+            "ｘ1*ｘ2",
+            "x\u{303}1 + 1",
+            "\u{fb03}",
+            "\u{bd}",
+            "\u{3c0}*x1",
+            "\u{3b1}*\u{3b2}*\u{3b3}",
+            // the empty text and space
+            "",
+            " ",
+            "  x1  ",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let fragments = [
+            "x1", "2", "-", "*", "/", "^", "(", ")", ",", "max(", "sin(", "1/3", "pow2(",
+            "\u{ff58}",
+        ];
+        let mut words = vec![String::new()];
+        for _ in 0..4 {
+            words = words
+                .iter()
+                .flat_map(|w| fragments.iter().map(move |f| format!("{w}{f}")))
+                .collect();
+            texts.extend(words.iter().cloned());
+        }
+        let (mut read_some, mut converted_some) = (0usize, 0usize);
+        assert!(!super::writes_power_chains(shipped.operators_ref()));
+        assert!(super::writes_power_chains(sugar.operators_ref()));
+        for engine in [&shipped, &sugar] {
+            let ops = engine.operators_ref();
+            // links 3 and the gate hold where the conversion writes no chain of powers
+            let chains = super::writes_power_chains(ops);
+            for text in &texts {
+                let characters = text.chars().count();
+                assert!(characters <= text.len());
+                let Ok(read) = super::read_infix_tokens(text, ops, false, true) else {
+                    continue;
+                };
+                read_some += 1;
+                assert!(
+                    read.len() <= 2 * characters,
+                    "{text:?} reads as {} tokens, more than twice its {characters} characters: \
+                     {read:?}",
+                    read.len()
+                );
+                let d = nesting_depths(&read, ops);
+                assert!(
+                    d.collapsed <= d.explicit && d.explicit <= read.len().max(1),
+                    "{text:?}"
+                );
+                if text.len() <= super::TEXT_READ_WITHIN && !chains {
+                    assert!(super::text_within_the_limits(text, ops), "{text:?}");
+                }
+                let Ok(converted) = super::convert_expression(&read, ops) else {
+                    continue;
+                };
+                converted_some += 1;
+                assert!(
+                    chains || converted.len() <= read.len(),
+                    "{text:?} converts to more tokens than it reads: {read:?} -> {converted:?}"
+                );
+                let d = nesting_depths(&converted, ops);
+                assert!(d.explicit <= converted.len().max(1), "{text:?}");
+            }
+        }
+        // the family reaches the reader, not only its refusals
+        assert!(
+            read_some > 10_000 && converted_some > 5_000,
+            "{read_some} {converted_some}"
+        );
+        // where the table declares powers, link 3 fails: a power is written as a chain of them
+        let ops = sugar.operators_ref();
+        let text = format!("x1**{}", 1_u64 << 62);
+        let read = super::read_infix_tokens(&text, ops, false, true).unwrap();
+        let converted = super::convert_expression(&read, ops).unwrap();
+        assert_eq!(read.len(), 3, "{read:?}");
+        assert_eq!(converted.len(), 32, "{converted:?}"); // pow4 x 31, x1
+        assert!(text.len() < converted.len());
+        // past the gate the text is read: a product written out 481 deep is refused
+        let deep = format!("{}x1", "x1*".repeat(super::TEXT_READ_WITHIN));
+        assert!(deep.len() > super::TEXT_READ_WITHIN);
+        let ops = shipped.operators_ref();
+        assert!(super::text_within_the_limits(&deep, ops));
+        let deeper = format!("{}x1", "x1*".repeat(crate::nesting::MAX_EXPLICIT_DEPTH));
+        assert!(!super::text_within_the_limits(&deeper, ops));
+    }
+
+    /// THE LENGTH GATE AND DEFINED FUNCTIONS (its link 4): the measure counts a call as its
+    /// definition. Every definition SimpliPy ships adds one level to a call, within the gate's
+    /// two levels per character; on a table defining `f` as fifty nested `sin`, a text of 50
+    /// characters is nested 801 deep, so the gate reads every text there, and refuses this one.
+    #[test]
+    fn a_definition_deeper_than_its_call_allows_takes_the_gate_away() {
+        use crate::nesting::{calls_within_two_levels_per_character, nesting_depths};
+        let shipped = Engine::from_strs(
+            include_str!("../assets/engines/acj-4-llm_0.16/config.yaml"),
+            "[]",
+        )
+        .unwrap();
+        assert!(calls_within_two_levels_per_character(
+            shipped.operators_ref()
+        ));
+        let body = format!("{}_0{}", "sin(".repeat(50), ")".repeat(50));
+        let yaml = include_str!("../tests/fixtures/vocab32/config.yaml").replacen(
+            "defined_functions:\n",
+            &format!("defined_functions:\n  f:\n    arity: 1\n    definition: \"{body}\"\n"),
+            1,
+        );
+        let deep = Engine::from_strs(&yaml, "[]").unwrap();
+        let ops = deep.operators_ref();
+        assert!(!calls_within_two_levels_per_character(ops));
+        let text = format!("{}x1{}", "f(".repeat(16), ")".repeat(16));
+        assert!(text.len() <= super::TEXT_READ_WITHIN);
+        let tokens: Vec<String> = std::iter::repeat("f")
+            .take(16)
+            .chain(["x1"])
+            .map(String::from)
+            .collect();
+        let d = nesting_depths(&tokens, ops);
+        assert_eq!((d.explicit, d.collapsed), (801, 801));
+        assert!(!super::text_within_the_limits(&text, ops));
+        let refused = super::parse(&text, ops, true, false, true).unwrap_err();
+        assert!(
+            refused.starts_with("expression nested too deeply"),
+            "{refused}"
+        );
+    }
+
+    /// A table that declares powers writes `** b n` as a chain of them, one level per factor of
+    /// `n`: the conversion measures the depth it writes and refuses past the explicit limit while
+    /// its tree is still shallow (a text that read 199 deep was written 3,169 deep on this table,
+    /// and 6,238 deep with `pow2` its only power, which needed 1.99 MB of stack), and it reads
+    /// every `pow<N>` it mints, an exponent of 2^63 or more included (that one read as a leaf).
+    #[test]
+    fn a_power_is_measured_as_the_conversion_writes_it() {
+        let sugar = crate::legacy_sugar_engine();
+        let ops = sugar.operators_ref();
+        let power = 1_u64 << 62;
+        let text = format!(
+            "{}x1{}",
+            "(".repeat(99),
+            format!("*x2)**{power}").repeat(99)
+        );
+        let read = super::read_infix_tokens(&text, ops, false, true).unwrap();
+        let d = crate::nesting::nesting_depths(&read, ops);
+        assert_eq!((d.explicit, d.collapsed), (199, 199));
+        let refused = super::parse(&text, ops, true, false, true).unwrap_err();
+        assert!(
+            refused.starts_with(
+                "expression nested too deeply: as converted, its explicit depth is at least 481 "
+            ),
+            "{refused}"
+        );
+        assert_eq!(super::convert_expression(&read, ops).unwrap_err(), refused);
+        // within the limits the chain is written whole
+        let shallow = format!("{}x1{}", "(".repeat(3), format!("*x2)**{power}").repeat(3));
+        let written = super::parse(&shallow, ops, true, false, true).unwrap();
+        assert_eq!(written.iter().filter(|t| *t == "pow4").count(), 3 * 31);
+        // every minted power is read back as one, past i64 too
+        let past = super::parse(&format!("x1**{}", 1_u128 << 63), ops, true, false, true).unwrap();
+        assert_eq!(past.last().map(String::as_str), Some("x1"), "{past:?}");
+        let exponent: u128 = past[..past.len() - 1]
+            .iter()
+            .map(|t| {
+                crate::operators::pow_power(t)
+                    .map(|p| p as u128)
+                    .unwrap_or(0)
+            })
+            .product();
+        assert_eq!(exponent, 1_u128 << 63, "{past:?}");
     }
 
     /// Branch-discriminating cases pinning the render contract in CI.
@@ -2047,9 +2583,15 @@ mod tests {
                 "out-of-i128-domain exponent {huge} must KEEP"
             );
         }
-        // Raw unconfigured powN tokens no longer KeyError: kept (pow7) / combined away (pow1).
-        assert_eq!(conv(&e, &["pow7", "x1"]).unwrap(), v(&["pow7", "x1"]));
-        assert_eq!(conv(&e, &["pow1", "x1"]).unwrap(), v(&["x1"]));
+        // A raw `pow<N>` the table does not declare is refused (the original raised KeyError),
+        // never read as an operator the other readers read as a leaf.
+        for raw in ["pow7", "pow1"] {
+            let refused = conv(&e, &[raw, "x1"]).unwrap_err();
+            assert!(
+                refused.contains(&format!("undeclared operator {raw:?}")),
+                "{refused}"
+            );
+        }
         // The dead float-division branch KEEPS binary pow now --
         // the legacy raise (int('2.0') failure-parity) fired on the engine's OWN
         // divisor-side rendered infix, and the engine's own output must always

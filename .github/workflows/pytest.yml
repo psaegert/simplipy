@@ -191,6 +191,48 @@ jobs:
           SIMPLIPY_TEST_SPEED: "1"
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
 
+  # THE NESTING GUARD ON EVERY OPERATING SYSTEM A WHEEL SHIPS FOR. The documentation promises that
+  # every method runs, within the nesting limits, on any thread of at least 2,000,000 bytes of
+  # stack; how much stack a call takes depends on the compiler's frames, so the guard runs where
+  # each wheel is built: the core built as the wheel builds it, installed, and the nesting tests
+  # run from a directory without src/. The measurement (SIMPLIPY_TEST_STACK_NEED) writes the
+  # stack each method needs on that system to the job summary; the documentation cites it.
+  nesting-guard:
+    name: Nesting guard (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          lfs: false
+      - uses: actions/setup-python@v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Build and install the wheel
+        run: |
+          python -m pip install --upgrade pip
+          pip wheel --no-deps -w dist .
+          pip install dist/simplipy-*.whl pytest
+      - name: Run the nesting tests on the wheel, outside the source tree
+        run: |
+          OUTSIDE="$RUNNER_TEMP/outside"
+          mkdir -p "$OUTSIDE"
+          cp -r tests "$OUTSIDE/"
+          cd "$OUTSIDE"
+          python -c "import simplipy, sys; print(simplipy.__file__); sys.exit('site-packages' not in simplipy.__file__)"
+          python -m pytest -s -p no:cacheprovider tests/test_nesting_limits.py
+        env:
+          SIMPLIPY_TEST_STACK_NEED: "1"
+
   rust-checks:
     name: Rust (fmt / clippy / test / deny)
     runs-on: ubuntu-latest

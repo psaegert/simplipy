@@ -121,8 +121,18 @@ class TestReaderRuleStaysInTheInfixPrinter:
             [(i + 1, lines[i].strip()) for i in uses if not start < i < end]
 
     def test_the_engine_prints_infix_only_for_the_infix_answers(self):
-        calls = [ln for ln in self.source('rust/engine/ac.rs') if 'to_infix_pretty(&' in ln]
-        assert len(calls) == 2, calls  # ac_simplify_infix and ac_simplify_infix_explore
+        # one printer call, in `project_infix`, which only the two infix answers reach
+        lines = self.source('rust/engine/ac.rs')
+        head = re.compile(r'\s*(?:pub(?:\(crate\))? )?fn (\w+)\(')
+
+        def inside(i):
+            return next(m.group(1) for ln in reversed(lines[:i + 1]) if (m := head.match(ln)))
+        code = [ln.split('//')[0] for ln in lines]
+        printed = [inside(i) for i, ln in enumerate(code) if 'to_infix_pretty(&' in ln]
+        assert printed == ['project_infix'], printed
+        callers = sorted(inside(i) for i, ln in enumerate(code)
+                         if 'project_infix(' in ln and not head.match(ln))
+        assert callers == ['ac_simplify_infix', 'ac_simplify_infix_explore'], callers
 
     def test_the_library_asks_for_infix_only_in_public_simplify(self):
         hits = []

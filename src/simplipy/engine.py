@@ -31,7 +31,7 @@ from simplipy._schema import (  # noqa: F401 (simplipy.engine keeps the names it
     _CORE_SERIALIZATION_ARITIES, _TAGGED_DIALECT_TOKENS, _coverage_variants,
     _normalized_operator_specs, _reaches_promise)
 from simplipy._evaluation import _Evaluation
-from simplipy._loading import _sidecar_record
+from simplipy._loading import _naming_the_rules_file, _sidecar_record
 from simplipy._reading import _placeholder
 
 
@@ -130,6 +130,10 @@ class SimplifyStatus(NamedTuple):
     step or a certificate left; ``effort=UNBOUNDED`` would go on). Every call is
     finite (Theorem T6 in ``docs/formal.md``), but not
     short: a chain of n rules can take 2^n - 1 steps, so a binding cap is a resource limit.
+
+    ``'nesting'`` names a limit of another kind: the answer would have passed a nesting limit or
+    the token cap (see "How deeply an expression may nest" in the simplify guide), which every
+    method refuses, so the call returned its input as it was written.
     """
 
     interrupted: bool
@@ -137,7 +141,7 @@ class SimplifyStatus(NamedTuple):
 
 
 #: The caps the core reports (`ac_call_status`'s bits), in order.
-_CAPS = (('steps', 1), ('max_passes', 2), ('effort', 4), ('allowance', 8))
+_CAPS = (('steps', 1), ('max_passes', 2), ('effort', 4), ('allowance', 8), ('nesting', 16))
 
 
 def _status(bits: int) -> SimplifyStatus:
@@ -341,6 +345,12 @@ class SimpliPyEngine(_Evaluation):
         else:
             self._core = self._build_core(self._operators_config, [],
                                           defined_functions=self.defined_functions)
+            # A side past a nesting limit is refused before dedup reads it, naming the rule (the
+            # permissive set is named where `_build_core` pushes it).
+            refusal = self._core.rule_set_refusal(
+                'strict', [(list(lhs), list(rhs)) for lhs, rhs in rules])
+            if refusal is not None:
+                raise ValueError(refusal)
             self.simplification_rules = deduplicate_rules(
                 rules, dummy_variables=dummy_variables, engine=self, rule_mode='strict',
                 canon=self._rule_canons.get('default'))
@@ -552,10 +562,17 @@ class SimpliPyEngine(_Evaluation):
         canons = {mode_name: _canon_of_record(path) for mode_name, path in mode_sources.items()}
         if rules_path is not None and os.path.exists(rules_path):
             canons['strict'] = _canon_of_record(rules_path)
-        engine = cls(operators=config['operators'], rules=rules,
-                     rules_permissive=mode_rules['permissive'],
-                     rule_canons=canons, modes=modes, trusted_modules=trusted_modules,
-                     defined_functions=config.get('defined_functions'))
+        try:
+            engine = cls(operators=config['operators'], rules=rules,
+                         rules_permissive=mode_rules['permissive'],
+                         rule_canons=canons, modes=modes, trusted_modules=trusted_modules,
+                         defined_functions=config.get('defined_functions'))
+        except ValueError as error:
+            # a rule side past a nesting limit: the file its set was read from, named
+            named = _naming_the_rules_file(error, {'strict': rules_path, **mode_sources})
+            if named is None:
+                raise
+            raise named from None
         # The file recipe, attached AFTER construction because paths are this
         # loader's knowledge, not `__init__`'s: a deferred set lazily loads from
         # here on first use, and `unload_mode` re-reads from here after a drop.
@@ -879,6 +896,15 @@ class SimpliPyEngine(_Evaluation):
             writes that answer as ``<mul> <div> pow x1 2 </mul>``. A bag of one member and no
             section (``<mul> pow x1 -2 </mul>``) is refused as malformed.
 
+            Where the answer would pass a nesting limit or the token cap, which every method
+            refuses (the canonical form can be a level deeper than the input at the deepest
+            leaf, where ``x1 + x1 + x2`` is ``2*x1 + x2`` or ``x1 - x1/x2`` is
+            ``x1*(1 - 1/x2)``), the call returns its input as it was written, and the status names
+            ``'nesting'``. An infix answer is measured as the infix reader reads it (``5*x1/21``
+            is a division over the whole product). So every answer of ``simplify``, in every
+            form, is read by every method, ``simplify`` included (see "How deeply an expression
+            may nest" in the simplify guide).
+
             * tagged -- the STRICT prefix form, the AC engine's native serialization: n-ary bags are delimited (``<add> ... </add>``,
               ``<mul> ... </mul>``) and carry their group inverse as a SECTION -- terms
               after ``<sub>`` subtract, factors after ``<div>`` divide, so
@@ -997,7 +1023,12 @@ class SimpliPyEngine(_Evaluation):
             out, bits = self._serve(mode, lambda core: (core.ac_simplify_in_mode(
                 tokens, max_passes, form, effort, rule_mode=rule_mode),
                 core.ac_call_status() if return_status else 0))
-            answer = self._denormalize(out, expression)
+            answer = None if out is None else self._denormalize(out, expression)
+        if answer is None:
+            # The answer would pass a nesting limit or the token cap, which every method refuses
+            # ('nesting' in the status): the input as it was written, which every method read.
+            answer = expression if form == 'infix' else self._denormalize(
+                [str(t) for t in expression], expression)
         if return_status:
             return answer, _status(bits)
         return answer
@@ -1138,7 +1169,20 @@ class SimpliPyEngine(_Evaluation):
         -------
         str | list[str]
             Infix text when the output form is ``'infix'`` (an infix input, or
-            ``form='infix'``), else a token list.
+            ``form='infix'``), else a token list. Where the display would pass a nesting limit or
+            the token cap, which every method refuses (the canonical form can be a level deeper
+            than the input at the deepest leaf, where like terms are collected: ``x1 + x1 + x2``
+            is ``2*x1 + x2``), it is the input as it was written: in its own form as given (a
+            realization name stays one), in another as :meth:`to_infix`, :meth:`to_prefix` or
+            :meth:`to_tagged` writes it.
+
+        Raises
+        ------
+        ValueError
+            Where the output form is ``'infix'``, the input is tokens, and neither its display nor
+            the input written as infix text is within the nesting limits as the infix reader
+            reads it (a negative number or a fraction at the deepest leaf of an input at a
+            limit: ``-1.5`` reads as ``neg 1.5``).
         """
         if isinstance(digits, bool) or not isinstance(digits, (int, np.integer)):
             raise TypeError(f"digits must be an int >= 1, not {type(digits).__name__} ({digits!r})")
@@ -1159,9 +1203,27 @@ class SimpliPyEngine(_Evaluation):
             raise ValueError(f"unknown form {form!r}: expected 'infix', 'explicit' or 'tagged'")
         if not tokens:
             return '' if target == 'infix' else []
-        return self._core.prettify(tokens, int(digits), target, precision,
-                                   keep_grouping=bool(keep_grouping),
-                                   rule_mode=_RULE_MODE[_coerce_mode(mode)])
+        shown = self._core.prettify(tokens, int(digits), target, precision,
+                                    keep_grouping=bool(keep_grouping),
+                                    rule_mode=_RULE_MODE[_coerce_mode(mode)])
+        if shown is not None:
+            return shown
+        # The display would pass a nesting limit or the token cap, which every method refuses:
+        # the input as it was written, in the form asked for.
+        if target == in_form:
+            return str(expression) if target == 'infix' else [str(t) for t in expression]
+        if target != 'infix':
+            return {'explicit': self.to_prefix, 'tagged': self.to_tagged}[target](expression)
+        # Infix text written from tokens can read deeper than they are (`-1.5` reads as `neg 1.5`,
+        # `-1/3` as `neg / 1 3`): held to the gate every infix answer passes.
+        text = self.to_infix(expression)
+        if not self._core.infix_within_the_limits(text):
+            raise ValueError(
+                'the expression cannot be written as infix within the nesting limits: its display '
+                'passes a limit, and so does its infix text as written (the infix reader reads the '
+                'sign and the fraction bar of a number as operators, a level deeper than its token); '
+                "form='explicit' or form='tagged' answers it")
+        return text
 
     def number_form(
             self,
