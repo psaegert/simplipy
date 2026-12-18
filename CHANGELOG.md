@@ -57,6 +57,14 @@
     range, and float64's value stands beside one: `ceil(0.5^-1e-308)` is `1`, as
     `ceil(0.5^-1e-300)` is, and `floor(3.1e-323*1e300*1e23)` is `2` (exactly, 3).
 
+  Known limit: `strict` evaluates a part in float64, whose exponent is bounded, so these answers
+  follow float64's range where an operation on the way overflows or underflows. An evaluation
+  that rounds each operation to 53 bits but never overflows or underflows would write
+  `1e300*exp(-1000)` as `5.0759588975494566e-135` and `floor(3.1e-323*1e300*1e23)` as `3`, and
+  would also stop writing `exp(-1000)` and `1/1e400` as `0`: it changes answers, and this release
+  does not make that change. Of the 15,025 expressions of the test corpora, 17 meet an overflow
+  or underflow in a `strict` fold, and 8 of them would change.
+
   `permissive` and the miner's canon, which do not fold to float64's value, are unchanged.
 - **`prettify` applies the digit budget and a precision to a number beyond the f64 domain.**
   A literal with a numerator or denominator beyond 2^1022 stays one literal in the display, as
