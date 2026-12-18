@@ -27,6 +27,28 @@
   dropped and the allowance binds, the call stops a little sooner: the bound is part of the
   default call's algorithm, and an answer the allowance caps can depend on it. An answer at
   `effort=k` never does.
+- **The default call counts the search's candidates by their size.** A candidate of the search is
+  the whole state with one move made: it is copied, priced and decided through the constructors
+  around the move, so its work grows with the state. The call's meter charged it by the members
+  its constructors were handed, a share of the work that falls as the state grows. On one machine,
+  against the rate of the gate corpora's rows, it charged 0.5 to 0.6 times that rate on a quotient
+  of two sums of 4 units (115 tokens), 0.16 on one of two sums of 32 units (1,011 tokens), and 0.06
+  on `x1*Q + x2*Q + x3*Q`, `Q = U/(V + W/(Z + U/V))` with `U`, ..., `Z` sums of six units (1,661
+  tokens). So the default call ran many times as long as its allowance means: 3.0 to 3.4 s and
+  618 MB on the quotient of 1,011 tokens, 14 to 19 s and 380 MB on the sum of nested quotients.
+  The meter now charges each candidate 200 units per node of its state, the weight of a node the
+  rewrite and price walks visit, and charges 0.85 to 1.11 times the corpus rate on the quotients
+  from 115 to 2,035 tokens and on the sums of nested quotients. Where one term of a sum moves, the
+  sum's other terms are copied, not decided again, so a sum of large quotients is charged above
+  its work (1.25 to 1.8 times the corpus rate over two runs, on four near-copies of a quotient of
+  two sums of 16 units) and stops sooner. The allowance `A(n)` and the ceiling are unchanged. The
+  default call ends by its allowance in 0.7 s and 130 MB on the quotient of 1,011 tokens and in
+  1.4 s and 98 MB on the sum of nested quotients. On such large inputs it stops within a few
+  rounds, so its answer is longer: 1,655 tokens on the sum of nested quotients, against 1,447
+  where the search ran out. The call reports the `'allowance'` cap, and `effort=k` runs the search
+  its `k` allows, as before. Over the gate corpora 13 of 301,456 default calls answer
+  differently, all in `permissive` and all capped by the allowance: 11 are longer, 2 of the same
+  length, none shorter.
 
 ## 0.16.2 (2026-12-13)
 
