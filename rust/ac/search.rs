@@ -22,15 +22,16 @@
 //! are one set per call (`searched`), shared by the restarts inside the search ([`search`]) and
 //! the rounds the call runs from each landed endpoint (`engine::ac`).
 //!
-//! THE ALLOWANCE: the default search (`effort=None`) spends at most the allowance `A(n)` of
-//! the call's work (`meter`, THE CALL'S WORK: every member the constructors are handed, every node
-//! the walk visits, every rule it tries, every node of every candidate state, every certificate's
-//! cells, ..., all in one deterministic count), `n` the nodes of the input as read. Once its own
-//! work reaches `A(n)`, the search stops before its next rebuild or descent and returns the
-//! cheapest state an accepted candidate read back as, as an `effort` cap does, and the call says so
-//! (`rules::CAP_ALLOWANCE`); a certificate the search's last step asks past it fails closed. The
-//! count is a function of the input and the engine alone, never of time, the machine or what any
-//! cache holds. The unbounded search (`effort=UNBOUNDED`) and an `effort=k` cap read no allowance.
+//! THE ALLOWANCE: the default search (`effort=None`) spends at most the allowance `A(n)` of the
+//! call's work (`meter`, THE CALL'S WORK: every member the constructors are handed, every node the
+//! walk visits, every rule it tries, every node of every candidate state as its move builds it,
+//! every certificate's cells, ..., all in one deterministic count), `n` the nodes of the input as
+//! read. Once its own work reaches `A(n)`, the search stops before its next rebuild or descent and
+//! returns the cheapest state an accepted candidate read back as, as an `effort` cap does, and the
+//! call says so (`rules::CAP_ALLOWANCE`); a certificate the search's last step asks past it fails
+//! closed. The count is a function of the input and the engine alone, never of time, the machine or
+//! what any cache holds. The unbounded search (`effort=UNBOUNDED`) and an `effort=k` cap read no
+//! allowance.
 //!
 //! MEASURE-AGNOSTIC by construction: no measure number appears anywhere in this module --
 //! acceptance is the `ordered_below` predicate, the same Knuth-Bendix orientation the chain
@@ -240,8 +241,9 @@ fn search(
         // of the best state itself: its price, its nestings and its shape's hash (`expr::Vals`).
         let bags = RoundBags::default();
         let best_vals = crate::ac::expr::vals(&best, pass.cx);
-        // Each candidate is a whole state, charged by its nodes (`meter::CANDIDATE_NODE`).
-        let candidate_work = crate::meter::CANDIDATE_NODE * crate::meter::nodes(&best);
+        // Each candidate is a whole state, charged by the nodes of the state its move builds
+        // (`meter::CANDIDATE_NODE`, [`candidate_nodes`]).
+        let best_nodes = crate::meter::nodes(&best);
         for groups in [Groups::Whole, Groups::Pairs] {
             let mut sites: Vec<Site> = Vec::new();
             // Nothing reads the zero of the answer itself (`expr::land_root`).
@@ -276,7 +278,10 @@ fn search(
                     return answer;
                 }
                 crate::count!("moved_nodes", crate::counters::nodes(&moved));
-                crate::meter::charge(candidate_work);
+                crate::meter::charge(
+                    crate::meter::CANDIDATE_NODE
+                        * candidate_nodes(&best, best_nodes, &path, &moved),
+                );
                 // The candidate and what the search reads of it (`expr::Vals`): from its sum's summary where
                 // the move rebuilt the best state's sum (`BagSummary::vals`), else walked.
                 let (rebuilt, known) = crate::timed!(
@@ -489,6 +494,28 @@ fn seen_first(
     }
     met.push(kept.len());
     true
+}
+
+/// The nodes of the state a move builds: `best` (of `best_nodes` nodes) with `moved` in place of
+/// the node at `path`, as [`rebuild`] puts it there, counted before the rebuild. A move that
+/// multiplies out a product or expands a power builds more nodes than the state it starts from,
+/// and is charged them.
+fn candidate_nodes(best: &Ex, best_nodes: u64, path: &[usize], moved: &Ex) -> u64 {
+    let mut at = best;
+    for &i in path {
+        at = match at {
+            Ex::Add(v) | Ex::Mul(v) | Ex::Fun(_, v) => &v[i],
+            Ex::Pow(b, x) => {
+                if i == 0 {
+                    b
+                } else {
+                    x
+                }
+            }
+            _ => break,
+        };
+    }
+    best_nodes - crate::meter::nodes(at) + crate::meter::nodes(moved)
 }
 
 /// [`rebuild`] of the best state itself, and what the search reads of the candidate
