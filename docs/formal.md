@@ -988,7 +988,7 @@ every answer stays true, a few come out longer than an unbounded search makes th
 WORK, `rust/meter.rs`), charged where the work is done: every member handed to the sum and product
 constructors (200 units), every node the rewrite walk visits
 (200), every rule it tries past the signature filter (300), every node the price walk visits (200),
-every node of every candidate state the search builds, counted as its move builds it (200), every pair of terms the
+every node of every candidate state the search builds, estimated from its move before the rebuild (200), every pair of terms the
 FACTOR move reads (500), every tape the interval layer evaluates on a cell
 (32 per node), every token of a zero-set question's recursion (128), every certificate subject
 spelled for the interval layer (1,000 per token) and every ground reading (200 per token, and 10,000

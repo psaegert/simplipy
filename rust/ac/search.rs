@@ -241,8 +241,8 @@ fn search(
         // of the best state itself: its price, its nestings and its shape's hash (`expr::Vals`).
         let bags = RoundBags::default();
         let best_vals = crate::ac::expr::vals(&best, pass.cx);
-        // Each candidate is a whole state, charged by the nodes of the state its move builds
-        // (`meter::CANDIDATE_NODE`, [`candidate_nodes`]).
+        // Each candidate is a whole state, charged by the nodes of the state its move builds,
+        // estimated before the rebuild (`meter::CANDIDATE_NODE`, [`candidate_nodes`]).
         let best_nodes = crate::meter::nodes(&best);
         for groups in [Groups::Whole, Groups::Pairs] {
             let mut sites: Vec<Site> = Vec::new();
@@ -496,10 +496,11 @@ fn seen_first(
     true
 }
 
-/// The nodes of the state a move builds: `best` (of `best_nodes` nodes) with `moved` in place of
-/// the node at `path`, as [`rebuild`] puts it there, counted before the rebuild. A move that
-/// multiplies out a product or expands a power builds more nodes than the state it starts from,
-/// and is charged them.
+/// The nodes of the state a move builds, estimated before the rebuild: `best` (of `best_nodes`
+/// nodes) with `moved` in place of the node at `path`. A move that multiplies out a product or
+/// expands a power builds more nodes than the state it starts from, and is charged them. The
+/// constructors [`rebuild`] runs can add nodes (a power spread over a product) or remove some
+/// (flattening, merges), which the estimate does not count.
 fn candidate_nodes(best: &Ex, best_nodes: u64, path: &[usize], moved: &Ex) -> u64 {
     let mut at = best;
     for &i in path {

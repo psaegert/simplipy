@@ -59,9 +59,10 @@
   (1,661 tokens). So the default call ran many times as long as its allowance means: 3.0 to 3.4 s
   and 618 MB on the quotient of 1,011 tokens, 14 to 19 s and 380 MB on the sum of nested quotients.
   The meter now charges each candidate 200 units per node of the state its move builds, the weight
-  of a node the rewrite and price walks visit: the round's state with the moved part in place of the
-  part it replaces, so a move that multiplies out a product or expands a power is charged the terms
-  it builds. It charges 0.76 to 1.15 times that rate on the quotients from 115 to 2,035 tokens, 1.01
+  of a node the rewrite and price walks visit, estimated before the rebuild as the round's state
+  with the moved part in place of the part it replaces: a move that multiplies out a product or
+  expands a power is charged the terms it builds, and the constructors can add a few nodes to the
+  estimate (a power spread over a product) or remove some (flattening, merges). It charges 0.76 to 1.15 times that rate on the quotients from 115 to 2,035 tokens, 1.01
   to 1.10 on the sums of nested quotients, and 0.42 to 0.91 on products and powers of sums of 13 to
   63 tokens, whose time is mostly spent outside the search. Where one term of a sum moves, the sum's
   other terms are copied, not decided again, so a sum of large terms is charged above its work and
@@ -75,8 +76,10 @@
   corpus of 150,728 expressions (srbf's ground truths, model predictions, generated expressions and
   the Friedman functions) is mostly short: median 27 tokens, 99 % under 48, 12 above 128. On it 19
   of 301,456 default calls answer differently, all in `permissive` and all capped by the allowance:
-  15 are longer, 4 of the same length, none shorter. Inputs of a few hundred tokens change more
-  often. On 1,000 sums and products of 3 to 12 of the verification skeletons (59 to 398 tokens,
+  15 are longer, 4 of the same length, none shorter there. A call capped sooner stops at an earlier
+  point of the same search, so its answer's price is never below the one the search reached before;
+  its length can be. Inputs of a few hundred tokens change more often. On 1,000 sums and products
+  of 3 to 12 of the skeletons in `simplipy/verify/data/raw_skeletons_nv.json` (59 to 398 tokens,
   median 219) 84 answers change in `strict` and 131 in `permissive`, all on calls the allowance
   caps: 151 are longer, 47 of the same length, 17 shorter, and 48 of those calls were not capped
   before. Five copies of one model prediction over five variables (159 tokens; the tests' four
