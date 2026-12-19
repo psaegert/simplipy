@@ -278,11 +278,11 @@ class TestTheDefaultCallHasAnAllowance:
     @pytest.mark.parametrize('mode', [Mode.strict, Mode.permissive])
     def test_a_search_that_finds_nothing_gets_the_unbounded_answer(self, engine, mode) -> None:
         # srbf's friedman-random-100d-1pct searches without finding anything. Each candidate is
-        # charged by its state's nodes, so its search of 500-odd nodes can take more than its
-        # allowance, which then ends it; the answer is the unbounded one.
+        # charged the nodes of the state its move builds, so its search of 500-odd nodes takes more
+        # than its allowance, which ends it in both modes; the answer is the unbounded one.
         source = _friedman()['input']
         answer, status = engine.simplify(source, mode=mode, return_status=True)
-        assert status.caps in ((), ('allowance',))
+        assert status.caps == ('allowance',)
         assert answer == engine.simplify(source, mode=mode, effort=UNBOUNDED)
 
 

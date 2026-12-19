@@ -913,11 +913,11 @@ pub(super) struct Decisions {
 ///
 /// The bound is part of the default call's algorithm, not a tuning knob: a dropped decision made
 /// again is charged again, so an answer the allowance caps can depend on it. An answer at
-/// `effort=k` never does. Of the gate corpora's 301,456 calls six fill a generation, and no answer
-/// moves against keeping every decision. A search over a state of 3,300 nodes fills one many times
-/// a round: at `effort=40` (one machine) it took 4.2 s with every decision kept, 4.6 s at 2^20,
-/// and 6.2 s at 2^18, where a generation dropped the round's recurring decisions before they
-/// recurred.
+/// `effort=k` never does. Of 301,456 calls on a corpus of 150,728 expressions six fill a
+/// generation, and no answer moves against keeping every decision. A search over a state of 3,300
+/// nodes fills one many times a round: at `effort=40` (one machine) it took 4.2 s with every
+/// decision kept, 4.6 s at 2^20, and 6.2 s at 2^18, where a generation dropped the round's
+/// recurring decisions before they recurred.
 const CALL_MEMO_NODES: u64 = 1 << 20;
 
 /// One of the call's tables of decisions ([`Decisions`]).
