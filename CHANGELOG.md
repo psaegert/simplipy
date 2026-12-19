@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **A section marker of the other kind in a tagged bag is malformed.** `<sub>` belongs to an `<add>`
+  bag and `<div>` to a `<mul>` bag, once each. A marker of the other kind (`<mul> x1 <sub> x2 </mul>`)
+  now makes `is_valid` answer `False` and `simplify` raise `ValueError` in every mode, as every
+  other malformed sequence does. Since 0.16.0 such a sequence overflowed the stack and killed the
+  process where its first token reads as a bag of the marker's kind: a `<sub>` in a product under a
+  first `<mul>`, `*`, `/`, `neg`, `inv` or power of a product to a negative number, a `<div>` in a
+  sum under a first `<add>`, `+` or `-`. The reading of a bag's members took the marker for a
+  member and went round the bag again without end. No other answer changes.
 - **`SimpliPyEngine.number_form`.** The form `prettify` writes a number in at a digit budget:
   `'exact'` (exactly, as one number), `'pi'` (with pi factored out), `'sum'` (a short exact sum)
   or `'float'`. The number stands on its own at a place, `'coefficient'`, `'alone'` or
@@ -24,6 +32,89 @@
   - `x1/200`, written `0.005*x1` before, is `x1/200`, as `simplify` writes it.
 
   `number_form` follows: `1000`, `0.005` and `33/40` are `'exact'` at `digits=3`.
+- **`strict` no longer folds a part to a finite value float64 reaches by losing a value to its
+  range.** `strict` writes a fully numeric part as float64 evaluates it, or as its exact value
+  where float64's kind agrees, whichever is cheaper. Where float64's evaluation of the part loses
+  a value to its range on the way (an operation's result, or a nonzero literal, read as an
+  infinity or as zero) and comes back finite but not the double of the part's exact value,
+  float64's value is no longer a candidate. The exact value's double is written, or, where that
+  is no normal double, the part stays as written:
+  - `137085999584293/1e313`, which float64 computes as the numerator over an infinite
+    denominator, was `0`; it is `1.37085999584293e-299`;
+  - `1e-200*1e-200*1e300` was `0`; it is `1e-100`;
+  - `3/1e310` and `x1/1e313` were `0`; they stay as written.
+
+  These are as before:
+  - float64's value stands where it is the double of the part's exact value: `1/1e400` and
+    `exp(-1000)` are `0`. A fold is kept only where it is cheaper than the part, so where the
+    exact value's double is dearer to write, the part's own parts fold instead:
+    `1e300*exp(-1000)`, whose value's double is `5.0759588975494566e-135`, is `0`, since its
+    `exp(-1000)` is;
+  - an infinity float64 reaches is a candidate even where the part's exact value is finite, and
+    the cheapest: `log(1e300*exp(-800))` is `-inf` (exactly, -109.22...) and
+    `1e300*1e20*exp(-740)` is `inf` (exactly, 0.0418...);
+  - gradual underflow (a subnormal on the way) is float64's rounding, not a value lost to the
+    range, and float64's value stands beside one: `ceil(0.5^-1e-308)` is `1`, as
+    `ceil(0.5^-1e-300)` is, and `floor(3.1e-323*1e300*1e23)` is `2` (exactly, 3).
+
+  Known limit: `strict` evaluates a part in float64, whose exponent is bounded, so these answers
+  follow float64's range where an operation on the way overflows or underflows. That includes
+  NaN where a zero and an infinity reached that way meet: `1e300*exp(-1000)*exp(1000)` is `nan`
+  (exactly, 1e300), as in 0.16.2. An evaluation that rounds each operation to 53 bits but never
+  overflows or underflows would write `1e300*exp(-1000)` as `5.075958897549457e-135` (the exact
+  value's double is `5.0759588975494566e-135`) and `floor(3.1e-323*1e300*1e23)` as `3`, would
+  write no `nan` for `1e300*exp(-1000)*exp(1000)`, and would also stop writing `exp(-1000)` and
+  `1/1e400` as `0`: it changes answers, and this release does not make that change. Of the
+  15,025 expressions of the test corpora, 17 meet an overflow or underflow in a `strict` fold,
+  and 8 of them would change.
+
+  `permissive` and the miner's canon, which do not fold to float64's value, are unchanged.
+- **`prettify` applies the digit budget and a precision to a number beyond the f64 domain.**
+  A literal with a numerator or denominator beyond 2^1022 stays one literal in the display, as
+  before, and is now written as every number is wherever that is one numeral:
+  - `1.37085999584293e-299*x1` is `1e-299*x1` at `precision=1` (it was written as given);
+  - `10^313*x1` is `1e313*x1`, which was 314 digits long;
+  - `1.2345678e-310*x1` is `1e-310*x1` at `precision=1`;
+  - `10^400*x1` is `1e400*x1`, and `3.33333333e-400*x1` is `3e-400*x1` at `precision=1`.
+
+  A number whose own spelling takes several numerals is written as given (`5e-324`, which on
+  its own is `1/2e323`). Where a short spelling would let reading the display build another
+  structure, the literal is written exactly or as given, as every number is: `(2^1050 + 1)/3`
+  stays a fraction in an exponent, not `1.2e316/3`, an integer. A display is its own display, as
+  every display is: a literal written with other text than its own is displayed as what that
+  text reads back as, so `x1^(1.0000000000000000000003e-299 + 22/7)` is `x1^3.142857142857143`
+  (`1e-299` is a number of the domain, which reading adds to `22/7`). Numbers the display keeps
+  apart are one number at the values they are written at: `2*1.37085999584293e-299*x1` is
+  `2e-299*x1` at `precision=1`. A literal kept apart is not written alike with another
+  number: where its spelling reads as the value another number's spelling reads as, reading
+  would take the two for one number, and it is written as given, without trying its short
+  spelling (`1.37085999584293e-299*x1 + 1.37085999584291e-299*x2` keeps both at
+  `precision=1`). Another literal of the same value is such a number, however either is
+  written: `x1^7e307 + x1^7.0e307` keeps both texts, two terms, and `3.33333333e-400*x1 +
+  3.3e-400*x2` keeps the long literal at `precision=2`, since `3.3e-400` is the other's. The
+  rule asks only whether two spellings read as one value, so it also keeps a literal as given
+  beside a number that reading would not merge with it (`sin(L*x1) + cos(1e-299*x2)`, with
+  `L` a literal that reads as `1e-299` short): deciding which pairs merge takes a display
+  and its reading each, the cost the rule avoids. Nor is a literal kept apart written short
+  where its short spelling is a number of the domain that reading, or the display of what it
+  reads, would combine where the display does not: as the coefficient of a term alike another,
+  which reading collects (`1.0010000000000000000000003e-299*x1^2 +
+  1.0040000000000000000000003e-299*x1^2` keeps both texts, where `1.001e-299*x1^2 +
+  1.004e-299*x1^2` reads back as one term), and inside a function of numbers, which the display
+  of the reading folds (`sin(1.37085999584293e-299)*x1` is `x1*sin(1.37085999584293e-299)` at
+  `precision=4`, where `x1*sin(1.371e-299)` displays as `1.371e-299*x1`). Such a literal too is
+  written as given without a trial. A display whose own display is refused is returned only
+  where it is that display; otherwise every number is written as the state holds it. A sum's
+  zero, which `strict` keeps for float64's signed zeros and the display does not write (as
+  before), is no member of the structure the display keeps: `3.33333333e-400*x1 + 0` is
+  `3.3e-400*x1` at `precision=2` in `strict`, as without the zero. Displays of numbers within
+  the domain are unchanged; `simplify` is unchanged.
+- **The tables each thread keeps of literals' values and prices and of big values' decimal parts are
+  bounded by the bytes they hold, 4 MiB each, not by their entries.** A literal's entry counts its
+  text and the bits of its value's numerator and denominator (`1e-330` holds 1,097 bits). At 65,536
+  entries, a table of literals thousands of digits long could hold hundreds of megabytes:
+  simplifying `x1*L + x2` in `strict` for 16,000 distinct literals `L` of 4,000 digits grew a
+  process by 64 MB, which it kept; it now peaks 16 MB above its start and ends 7 MB above it.
 
 ## 0.16.2 (2026-12-13)
 

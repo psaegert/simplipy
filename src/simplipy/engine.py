@@ -1199,9 +1199,13 @@ class SimpliPyEngine(_Evaluation):
         The sign does not count; 0 and ``-0.0`` are ``'exact'``. Every finite number has a form:
         a number the f64 number domain keeps apart for its size, a numerator or denominator
         beyond 2^1022 (``7e307``, ``5e-324``, ``1.37085999584293e-299``), which
-        :meth:`prettify` writes as written, has the form of its exact value by the same rules
+        :meth:`prettify` writes as every number is where that is one numeral (as written where
+        it would take several), has the form of its exact value by the same rules
         (``7e307`` is ``'exact'``, ``1.37085999584293e-299`` a ``'float'``), and beyond 2^1100
-        the form its digits alone give (``10**400`` is ``'exact'``). A number (not text) is read
+        the form its digits alone give (``10**400`` is ``'exact'``). Where that form takes
+        several numerals, the form is its value's, though :meth:`prettify` writes the literal as
+        given: ``3.141592653589793e-300`` is ``'pi'`` (``1e-300*pi``), ``5e-324`` is
+        ``'exact'`` (``1/2e323``). A number (not text) is read
         as one literal, never as a quotient the reader works out.
 
         The number is read where it stands, in ``c*x1``, ``x1 + c`` or ``x1^c``, as

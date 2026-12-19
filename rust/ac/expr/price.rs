@@ -2,6 +2,7 @@
 //! node and every number ([`complexity`], [`priced`]).
 
 use super::*;
+use crate::ac::rat::BoundedMemo;
 
 /// The COMPLEXITY functional IS the unified simplicity measure mu
 /// (docs/guides/description-length.md): description length under an exactness-respecting
@@ -985,13 +986,37 @@ fn piece_value(e: &Ex, view: &TokenView) -> Option<Rat> {
 }
 
 /// The exact value of a numeric-string leaf as the exact number domain holds it (see
-/// [`piece_value`]). The caller enters the exact domain.
+/// [`piece_value`]). The caller enters the exact domain. A function of the string there, read
+/// at every piece priced (a sum's orientations price it again and again), so each thread
+/// remembers the values it read, as it remembers their prices ([`mu_numeric_leaf`]), in a table
+/// bounded by the bytes it holds ([`BoundedMemo`]).
 fn leaf_value(s: &str) -> Option<Rat> {
     if !numeric_leaf(s) {
         return None;
     }
-    let (p, q) = crate::ac::rat::token_rational(s)?;
-    Rat::from_big(p, q)
+    let read = || {
+        let (p, q) = crate::ac::rat::token_rational(s)?;
+        Rat::from_big(p, q)
+    };
+    if crate::ac::rat::f64_numbers() {
+        return read();
+    }
+    thread_local! {
+        static LEAF_VALUES: std::cell::RefCell<BoundedMemo<Box<str>, Option<Rat>>> =
+            std::cell::RefCell::new(BoundedMemo::new());
+    }
+    if let Some(v) = LEAF_VALUES.with(|m| m.borrow().get(s)) {
+        return v;
+    }
+    let v = read();
+    // the text, and the value's numerator and denominator: a short text can hold a long value
+    // (`1e-330` is a denominator of 1,097 bits)
+    let value = v.as_ref().map_or(0, |r| {
+        let (p, q) = r.big_parts();
+        (p.bits() + q.bits()).div_ceil(8) as usize
+    });
+    LEAF_VALUES.with(|m| m.borrow_mut().insert(s.into(), v.clone(), s.len() + value));
+    v
 }
 
 /// The exact sum (`sum`) or product of pieces ([`piece_value`]), formed exactly and capped once,
@@ -1091,14 +1116,14 @@ fn zero_piece_negative(e: &Ex, view: &TokenView) -> Option<bool> {
 /// The price of a NUMERIC-STRING leaf: the price of its print ([`mu_numeric_str`]), at most what
 /// the exact domain prices its value ([`piece_price`]): a literal not admissible in the f64
 /// domain costs what the same value costs as a `Num`; one beyond the 1,100-bit cap keeps its
-/// print's price. A function of the string, so each thread remembers the prices it computed,
-/// emptying the table at 65,536 entries.
+/// print's price. A function of the string, so each thread remembers the prices it computed, in
+/// a table bounded by the bytes it holds ([`BoundedMemo`]).
 pub(super) fn mu_numeric_leaf(s: &str) -> u64 {
     thread_local! {
-        static LEAF_PRICES: std::cell::RefCell<rustc_hash::FxHashMap<Box<str>, u64>> =
-            std::cell::RefCell::new(rustc_hash::FxHashMap::default());
+        static LEAF_PRICES: std::cell::RefCell<BoundedMemo<Box<str>, u64>> =
+            std::cell::RefCell::new(BoundedMemo::new());
     }
-    if let Some(v) = LEAF_PRICES.with(|m| m.borrow().get(s).copied()) {
+    if let Some(v) = LEAF_PRICES.with(|m| m.borrow().get(s)) {
         return v;
     }
     // The written negative zero is the zero and one sign bit (its value, 0, has no sign).
@@ -1110,13 +1135,7 @@ pub(super) fn mu_numeric_leaf(s: &str) -> u64 {
         leaf_value(s)
     };
     let v = piece_price(mu_numeric_str(s), value.as_ref(), 1);
-    LEAF_PRICES.with(|m| {
-        let mut m = m.borrow_mut();
-        if m.len() >= 1 << 16 {
-            m.clear();
-        }
-        m.insert(s.into(), v);
-    });
+    LEAF_PRICES.with(|m| m.borrow_mut().insert(s.into(), v, s.len()));
     v
 }
 

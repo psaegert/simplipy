@@ -2194,9 +2194,14 @@ impl Expr {
     /// The f64 value at `env`, and whether no operation overflowed or underflowed on the way
     /// (the range standard).
     pub fn eval_f64(&self, env: &[f64]) -> Option<(f64, bool)> {
-        let mut in_range = true;
-        let v = self.node_f64(self.root, env, &mut in_range)?;
-        Some((v, in_range))
+        self.eval_f64_events(env).map(|(v, ev)| (v, ev.in_range))
+    }
+
+    /// The f64 value at `env` and the range events met on the way ([`RangeEvents`]).
+    pub fn eval_f64_events(&self, env: &[f64]) -> Option<(f64, RangeEvents)> {
+        let mut ev = RangeEvents::NONE;
+        let v = self.node_f64(self.root, env, &mut ev)?;
+        Some((v, ev))
     }
 
     /// Does float64's evaluation at `env` hand a negative zero to an operation that reads a
@@ -2324,7 +2329,7 @@ impl Expr {
         at.iter()
             .map(|&i| {
                 near.iter()
-                    .map(|e| self.node_f64(i, e, &mut true))
+                    .map(|e| self.node_f64(i, e, &mut { RangeEvents::NONE }))
                     .collect()
             })
             .collect()
@@ -2387,23 +2392,42 @@ impl Expr {
         }
     }
 
-    fn node_f64(&self, i: usize, env: &[f64], in_range: &mut bool) -> Option<f64> {
+    fn node_f64(&self, i: usize, env: &[f64], ev: &mut RangeEvents) -> Option<f64> {
         match &self.nodes[i] {
             Node::Var(k) => env.get(*k).copied(),
             Node::Lit(_, tok) => literal_f64(tok),
             Node::Op(name, kids) => {
                 let mut args = Vec::with_capacity(kids.len());
                 for &k in kids {
-                    args.push(self.node_f64(k, env, in_range)?);
+                    args.push(self.node_f64(k, env, ev)?);
                 }
                 let v = crate::numeric::apply_op(name, &args)?;
                 if crate::numeric::range_event(name, &args, v) == Some(true) {
-                    *in_range = false;
+                    ev.in_range = false;
+                    ev.lost |= v == 0.0 || v.is_infinite();
                 }
                 Some(v)
             }
         }
     }
+}
+
+/// The RANGE EVENTS of one float64 evaluation: whether every operation stayed in range
+/// (`in_range`: none overflowed or underflowed), and whether one LOST its value to the range
+/// (`lost`: a result that is an infinity or exactly zero). Gradual underflow to a subnormal is an
+/// event that keeps a value and loses none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RangeEvents {
+    pub in_range: bool,
+    pub lost: bool,
+}
+
+impl RangeEvents {
+    /// No event yet.
+    pub const NONE: RangeEvents = RangeEvents {
+        in_range: true,
+        lost: false,
+    };
 }
 
 /// THE OPERATIONS THAT READ AN EXACT ZERO AS A POLE, the one predicate (the divisions by zero that

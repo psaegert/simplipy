@@ -230,8 +230,20 @@ and a `'float'` coefficient of a product with a divisor as that divisor where it
 float64 holds as written (`x1/(243*x2)`). `mode=` reads the number as `prettify` reads it.
 
 Every finite number has a form. A number whose numerator or denominator is beyond 2^1022, which
-the f64 number domain keeps apart for its size and `prettify` writes as written, has the form of
-its exact value by the same rules:
+the f64 number domain keeps apart for its size, is written by `prettify` as every number is
+where that is one numeral, and as written where it would take several. Unlike two numbers of
+the domain, it is not written alike with another number: where its short spelling would read as
+the value another number's spelling reads as, reading the display back would take the two for
+one number, so it is written as given (`1.37085999584293e-299*x1 + 1.37085999584291e-299*x2`
+keeps both literals at `precision=1`). Another literal of the same value is such a number,
+however either is written: `x1^7e307 + x1^7.0e307` keeps both texts, and
+`3.33333333e-400*x1 + 3.3e-400*x2` keeps the long literal at `precision=2`, where `3.3e-400`
+is the other's text. Nor is it written short where its short spelling is a number of the domain
+that would be combined where the display does not combine it: as the coefficient of a term alike
+another, which reading collects into one term, and inside a function of numbers, which a display
+folds (`sin(1.37085999584293e-299)*x1` is `x1*sin(1.37085999584293e-299)` at `precision=4`,
+where `x1*sin(1.371e-299)` would display as `1.371e-299*x1`). It has the form of its exact value
+by the same rules:
 
 ```python
 engine.number_form(7e307)
@@ -239,6 +251,10 @@ engine.number_form(7e307)
 engine.number_form(1.37085999584293e-299)
 # -> 'float'
 ```
+
+Where that form takes several numerals, the form is still its value's, though `prettify` writes
+the literal as given: `3.141592653589793e-300` is `'pi'` (its value is `1e-300*pi`) and
+`5e-324` is `'exact'` (`1/2e323`); `prettify` writes each as given.
 
 ## Forms
 

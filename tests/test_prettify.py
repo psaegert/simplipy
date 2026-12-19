@@ -22,9 +22,12 @@ Pinned here:
 * the API: digits, form, dialects, empty input.
 """
 import ast
+import itertools
 import math
 import os
+import random
 import re
+import time
 from decimal import Decimal
 from fractions import Fraction
 
@@ -1088,3 +1091,299 @@ def test_prettify_never_changes_the_state(eng):
     before = eng.simplify(text)
     assert eng.prettify(before) == '(0.3 + 4e-17)*x1'
     assert eng.simplify(text) == before == '0.30000000000000004*x1'
+
+
+# A literal the f64 number domain keeps apart for its size (a numerator or denominator beyond
+# 2^1022) stays the leaf it is in the state; the display writes it as every number is wherever that
+# is one numeral, so the digit budget and a precision apply to it.
+P299 = '1.37085999584293e-299'
+APART = [
+    (['*', P299, 'x1'], {}, f'{P299}*x1'),
+    (['*', P299, 'x1'], {'precision': 1}, '1e-299*x1'),
+    (['*', 'x1', '-' + P299], {'precision': 1}, '-1e-299*x1'),
+    ([P299], {'precision': 3}, '1.37e-299'),
+    (['sin', '*', P299, 'x1'], {'precision': 1}, 'sin(1e-299*x1)'),
+    (['pow', 'x1', P299], {'precision': 1}, 'x1^1e-299'),
+    (['*', 'x1', '1.2345678e307'], {'precision': 1}, '1e307*x1'),
+    (['*', 'x1', '1' + '0' * 313], {}, '1e313*x1'),  # an exact integer: rule 8's notation
+    # a float with no normal double, written exactly at full precision (rule 9), at a precision
+    # its first digits
+    (['*', 'x1', '1.2345678e-310'], {}, '1.2345678e-310*x1'),
+    (['*', 'x1', '1.2345678e-310'], {'precision': 1}, '1e-310*x1'),
+    # beyond the exact domain's cap (2^1100), by its digits alone
+    (['*', 'x1', '1' + '0' * 400], {}, '1e400*x1'),
+    (['*', 'x1', '3.33333333e-400'], {'precision': 1}, '3e-400*x1'),
+    # exact numbers keep their digits at a precision, as in the domain
+    (['*', 'x1', '7.5e307'], {'precision': 1}, '7.5e307*x1'),
+    (['/', 'x1', '7e307'], {'precision': 1}, 'x1/7e307'),
+    # a spelling of several numerals (5e-324 is 1/2e323 on its own) would not read back as the
+    # one literal: written as written
+    (['*', 'x1', '5e-324'], {}, '5e-324*x1'),
+    (['*', 'x1', '5e-324'], {'precision': 1}, '5e-324*x1'),
+    # numbers the state keeps apart are one number at the values they are written at (rule 9)
+    (['*', '2', '*', P299, 'x1'], {}, f'2*{P299}*x1'),
+    (['*', '2', '*', P299, 'x1'], {'precision': 1}, '2e-299*x1'),
+]
+
+
+@pytest.mark.parametrize('tokens,kw,expected', APART)
+def test_a_literal_kept_apart_for_its_size_is_written_as_every_number_is(eng, tokens, kw, expected):
+    shown = eng.prettify(tokens, form='infix', **kw)
+    assert shown == expected
+    assert eng.prettify(shown, **kw) == shown  # a fixed point of the display
+
+
+@pytest.mark.parametrize('precision', [None, 1, 3])
+def test_a_literal_kept_apart_is_written_as_its_in_range_analog(eng, precision):
+    """A literal past 2^1022 is written as the same digits 99 decades up are."""
+    kw = {} if precision is None else {'precision': precision}
+    low = eng.prettify(['*', 'x1', P299], form='infix', **kw)
+    high = eng.prettify(['*', 'x1', P299.replace('e-299', 'e-200')], form='infix', **kw)
+    assert low.replace('e-299', 'e-200') == high
+
+
+# Beside a number past the f64 domain a display is still its own display. 2^1100 + 1 is an integer
+# beyond the exact domain's cap, 2^1050 + 1 one within the cap but past float64's range, and the
+# 400-digit literal near 1 is beyond the cap by its denominator. Each stands beside fractions the
+# digit budget or a precision shortens.
+PAST = {
+    'an integer beyond the cap': str(2**1100 + 1),
+    'an integer within the cap, past the doubles': str(2**1050 + 1),
+    'a literal beyond the cap by its digits': '1.' + '0' * 399 + '1',
+}
+BESIDE = ['x1^{n}*{f}', 'x1^({n}*{f})', 'x1^{n}*x2*{f}', 'x1^{n}*{f} + x2', 'sin(x1^{n}*{f})', '{n}*{f}*x1']
+
+
+@pytest.mark.parametrize('mode', ['strict', 'permissive'])
+@pytest.mark.parametrize('past', PAST)
+def test_beside_a_number_past_the_f64_domain_a_display_is_its_own_display(eng, past, mode):
+    """`prettify(prettify(x)) == prettify(x)`. A literal past the f64 domain whose short spelling
+    changes its value is decided as every such number is: where that spelling would let reading the
+    display build another structure (`1.2e316/3`, an integer, for the fraction `(2^1050 + 1)/3`;
+    `1` for the 400-digit literal, which reads back as no power), the literal is written exactly
+    or as written."""
+    moved = []
+    for f, template, digits, precision in itertools.product(
+            ['1/3', '1/7', '2/3', '22/7'], BESIDE, (1, 2), (None, 1, 2)):
+        kw = {'digits': digits, 'precision': precision, 'mode': mode}
+        once = eng.prettify(template.format(n=PAST[past], f=f), **kw)
+        twice = eng.prettify(once, **kw)
+        if twice != once:
+            moved.append((template, f, digits, precision, once[:60], twice[:60]))
+    assert not moved, (len(moved), moved[:3])
+
+
+N1100, N1050, NEAR_ONE = PAST.values()
+KEPT_APART = [
+    # an integer beyond the cap is an integer within it at precision 1: the structure stays
+    (f'x1^{N1100}/3', {'digits': 1, 'precision': 1}, '0.3*x1^1e331'),
+    (f'x1^{N1100}', {'digits': 1, 'precision': 1}, 'x1^1e331'),
+    # 1.2e316/3 is an integer, (2^1050 + 1)/3 is not: the integer is written exactly
+    (f'x1^({N1050}/3)', {'digits': 2, 'precision': 2}, f'x1^({N1050[0]}.{N1050[1:]}e316/3)'),
+    # 1e316/3 is no integer either: the short spelling stands
+    (f'x1^({N1050}/3)', {'digits': 1, 'precision': 1}, 'x1^((0.3 + 1/30)*1e316)'),
+    # the literal near 1 is 1 at precision 1, and x1^1 reads back as x1: written as written
+    (f'x1^{NEAR_ONE}', {'digits': 1, 'precision': 1}, f'x1^{NEAR_ONE}'),
+]
+
+
+@pytest.mark.parametrize('text,kw,expected', KEPT_APART)
+def test_a_literal_past_the_f64_domain_is_written_short_where_the_structure_stays(eng, text, kw, expected):
+    shown = eng.prettify(text, **kw)
+    assert shown == expected
+    assert eng.prettify(shown, **kw) == shown
+
+
+# A literal kept apart for its size and written with other text than its token reads back as a
+# leaf of that text, which takes its text's place in the canonical order, or as a number of the
+# domain, which reading combines with the numbers beside it: the display of what it reads back as
+# is the display. And a sum's zero, which `strict` keeps for float64's signed zeros and the display
+# does not write, is no member of the structure the display keeps.
+L299 = '1.0000000000000000000003e-299'
+RESPELLED = [
+    (f'x1^({L299} + 22/7)', {}, 'x1^3.142857142857143'),
+    (f'0.1/({L299}*x1)', {}, '1e298/x1'),
+    (f'{L299}*x1/7', {}, 'x1/7e299'),
+    (f'2*{L299}*x1', {}, '2e-299*x1'),
+    (f'x1^({L299}/3)', {}, 'x1^(1/3e299)'),
+    (f'x1^({L299} + 0.1)', {'digits': 6}, 'x1^(0.1 + 1e-299)'),
+    (f'(x1 + {L299})^3', {'digits': 6}, '(x1 + 1e-299)^3'),
+    (f'x1/({L299} + x2)', {'digits': 2, 'mode': 'permissive'}, 'x1/(x2 + 1e-299)'),
+    (f'({L299} + 2.5e-309)*x1', {'digits': 2}, 'x1*(2.5e-309 + 1e-299)'),
+    ('3.33333333e-400*x1 + 0', {'mode': 'strict', 'precision': 2}, '3.3e-400*x1'),
+    ('3.33333333e-400*x1 + 0', {'mode': 'strict', 'precision': 1, 'keep_grouping': True}, '3e-400*x1'),
+]
+
+
+@pytest.mark.parametrize('text,kw,expected', RESPELLED)
+def test_a_respelled_literal_is_displayed_as_what_it_reads_back_as(eng, text, kw, expected):
+    shown = eng.prettify(text, **kw)
+    assert shown == expected
+    assert eng.prettify(shown, **kw) == shown
+
+
+def test_many_long_literals_are_displayed_in_time(eng):
+    """Products of many literals past the f64 domain, each of hundreds or thousands of digits, whose
+    short spellings at a precision collide. Each display took 30 s to 85 s while every sum and product
+    of their values took a gcd, the digits of each were counted one division at a time, and the
+    numbers were decided one display and reading at a time, each spelling every number anew."""
+    rng = random.Random(400)
+    many = 'x1^(' + '*'.join(str(rng.randint(10**399, 10**400 - 1)) for _ in range(64)) + ')'
+    long = 'x1^(' + '*'.join(str(rng.randint(10**3999, 10**4000 - 1)) for _ in range(16)) + ')'
+    t0 = time.perf_counter()
+    for text, precision in ((many, 1), (many, 3), (long, 1)):
+        shown = eng.prettify(text, precision=precision)
+        assert eng.prettify(shown, precision=precision) == shown
+    assert time.perf_counter() - t0 < 10.0          # 176 s before (84 s, 32 s and 61 s)
+
+
+# A literal the f64 domain keeps apart is not written alike with another number: where its short
+# spelling reads as the value another number's spelling reads as, reading the display back would
+# take the two for one number, so it is written as given. The literals `L(i)` differ from the
+# 23rd digit on and all read as `1e-299` short.
+def L(i):
+    return f'1.{i:022d}e-299'
+
+
+WRITTEN_ALIKE = [
+    (f'x1/{L(1)} + x1/{L(2)} + x1/{L(3)}', {}, f'x1/{L(1)} + x1/{L(2)} + x1/{L(3)}'),
+    (f'{L(1)}*x1 + {L(2)}*x1^2', {}, f'{L(1)}*x1 + {L(2)}*x1^2'),
+    (f'sin({L(1)}*x1) + cos({L(2)}*x2)', {}, f'cos({L(2)}*x2) + sin({L(1)}*x1)'),
+    (f'sin({L(1)}*x1) + cos(1e-299*x2)', {}, f'cos(1e-299*x2) + sin({L(1)}*x1)'),
+    ('1.37085999584293e-299*x1 + 1.37085999584291e-299*x2', {'precision': 1},
+     '1.37085999584291e-299*x2 + 1.37085999584293e-299*x1'),
+    # a short spelling no other number shares is taken
+    (f'{L(1)}*x1 + 2*x2', {}, '1e-299*x1 + 2*x2'),
+    ('x1^(31234567890123456789012345678901234567890e360*32345678901234567890123456789012345678e362)',
+     {'precision': 1}, 'x1^(3e399*3e400)'),
+]
+
+
+@pytest.mark.parametrize('text,kw,expected', WRITTEN_ALIKE)
+def test_a_kept_apart_literal_is_not_written_alike_with_another_number(eng, text, kw, expected):
+    shown = eng.prettify(text, **kw)
+    assert shown == expected
+    assert eng.prettify(shown, **kw) == shown
+
+
+def test_many_literals_written_alike_are_displayed_in_time(eng):
+    """Many literals whose short spellings read as one value, each decided by a display and its
+    reading: 1.25 s to 3.1 s a display, the time growing with the square of their number."""
+    rng = random.Random(400)
+    numbers = [str(rng.randint(10**399, 10**400 - 1)) for _ in range(224)][-128:]
+    many = 'x1^(' + '*'.join(numbers) + ')'
+    cases = [(' + '.join(f'x1/{L(i)}' for i in range(1, 65)), {}),
+             (' + '.join(f'{L(i)}*x1^{i}' for i in range(1, 65)), {}),
+             (many, {'precision': 1})]
+    t0 = time.perf_counter()
+    for text, kw in cases:
+        shown = eng.prettify(text, **kw)
+        assert eng.prettify(shown, **kw) == shown
+    assert time.perf_counter() - t0 < 2.0           # 5.9 s before (3.1 s, 1.5 s and 1.25 s)
+
+
+# Two literals of one value are two numbers of the state, as two literals of two values are
+# (`x1^7e307 + x1^7.0e307` holds two terms): written with one text, reading the display back would
+# take them for one number, so each is written as given. The same holds for a literal past the cap
+# written exactly, or as written, at the value another one is written short at.
+SAME_VALUE = [
+    ('x1^7e307 + x1^7.0e307', {}, 'x1^7.0e307 + x1^7e307'),
+    ('x1/1e400 + x1/1.0e400', {}, 'x1/1.0e400 + x1/1e400'),
+    ('sin(7e307*x1) + sin(7.0e307*x1)', {}, 'sin(7.0e307*x1) + sin(7e307*x1)'),
+    ('x1^1e400 + x1^1E400', {}, 'x1^1E400 + x1^1e400'),
+    ('7e307*x1 + 7.00e307*x1', {}, '7.00e307*x1 + 7e307*x1'),
+    ('x1^(7e307*7.0e307)', {}, 'x1^(7.0e307*7e307)'),
+    ('(1e400 + x1)*(10e399 + x1)', {}, '(1e400 + x1)*(10e399 + x1)'),
+    ('x1^7e307 + x2^7.0e307', {}, 'x1^7e307 + x2^7.0e307'),
+    ('x1^1.0013333333e-400 + x1^1.001e-400', {'precision': 4}, 'x1^1.001e-400 + x1^1.0013333333e-400'),
+    ('x1^1.001e-400 + x2^1.0013333333e-400', {'precision': 4}, 'x1^1.001e-400 + x2^1.0013333333e-400'),
+    ('3.33333333e-400*x1 + 3.3e-400*x2', {'precision': 2}, '3.3e-400*x2 + 3.33333333e-400*x1'),
+]
+
+
+@pytest.mark.parametrize('mode', ['strict', 'permissive'])
+@pytest.mark.parametrize('text,kw,expected', SAME_VALUE)
+def test_literals_of_one_value_are_not_written_alike(eng, text, kw, expected, mode):
+    shown = eng.prettify(text, mode=mode, **kw)
+    assert shown == expected
+    assert eng.prettify(shown, mode=mode, **kw) == shown
+
+
+def test_literals_written_at_an_exact_partners_value_are_displayed_in_time(eng):
+    """Pairs of literals past the cap, one written short at the value the other, exact at the
+    precision, is written at as written. While the exact one was not counted, each short one took
+    a display and its reading: 21 s at 100 pairs, the time growing with the square of their number."""
+    ks = [k for k in range(1, 1000) if k % 10]
+    text = ' + '.join(f'x1^1.{k:03d}3333333e-400 + x1^1.{k:03d}e-400' for k in ks[:100])
+    t0 = time.perf_counter()
+    shown = eng.prettify(text, precision=4)
+    assert eng.prettify(shown, precision=4) == shown
+    assert time.perf_counter() - t0 < 2.0           # 43 s before (21.4 s a display)
+
+
+# A literal kept apart whose short spelling is a number of the domain is written as given where
+# reading the display, or displaying what it reads, would combine that number where the display
+# does not: as the coefficient of a term alike another, which reading collects, and inside a
+# function of numbers, which the display of the reading folds. Written short,
+# `sin(1.37085999584293e-299)*x1` was `x1*sin(1.371e-299)`, which displays as `1.371e-299*x1`.
+A299, B299 = '1.0010000000000000000000003e-299', '1.0040000000000000000000003e-299'
+COMBINING = [
+    ('sin(1.37085999584293e-299)*x1', {'precision': 4}, 'x1*sin(1.37085999584293e-299)'),
+    ('exp(1.37085999584293e-299) + x1', {'precision': 4}, 'x1 + exp(1.37085999584293e-299)'),
+    ('x1^cos(9.87654321e-305)', {'precision': 2, 'digits': 1}, 'x1^cos(9.87654321e-305)'),
+    (f'exp({L299} + 0.5)*x1', {'digits': 1}, f'x1*exp({L299} + 0.5)'),
+    ('sin(1.37085999584293e-299)*x1 + 0.333333333333*x2', {'precision': 4},
+     '0.3333*x2 + x1*sin(1.37085999584293e-299)'),
+    (f'{A299}*x1^2 + {B299}*x1^2', {}, f'{A299}*x1^2 + {B299}*x1^2'),
+    (f'{A299}*x1^2 + x1^2', {}, f'x1^2 + {A299}*x1^2'),
+    (f'{A299}*x1*x2 + {B299}*x2*x1', {}, f'{A299}*x1*x2 + {B299}*x1*x2'),
+    (f'{A299}*sin(x1) + {B299}*sin(x1) + 0.333333333333*x2', {'precision': 4},
+     f'0.3333*x2 + {A299}*sin(x1) + {B299}*sin(x1)'),
+    # terms not alike take their short spellings
+    (f'{A299}*x1^2 + {B299}*x1^3', {}, '1.001e-299*x1^2 + 1.004e-299*x1^3'),
+]
+
+
+@pytest.mark.parametrize('mode', ['strict', 'permissive'])
+@pytest.mark.parametrize('text,kw,expected', COMBINING)
+def test_a_kept_apart_literal_is_not_written_as_a_number_that_would_be_combined(eng, text, kw, expected, mode):
+    shown = eng.prettify(text, mode=mode, **kw)
+    assert shown == expected
+    assert eng.prettify(shown, mode=mode, **kw) == shown
+
+
+def test_many_literals_on_alike_terms_are_displayed_in_time(eng):
+    """Literals of distinct values on three monomials: written short, each is a number that reading
+    collects with the others on its monomial, while no two are written at one value. Each was
+    decided by a display and its reading, the time growing with the square of their number."""
+    ks = [k for k in range(1, 1000) if k % 10]
+    text = ' + '.join(f'1.{k:03d}0000000000000000000003e-299*x1^{i % 3 + 2}' for i, k in enumerate(ks[:200]))
+    t0 = time.perf_counter()
+    shown = eng.prettify(text)
+    assert eng.prettify(shown) == shown
+    assert time.perf_counter() - t0 < 2.0           # 46.7 s before
+
+
+# Every display is its own display, over literals kept apart (and some within the domain), the
+# places a number stands in (functions, sums and products of numbers, powers, alike terms) and the
+# options. Each place holds the literal `{L}` and another, `{M}`.
+FP_LITERALS = ['1.37085999584293e-299', '1.0000000000000000000003e-299', '2.718281828459045e-300',
+               '9.87654321e-305', '7.123456789e307', '1.2345678e-310', '3.33333333e-400', '6.02214076e-320']
+FP_PLACES = ['exp({L}) + x1', 'sin({L})*x1', 'x1^cos({L})', 'log(1 + {L}) + x2', 'exp({L} + 0.5)*x1',
+             'sqrt({L}) + x1', 'exp(-{L})/x1', 'tanh({L}*3) + x1', '{L}*x1^2 + {M}*x1^2', '{L}*x1 + x1',
+             '2*{L}*x1 + 3*x1', 'x1^({L} + 22/7)', '{L}^2*x1', '{L}*x1/7 + {M}*x2', 'x1/({L} + x2)',
+             '{L}*sin(x1) + {M}*sin(x1)']
+
+
+@pytest.mark.parametrize('place', FP_PLACES)
+def test_every_display_is_its_own_display(eng, place):
+    moved = []
+    for i, lit in enumerate(FP_LITERALS):
+        text = place.format(L=lit, M=FP_LITERALS[(i + 1) % len(FP_LITERALS)])
+        for precision, digits, mode in itertools.product((None, 1, 2, 4, 6), (1, 2, 4), ('strict', 'permissive')):
+            kw = {'precision': precision, 'digits': digits, 'mode': mode}
+            shown = eng.prettify(text, **kw)
+            again = eng.prettify(shown, **kw)
+            if again != shown:
+                moved.append(f'{kw}: {text} -> {shown} -> {again}')
+    assert not moved, f'{len(moved)} displays are not their own display, e.g. {moved[:3]}'

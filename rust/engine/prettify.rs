@@ -36,7 +36,8 @@ use crate::ac::convert::from_prefix;
 use crate::ac::convert::NumberPlace;
 use crate::ac::expr::{canon, Cx, Ex};
 use crate::ac::prettify::{
-    shape, to_infix, to_prefix, to_tagged, Choice, Choices, Display, Layout, Node, NumberForm,
+    shape, to_infix, to_prefix, to_tagged, AsGiven, Choice, Choices, Display, Layout, Magnitude,
+    Node, NumberForm, Spellings,
 };
 use crate::ac::rat::Rat;
 use num_bigint::BigInt;
@@ -209,7 +210,8 @@ impl Engine {
     ///
     /// A number the f64 domain keeps apart for its size (a literal with a numerator or
     /// denominator beyond 2^1022: `7e307`, `5e-324`, `1.37085999584293e-299`) is no number of the
-    /// canonical state, and the display writes it as written. Its form is the form of its exact
+    /// canonical state; the display writes it as every number is where that is one numeral, and
+    /// as written where it would take several. Its form is the form of its exact
     /// value by the same rules, read in the exact domain (`1.37085999584293e-299` is a float,
     /// `7e307` exact), and beyond that domain's cap by its digits alone
     /// ([`crate::ac::prettify::digits_form`]). `Some(None)` where the tokens read as no number,
@@ -269,15 +271,45 @@ impl Engine {
     /// input: infix text through the strict infix parse, tokens as they stand, then the
     /// canonical constructors in the f64 number domain.
     fn read_shape(&self, shown: &Pretty, mode: crate::engine::RuleMode) -> Option<String> {
-        let tokens = self.read_display(shown)?;
+        self.tokens_shape(&self.read_display(shown)?, mode)
+    }
+
+    /// The shape of the state `tokens` read as, in the f64 number domain.
+    fn tokens_shape(&self, tokens: &[String], mode: crate::engine::RuleMode) -> Option<String> {
         let ctx = SimplifyCtx::new(self.tokens.len());
-        let toks = self.intern_seq(&tokens, &ctx);
+        let toks = self.intern_seq(tokens, &ctx);
         let view = self.view(&ctx);
         let mut bare = Cx::bare(&view);
         bare.mode = mode;
         let _domain = crate::ac::rat::number_domain(true);
         let state = canon(from_prefix(&toks, &bare)?, &bare);
         Some(shape(&state, &bare))
+    }
+
+    /// The display of `tokens` with every number as their state holds it: exactly, and every
+    /// literal the f64 domain keeps apart as written. Reading it gives that state back.
+    fn display_as_given(&self, tokens: &[String], options: PrettyOptions) -> Option<Pretty> {
+        let PrettyOptions {
+            digits,
+            precision,
+            form,
+            keep_grouping,
+            mode,
+        } = options;
+        let ctx = SimplifyCtx::new(self.tokens.len());
+        let toks = self.intern_seq(tokens, &ctx);
+        let view = self.view(&ctx);
+        let mut bare = Cx::bare(&view);
+        bare.mode = mode;
+        let _domain = crate::ac::rat::number_domain(true);
+        let state = canon(from_prefix(&toks, &bare)?, &bare);
+        let mut given = AsGiven::default();
+        leaves(&state, &mut given);
+        let display = Display::new(&bare, digits, precision, form.layout())
+            .with_choices(Choices::all(Choice::Exact))
+            .with_as_given(given)
+            .with_grouping(keep_grouping);
+        Some(render(&display.node(&state), form, keep_grouping))
     }
 
     /// `prettify`: the display of `tokens` (any dialect) as `options` say (the digit budget, a
@@ -302,8 +334,13 @@ impl Engine {
     /// of a sum's terms (`3.141592653589793*x2 + sin(x1)` reads back from `pi*x2 + sin(x1)` as
     /// `sin(x1) + pi*x2`). So does a number written where the state holds another expression, a
     /// function of floats folded or numbers combined at their floats: `cos(c) - x2` folds to
-    /// `-x2 - 0.997`, which reads back as `-(x2 + 0.997)`. At full precision with neither,
-    /// rounding to the nearest float keeps every order, and the display needs no second look.
+    /// `-x2 - 0.997`, which reads back as `-(x2 + 0.997)`. So does a numeric literal leaf
+    /// written with other text than its token: the leaf it reads back as takes its text's place
+    /// in the canonical order, and a text that is a number of the domain is combined with the
+    /// numbers beside it (`x1^(1.0000000000000000000003e-299 + 22/7)` is written
+    /// `x1^(1e-299 + 22/7)`, which reads back as `x1^3.142857142857143`). At full precision with
+    /// none of these, rounding to the nearest float keeps every order, and the display needs no
+    /// second look.
     pub fn ac_prettify_structure(
         &self,
         tokens: &[String],
@@ -317,14 +354,24 @@ impl Engine {
         let Some(read) = self.read_display(&first.shown) else {
             return Some((first.shown, first.kept));
         };
-        match self.display_keeping(&read, options, true) {
+        let own = match self.display_keeping(&read, options, true) {
             Some(again)
                 if again.kept && self.read_shape(&again.shown, options.mode) == first.reference =>
             {
-                Some((again.shown, true))
+                return Some((again.shown, true));
             }
-            _ => Some((first.shown, first.kept)),
+            Some(again) => again.shown == first.shown,
+            None => false,
+        };
+        // Without the second look, the first display where it is its own display and its
+        // reading keeps the structure, else every number as the state holds it: never a display
+        // whose reading does not keep the structure, nor one that displays as another. (The
+        // reading of `x1*sin(1.371e-299)` keeps the structure of `sin(1.37085999584293e-299)*x1`,
+        // but displays as `1.371e-299*x1`, the function of a number of the domain folded.)
+        if own && self.tokens_shape(&read, options.mode) == first.reference {
+            return Some((first.shown, true));
         }
+        Some((self.display_as_given(tokens, options)?, true))
     }
 
     /// The tokens a display is read back from, as `prettify` reads its input: infix text through
@@ -358,20 +405,27 @@ impl Engine {
         bare.mode = mode;
         let _domain = crate::ac::rat::number_domain(true);
         let state = canon(from_prefix(&toks, &bare)?, &bare);
-        let pass = |choices: &Choices| -> (Pretty, Vec<Rat>, bool) {
-            let display = Display::new(&bare, digits, precision, form.layout())
+        // Every display of the state spells a number alike: one spelling of each, for all.
+        let spellings = Spellings::default();
+        let display = |choices: &Choices, given: &AsGiven| {
+            Display::new(&bare, digits, precision, form.layout())
                 .with_choices(choices.clone())
-                .with_grouping(keep_grouping);
+                .with_as_given(given.clone())
+                .with_spellings(spellings.clone())
+                .with_grouping(keep_grouping)
+        };
+        let written = |display: &Display| -> (Pretty, Vec<Magnitude>, bool) {
             let node = display.node(&state);
             (
                 render(&node, form, keep_grouping),
                 display.changed(),
-                display.pi_symbol_written() || display.folds(),
+                display.pi_symbol_written() || display.folds() || display.respells(),
             )
         };
         let reference = Some(
             Display::new(&bare, digits, precision, form.layout())
                 .with_choices(Choices::all(Choice::Exact))
+                .with_spellings(spellings.clone())
                 .kept_shape(&state),
         );
         let kept = |p: &Pretty| self.read_shape(p, mode) == reference;
@@ -385,44 +439,104 @@ impl Engine {
         } else {
             Choices::default()
         };
-        let (shown, changed, reorders) = pass(&first);
-        if changed.is_empty() {
-            // Every number is written at its value.
-            let held = !verify || kept(&shown);
-            return Some(Kept {
-                shown,
-                kept: held,
-                reference,
-                reorders,
-            });
+        let census = display(&first, &AsGiven::default()).with_census();
+        let (shown, changed, reorders) = written(&census);
+        // A literal the f64 domain keeps apart is not written alike with another number, another
+        // literal of the same value included: where its spelling reads as the value another
+        // number's spelling reads as, reading the display back would take the two for one
+        // number, so it is written as written, without a trial.
+        let (mut given, mut alike) = census.written_alike();
+        // So is one whose text is a number of the domain where that number would be combined
+        // with another: as a coefficient of a term alike another, beside another number, inside
+        // a function or power of numbers ([`Display::combining`]).
+        let (combined, noted) = census.combining(&state);
+        given.extend(combined);
+        alike.extend(noted);
+        if given.is_empty() {
+            if changed.is_empty() {
+                // Every number is written at its value, and no two numbers alike.
+                let held = !verify || kept(&shown);
+                return Some(Kept {
+                    shown,
+                    kept: held,
+                    reference,
+                    reorders,
+                });
+            }
+            if kept(&shown) {
+                return Some(Kept {
+                    shown,
+                    kept: true,
+                    reference,
+                    reorders,
+                });
+            }
         }
-        if kept(&shown) {
-            return Some(Kept {
-                shown,
-                kept: true,
-                reference,
-                reorders,
-            });
-        }
-        let mut choices = Choices::all(Choice::Exact);
-        // At full precision a split's rest is already written in full.
-        let order: &[Choice] = if precision.is_some() {
-            &[
-                Choice::Short,
-                Choice::Split,
-                Choice::SplitFull,
-                Choice::SplitExact,
-            ]
+        let pass = |choices: &Choices| written(&display(choices, &given));
+        let changed: Vec<Magnitude> = changed.into_iter().filter(|m| !alike.contains(m)).collect();
+        // Each magnitude, in the order first written, takes the first choice that keeps the
+        // structure with the earlier ones decided and the later ones exact: short, else split,
+        // else (at a precision) split with its rest in full, else split exactly. At full
+        // precision a split's rest is already written in full.
+        let after_short: &[Choice] = if precision.is_some() {
+            &[Choice::Split, Choice::SplitFull, Choice::SplitExact]
         } else {
-            &[Choice::Short, Choice::Split, Choice::SplitExact]
+            &[Choice::Split, Choice::SplitExact]
         };
-        for a in changed {
-            for &choice in order {
-                choices.set(a.clone(), choice);
-                if choice == Choice::SplitExact || kept(&pass(&choices).0) {
+        let with_short = |base: &Choices, run: &[Magnitude]| {
+            let mut c = base.clone();
+            run.iter().for_each(|a| c.set(a.clone(), Choice::Short));
+            c
+        };
+        let keeps = |c: &Choices| kept(&pass(c).0);
+        // A run of magnitudes that keeps the structure written short is found at once, by a
+        // galloping search for the first magnitude whose short spelling breaks it and a
+        // bisection of the last step: trials logarithmic in the run's length, where a trial per
+        // magnitude, each a display and its reading, takes time quadratic in their number.
+        // Wherever writing more numbers short only breaks a structure that fewer keep, this is
+        // the choice made magnitude by magnitude; every choice taken has kept the structure.
+        let mut choices = Choices::all(Choice::Exact);
+        let mut i = 0;
+        while i < changed.len() {
+            // `changed[i..lo]` short keeps the structure; `changed[i..hi]` short breaks it
+            let (mut lo, mut step) = (i, 1);
+            let mut hi = None;
+            while lo < changed.len() {
+                let probe = (lo + step).min(changed.len());
+                if keeps(&with_short(&choices, &changed[i..probe])) {
+                    lo = probe;
+                    step *= 2;
+                } else {
+                    hi = Some(probe);
                     break;
                 }
             }
+            if let Some(mut hi) = hi {
+                while hi - lo > 1 {
+                    let mid = lo + (hi - lo) / 2;
+                    if keeps(&with_short(&choices, &changed[i..mid])) {
+                        lo = mid;
+                    } else {
+                        hi = mid;
+                    }
+                }
+            }
+            choices = with_short(&choices, &changed[i..lo]);
+            let Some(a) = changed.get(lo) else { break };
+            if matches!(a, Magnitude::Big(..)) {
+                // A literal beyond the exact domain's cap is written as written by every choice
+                // but the short one: the display its short spelling was tried against.
+                choices.set(a.clone(), Choice::Exact);
+                i = lo + 1;
+                continue;
+            }
+            for &choice in after_short {
+                choices.set(a.clone(), choice);
+                if choice == Choice::SplitExact || keeps(&choices) {
+                    break;
+                }
+            }
+            i = lo + 1;
         }
         let (shown, _, reorders) = pass(&choices);
         let held = kept(&shown);
@@ -432,5 +546,21 @@ impl Engine {
             reference,
             reorders,
         })
+    }
+}
+
+/// The leaves of `e`, by their tokens.
+fn leaves(e: &Ex, out: &mut AsGiven) {
+    match e {
+        Ex::Leaf(t) => {
+            out.insert(*t);
+        }
+        Ex::Add(v) | Ex::Mul(v) => v.iter().for_each(|x| leaves(x, out)),
+        Ex::Pow(b, x) => {
+            leaves(b, out);
+            leaves(x, out);
+        }
+        Ex::Fun(_, args) => args.iter().for_each(|x| leaves(x, out)),
+        _ => {}
     }
 }

@@ -35,6 +35,47 @@ use num_traits::{One, Signed, ToPrimitive, Zero};
 /// subnormal is 2^-1074), and srbf's largest number needs 375 bits.
 pub const CAP_BITS: u64 = 1100;
 
+/// A thread's table of the answers it computed, emptied when the bytes its entries hold would
+/// pass [`MEMO_BYTES`]: a bound on memory whatever the size of the numbers, which a count of
+/// entries is not (65,536 literals of 4,000 digits hold over half a gigabyte).
+pub(crate) struct BoundedMemo<K, V> {
+    map: rustc_hash::FxHashMap<K, V>,
+    bytes: usize,
+}
+
+/// The bytes one thread's [`BoundedMemo`] holds at most, one entry larger than this alone aside.
+pub(crate) const MEMO_BYTES: usize = 4 << 20;
+
+impl<K: std::hash::Hash + Eq, V: Clone> BoundedMemo<K, V> {
+    pub(crate) fn new() -> Self {
+        BoundedMemo {
+            map: Default::default(),
+            bytes: 0,
+        }
+    }
+
+    pub(crate) fn get<Q>(&self, key: &Q) -> Option<V>
+    where
+        K: std::borrow::Borrow<Q>,
+        Q: std::hash::Hash + Eq + ?Sized,
+    {
+        self.map.get(key).cloned()
+    }
+
+    /// Remember `value` for `key`, an entry holding about `bytes` bytes besides the table's own
+    /// share.
+    pub(crate) fn insert(&mut self, key: K, value: V, bytes: usize) {
+        let bytes = bytes + 64;
+        if self.bytes + bytes > MEMO_BYTES {
+            self.map.clear();
+            self.bytes = 0;
+        }
+        if self.map.insert(key, value).is_none() {
+            self.bytes += bytes;
+        }
+    }
+}
+
 thread_local! {
     /// The current thread's number domain: f64 (`true`, the default and every mode) or exact
     /// (`false`: the table's and the prices' readings of a literal).
@@ -129,6 +170,19 @@ fn gcd(mut a: i128, mut b: i128) -> i128 {
     a.abs()
 }
 
+/// `gcd(a, b)`, non-negative, by one division first: a binary gcd takes a pass over the larger
+/// number for each bit it removes, so a literal's numerator beside a small denominator (an
+/// integer's 1, a decimal's power of ten) costs time quadratic in the numerator's size; after
+/// `a mod b` both numbers are the smaller one's size.
+pub(crate) fn big_gcd(a: &BigInt, b: &BigInt) -> BigInt {
+    let (a, b) = (a.magnitude(), b.magnitude());
+    let (big, small) = if a >= b { (a, b) } else { (b, a) };
+    if small.is_zero() {
+        return BigInt::from(big.clone());
+    }
+    BigInt::from(small.gcd(&(big % small)))
+}
+
 /// `x` as a small-form component (`i128`, never `i128::MIN`).
 fn small_of(x: &BigInt) -> Option<i128> {
     x.to_i128().filter(|&v| v != i128::MIN)
@@ -216,18 +270,33 @@ impl Rat {
 
     /// Build `p/q` from big integers, normalized and in the small form whenever it fits.
     /// `None` if `q == 0`, a reduced component exceeds `CAP_BITS`, or -- in the f64 domain -- the
-    /// number is not admissible (see [`number_domain`]).
+    /// number is not admissible (see [`number_domain`]). A component beyond the cap by more than
+    /// the other's bits stays beyond it reduced (`p/g >= p/q` for `g <= q`), so it is `None`
+    /// without a gcd: a literal beyond the cap is read as no number at each reading, and its gcd
+    /// with its denominator took the time of many readings.
     pub fn from_big(p: BigInt, q: BigInt) -> Option<Rat> {
         if q.is_zero() {
             return None;
         }
         let (p, q) = if q.is_negative() { (-p, -q) } else { (p, q) };
-        let g = p.gcd(&q);
+        let (bp, bq) = (p.bits(), q.bits());
+        if !p.is_zero() && (bp > CAP_BITS + bq || bq > CAP_BITS + bp) {
+            return None;
+        }
+        let g = big_gcd(&p, &q);
         let (p, q) = if g.is_one() || g.is_zero() {
             (p, q)
         } else {
             (p / &g, q / &g)
         };
+        Rat::reduced_big(p, q)
+    }
+
+    /// [`Rat::from_big`] of a fraction in lowest terms (`gcd(p, q) == 1`, `q > 0`), which needs no
+    /// gcd: a reciprocal and an integer power of a reduced fraction are in lowest terms. The
+    /// caller vouches for the pair; `0/q` must be `0/1`.
+    fn reduced_big(p: BigInt, q: BigInt) -> Option<Rat> {
+        debug_assert!(q.is_positive() && big_gcd(&p, &q).is_one());
         if let (Some(ps), Some(qs)) = (small_of(&p), small_of(&q)) {
             return Some(Rat::small(ps, qs));
         }
@@ -548,7 +617,8 @@ impl Rat {
         }
         match &self.0 {
             Repr::Small { p, q } => Rat::new(*q, *p),
-            Repr::Big(b) => Rat::from_big(b.q.clone(), b.p.clone()),
+            Repr::Big(b) if b.p.is_negative() => Rat::reduced_big(-b.q.clone(), -b.p.clone()),
+            Repr::Big(b) => Rat::reduced_big(b.q.clone(), b.p.clone()),
         }
     }
 
@@ -622,7 +692,7 @@ impl Rat {
             }
         }
         let n32 = u32::try_from(n_u).ok()?;
-        Rat::from_big(
+        Rat::reduced_big(
             num_traits::pow(p, n32 as usize),
             num_traits::pow(q, n32 as usize),
         )
@@ -841,14 +911,30 @@ impl Rat {
 
     /// The value as `±mantissa × 10^exp` if it has a finite decimal expansion (`q == 2^a * 5^b`,
     /// every integer included), `None` for e.g. `1/3`. See [`DecimalParts`].
+    ///
+    /// A big value's parts take a division per factor of two and five in its denominator, and a
+    /// display asks for them at every number it writes in every display it tries, so each
+    /// thread remembers the parts of the big values it decomposed, in a table bounded by the
+    /// bytes it holds ([`BoundedMemo`]).
     pub fn decimal_parts(&self) -> Option<DecimalParts> {
         if let Some((p, q)) = self.small_parts() {
             if let Ok(parts) = decimal_parts_small(p, q) {
                 return parts;
             }
         }
+        thread_local! {
+            static BIG_DECIMALS: std::cell::RefCell<BoundedMemo<Rat, Option<DecimalParts>>> =
+                std::cell::RefCell::new(BoundedMemo::new());
+        }
+        if let Some(v) = BIG_DECIMALS.with(|m| m.borrow().get(self)) {
+            return v;
+        }
         let (p, q) = self.big_parts();
-        decimal_parts_big(&p, &q)
+        let v = decimal_parts_big(&p, &q);
+        // the value, and its decimal digits about as many bytes again
+        let bytes = 2 * (p.bits() + q.bits()).div_ceil(8) as usize;
+        BIG_DECIMALS.with(|m| m.borrow_mut().insert(self.clone(), v.clone(), bytes));
+        v
     }
 
     /// The exact decimal string, if one exists ([`DecimalParts::spelling`]): `1/2 -> "0.5"`,
