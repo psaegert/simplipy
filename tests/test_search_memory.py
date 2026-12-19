@@ -31,7 +31,8 @@ keyed by the factors as they arrived: whole states or whole terms.
   round (547 MB on the quotient at `effort=40`).
 
 The work runs in a child process that reports the growth of its peak resident memory (Linux's
-`VmHWM`), so a regression fails the test instead of the test run."""
+`VmHWM`), so a regression fails the test instead of the test run; the memory tests skip off Linux,
+the work pins run everywhere."""
 import json
 import os
 import subprocess
@@ -40,8 +41,6 @@ import sys
 import pytest
 
 from conftest import acj_config_path, legacy_from_config, require_or_skip
-
-pytestmark = pytest.mark.skipif(sys.platform != 'linux', reason="reads Linux's /proc/self/status")
 
 CHILD = r'''
 import json, sys, time, warnings
@@ -81,6 +80,8 @@ print(json.dumps({'grew_mb': grew, 'seconds': time.perf_counter() - t0,
 
 
 def _run(shape: str, k: int, mode: str, effort) -> dict:
+    if sys.platform != 'linux':
+        pytest.skip("the call's peak memory is read from Linux's /proc/self/status")
     require_or_skip(acj_config_path(), 'needs the acj-4 asset')
     tests = os.path.dirname(os.path.abspath(__file__))
     done = subprocess.run([sys.executable, '-c', CHILD, shape, str(k), mode, json.dumps(effort), tests],
