@@ -22,15 +22,16 @@
 //! are one set per call (`searched`), shared by the restarts inside the search ([`search`]) and
 //! the rounds the call runs from each landed endpoint (`engine::ac`).
 //!
-//! THE ALLOWANCE: the default search (`effort=None`) spends at most the allowance `A(n)` of
-//! the call's work (`meter`, THE CALL'S WORK: every member the constructors are handed, every node
-//! the walk visits, every rule it tries, every certificate's cells, ..., all in one deterministic
-//! count), `n` the nodes of the input as read. Once its own work reaches `A(n)`, the search stops
-//! before its next rebuild or descent and returns the cheapest state an accepted candidate read back
-//! as, as an `effort` cap does, and the call says so (`rules::CAP_ALLOWANCE`); a certificate the
-//! search's last step asks past it fails closed. The count is a function of the input and the
-//! engine alone, never of time, the machine or what any cache holds. The unbounded search
-//! (`effort=UNBOUNDED`) and an `effort=k` cap read no allowance.
+//! THE ALLOWANCE: the default search (`effort=None`) spends at most the allowance `A(n)` of the
+//! call's work (`meter`, THE CALL'S WORK: every member the constructors are handed, every node the
+//! walk visits, every rule it tries, every node of every candidate state as its move builds it,
+//! every certificate's cells, ..., all in one deterministic count), `n` the nodes of the input as
+//! read. Once its own work reaches `A(n)`, the search stops before its next rebuild or descent and
+//! returns the cheapest state an accepted candidate read back as, as an `effort` cap does, and the
+//! call says so (`rules::CAP_ALLOWANCE`); a certificate the search's last step asks past it fails
+//! closed. The count is a function of the input and the engine alone, never of time, the machine or
+//! what any cache holds. The unbounded search (`effort=UNBOUNDED`) and an `effort=k` cap read no
+//! allowance.
 //!
 //! MEASURE-AGNOSTIC by construction: no measure number appears anywhere in this module --
 //! acceptance is the `ordered_below` predicate, the same Knuth-Bendix orientation the chain
@@ -231,13 +232,18 @@ fn search(
         // The whole states, cheapest first; a state two moves rebuild alike is tried once, and
         // a move that rebuilds the best itself not at all. A round's pairs of terms come in its
         // second phase, after every other move found nothing ([`Groups`]).
-        // (by the hash of their shape, `expr::shape_hash_by`, the states that meet one compared)
-        let mut seen: rustc_hash::FxHashMap<u64, Vec<Ex>> = rustc_hash::FxHashMap::default();
+        // (by the hash of their shape, `expr::shape_hash_by`, the states that meet one compared).
+        // The round's states are held once (`kept`, both phases), the hashes naming them by place.
+        let mut kept: Vec<Ex> = Vec::new();
+        let mut seen: rustc_hash::FxHashMap<u64, Vec<usize>> = rustc_hash::FxHashMap::default();
         let mut accepted: Option<(Ex, Ex)> = None;
         // The round's summaries of the best state's sums ([`RoundBags`]), and what the search reads
         // of the best state itself: its price, its nestings and its shape's hash (`expr::Vals`).
         let bags = RoundBags::default();
         let best_vals = crate::ac::expr::vals(&best, pass.cx);
+        // Each candidate is a whole state, charged by the nodes of the state its move builds
+        // (`meter::CANDIDATE_NODE`, [`candidate_nodes`]).
+        let best_nodes = crate::meter::nodes(&best);
         for groups in [Groups::Whole, Groups::Pairs] {
             let mut sites: Vec<Site> = Vec::new();
             // Nothing reads the zero of the answer itself (`expr::land_root`).
@@ -259,7 +265,7 @@ fn search(
             if groups == Groups::Whole && !refused.is_empty() {
                 refused_sites(&best, &refused, &mut Vec::new(), &mut sites);
             }
-            let mut round: Vec<(u64, Ex)> = Vec::with_capacity(sites.len());
+            let mut round: Vec<(u64, usize)> = Vec::with_capacity(sites.len());
             // No move nests a quantity's own powers where the state did not
             // (`expr::own_power_nestings`): a factor is never left out of a sum in which it still
             // stands as a factor of a term, `x1^2 + 3*x1 + 2` offers no `x1*(x1 + 3) + 2`, while a factoring whose
@@ -272,6 +278,10 @@ fn search(
                     return answer;
                 }
                 crate::count!("moved_nodes", crate::counters::nodes(&moved));
+                crate::meter::charge(
+                    crate::meter::CANDIDATE_NODE
+                        * candidate_nodes(&best, best_nodes, &path, &moved),
+                );
                 // The candidate and what the search reads of it (`expr::Vals`): from its sum's summary where
                 // the move rebuilt the best state's sum (`BagSummary::vals`), else walked.
                 let (rebuilt, known) = crate::timed!(
@@ -287,14 +297,15 @@ fn search(
                 summary_values_differential(&rebuilt, &vals, pass.cx);
                 if (vals.hash != best_vals.hash || rebuilt != best)
                     && vals.nest <= nested
-                    && seen_first(&mut seen, vals.hash, &rebuilt)
+                    && seen_first(&mut seen, &kept, vals.hash, &rebuilt)
                 {
-                    round.push((vals.price, rebuilt));
+                    round.push((vals.price, kept.len()));
+                    kept.push(rebuilt);
                 }
             }
             crate::count!("search_candidates", round.len());
             round.sort_by_key(|(mu, _)| *mu);
-            for (_, rebuilt) in round {
+            for (_, at) in round {
                 if spent >= budget {
                     super::rules::note_cap(super::rules::CAP_EFFORT);
                     return answer;
@@ -305,7 +316,7 @@ fn search(
                 }
                 spent += 1;
                 crate::count!("search_descents", 1);
-                let cur = crate::timed!("t_descend", descend(rebuilt, pass, max_passes));
+                let cur = crate::timed!("t_descend", descend(kept[at].clone(), pass, max_passes));
                 // A candidate is compared as the root's landing reads it (`confine.sibling`): a
                 // move that multiplies out `rootn(x1, 2)*(rootn(x1, 2) + 1)` reaches
                 // `x1 + rootn(x1, 2)` only there.
@@ -469,14 +480,42 @@ fn refused_sites(e: &Ex, refused: &[(Ex, Ex)], path: &mut Vec<usize>, out: &mut 
 }
 
 /// Is `state` the first of the round's states with its shape's hash `hash` to be met (the states
-/// a hash meets compared)? It is remembered.
-fn seen_first(seen: &mut rustc_hash::FxHashMap<u64, Vec<Ex>>, hash: u64, state: &Ex) -> bool {
+/// a hash meets compared)? It is remembered as the place it takes in `kept`, where the caller puts
+/// it: a state is held once, not again as its own key.
+fn seen_first(
+    seen: &mut rustc_hash::FxHashMap<u64, Vec<usize>>,
+    kept: &[Ex],
+    hash: u64,
+    state: &Ex,
+) -> bool {
     let met = seen.entry(hash).or_default();
-    if met.contains(state) {
+    if met.iter().any(|&at| kept[at] == *state) {
         return false;
     }
-    met.push(state.clone());
+    met.push(kept.len());
     true
+}
+
+/// The nodes of the state a move builds: `best` (of `best_nodes` nodes) with `moved` in place of
+/// the node at `path`, as [`rebuild`] puts it there, counted before the rebuild. A move that
+/// multiplies out a product or expands a power builds more nodes than the state it starts from,
+/// and is charged them.
+fn candidate_nodes(best: &Ex, best_nodes: u64, path: &[usize], moved: &Ex) -> u64 {
+    let mut at = best;
+    for &i in path {
+        at = match at {
+            Ex::Add(v) | Ex::Mul(v) | Ex::Fun(_, v) => &v[i],
+            Ex::Pow(b, x) => {
+                if i == 0 {
+                    b
+                } else {
+                    x
+                }
+            }
+            _ => break,
+        };
+    }
+    best_nodes - crate::meter::nodes(at) + crate::meter::nodes(moved)
 }
 
 /// [`rebuild`] of the best state itself, and what the search reads of the candidate

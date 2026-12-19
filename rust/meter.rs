@@ -3,13 +3,14 @@
 //! The default call (`effort=None`) counts all of its work in one meter, charged where the work
 //! is done: every member the sum and product constructors are handed, every node the rewrite walk
 //! visits, every rule it tries past the signature filter, every node the price walk visits, every
-//! pair of terms the FACTOR move reads, every tape the interval layer evaluates on a cell (its
-//! nodes), every token of a zero-set question's recursion, every certificate subject spelled for
-//! the interval layer, and every ground reading (its tokens; its real value's tokens apart). The
-//! weights make a unit about a nanosecond of the reference machine's CPU (calibrated on the time
-//! ECDF's slowest rows and the Friedman random functions, where the meter tracks the call's CPU to
-//! within a factor 0.47-1.46 on every row it rates above 10 ms); the meter itself is a count, the
-//! same on every machine, never a clock.
+//! node of every candidate state the search builds, every pair of terms the FACTOR move reads, every
+//! tape the interval layer evaluates on a cell (its nodes), every token of a zero-set question's
+//! recursion, every certificate subject spelled for the interval layer, and every ground reading
+//! (its tokens; its real value's tokens apart). The weights make a unit about a nanosecond of the
+//! reference machine's CPU (calibrated on the time ECDF's slowest rows and the Friedman random
+//! functions, where the meter tracks the call's CPU to within a factor 0.47-1.46 on every row it
+//! rates above 10 ms, and on states of thousands of nodes, where the search's rebuilt states are
+//! most of the work); the meter itself is a count, the same on every machine, never a clock.
 //!
 //! THE LIMITS. An input of `n` nodes as read has the search's allowance
 //! `A(n) = ALLOWANCE_BASE + ALLOWANCE_PER_NODE * n` and the call's ceiling
@@ -52,6 +53,17 @@ pub const VISIT: u64 = 200;
 pub const RULE_TRY: u64 = 300;
 /// Units per node the price walk visits (`expr::priced`).
 pub const PRICED_NODE: u64 = 200;
+/// Units per node of each whole state the search builds as a candidate (`search`: a candidate is
+/// the round's state with one move made, copied, priced and decided through the constructors around
+/// the move, so its work grows with the state, not with the members its constructors are handed).
+/// Charged per candidate as the nodes of the state its move builds, the round's state with the
+/// moved part in place of the node it replaces, counted before the rebuild: a move that multiplies
+/// out a product or expands a power is charged the terms it builds. Without it the meter charged a
+/// search over a quotient of 1,011 tokens (a state of 3,300 nodes) about a sixth of its work, and
+/// a smaller share the larger the state: about a twentieth on a sum of nested quotients of 2,237
+/// tokens. A flat weight per node charges a sum of large products above its work, as a move in one
+/// term copies the others without deciding them again: such a call stops sooner.
+pub const CANDIDATE_NODE: u64 = 200;
 /// Units per pair of terms the FACTOR move reads (`search::factor_moves`: the square of the
 /// sum's terms).
 pub const FACTOR_PAIR: u64 = 500;
