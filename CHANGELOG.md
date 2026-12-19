@@ -48,7 +48,8 @@
   of a node the rewrite and price walks visit, estimated before the rebuild as the round's state
   with the moved part in place of the part it replaces: a move that multiplies out a product or
   expands a power is charged the terms it builds, and the constructors can add a few nodes to the
-  estimate (a power spread over a product) or remove some (flattening, merges). It charges 0.76 to 1.15 times that rate on the quotients from 115 to 2,035 tokens, 1.01
+  estimate (a power spread over a product) or remove some (flattening, merges). It charges 0.76 to
+  1.15 times that rate on the quotients from 115 to 2,035 tokens, 1.01
   to 1.10 on the sums of nested quotients, and 0.42 to 0.91 on products and powers of sums of 13 to
   63 tokens, whose time is mostly spent outside the search. Where one term of a sum moves, the sum's
   other terms are copied, not decided again, so a sum of large terms is charged above its work and

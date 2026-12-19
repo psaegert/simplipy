@@ -165,7 +165,8 @@ every machine and whatever any cache holds. On srbf's 6,531 ground truths and 12
 predictions (median 16 and 34 tokens) it binds on 29 rows in `strict` and 430 in `permissive`,
 and 9 and 213 answers differ from the unbounded search's: 7 and 174 are longer, 0 and 13 shorter.
 It binds more often on larger inputs: on 1,000 sums and products of 3 to 12 of the skeletons in
-`simplipy/verify/data/raw_skeletons_nv.json` (59 to 398 tokens, median 219) it binds on 147 calls in `strict` and 206 in
+`simplipy/verify/data/raw_skeletons_nv.json` (59 to 398 tokens, median 219) it binds on 147 calls in
+`strict` and 206 in
 `permissive`. Where it binds, the call reports `'allowance'` in `SimplifyStatus.caps` and a second
 call can continue. Pass `effort=4` for the old cap, or `effort=0` on throughput-critical paths.
 
