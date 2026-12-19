@@ -56,9 +56,10 @@ pub const PRICED_NODE: u64 = 200;
 /// Units per node of each whole state the search builds as a candidate (`search`: a candidate is
 /// the round's state with one move made, copied, priced and decided through the constructors around
 /// the move, so its work grows with the state, not with the members its constructors are handed).
-/// Charged per candidate as the nodes of the state its move builds, the round's state with the
-/// moved part in place of the node it replaces, counted before the rebuild: a move that multiplies
-/// out a product or expands a power is charged the terms it builds. Without it the meter charged a
+/// Charged per candidate as the nodes of the state its move builds, estimated before the rebuild
+/// as the round's state with the moved part in place of the node it replaces: a move that
+/// multiplies out a product or expands a power is charged the terms it builds. The constructors can
+/// add nodes to the estimate (a power spread over a product) or remove some (flattening, merges). Without it the meter charged a
 /// search over a quotient of 1,011 tokens (a state of 3,300 nodes) about a sixth of its work, and
 /// a smaller share the larger the state: about a twentieth on a sum of nested quotients of 2,237
 /// tokens. A flat weight per node charges a sum of large products above its work, as a move in one

@@ -19,6 +19,12 @@ keyed by the factors as they arrived: whole states or whole terms.
   fifteenth on the sum of nested quotients, a share that falls as the input grows: the call ran its
   search out on the quotient, 3 s, and held 618 MB; on the sum of nested quotients it ran 15 to 18 s
   and held 380 MB.
+* Each candidate is charged the nodes of the state its move builds, estimated before the rebuild:
+  DISTRIBUTE and POW-EXPAND build more than the round's state, and are charged it. The work of a
+  default call is a function of its input (`test_effort_api`), so two calls pin it to the unit.
+* A round holds each candidate once, in its list; the table that finds a state met before names it
+  by its place there. Held a second time as that table's key, the sum of nested quotients of
+  fourteen units grew 388 MB; held once, 240 MB.
 * An `effort=k` call reads no allowance: it runs its rounds whatever they cost. The call's sign
   decisions are kept in two generations bounded by the nodes they hold (`CallMemo`), so its memory
   stays flat over the rounds; before, it grew by about the state's size for every candidate of every
@@ -33,7 +39,7 @@ import sys
 
 import pytest
 
-from conftest import acj_config_path, require_or_skip
+from conftest import acj_config_path, legacy_from_config, require_or_skip
 
 pytestmark = pytest.mark.skipif(sys.platform != 'linux', reason="reads Linux's /proc/self/status")
 
@@ -67,7 +73,9 @@ engine.simplify('x1 + x2', mode=mode)
 start = status('VmRSS')
 t0 = time.perf_counter()
 answer, st = engine.simplify(x, mode=mode, effort=effort, return_status=True)
-print(json.dumps({'grew_mb': status('VmHWM') - start, 'seconds': time.perf_counter() - t0,
+peak = status('VmHWM')
+grew = None if peak is None or start is None else peak - start
+print(json.dumps({'grew_mb': grew, 'seconds': time.perf_counter() - t0,
                   'caps': list(st.caps), 'shorter': len(answer) < len(x)}))
 '''
 
@@ -78,7 +86,10 @@ def _run(shape: str, k: int, mode: str, effort) -> dict:
     done = subprocess.run([sys.executable, '-c', CHILD, shape, str(k), mode, json.dumps(effort), tests],
                           capture_output=True, text=True)
     assert done.returncode == 0, (done.returncode, done.stderr[-2000:])
-    return json.loads(done.stdout.strip().splitlines()[-1])
+    out = json.loads(done.stdout.strip().splitlines()[-1])
+    if out['grew_mb'] is None:
+        pytest.skip("/proc/self/status gives no VmHWM or VmRSS here: the call's peak memory cannot be read")
+    return out
 
 
 def test_the_default_call_stops_within_its_allowance_on_a_large_quotient() -> None:
@@ -101,3 +112,29 @@ def test_an_effort_capped_call_holds_its_memory_flat_on_a_large_quotient() -> No
     assert out['caps'] == ['effort'], out
     assert out['shorter'], out
     assert out['grew_mb'] < 250, out
+
+
+def test_a_round_holds_each_candidate_once() -> None:
+    # 240 MB held once; 388 MB with each candidate also held as the key of the table of states met
+    out = _run('nested', 14, 'strict', None)
+    assert out['caps'] == ['allowance'], out
+    assert out['grew_mb'] < 305, out
+
+
+@pytest.fixture(scope='module')
+def engine():
+    require_or_skip(acj_config_path(), 'needs the acj-4 asset')
+    return legacy_from_config(acj_config_path())
+
+
+# The metered work of a default call whose moves multiply out products (DISTRIBUTE) or expand a power
+# (POW-EXPAND). Each candidate charged the nodes of the round's state instead of those its move builds,
+# the two calls cost 254,300 and 85,200 units. A change to any charge changes these numbers.
+CHARGED = [('(x1 + x2 + 1)*(x3 + x4 + 1)*(x5 + 1)', 271_700), ('(x1 + x2 + 1)^3', 90_600)]
+
+
+@pytest.mark.parametrize('mode', ['strict', 'permissive'])
+@pytest.mark.parametrize('source,work', CHARGED)
+def test_a_candidate_is_charged_the_nodes_its_move_builds(engine, source, work, mode) -> None:
+    engine.simplify(source, mode=mode)
+    assert engine._core.ac_call_work() == work
