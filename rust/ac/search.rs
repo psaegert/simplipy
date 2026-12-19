@@ -231,8 +231,10 @@ fn search(
         // The whole states, cheapest first; a state two moves rebuild alike is tried once, and
         // a move that rebuilds the best itself not at all. A round's pairs of terms come in its
         // second phase, after every other move found nothing ([`Groups`]).
-        // (by the hash of their shape, `expr::shape_hash_by`, the states that meet one compared)
-        let mut seen: rustc_hash::FxHashMap<u64, Vec<Ex>> = rustc_hash::FxHashMap::default();
+        // (by the hash of their shape, `expr::shape_hash_by`, the states that meet one compared).
+        // The round's states are held once (`kept`, both phases), the hashes naming them by place.
+        let mut kept: Vec<Ex> = Vec::new();
+        let mut seen: rustc_hash::FxHashMap<u64, Vec<usize>> = rustc_hash::FxHashMap::default();
         let mut accepted: Option<(Ex, Ex)> = None;
         // The round's summaries of the best state's sums ([`RoundBags`]), and what the search reads
         // of the best state itself: its price, its nestings and its shape's hash (`expr::Vals`).
@@ -261,7 +263,7 @@ fn search(
             if groups == Groups::Whole && !refused.is_empty() {
                 refused_sites(&best, &refused, &mut Vec::new(), &mut sites);
             }
-            let mut round: Vec<(u64, Ex)> = Vec::with_capacity(sites.len());
+            let mut round: Vec<(u64, usize)> = Vec::with_capacity(sites.len());
             // No move nests a quantity's own powers where the state did not
             // (`expr::own_power_nestings`): a factor is never left out of a sum in which it still
             // stands as a factor of a term, `x1^2 + 3*x1 + 2` offers no `x1*(x1 + 3) + 2`, while a factoring whose
@@ -290,14 +292,15 @@ fn search(
                 summary_values_differential(&rebuilt, &vals, pass.cx);
                 if (vals.hash != best_vals.hash || rebuilt != best)
                     && vals.nest <= nested
-                    && seen_first(&mut seen, vals.hash, &rebuilt)
+                    && seen_first(&mut seen, &kept, vals.hash, &rebuilt)
                 {
-                    round.push((vals.price, rebuilt));
+                    round.push((vals.price, kept.len()));
+                    kept.push(rebuilt);
                 }
             }
             crate::count!("search_candidates", round.len());
             round.sort_by_key(|(mu, _)| *mu);
-            for (_, rebuilt) in round {
+            for (_, at) in round {
                 if spent >= budget {
                     super::rules::note_cap(super::rules::CAP_EFFORT);
                     return answer;
@@ -308,7 +311,7 @@ fn search(
                 }
                 spent += 1;
                 crate::count!("search_descents", 1);
-                let cur = crate::timed!("t_descend", descend(rebuilt, pass, max_passes));
+                let cur = crate::timed!("t_descend", descend(kept[at].clone(), pass, max_passes));
                 // A candidate is compared as the root's landing reads it (`confine.sibling`): a
                 // move that multiplies out `rootn(x1, 2)*(rootn(x1, 2) + 1)` reaches
                 // `x1 + rootn(x1, 2)` only there.
@@ -472,13 +475,19 @@ fn refused_sites(e: &Ex, refused: &[(Ex, Ex)], path: &mut Vec<usize>, out: &mut 
 }
 
 /// Is `state` the first of the round's states with its shape's hash `hash` to be met (the states
-/// a hash meets compared)? It is remembered.
-fn seen_first(seen: &mut rustc_hash::FxHashMap<u64, Vec<Ex>>, hash: u64, state: &Ex) -> bool {
+/// a hash meets compared)? It is remembered as the place it takes in `kept`, where the caller puts
+/// it: a state is held once, not again as its own key.
+fn seen_first(
+    seen: &mut rustc_hash::FxHashMap<u64, Vec<usize>>,
+    kept: &[Ex],
+    hash: u64,
+    state: &Ex,
+) -> bool {
     let met = seen.entry(hash).or_default();
-    if met.contains(state) {
+    if met.iter().any(|&at| kept[at] == *state) {
         return false;
     }
-    met.push(state.clone());
+    met.push(kept.len());
     true
 }
 
