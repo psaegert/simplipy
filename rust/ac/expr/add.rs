@@ -1043,22 +1043,15 @@ pub(super) fn flipped_orientation_wins(terms: &[Ex], wrapper: Wrapper, tie: Tie,
         return orientation_decided(terms, wrapper, tie, cx);
     };
     let key = (ctx, terms.to_vec(), wrapper, tie);
-    if let Some(hit) = CALL_DECISIONS.with(|m| {
-        m.borrow()
-            .as_ref()
-            .and_then(|d| d.orientations.get(&key).copied())
-    }) {
+    if let Some(hit) = call_memo_get(sign_place::orientations, &key) {
         return hit;
     }
     let r = crate::timed!(
         "t_orientation",
         orientation_decided(terms, wrapper, tie, cx)
     );
-    CALL_DECISIONS.with(|m| {
-        if let Some(d) = m.borrow_mut().as_mut() {
-            d.orientations.insert(key, r);
-        }
-    });
+    let nodes = sign_place::nodes_of(&key.1);
+    call_memo_put(sign_place::orientations, key, r, nodes);
     r
 }
 

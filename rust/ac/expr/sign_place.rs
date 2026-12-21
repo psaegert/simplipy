@@ -2,6 +2,8 @@
 //! of odd heads, and the decisions a simplify call makes once.
 
 use super::*;
+use rustc_hash::FxHashMap;
+use std::hash::Hash;
 
 /// The sites of one class in a product (`sign_place`): the class, and per site its index among the
 /// sites and whether it spells the class against the class's own orientation.
@@ -43,19 +45,12 @@ fn sign_place_signed(coeff: Rat, out: Vec<Ex>, zero: Option<bool>, cx: &Cx) -> E
         return sign_placed(coeff, out, zero, cx);
     };
     let key = (ctx, coeff.clone(), out.clone(), zero);
-    if let Some(hit) = CALL_DECISIONS.with(|m| {
-        m.borrow()
-            .as_ref()
-            .and_then(|d| d.placements.get(&key).cloned())
-    }) {
+    if let Some(hit) = call_memo_get(placements, &key) {
         return hit;
     }
     let r = sign_placed(coeff, out, zero, cx);
-    CALL_DECISIONS.with(|m| {
-        if let Some(d) = m.borrow_mut().as_mut() {
-            d.placements.insert(key, r.clone());
-        }
-    });
+    let nodes = nodes_of(&key.2) + crate::meter::nodes(&r);
+    call_memo_put(placements, key, r.clone(), nodes);
     r
 }
 
@@ -798,11 +793,8 @@ pub(crate) fn remember_sign_trade_flip(f: Ex, r: Option<Ex>, cx: &Cx) {
     if !call_lived(&key.0) {
         return;
     }
-    CALL_DECISIONS.with(|m| {
-        if let Some(d) = m.borrow_mut().as_mut() {
-            d.flips.insert(key, r);
-        }
-    });
+    let nodes = crate::meter::nodes(&key.1) + r.as_ref().map_or(0, crate::meter::nodes);
+    call_memo_put(flips, key, r, nodes);
 }
 
 /// [`sign_trade_flip`] decided afresh, past the memos of the flip itself (the incremental rebuild's
@@ -840,9 +832,7 @@ fn trade_flip(f: &Ex, cx: &Cx, refit: bool) -> Option<Ex> {
     let key = (trade_cx_key(cx), f.clone(), refit);
     let lived = call_lived(&key.0);
     if lived {
-        if let Some(hit) =
-            CALL_DECISIONS.with(|m| m.borrow().as_ref().and_then(|d| d.flips.get(&key).cloned()))
-        {
+        if let Some(hit) = call_memo_get(flips, &key) {
             return hit;
         }
     }
@@ -864,11 +854,8 @@ fn trade_flip(f: &Ex, cx: &Cx, refit: bool) -> Option<Ex> {
     }
     let r = sign_trade_flip_raw(f, cx, refit);
     if lived {
-        CALL_DECISIONS.with(|m| {
-            if let Some(d) = m.borrow_mut().as_mut() {
-                d.flips.insert(key.clone(), r.clone());
-            }
-        });
+        let nodes = crate::meter::nodes(&key.1) + r.as_ref().map_or(0, crate::meter::nodes);
+        call_memo_put(flips, key.clone(), r.clone(), nodes);
     }
     FLIP_MEMO.with(|m| {
         if let Some(t) = m.borrow_mut().as_mut() {
@@ -878,26 +865,136 @@ fn trade_flip(f: &Ex, cx: &Cx, refit: bool) -> Option<Ex> {
     r
 }
 
-/// THE CALL'S DECISIONS: the flips ([`trade_flip`]) and the opposite-sums decisions
-/// ([`collect_opposite_sums`]) made under the simplify call's own contexts, remembered for the
-/// whole call. Each is a function of its key (the factor or the product as it arrived, and the
-/// context: its token view, certificate closures, mode, switches and the thread's number
-/// domain), so a decision met again in a later product -- the search rebuilds every candidate
-/// through the constructors, round after round, over sums whose orientation does not change --
-/// is the one already made. A key is remembered beyond its decision only where every closure it
-/// names lives as long as the call (`call_lived`): a context a caller builds around a closure of
-/// its own (a sum's held sign, `Cx::sign_held`) is keyed by that closure's address, which a later
+/// THE CALL'S DECISIONS: the flips ([`trade_flip`]), the opposite-sums decisions
+/// ([`collect_opposite_sums`]), the sign placements and the sums' orientations made under the
+/// simplify call's own contexts, remembered for the call. Each is a function of its key (the
+/// factor or the product as it arrived, and the context: its token view, certificate closures,
+/// mode, switches and the thread's number domain), so a decision met again in a later product --
+/// the search rebuilds every candidate through the constructors, round after round, over sums
+/// whose orientation does not change -- is the one already made, and a decision made again is
+/// the same decision. A key is remembered beyond its decision only where every closure it names
+/// lives as long as the call (`call_lived`): a context a caller builds around a closure of its
+/// own (a sum's held sign, `Cx::sign_held`) is keyed by that closure's address, which a later
 /// caller's closure may take, so its decisions keep the extent of the decision that made them
 /// ([`FlipScope`]).
+///
+/// The memo holds a bounded share of the call's decisions ([`CallMemo`]): a key holds the
+/// factors as they arrived, and the search's candidates are whole states, so a memo that kept
+/// every decision of a search over a large state grew by the state's size for every candidate
+/// of every round.
 pub(crate) struct CallDecisions(Option<CallMemo>);
 
-/// The call's decisions and the identities of its own contexts' closures and token view.
+/// The call's decisions, in two generations bounded by the nodes their keys and values hold, as
+/// the engine's certificate cache keeps its certificates (`engine::memo::BangCache`): a decision is
+/// looked up in the newer generation, then in the older one, which moves it to the newer; it is
+/// remembered in the newer one, and a newer generation past [`CALL_MEMO_NODES`] becomes the older
+/// one, the older one dropped. A decision in use survives the generations; one left behind is
+/// made again where it is met again, and is the same decision.
 pub(crate) struct CallMemo {
     lived: Vec<usize>,
-    flips: FlipMemo,
-    pub(super) opposite: rustc_hash::FxHashMap<OppositeKey, Ex>,
-    placements: rustc_hash::FxHashMap<(DecisionCxKey, Rat, Vec<Ex>, Option<bool>), Ex>,
-    pub(super) orientations: rustc_hash::FxHashMap<(DecisionCxKey, Vec<Ex>, Wrapper, Tie), bool>,
+    newer: Decisions,
+    older: Decisions,
+}
+
+/// One generation of the call's decisions ([`CallMemo`]), each with the nodes it holds.
+#[derive(Default)]
+pub(super) struct Decisions {
+    flips: FxHashMap<FlipKey, (Option<Ex>, u64)>,
+    opposite: FxHashMap<OppositeKey, (Ex, u64)>,
+    placements: FxHashMap<PlacementKey, (Ex, u64)>,
+    orientations: FxHashMap<OrientationKey, (bool, u64)>,
+    /// The nodes the generation's keys and values hold.
+    nodes: u64,
+}
+
+/// The nodes one generation of the call's decisions holds before it becomes the older one
+/// ([`CallMemo`]). A decision's keys and values take about 55 bytes a node, so the two generations
+/// hold about 115 MB at most, beside the largest decision itself.
+///
+/// The bound is part of the default call's algorithm, not a tuning knob: a dropped decision made
+/// again is charged again, so an answer the allowance caps can depend on it. An answer at
+/// `effort=k` never does. Of 301,456 calls on a corpus of 150,728 expressions six fill a
+/// generation, and no answer moves against keeping every decision. A search over a state of 3,300
+/// nodes fills one many times a round: at `effort=40` (one machine) it took 4.2 s with every
+/// decision kept, 4.6 s at 2^20, and 6.2 s at 2^18, where a generation dropped the round's
+/// recurring decisions before they recurred.
+const CALL_MEMO_NODES: u64 = 1 << 20;
+
+/// One of the call's tables of decisions ([`Decisions`]).
+pub(super) type Table<K, V> = fn(&mut Decisions) -> &mut FxHashMap<K, (V, u64)>;
+
+/// A flip's key: its context, the factor and whether a bare `Const` refits the product's sign.
+type FlipKey = (FlipCxKey, Ex, bool);
+
+/// A sign placement's key: its context, the coefficient, the factors and the zero's sign.
+type PlacementKey = (DecisionCxKey, Rat, Vec<Ex>, Option<bool>);
+
+/// A sum's orientation's key: its context, the terms, the wrapper and the tie order.
+pub(super) type OrientationKey = (DecisionCxKey, Vec<Ex>, Wrapper, Tie);
+
+/// The flips ([`trade_flip`]).
+fn flips(d: &mut Decisions) -> &mut FxHashMap<FlipKey, (Option<Ex>, u64)> {
+    &mut d.flips
+}
+
+/// The opposite-sums decisions ([`collect_opposite_sums`]).
+pub(super) fn opposites(d: &mut Decisions) -> &mut FxHashMap<OppositeKey, (Ex, u64)> {
+    &mut d.opposite
+}
+
+/// The sign placements ([`sign_place`]).
+fn placements(d: &mut Decisions) -> &mut FxHashMap<PlacementKey, (Ex, u64)> {
+    &mut d.placements
+}
+
+/// The sums' orientations (`flipped_orientation_wins`).
+pub(super) fn orientations(d: &mut Decisions) -> &mut FxHashMap<OrientationKey, (bool, u64)> {
+    &mut d.orientations
+}
+
+impl CallMemo {
+    /// The decision remembered for `key` in `table`, from either generation.
+    fn get<K: Eq + Hash + Clone, V: Clone>(&mut self, table: Table<K, V>, key: &K) -> Option<V> {
+        if let Some((v, _)) = table(&mut self.newer).get(key) {
+            return Some(v.clone());
+        }
+        let (v, nodes) = table(&mut self.older).remove(key)?;
+        self.put(table, key.clone(), v.clone(), nodes);
+        Some(v)
+    }
+
+    /// Remember `value` for `key` in `table`; the entry holds `nodes` nodes.
+    fn put<K: Eq + Hash, V>(&mut self, table: Table<K, V>, key: K, value: V, nodes: u64) {
+        if self.newer.nodes > 0 && self.newer.nodes + nodes > CALL_MEMO_NODES {
+            self.older = std::mem::take(&mut self.newer);
+        }
+        if table(&mut self.newer).insert(key, (value, nodes)).is_none() {
+            self.newer.nodes += nodes;
+        }
+    }
+}
+
+/// The decision the running call remembers for `key` in `table` ([`CallMemo`]), if any.
+pub(super) fn call_memo_get<K: Eq + Hash + Clone, V: Clone>(
+    table: Table<K, V>,
+    key: &K,
+) -> Option<V> {
+    CALL_DECISIONS.with(|m| m.borrow_mut().as_mut().and_then(|d| d.get(table, key)))
+}
+
+/// Remember `value` for `key` in `table` among the running call's decisions ([`CallMemo`]), where a
+/// call's memo is open; the entry holds `nodes` nodes.
+pub(super) fn call_memo_put<K: Eq + Hash, V>(table: Table<K, V>, key: K, value: V, nodes: u64) {
+    CALL_DECISIONS.with(|m| {
+        if let Some(d) = m.borrow_mut().as_mut() {
+            d.put(table, key, value, nodes);
+        }
+    });
+}
+
+/// The nodes of the expressions `v`.
+pub(super) fn nodes_of(v: &[Ex]) -> u64 {
+    v.iter().map(crate::meter::nodes).sum()
 }
 
 /// The context part of a placement's or an orientation's key: the flip's
@@ -937,10 +1034,8 @@ impl CallDecisions {
         CallDecisions(CALL_DECISIONS.with(|m| {
             m.borrow_mut().replace(CallMemo {
                 lived,
-                flips: FlipMemo::default(),
-                opposite: rustc_hash::FxHashMap::default(),
-                placements: rustc_hash::FxHashMap::default(),
-                orientations: rustc_hash::FxHashMap::default(),
+                newer: Decisions::default(),
+                older: Decisions::default(),
             })
         }))
     }
@@ -975,7 +1070,7 @@ pub(super) fn call_lived(key: &FlipCxKey) -> bool {
 /// within the memo's extent.
 pub(super) type FlipCxKey = (usize, [usize; 6], u8);
 
-type FlipMemo = rustc_hash::FxHashMap<(FlipCxKey, Ex, bool), Option<Ex>>;
+type FlipMemo = FxHashMap<FlipKey, Option<Ex>>;
 
 /// The opposite-sums decision of a product (`collect_opposite_sums`), keyed like a flip: by the
 /// context, the sign host and the factors as they arrived. It lives exactly as long as the flip

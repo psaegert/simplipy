@@ -8,10 +8,12 @@
 //! the display build another structure is written with its rest (rule 3). The one value it
 //! computes is a function of numbers all shown as floats (rule 6).
 //!
-//! 1. **Digit budget.** A spelling's digits are the significant digits it writes, never an
-//!    exponent's, a numerator of 1 included (`1/12` counts 3, `3/123` counts 4, `0.05` counts
-//!    1, `2.5e307` counts 2). Each number is written in the first form that fits: exactly
-//!    (rule 2), as a short exact sum (rule 3), or as its float (rule 3).
+//! 1. **Digit budget.** A spelling's digits are the significant digits it writes: never an
+//!    exponent's, never the zeros before or after them, a numerator of 1 included (`1/12`
+//!    counts 3, `3/123` counts 4, `0.05` counts 1, `2500` counts 2, `2.5e307` counts 2). A
+//!    number counts the same however it is written (`1000` and `1e3` count 1, `x1/200` 2).
+//!    Each number is written in the first form that fits: exactly (rule 2), as a short exact
+//!    sum (rule 3), or as its float (rule 3).
 //! 2. **A number that fits is written exactly, as `simplify` writes it.** The budget decides
 //!    only whether a number is written exactly; how an exact number is written is the core's
 //!    own rule, the one `simplify`'s text follows (`convert::infix_number_parts`): an integer,
@@ -273,6 +275,32 @@ impl Spelling {
     }
 }
 
+/// The form a number is written in on its own (rules 2-4), as [`Display::number_form`] answers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NumberForm {
+    /// Exactly, as one number, as `simplify` writes it, within the budget (rule 2).
+    Exact,
+    /// Exactly, with pi factored out, the rest within the budget (rule 4).
+    Pi,
+    /// At its value, as a short exact sum within the budget (rule 3).
+    Sum,
+    /// As a float (rule 3): its float64 in its shortest form or at the precision, or, where no
+    /// float can stand for it, its value in full (rule 9).
+    Float,
+}
+
+impl NumberForm {
+    /// The form's name: `"exact"`, `"pi"`, `"sum"` or `"float"`.
+    pub fn name(self) -> &'static str {
+        match self {
+            NumberForm::Exact => "exact",
+            NumberForm::Pi => "pi",
+            NumberForm::Sum => "sum",
+            NumberForm::Float => "float",
+        }
+    }
+}
+
 /// The node of a number written as numerator and denominator parts.
 fn one_number(mut num: Vec<Node>, den: Vec<Node>) -> Node {
     if den.is_empty() && num.len() == 1 {
@@ -355,13 +383,57 @@ impl ExactParts {
     }
 }
 
+/// The form of a number beyond the exact domain's cap, `p/q` (`q != 0`), which the canonical
+/// state never holds and the display writes as written: `Exact` where its decimal, or else its
+/// fraction `p/q` in lowest terms, fits the digit budget by rule 1's count (`1e400` counts 1),
+/// `Float` otherwise. No short sum and no pi are recognised there.
+pub(crate) fn digits_form(
+    p: &num_bigint::BigInt,
+    q: &num_bigint::BigInt,
+    digits: usize,
+) -> NumberForm {
+    use num_integer::Integer;
+    use num_traits::{One, Zero};
+    if p.is_zero() {
+        return NumberForm::Exact;
+    }
+    let g = p.gcd(q);
+    let (p, q) = ((p / &g).magnitude().clone(), (q / &g).magnitude().clone());
+    // a terminating decimal: q = 2^a 5^b, the value m / 10^max(a, b)
+    let (mut rest, mut a, mut b) = (q.clone(), 0usize, 0usize);
+    let (two, five) = (
+        num_bigint::BigUint::from(2u8),
+        num_bigint::BigUint::from(5u8),
+    );
+    while (&rest % &two).is_zero() {
+        rest /= &two;
+        a += 1;
+    }
+    while (&rest % &five).is_zero() {
+        rest /= &five;
+        b += 1;
+    }
+    let count = if rest.is_one() {
+        let t = a.max(b);
+        let m = p * num_traits::pow(two, t - a) * num_traits::pow(five, t - b);
+        significant_of(&m.to_string())
+    } else {
+        significant_of(&p.to_string()) + significant_of(&q.to_string())
+    };
+    if count <= digits {
+        NumberForm::Exact
+    } else {
+        NumberForm::Float
+    }
+}
+
 /// The significant digits a numeral writes (rule 1): the digits of its mantissa from the first
-/// nonzero one, never an exponent's (`2.5e307` counts 2, `0.05` counts 1, `2500` and `40`
-/// count as written, 4 and 2).
+/// nonzero one to the last, never an exponent's (`2.5e307` counts 2, `0.05` counts 1, `2500`
+/// counts 2 and `40` counts 1, as `2.5e3` and `4e1` do).
 fn significant_of(s: &str) -> usize {
     let mantissa = s.split(['e', 'E']).next().unwrap_or(s);
     let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
-    digits.trim_start_matches('0').len().max(1)
+    digits.trim_matches('0').len().max(1)
 }
 
 /// A numeral of an exact spelling in the display's notation (rule 8): a decimal is written as a
@@ -792,35 +864,57 @@ impl<'a, 'v> Display<'a, 'v> {
     /// 2-4): exactly, with pi factored out, as a short exact sum, or as its float, the first
     /// that fits the budget.
     fn spell_short(&self, a: &Rat, place: NumberPlace) -> (Spelling, Rat) {
+        let (spelling, value, _) = self.spell_short_form(a, place);
+        (spelling, value)
+    }
+
+    /// The form the display writes a value `a` in at `place` (rules 2-4), the number on its
+    /// own: [`Display::spell_short`]'s own decision, the first form that fits the budget. It is
+    /// the form of the number wherever its short spelling keeps the expression's structure;
+    /// where it would not, the expression writes the number with its rest (rule 3), and a float
+    /// coefficient of a product with a divisor can be written as that divisor (rule 5). 0 is
+    /// written exactly.
+    pub(crate) fn number_form(&self, a: &Rat, place: NumberPlace) -> NumberForm {
+        if a.is_zero() {
+            return NumberForm::Exact;
+        }
+        self.spell_short_form(&a.abs(), place).2
+    }
+
+    /// [`Display::spell_short`] with the form it takes: the one place the display decides a
+    /// number's form, so [`Display::number_form`] answers the decision the display makes.
+    fn spell_short_form(&self, a: &Rat, place: NumberPlace) -> (Spelling, Rat, NumberForm) {
         let _exact = number_domain(false);
         if let Some(f) = exact_fit(a, self.digits, place) {
-            return (f.spelling(), a.clone());
+            return (f.spelling(), a.clone(), NumberForm::Exact);
         }
         // pi is recognised by exact arithmetic and written in full at every precision, so the
         // display reads back to the same multiple of it.
         if let Some(sp) = self.pi_fit(a, place) {
-            return (sp, a.clone());
+            return (sp, a.clone(), NumberForm::Pi);
         }
         // A short exact sum, for a number float64 does not write exactly in its 15 decimal
         // digits, at full precision: a precision asks for a float of `k` digits instead.
         if self.precision.is_none() && !short_decimal(a) {
             if let Some((sp, _)) = self.short_sum(a, self.digits) {
-                return (sp, a.clone());
+                return (sp, a.clone(), NumberForm::Sum);
             }
         }
         let y = a.to_f64_nearest();
         let Some(s) = Rat::shortest_reading_as(y).filter(|_| writable(y)) else {
             // Rule 9: no float can stand for it (only exact-domain values get here).
-            return (self.exact_spelling(a), a.clone());
+            return (self.exact_spelling(a), a.clone(), NumberForm::Float);
         };
         // The value the display writes: the float's shortest decimal, or its `k` significant
         // digits. It is written as that number is, by these same rules, so the display reads
-        // back as itself (`0.175` is 7/40, written `7/40`).
+        // back as itself (`0.175` is 7/40, written `7/40`). Either way `a` is shown as a float.
         let shown = self.shortened(&s).unwrap_or(s);
         if shown != *a {
-            return self.spell_short(&shown, place);
+            let (spelling, value, _) = self.spell_short_form(&shown, place);
+            return (spelling, value, NumberForm::Float);
         }
-        float_spelling(shown)
+        let (spelling, value) = float_spelling(shown);
+        (spelling, value, NumberForm::Float)
     }
 
     /// A float `s` (an exact decimal) at the display's precision: `k` significant digits.
@@ -2312,11 +2406,14 @@ mod tests {
         assert_eq!(fit(&rat(1, 5), 3, beside).as_deref(), Some("0.2"));
         assert_eq!(fit(&rat(1, 20), 3, beside).as_deref(), Some("0.05"));
         assert_eq!(fit(&rat(3, 200), 2, beside).as_deref(), Some("0.015"));
-        // past the recognition bound the reciprocal codeword can be the cheaper: 1/200 is `/200`
-        assert_eq!(fit(&rat(1, 200), 4, beside).as_deref(), Some("1/200"));
+        // past the recognition bound the reciprocal codeword can be the cheaper: 1/200 is `/200`,
+        // 2 digits (the numerator 1 and the 2 of 200)
+        assert_eq!(fit(&rat(1, 200), 2, beside).as_deref(), Some("1/200"));
+        assert_eq!(fit(&rat(1, 200), 1, beside), None);
         // significant digits: neither the zeros around them nor an exponent count
-        assert_eq!(fit(&rat(2500, 1), 4, alone).as_deref(), Some("2500"));
-        assert_eq!(fit(&rat(2500, 1), 3, alone), None);
+        assert_eq!(fit(&rat(2500, 1), 2, alone).as_deref(), Some("2500"));
+        assert_eq!(fit(&rat(2500, 1), 1, alone), None);
+        assert_eq!(fit(&rat(1000, 1), 1, alone).as_deref(), Some("1000"));
         assert_eq!(
             fit(&rat(10_000_000_000, 1), 1, alone).as_deref(),
             Some("1e10")

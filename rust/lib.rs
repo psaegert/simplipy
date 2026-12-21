@@ -986,6 +986,43 @@ impl PyEngine {
         Ok((shown, kept).into_pyobject(py)?.into_any().unbind())
     }
 
+    /// `number_form`: the form the display writes the number `tokens` read as, on its own at
+    /// `place` (`"coefficient"`, `"alone"` or `"exponent"`) under the digit budget `digits`:
+    /// `"exact"`, `"pi"`, `"sum"` or `"float"`, read in `rule_mode` as the display reads its
+    /// input; `None` where the tokens read as no number.
+    #[pyo3(signature = (tokens, digits=3, place="coefficient", *, rule_mode))]
+    fn number_form(
+        &self,
+        py: Python<'_>,
+        tokens: Vec<String>,
+        digits: usize,
+        place: &str,
+        rule_mode: &str,
+    ) -> PyResult<Option<&'static str>> {
+        let mode = parse_rule_mode(rule_mode)?;
+        let place = match place {
+            "coefficient" => ac::convert::NumberPlace::Coefficient { plain: true },
+            "alone" => ac::convert::NumberPlace::Alone,
+            "exponent" => ac::convert::NumberPlace::Exponent,
+            _ => {
+                return Err(PyValueError::new_err(format!(
+                    "unknown place {place:?}: expected 'coefficient', 'alone' or 'exponent'"
+                )))
+            }
+        };
+        if digits == 0 {
+            return Err(PyValueError::new_err("digits must be at least 1"));
+        }
+        let form = py.detach(|| {
+            let inner = self.inner();
+            ensure_ac_well_formed(&inner, &tokens)?;
+            inner
+                .ac_number_form(&tokens, digits, place, mode)
+                .ok_or_else(|| PyValueError::new_err("invalid or malformed prefix expression"))
+        })?;
+        Ok(form.map(|f| f.name()))
+    }
+
     /// Bare-canon complexity: the measure `mu` (in milli-bits) of `tokens` read in the
     /// certificate-free context. `canon` selects the reading as in `ac_complexity_certified`.
     #[pyo3(signature = (tokens, canon="default", *, rule_mode))]
