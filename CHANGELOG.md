@@ -116,6 +116,69 @@
   its own is `1/2e323`). Numbers the display keeps apart are one number at the values they are
   written at: `2*1.37085999584293e-299*x1` is `2e-299*x1` at `precision=1`. Displays of numbers
   within the domain are unchanged; `simplify` is unchanged.
+- **`simplify`'s memory stays bounded over a long search.** A call remembers the sign decisions its
+  product and sum constructors make, so the search, which rebuilds every candidate through them,
+  makes each one once. The call kept every decision, keyed by the factors as they arrived, and the
+  search's candidates are whole states, so a search over a large product grew by about its state's
+  size for every candidate of every round. A quotient of two sums of 32 units `C/(xa/xb + (C*xc +
+  xd)/xb)` (`C` the placeholder `<constant>`, no two units alike; 1,011 tokens) grew by 547 MB at
+  `effort=40`, and one of two sums of 64 units (2,035 tokens) by 2.8 GB under the default call. The
+  decisions are now kept in two generations bounded by the nodes they hold, 2^20 each (about 115 MB
+  at most): a decision in use moves to the newer generation, and one that was dropped is made again
+  where it is met again, the same decision. The quotient of 1,011 tokens at `effort=40` grows by 141
+  MB (130 MB with each candidate held once, below) and takes about a quarter longer (3.3 s against
+  2.65 s, on one machine), its answer the same. Over a corpus of 150,728 expressions (301,456
+  `simplify` calls in both modes) no answer changes: six calls fill a generation, and their answers
+  are the same. A dropped decision made again is work the default call counts again, so where a
+  generation is dropped and the allowance binds, the call stops a little sooner: the bound is part
+  of the default call's algorithm, and an answer the allowance caps can depend on it. An answer at
+  `effort=k` never does.
+- **The search holds each candidate once.** Each round's candidate states were held twice: in the
+  round's list, and again as their own keys in the table that finds a state met before. The table
+  now names them by their place in the list. Every answer and every cap is the same over the corpus
+  of 150,728 expressions. Under the default call a quotient of two sums of 128 units (4,083 tokens,
+  near the input limit of 4,096) grows by 282 MB instead of 432 MB, and a sum of nested quotients of
+  3,965 tokens by 239 MB instead of 388 MB. Each candidate is charged by its nodes (below), so the
+  candidates a call's search holds are bounded by its allowance: their memory grows at most linearly
+  with the input, which the input limit bounds.
+- **The default call counts the search's candidates by their size.** A candidate of the search is
+  the whole state with one move made: it is copied, priced and decided through the constructors
+  around the move, so its work grows with the state. The call's meter charged it by the members its
+  constructors were handed, a share of the work that falls as the state grows. On one machine,
+  against its rate on srbf's 60 longest ground truths, it charged 0.5 to 0.6 times that rate on a
+  quotient of two sums of 4 units (115 tokens), 0.16 on one of two sums of 32 units (1,011 tokens),
+  and 0.06 on `x1*Q + x2*Q + x3*Q`, `Q = U/(V + W/(Z + U/V))` with `U`, ..., `Z` sums of six units
+  (1,661 tokens). So the default call ran many times as long as its allowance means: 3.0 to 3.4 s
+  and 618 MB on the quotient of 1,011 tokens, 14 to 19 s and 380 MB on the sum of nested quotients.
+  The meter now charges each candidate 200 units per node of the state its move builds, the weight
+  of a node the rewrite and price walks visit, estimated before the rebuild as the round's state
+  with the moved part in place of the part it replaces: a move that multiplies out a product or
+  expands a power is charged the terms it builds, and the constructors can add a few nodes to the
+  estimate (a power spread over a product) or remove some (flattening, merges). It charges 0.76 to
+  1.15 times that rate on the quotients from 115 to 2,035 tokens, 1.01
+  to 1.10 on the sums of nested quotients, and 0.42 to 0.91 on products and powers of sums of 13 to
+  63 tokens, whose time is mostly spent outside the search. Where one term of a sum moves, the sum's
+  other terms are copied, not decided again, so a sum of large terms is charged above its work and
+  stops sooner: 1.25 to 1.8 times that rate over three runs on four near-copies of a quotient of two
+  sums of 16 units, and 1.35 to 1.8 on a sum of eight products of sums (175 tokens). The allowance
+  `A(n)` and the ceiling are unchanged. The default call ends by its allowance in 0.7 s and 120 MB
+  on the quotient of 1,011 tokens and in 1.2 s and 66 MB on the sum of nested quotients (with each
+  candidate held once). On such large inputs it stops within a few rounds, so its answer is longer:
+  1,655 tokens on the sum of nested quotients, against 1,447 where the search ran out. The call
+  reports the `'allowance'` cap, and `effort=k` runs the search its `k` allows, as before. The
+  corpus of 150,728 expressions (srbf's ground truths, model predictions, generated expressions and
+  the Friedman functions) is mostly short: median 27 tokens, 99 % under 48, 12 above 128. On it 19
+  of 301,456 default calls answer differently, all in `permissive` and all capped by the allowance:
+  15 are longer, 4 of the same length, none shorter there. A call capped sooner stops at an earlier
+  point of the same search, so its answer's price is never below the one the search reached before;
+  its length can be. Inputs of a few hundred tokens change more often. On 1,000 sums and products
+  of 3 to 12 of the skeletons in `simplipy/verify/data/raw_skeletons_nv.json` (59 to 398 tokens,
+  median 219) 84 answers change in `strict` and 131 in `permissive`, all on calls the allowance
+  caps: 151 are longer, 47 of the same length, 17 shorter, and 48 of those calls were not capped
+  before. Five copies of one model prediction over five variables (159 tokens; the tests' four
+  copies stay within the allowance) answer with 73 tokens in `strict` and 89 in `permissive`,
+  against 57 before, the unbounded search's answer: the capped calls take 0.14 and 0.21 s, the
+  unbounded search 0.22 and 0.27 s (one machine).
 
 ## 0.16.2 (2026-12-13)
 

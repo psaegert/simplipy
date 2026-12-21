@@ -98,9 +98,10 @@ pub(super) fn collect_opposite_sums(host: SignHost, raw: Vec<Ex>, out: Vec<Ex>, 
     // (`CallDecisions`).
     let ctx_key = trade_cx_key(cx);
     let lived = call_lived(&ctx_key).then(|| (ctx_key, host.key(), raw.clone()));
-    if let Some(hit) = lived.as_ref().and_then(|k| {
-        CALL_DECISIONS.with(|m| m.borrow().as_ref().and_then(|d| d.opposite.get(k).cloned()))
-    }) {
+    if let Some(hit) = lived
+        .as_ref()
+        .and_then(|k| call_memo_get(sign_place::opposites, k))
+    {
         return hit;
     }
     // Within an enclosing scope (a parse, a re-walk) each distinct product is decided once.
@@ -117,11 +118,8 @@ pub(super) fn collect_opposite_sums(host: SignHost, raw: Vec<Ex>, out: Vec<Ex>, 
     let _memo = FlipScope::open();
     let decided = decide_opposite_sums(host, raw, out, cx);
     if let Some(k) = lived {
-        CALL_DECISIONS.with(|m| {
-            if let Some(d) = m.borrow_mut().as_mut() {
-                d.opposite.insert(k, decided.clone());
-            }
-        });
+        let nodes = sign_place::nodes_of(&k.2) + crate::meter::nodes(&decided);
+        call_memo_put(sign_place::opposites, k, decided.clone(), nodes);
     }
     if let Some(k) = key {
         OPPOSITE_MEMO.with(|m| m.borrow_mut().insert(k, decided.clone()));
