@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.16.3 (unreleased)
+
+0.16.3 fixes a crash on malformed tagged input and bounds `simplify`'s memory over a long
+search. The shipped engines and their rules are 0.16.2's.
 
 - **A section marker of the other kind in a tagged bag is malformed.** `<sub>` belongs to an `<add>`
   bag and `<div>` to a `<mul>` bag, once each. A marker of the other kind (`<mul> x1 <sub> x2 </mul>`)
