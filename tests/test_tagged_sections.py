@@ -71,7 +71,7 @@ SAMPLED = ('<mul> <add> pow x2 2 <mul> pow x2 3 <div> acosh <mul> 2 x1 </mul> </
 
 # Malformed already before, and refused the same way: a marker of the other kind where the
 # sequence's first token is no bag of that kind, a marker repeated, a marker in a lattice bag, a
-# marker or a closer outside any bag.
+# marker or a closer outside any bag, a closer of another bag's kind inside a bag.
 REFUSED = [
     '<add> x1 <mul> x2 <sub> x3 </mul> </add>',
     '<mul> x1 <add> x2 <div> x3 </add> </mul>',
@@ -85,6 +85,10 @@ REFUSED = [
     '<min> x1 <div> x2 </min>',
     '<sub> x1 x2',
     '<mul> x1 x2 </add>',
+    '<mul> x1 </add> x2 </mul>',
+    '<add> x1 </mul> </add>',
+    '<max> x1 </min> </max>',
+    '<mul> </max> </mul>',
 ]
 
 
