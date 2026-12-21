@@ -76,6 +76,42 @@ search. The shipped engines and their rules are 0.16.2's.
   copies stay within the allowance) answer with 73 tokens in `strict` and 89 in `permissive`,
   against 57 before, the unbounded search's answer: the capped calls take 0.14 and 0.21 s, the
   unbounded search 0.22 and 0.27 s (one machine).
+- **Speed.** On a typical expression the default `simplify` call is about 2 % slower than in
+  0.16.2, the cost of bounding the search's memory and counting its candidates by size: the paired
+  median ratio of the cold first call is 1.02 over 2,598 expressions of the corpus above (one
+  machine; it varies by about 1.5 % between runs). Large inputs finish sooner: the 12 Friedman
+  functions take 0.68 to 0.87 times as long.
+
+Two known limits of the 0.16 line remain in 0.16.3; 0.17 removes both.
+
+- **Known limit: deeply nested input can overflow a thread's stack.** The reader and the engine walk
+  an expression's tree recursively, and an expression nested deeper than the thread's stack holds
+  kills the process (a segmentation fault) instead of raising an error. The input limit of 4,096
+  tokens bounds the depth. On a main thread of 8 MiB (the default on Linux and macOS) every
+  expression within that limit runs: `sin` nested 4,095 times, and sums, products, quotients, powers
+  and mixes of them nested as deeply as the limit admits, in `simplify`, `prettify`, `complexity`,
+  `is_valid` and `prefix_to_infix`. Such deep chains are slow, though: `prettify` and `complexity`
+  of the mix nested 2,555 levels deep (4,089 tokens) each take more than 10 minutes. On a smaller
+  stack the process can crash. The first depth that crashed, in levels of nesting (Linux x86-64;
+  each found by bisection to within 1/16 of itself):
+
+  | thread stack (info only) | `prettify`, a mix of `+`, `*`, `sin`, `/` and `exp` (info only) | `simplify`, the same mix (info only) | `simplify`, `sin` nested (info only) | `prettify`, `sin` nested (info only) |
+  |---|---|---|---|---|
+  | 512 KiB | 210 | 235 | 320 | 448 |
+  | 1 MiB | 435 | 485 | 672 | 896 |
+  | 2,000,000 bytes (Python's main thread on Windows) | 835 | 1,090 | 1,280 | 1,728 |
+  | 2 MiB | 865 | 1,155 | 1,344 | 1,792 |
+
+  `is_valid` of tagged products and sums nested in turn crashed from 736 levels on 1 MiB and not on
+  2 MiB. Every thread Python starts gets at least 2,000,000 bytes on the platforms SimpliPy ships
+  wheels for; a thread started with less (`threading.stack_size`), or one of a host that embeds
+  Python, can crash sooner. 0.17 measures each expression's nesting before it walks it, refuses one
+  past its limits with a `ValueError`, and within them runs on any thread of at least 2,000,000
+  bytes.
+- **Known limit: `as_code` and `as_callable` raise `SyntaxError` from 201 levels of nesting.** They
+  compile the expression as one nested Python expression, and Python refuses more than 200 nested
+  parentheses (`SyntaxError: too many nested parentheses`): `sin` nested 201 times (202 tokens) is
+  refused, 200 times compiles. 0.17 compiles every expression within its nesting limits.
 
 ## 0.16.2 (2026-12-13)
 
