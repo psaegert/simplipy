@@ -380,7 +380,7 @@ the parent's.
 simplipy verify-mine rules_permissive.json --mode permissive -e config.yaml
 ```
 
-| gate | holds when |
+| gate (info only) | holds when (info only) |
 |---|---|
 | `sidecar` | the provenance sidecar lies beside the file and records a final, uninterrupted mine of the file's mode |
 | `file` | the file is the one the sidecar describes: its bytes' sha256 (`resume.rules_sha256`), its rule count and its count per left-side length (`progress`) are the recorded ones |

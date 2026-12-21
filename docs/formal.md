@@ -9,7 +9,7 @@ properties hold with which strength.
 **Faithfulness convention.** Every claim carries one of five tags, and the tag is part of
 the claim:
 
-| Tag | Meaning |
+| Tag (info only) | Meaning (info only) |
 |---|---|
 | **[THEOREM]** | Proven here from stated premises; the proof is in this page. |
 | **[BY CONSTRUCTION]** | Holds because the code checks or computes it on every run (the check is cited); audited at the source level, not mechanized. |
@@ -567,7 +567,7 @@ policies the specification names for the load and well-formedness, never truth: 
 hand-written false rule such as `sin(x0) -> x0` loads, and `simplipy.verify.licensed` and
 `verify_ruleset` read these same gates (`load_policy_refusal`):
 
-| Gate | Drops / normalizes | Why |
+| Gate (info only) | Drops / normalizes (info only) | Why (info only) |
 |---|---|---|
 | G1 | unparseable sides | fail closed |
 | G2 | $\mathrm{nf}(\ell) = \mathrm{nf}(\rho)$ (arithmetic-subsumed) | the engine's own arithmetic already performs the rewrite |
@@ -586,7 +586,7 @@ the licence registry refuses a rule that changes a defined extended-real value a
 Every drop is counted by reason (`ac_rules_drop_census`). On the published `acj-4-llm_0.16`
 [EMPIRICAL — re-verified on every load, since translation runs the gates each time]:
 
-| mode's file | rows reaching translation | G2 | G4 | G7 | G8 | twins | served |
+| mode's file (info only) | rows reaching translation (info only) | G2 drops → 0 | G4 drops → 0 | G7 drops → 0 | G8 drops → 0 | twins (info only) | served (info only) |
 |---|---|---|---|---|---|---|---|
 | `strict` | 3,963 | 0 | 0 | 0 | 0 | 86 | 4,049 |
 | `permissive` | 4,635 | 0 | 0 | 0 | 0 | 117 | 4,752 |
@@ -1042,7 +1042,7 @@ where the ordering must discriminate — while the ordering stays integer, no fl
 entering a comparison. In bits, each grammar symbol carries its own price -- the
 **symbol table**:
 
-| symbol | bits | | symbol | bits |
+| symbol (info only) | bits (info only) | | symbol (info only) | bits (info only) |
 |---|---|---|---|---|
 | variable leaf | 6 | | $\pi$, $e$ | 4 |
 | `Add`, `Mul`, `Pow` bag or head | 3 | | $\pm\infty$, NaN | 8 |
@@ -1366,7 +1366,7 @@ prices description length, not serialization length, so the chain's $\mu$-non-in
 implies nothing about the number of tokens emitted. Measured over the corpus, each mode in its
 own measure:
 
-| mode | $\mu(\mathrm{simplify}(e)) \leq \mu(e)$ | strictly cheaper | longer, explicit dialect | of these, at an exact $\mu$ tie | longer, tagged dialect |
+| mode (info only) | $\mu(\mathrm{simplify}(e)) \leq \mu(e)$ → 400/400 | strictly cheaper (info only) | longer, explicit dialect (info only) | of these, at an exact $\mu$ tie (info only) | longer, tagged dialect (info only) |
 |---|---|---|---|---|---|
 | `strict` | 400/400 | 180 | 63 | 37 | 39 |
 | `permissive` | 400/400 | 177 | 63 | 36 | 40 |
@@ -1451,7 +1451,7 @@ strictly lower state, so L2–T6 hold verbatim in permissive mode.
 
 ## 7. Where each property is checked
 
-| Property | Code site (enforcement) | Test / gate (evidence) |
+| Property (info only) | Code site (enforcement; info only) | Test / gate (evidence; info only) |
 |---|---|---|
 | I1–I4 canonical invariants | constructors in `ac/expr/` | `no_nested_bags` + `stable()` debug asserts; property tests in `tests/test_ac_core.py` |
 | L1 nf termination | structural recursion; the three audited self-calls (`pow`, `fun`/rootn, the even arm's `even_move`) | full suites exercise every self-call site; every spelling to length 5 around the special leaves builds (`test_even_arm_terminates.py`) |
@@ -1465,7 +1465,7 @@ strictly lower state, so L2–T6 hold verbatim in permissive mode.
 
 ## 8. Relation to the published TRS, and what a new proof must contain
 
-| arXiv:2602.08885 | AC core | Status of the transfer |
+| arXiv:2602.08885 (info only) | AC core (info only) | Status of the transfer (info only) |
 |---|---|---|
 | terms: binary prefix trees | canonical bags (I1–I4) | redefinition required (done here, §2) |
 | cancellation procedure outside the TRS | $\mathrm{nf}$ (§3), much larger | same architectural role; L1 replaces the informal argument |
@@ -1488,7 +1488,7 @@ well-foundedness would need re-establishing for the new order.
 
 ## 9. Change impact
 
-| If you change… | You must re-establish… |
+| If you change… (info only) | You must re-establish… (info only) |
 |---|---|
 | the rule asset | nothing — the translation gates re-vet on every load (drops are counted by reason, visible in `ac_rules_info_in_mode` and `ac_rules_drop_census`) |
 | the $\mu$ weight table, the sign key or `cmp_ex` | T-wf (well-foundedness of the new triple — L5's finite-level-set argument must survive, including the numeric-string-leaf clause); G7 re-vets every asset on load; re-run the corpus gates AND the unit-sensitivity grid: the *reachable* normal forms change |

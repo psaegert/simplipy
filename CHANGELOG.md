@@ -87,6 +87,12 @@
   copies stay within the allowance) answer with 73 tokens in `strict` and 89 in `permissive`,
   against 57 before, the unbounded search's answer: the capped calls take 0.14 and 0.21 s, the
   unbounded search 0.22 and 0.27 s (one machine).
+- **Every table column in the docs states its objective.** `simplipy.verify.tier_table()`, which
+  renders the verify guide's tier table, now heads its columns `tier (info only)`,
+  ``holds in `strict` (info only)``, ``holds in `permissive` (info only)`` and
+  `meaning (info only)`; its rows are unchanged. `SECURITY.md` names 0.16.x as the supported line. A
+  test reads every table in `README.md`, `SECURITY.md` and `docs/` and fails a column header that
+  states no objective (↑, ↓, → a target, or a note such as `info only`).
 
 ## 0.16.2 (2026-12-13)
 

@@ -83,7 +83,7 @@ reading:
   describes when it accepts one.
 
 <!-- price-table -->
-| typed | read as | bits |
+| typed (info only) | read as (info only) | bits (info only) |
 |---|---|---|
 | `x2 + x1` | `x1 + x2` | 15 |
 | `(x1 + x2) + x3` | `x1 + x2 + x3` | 21 |
@@ -122,7 +122,7 @@ evaluator, and `permissive` the real numbers, together with identities that hold
 sign or domain:
 
 <!-- price-table -->
-| typed | strict reads | strict bits | permissive reads | permissive bits |
+| typed (info only) | strict reads (info only) | strict bits (info only) | permissive reads (info only) | permissive bits (info only) |
 |---|---|---|---|---|
 | `atanh(tanh(x1))` | `atanh(tanh(x1))` | 22 | `x1` | 6 |
 | `acosh(cosh(x1))` | `abs(x1)` | 12 | `x1` | 6 |
@@ -188,7 +188,7 @@ The printed result shows each term of a sum with its own sign, so `-(x1 + x2 + x
 `-x1 - x2 - x3`.
 
 <!-- price-table -->
-| typed | read as | bits |
+| typed (info only) | read as (info only) | bits (info only) |
 |---|---|---|
 | `-2` | `-2` | 3.585 |
 | `-2*x1` | `-2*x1` | 12.585 |
@@ -273,7 +273,7 @@ table is part of SimpliPy and the same for every engine; an engine's vocabulary 
 which symbols exist.
 
 <!-- symbol-table -->
-| symbol | bits |
+| symbol (info only) | bits (info only) |
 |---|---|
 | a variable, such as `x1` or `x12` | 6 |
 | a sum, a product, a power | 3 |
@@ -284,7 +284,7 @@ which symbols exist.
 | a minus sign | 1 |
 
 <!-- price-table -->
-| typed | bits | parts |
+| typed (info only) | bits (info only) | parts (info only) |
 |---|---|---|
 | `x1 + x2` | 15 | sum 3 + `x1` 6 + `x2` 6 |
 | `x1 + x2 + x3` | 21 | sum 3 + `x1` 6 + `x2` 6 + `x3` 6 |
@@ -310,7 +310,7 @@ For a number held exactly, the value is measured, not the way it is typed: `0.5`
 the same.
 
 <!-- price-table -->
-| number | bits | code |
+| number (info only) | bits (info only) | code (info only) |
 |---|---|---|
 | `0` | 2 | fraction, the only code |
 | `2` | 2.585 | fraction, the only code |
@@ -361,7 +361,7 @@ numbers in place. Flash-ANSR, a neural network that proposes formulas for data, 
 measure a fitted formula this way. The table shows a template and one fit of it.
 
 <!-- price-table -->
-| typed | bits | parts |
+| typed (info only) | bits (info only) | parts (info only) |
 |---|---|---|
 | `<constant>*x1 + <constant>` | 146 | sum 3 + product 3 + `<constant>` 67 + `x1` 6 + `<constant>` 67 |
 | `1.9871384520976654*x1 + 0.4140937651248972` | 128.195 | sum 3 + product 3 + `1.9871384520976654` 59.229 + `x1` 6 + `0.4140937651248972` 56.966 |
@@ -388,7 +388,7 @@ sign and number written is charged. Only what the notation itself leaves open is
 The [simplification guide](simplify.md#the-written-price) lists every case.
 
 <!-- price-table -->
-| typed | written bits | strict bits | permissive bits |
+| typed (info only) | written bits (info only) | strict bits (info only) | permissive bits (info only) |
 |---|---|---|---|
 | `x1 + 0` | 11 | 6 | 6 |
 | `2*x1 + 3*x1` | 26.585 | 12.585 | 12.585 |
@@ -427,7 +427,7 @@ Each part costs its entry in the tables above, or \(L(v)\) for a number not in t
 parts add up to the total.
 
 <!-- price-table -->
-| typed | bits | parts |
+| typed (info only) | bits (info only) | parts (info only) |
 |---|---|---|
 | `0.5*x1*x2^2` | 24.170 | product 3 + `1/2` 3.585 + `x1` 6 + power 3 + `x2` 6 + `2` 2.585 |
 | `6.674e-11*x1*x2/x3^2` | 45.197 | product 3 + `6.674e-11` 17.612 + `x1` 6 + `x2` 6 + power 3 + `x3` 6 + `-2` 3.585 |

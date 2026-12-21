@@ -138,3 +138,8 @@ def test_the_verify_guide_renders_the_tier_registry() -> None:
     assert guide.count(begin) == 1 and guide.count(end) == 1
     block = guide.split(begin, 1)[1].split('-->', 1)[1].split(end, 1)[0]
     assert block.strip() == v.tier_table()
+    # every column describes a tier and none scores it, and each header says so
+    header = v.tier_table().split('\n', 1)[0]
+    assert header == ('| tier (info only) | '
+                      + ''.join(f'holds in `{mode}` (info only) | ' for mode in v.MODE_TIERS)
+                      + 'meaning (info only) |')

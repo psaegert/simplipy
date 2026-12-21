@@ -88,8 +88,11 @@ MODE_TIERS: dict[str, frozenset] = {
 
 def tier_table() -> str:
     """The tier table of the verify guide, rendered from the registry (`TIERS`): one row per
-    tier, one column per mode saying whether the mode's file may hold it, and its meaning."""
-    head = ['tier'] + [f'`{mode}`' for mode in _contract.MODES] + ['meaning']
+    tier, one column per mode saying whether the tier holds in it (and so whether the mode's file
+    may hold it), and its meaning. Every column describes a tier, none scores it: each header says
+    so (`info only`)."""
+    head = (['tier (info only)'] + [f'holds in `{mode}` (info only)' for mode in _contract.MODES]
+            + ['meaning (info only)'])
     rows = ['| ' + ' | '.join(head) + ' |', '|' + '---|' * len(head)]
     for tier, modes in TIERS.items():
         cells = [f'`{tier}`'] + ['yes' if mode in modes else 'no' for mode in _contract.MODES]

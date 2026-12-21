@@ -69,7 +69,7 @@ published for 0.12 to 0.14, cannot read the thirteen operators 0.15 added.
 
 The default mode has a new name and a precise promise.
 
-| 0.14 | 0.15 |
+| 0.14 (info only) | 0.15 (info only) |
 |---|---|
 | `Mode.f64`, `mode='f64'` | `Mode.strict`, `mode='strict'` (the old names, and `mode='default'`, work in 0.15 with a `DeprecationWarning` and raise in 0.16) |
 | `Mode.real`, `mode='real'` | removed: `Mode.real` raises `AttributeError`, `mode='real'` raises `ValueError` |
