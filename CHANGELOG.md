@@ -58,7 +58,11 @@ search. The shipped engines and their rules are 0.16.2's.
   other terms are copied, not decided again, so a sum of large terms is charged above its work and
   stops sooner: 1.25 to 1.8 times that rate over three runs on four near-copies of a quotient of two
   sums of 16 units, and 1.35 to 1.8 on a sum of eight products of sums (175 tokens). The allowance
-  `A(n)` and the ceiling are unchanged. The default call ends by its allowance in 0.7 s and 120 MB
+  is half again larger, `A(n) = 15,000,000 + 225,000 n` units for an input of `n` nodes (before:
+  `10,000,000 + 150,000 n`), and with it the call's ceiling `1.5 A(n)`: within the former allowance the
+  new charge ended the search of long expressions with fitted numbers sooner than 0.16.2 did, and
+  their answers came out dearer (a law of 107 tokens: 1,242.4 bits in `strict` against 1,236.8; now
+  1,229.8). The default call ends by its allowance in 0.7 s and 120 MB
   on the quotient of 1,011 tokens and in 1.2 s and 66 MB on the sum of nested quotients (with each
   candidate held once). On such large inputs it stops within a few rounds, so its answer is longer:
   1,655 tokens on the sum of nested quotients, against 1,447 where the search ran out. The call

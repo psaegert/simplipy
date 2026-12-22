@@ -159,7 +159,7 @@ then, that part of the expression stays as written. Answers stay true; a few com
 an unbounded search makes them. `effort=simplipy.UNBOUNDED` (`math.inf`) removes the bound.
 
 The call counts all of its work in one meter, each kind of work weighted by its cost: its search
-may spend `10,000,000 + 150,000 n` units for an input of `n` nodes, and the
+may spend `15,000,000 + 225,000 n` units for an input of `n` nodes, and the
 whole call one and a half times that. The meter is counted, not timed, so it binds the same way on
 every machine and whatever any cache holds. On srbf's 6,531 ground truths and 125,127 model
 predictions (median 16 and 34 tokens) it binds on 29 rows in `strict` and 430 in `permissive`,

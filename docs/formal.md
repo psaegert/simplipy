@@ -994,7 +994,7 @@ FACTOR move reads (500), every tape the interval layer evaluates on a cell
 (32 per node), every token of a zero-set question's recursion (128), every certificate subject
 spelled for the interval layer (1,000 per token) and every ground reading (200 per token, and 10,000
 per token of its real value). For an input of $n$ nodes as read the search may spend
-$A(n) = 10^7 + 1.5 \cdot 10^5\, n$ units and the whole call $C(n) = 1.5\, A(n)$, in both modes.
+$A(n) = 1.5 \cdot 10^7 + 2.25 \cdot 10^5\, n$ units and the whole call $C(n) = 1.5\, A(n)$, in both modes.
 Where the search's own work reaches $A(n)$ it stops before its next rebuild or descent and returns
 the cheapest state an accepted candidate read back as, as an `effort` cap does; that state is
 never above the chain's fixpoint. Where either limit is spent, the interval layer reads no further

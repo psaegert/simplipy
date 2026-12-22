@@ -278,11 +278,11 @@ class TestTheDefaultCallHasAnAllowance:
     @pytest.mark.parametrize('mode', [Mode.strict, Mode.permissive])
     def test_a_search_that_finds_nothing_gets_the_unbounded_answer(self, engine, mode) -> None:
         # srbf's friedman-random-100d-1pct searches without finding anything. Each candidate is
-        # charged the nodes of the state its move builds, so its search of 500-odd nodes takes more
-        # than its allowance, which ends it in both modes; the answer is the unbounded one.
+        # charged the nodes of the state its move builds; its search of 500-odd nodes stays within
+        # its allowance in both modes, and the answer is the unbounded one.
         source = _friedman()['input']
         answer, status = engine.simplify(source, mode=mode, return_status=True)
-        assert status.caps == ('allowance',)
+        assert status == SimplifyStatus(interrupted=False, caps=())
         assert answer == engine.simplify(source, mode=mode, effort=UNBOUNDED)
 
 
@@ -354,3 +354,26 @@ class TestTheSearchRunsUntilItSettles:
         once = shipped.simplify(t)
         assert shipped.simplify(t, effort=0) != once
         assert shipped.simplify(t, effort=1) == once
+
+
+# A benchmark law of 107 tokens, its constants fitted in full precision (a sum of 21 terms over 8
+# variables). Its search takes more than its allowance.
+FITTED = ('- - - - - - - + + + + + - - - - - + + + -0.9978000000000001 / 0.2105999999999997 x48 * '
+          '0.7750000000000008 x19 * 0.7929999999999992 x43 / 0.021299999999999698 x25 * 0.5331000000000004 x18 / '
+          '0.6583000000000002 x28 / 0.6766 x20 / 0.44209999999999944 x21 / * 0.058200000000000224 x25 x28 / * '
+          '0.9960999999999999 x19 x18 * -0.9034907538479351 / / -0.5572829581881291 x18 x48 / * 0.6941 x43 x21 / * '
+          '0.8683 x25 x43 / * 0.5548999999999998 x20 x25 / * 0.1693000000000002 x48 x19 / * 0.5669 x18 x43 / * '
+          '0.9902000000000001 x19 x21 / * 0.06919999999999996 x43 x20 / * 0.795 x48 x20 * * 0.8744 x18 x28').split()
+
+
+@pytest.mark.parametrize('mode, bits', [(Mode.strict, 1_236_795), (Mode.permissive, 1_179_167)])
+def test_a_long_fitted_law_keeps_its_search(mode, bits) -> None:
+    # `bits`: the price of the default call's answer in 0.16.2, in thousandths of a bit; its meter
+    # charged a candidate by the members its constructors were handed. With each candidate charged by
+    # its size (`meter::CANDIDATE_NODE`) and that version's allowance, 10,000,000 + 150,000 n units, the
+    # search stopped sooner: 1,242,380 in strict, 1,194,752 in permissive.
+    from conftest import acj_config_path, legacy_from_config, require_or_skip
+    require_or_skip(acj_config_path(), 'needs the acj-4 asset')
+    engine = legacy_from_config(acj_config_path())
+    answer = engine.simplify(FITTED, mode=mode)
+    assert engine.complexity(answer, certified=True, mode=mode) <= bits

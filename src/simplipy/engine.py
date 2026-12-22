@@ -96,7 +96,7 @@ DEFAULT_ENGINE_REVISION: str | None = 'd060100ed656cf0d3720745586fb0c96babeeab6'
 #: The exploration budget ``simplify()`` runs under when ``effort`` is not given.
 #: ``None``: the default call, whose work is counted in one deterministic meter (``docs/formal.md``,
 #: the call's work): its search runs until a round finds nothing or its work reaches the ALLOWANCE
-#: its input's size sets, ``A(n) = 10,000,000 + 150,000 n`` units for an input of ``n`` nodes as
+#: its input's size sets, ``A(n) = 15,000,000 + 225,000 n`` units for an input of ``n`` nodes as
 #: read (each kind of work weighted by its cost), and the whole call stays under
 #: ``1.5 A(n)``. Where a limit binds, the call returns the cheapest state it reached soundly and
 #: reports the ``'allowance'`` cap, and a second call can continue it. :data:`UNBOUNDED` searches
@@ -816,7 +816,7 @@ class SimpliPyEngine(_Evaluation):
             cost; the meter is a count, never a clock, so
             the bound and every answer are the same on every machine and whatever any cache
             holds). Its search runs until a round finds nothing or its work reaches the
-            ALLOWANCE the input's size sets, ``A(n) = 10,000,000 + 150,000 n`` units for an
+            ALLOWANCE the input's size sets, ``A(n) = 15,000,000 + 225,000 n`` units for an
             input of ``n`` nodes as read, and the whole call stays under ``1.5 A(n)``.
             Within it, a second call returns the answer unchanged (up to the residual
             classes listed in ``docs/formal.md``): the search ends at the first landed

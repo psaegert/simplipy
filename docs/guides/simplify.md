@@ -275,7 +275,7 @@ The work is counted in one meter: every member the constructors are handed, ever
 visits, every rule it tries, every node the price walk visits, every interval cell a certificate
 reads, every zero-set question, every ground reading, each with a weight for its cost. The search
 may spend its ALLOWANCE,
-`A(n) = 10,000,000 + 150,000 n` units for an input of `n` nodes, and the whole call `1.5 A(n)`, in
+`A(n) = 15,000,000 + 225,000 n` units for an input of `n` nodes, and the whole call `1.5 A(n)`, in
 both modes. The meter is a count, never a clock, so the bound and every answer are the same on
 every machine, and whatever any cache holds. Where a limit binds, the search returns the cheapest
 state it accepted, a certificate asked past it refuses (fails closed), the walk takes no further

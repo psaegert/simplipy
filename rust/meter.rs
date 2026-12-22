@@ -81,10 +81,12 @@ pub const GROUND_TOKEN: u64 = 200;
 /// Units per token of a ground reading's real value (`ground::Reading::real`), at every access.
 pub const GROUND_REAL_TOKEN: u64 = 10_000;
 
-/// The base of the search's allowance `A(n)`, in units (about 10 ms of the reference machine).
-pub const ALLOWANCE_BASE: u64 = 10_000_000;
+/// The base of the search's allowance `A(n)`, in units (about 15 ms of the reference machine). `A(n)` is half
+/// again what it was before the candidates were charged by their size (`CANDIDATE_NODE`), so that charge does not
+/// end the search of a long expression with fitted numbers earlier than before.
+pub const ALLOWANCE_BASE: u64 = 15_000_000;
 /// The search's allowance per node of the input as read, in units.
-pub const ALLOWANCE_PER_NODE: u64 = 150_000;
+pub const ALLOWANCE_PER_NODE: u64 = 225_000;
 /// The call's ceiling as a multiple of the search's allowance: `C(n) = CEILING_RATIO * A(n)`.
 pub const CEILING_RATIO: f64 = 1.5;
 
