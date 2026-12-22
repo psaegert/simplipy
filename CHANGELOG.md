@@ -34,8 +34,8 @@ search. The shipped engines and their rules are 0.16.2's.
   round's list, and again as their own keys in the table that finds a state met before. The table
   now names them by their place in the list. Every answer and every cap is the same over the corpus
   of 150,728 expressions. Under the default call a quotient of two sums of 128 units (4,083 tokens,
-  near the input limit of 4,096) grows by 282 MB instead of 432 MB, and a sum of nested quotients of
-  3,965 tokens by 239 MB instead of 388 MB. Each candidate is charged by its nodes (below), so the
+  near the input limit of 4,096) grows by 284 MB instead of 432 MB, and a sum of nested quotients of
+  3,965 tokens by 242 MB instead of 388 MB. Each candidate is charged by its nodes (below), so the
   candidates a call's search holds are bounded by its allowance: their memory grows at most linearly
   with the input, which the input limit bounds.
 - **The default call counts the search's candidates by their size.** A candidate of the search is
@@ -45,8 +45,9 @@ search. The shipped engines and their rules are 0.16.2's.
   against its rate on srbf's 60 longest ground truths, it charged 0.5 to 0.6 times that rate on a
   quotient of two sums of 4 units (115 tokens), 0.16 on one of two sums of 32 units (1,011 tokens),
   and 0.06 on `x1*Q + x2*Q + x3*Q`, `Q = U/(V + W/(Z + U/V))` with `U`, ..., `Z` sums of six units
-  (1,661 tokens). So the default call ran many times as long as its allowance means: 3.0 to 3.4 s
-  and 618 MB on the quotient of 1,011 tokens, 14 to 19 s and 380 MB on the sum of nested quotients.
+  (1,661 tokens). So the default call ran many times as long as its allowance means: 1.0 s and 618 MB in
+  0.16.2 on the quotient of 1,011 tokens, 4.5 s and 380 MB on the sum of nested quotients (`strict`; the
+  times from here on are CPU seconds on one otherwise idle machine, the median of five runs).
   The meter now charges each candidate 200 units per node of the state its move builds, the weight
   of a node the rewrite and price walks visit, estimated before the rebuild as the round's state
   with the moved part in place of the part it replaces: a move that multiplies out a product or
@@ -62,54 +63,60 @@ search. The shipped engines and their rules are 0.16.2's.
   `10,000,000 + 150,000 n`), and with it the call's ceiling `1.5 A(n)`: within the former allowance the
   new charge ended the search of long expressions with fitted numbers sooner than 0.16.2 did, and
   their answers came out dearer (a law of 107 tokens: 1,242.4 bits in `strict` against 1,236.8; now
-  1,229.8). The default call ends by its allowance in 0.7 s and 120 MB
-  on the quotient of 1,011 tokens and in 1.2 s and 66 MB on the sum of nested quotients (with each
-  candidate held once). On such large inputs it stops within a few rounds, so its answer is longer:
-  1,655 tokens on the sum of nested quotients, against 1,447 where the search ran out. The call
+  1,229.8). The default call ends by its allowance in 0.29 s and 130 MB
+  on the quotient of 1,011 tokens and in 0.41 s and 82 MB on the sum of nested quotients (with each
+  candidate held once), and in 1.2 s on each of the two inputs of about 4,000 tokens above. On such large inputs it stops within a few rounds, so its answer is longer:
+  1,651 tokens on the sum of nested quotients, against 1,447 where the search ran out. The call
   reports the `'allowance'` cap, and `effort=k` runs the search its `k` allows, as before. The
   corpus of 150,728 expressions (srbf's ground truths, model predictions, generated expressions and
-  the Friedman functions) is mostly short: median 27 tokens, 99 % under 48, 12 above 128. On it 19
-  of 301,456 default calls answer differently, all in `permissive` and all capped by the allowance:
-  15 are longer, 4 of the same length, none shorter there. A call capped sooner stops at an earlier
-  point of the same search, so its answer's price is never below the one the search reached before;
-  its length can be. Inputs of a few hundred tokens change more often. On 1,000 sums and products
+  the Friedman functions) is mostly short: median 27 tokens, 99 % under 48, 12 above 128. On it 37
+  of 301,456 default calls answer differently, 2 in `strict` and 35 in `permissive`, all calls the
+  allowance caps in 0.16.2 or here: 36 answers are cheaper and one costs the same; 31 are shorter, 4 of the
+  same length, 2 longer. Inputs of a few hundred tokens change more often. On 1,000 sums and products
   of 3 to 12 of the skeletons in `simplipy/verify/data/raw_skeletons_nv.json` (59 to 398 tokens,
-  median 219) 84 answers change in `strict` and 131 in `permissive`, all on calls the allowance
-  caps: 151 are longer, 47 of the same length, 17 shorter, and 48 of those calls were not capped
-  before. Five copies of one model prediction over five variables (159 tokens; the tests' four
-  copies stay within the allowance) answer with 73 tokens in `strict` and 89 in `permissive`,
-  against 57 before, the unbounded search's answer: the capped calls take 0.14 and 0.21 s, the
-  unbounded search 0.22 and 0.27 s (one machine).
+  median 219) 32 answers change in `strict` and 62 in `permissive`: 70 are cheaper, 17 dearer, 7 cost the
+  same, and 13 of those the allowance caps were not capped before. The cost of an answer a limit cuts
+  short is not monotone in the work: a call stopped a little later can end on a dearer answer than one
+  stopped sooner.
 - **Speed.** On a typical expression the default `simplify` call is about 2 % slower than in
   0.16.2, the cost of bounding the search's memory and counting its candidates by size: the paired
   median ratio of the cold first call is 1.02 over 2,598 expressions of the corpus above (one
-  machine; it varies by about 1.5 % between runs). Large inputs finish sooner: the 12 Friedman
-  functions take 0.68 to 0.87 times as long.
+  machine; it varies by about 1.5 % between runs). The two large inputs above finish sooner, in 0.28 and
+  0.09 times 0.16.2's time in `strict`. Where a call spends its allowance in both versions it can take
+  longer, because the allowance is larger. The 12 Friedman functions (581 to 2,163 tokens) take 0.82 to 1.13
+  times as long in `strict`, 2.49 s against 2.68 s in all, and 0.99 to 1.37 times in `permissive`, 3.10 s
+  against 2.67 s; their answers are as long as in 0.16.2. The law of 107 tokens takes 0.036 s
+  against 0.029 s in `strict` and 0.059 s against 0.053 s in `permissive`.
 
-Four known limits of the 0.16 line remain in 0.16.3; 0.17 removes all four.
+Five known limits of the 0.16 line remain in 0.16.3; the next minor release, 0.17, is to remove all five.
 
 - **Known limit: deeply nested input can overflow a thread's stack.** The reader and the engine walk
   an expression's tree recursively, and an expression nested deeper than the thread's stack holds
   kills the process (a segmentation fault) instead of raising an error. The input limit of 4,096
-  tokens bounds the depth. On a main thread of 8 MiB (the default on Linux and macOS) every
-  expression within that limit runs: `sin` nested 4,095 times, and sums, products, quotients, powers
-  and mixes of them nested as deeply as the limit admits, in `simplify`, `prettify`, `complexity`,
-  `is_valid` and `prefix_to_infix`. Such deep chains are slow, though: `prettify` and `complexity`
-  of the mix nested 2,555 levels deep (4,089 tokens) each take more than 10 minutes. On a smaller
+  tokens bounds the depth. A chain of `sin` (or another odd function: `tan`,
+  `tanh`, `asin`, `atan`, `sinh`, `erf`) below a sum, a difference, a product or a quotient needs the
+  most stack of the shapes tried: `x1 - sin(sin(...sin(x1)))` crashes a main thread of 8 MiB (the
+  default on Linux and macOS) in `simplify` from about 1,230 levels of nesting (about 1,280 in 0.16.2),
+  and at 1,400 levels in `prettify` and `complexity` too. `is_valid` and `prefix_to_infix` run there. On such a thread the other chains
+  tried run up to the input limit: `sin` alone nested 4,095 times, and sums, products, quotients, powers
+  and mixes of them nested in turn, as deeply as the limit admits. Such deep chains are slow, though:
+  `prettify` and `complexity` of the mix nested 2,555 levels deep (4,089 tokens) each take more than
+  10 minutes. On a smaller
   stack the process can crash. The first depth that crashed, in levels of nesting (Linux x86-64;
-  each found by bisection to within 1/16 of itself):
+  each found by bisection to within 1/16 of itself; lower is worse):
 
-  | thread stack (info only) | `prettify`, a mix of `+`, `*`, `sin`, `/` and `exp` (info only) | `simplify`, the same mix (info only) | `simplify`, `sin` nested (info only) | `prettify`, `sin` nested (info only) |
-  |---|---|---|---|---|
-  | 512 KiB | 210 | 235 | 320 | 448 |
-  | 1 MiB | 435 | 485 | 672 | 896 |
-  | 2,000,000 bytes (Python's main thread on Windows) | 835 | 1,090 | 1,280 | 1,728 |
-  | 2 MiB | 865 | 1,155 | 1,344 | 1,792 |
+  | thread stack (info only) | `prettify`, a mix of `+`, `*`, `sin`, `/` and `exp` (info only) | `simplify`, the same mix (info only) | `simplify`, `sin` nested (info only) | `prettify`, `sin` nested (info only) | `simplify`, `prettify` and `complexity`, `x1 - sin(...)` (info only) |
+  |---|---|---|---|---|---|
+  | 512 KiB | 210 | 235 | 320 | 448 | 75 |
+  | 1 MiB | 435 | 485 | 672 | 896 | 152 |
+  | 2,000,000 bytes (Python's main thread on Windows) | 835 | 1,090 | 1,280 | 1,728 | 293 |
+  | 2 MiB | 865 | 1,155 | 1,344 | 1,792 | 305 |
 
   `is_valid` of tagged products and sums nested in turn crashed from 736 levels on 1 MiB and not on
   2 MiB. Every thread Python starts gets at least 2,000,000 bytes on the platforms SimpliPy ships
   wheels for; a thread started with less (`threading.stack_size`), or one of a host that embeds
-  Python, can crash sooner. 0.17 measures each expression's nesting before it walks it, refuses one
+  Python, can crash sooner. For deeply nested input, run the call in a thread with a larger stack
+  (`threading.stack_size`). 0.17 measures each expression's nesting before it walks it, refuses one
   past its limits with a `ValueError`, and within them runs on any thread of at least 2,000,000
   bytes.
 - **Known limit: `as_code` and `as_callable` raise `SyntaxError` from 201 levels of nesting.** They
@@ -130,6 +137,13 @@ Four known limits of the 0.16 line remain in 0.16.3; 0.17 removes all four.
   as an exponent (`x1^(...)`), takes 4.5 s, and with 16 terms 1.0 s, as in 0.16.2 (4.6 s and
   1.0 s; one machine, the first call). It takes both settings: on the same machine the sum of 24
   terms takes 0.32 s at `precision=1` alone and 0.09 s at the defaults. 0.17 removes it.
+- **Known limit: an answer can cost more than its input.** The guide promises
+  `complexity(simplify(e, mode=m), mode=m) <= complexity(e, mode=m)`. A decimal that equals a named
+  constant to float64's precision (`3.141592653589793`, `1.4142135623730951`) is answered as that
+  constant, which then no longer combines with a number beside it: `max(3.141592653589793, 5, x1)` is
+  read as `max(5, x1)`, 17.6 bits, and answered as `max(5, pi, x1)`, 21.6 bits, in `strict`, as in
+  0.16.2. The value is the same. On up to 6,000 expressions from each part of the corpus above,
+  24,612 in all, no answer in either mode costs more than its input.
 
 ## 0.16.2 (2026-12-13)
 

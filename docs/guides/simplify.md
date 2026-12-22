@@ -34,7 +34,10 @@ is one of permissive's own named simplifications, which can drop a domain or a s
 compose ignoring the sign, so `x*rootn(x, 3)` becomes `x^(4/3)`, which has no value for x < 0).
 The promise is per step, not for the whole answer. The result is
 never costlier than the input in the measure the chain itself descends — each
-mode's own canonical pricing — and idempotent where a call reaches its fixpoint; where the
+mode's own canonical pricing — with one known exception: a decimal that equals a named constant
+to float64's precision is written as that constant, and then no longer combines with a number beside it
+(`max(3.141592653589793, 5, x1)` is read as `max(5, x1)`, 17.6 bits, and answered as
+`max(5, pi, x1)`, 21.6 bits). The result is idempotent where a call reaches its fixpoint; where the
 call's work allowance binds, a second call can continue. `complexity(e,
 mode=m)` is that measure: each mode reads an expression into its own canonical form,
 because the modes accept different simplifications as true (`strict` follows the float
@@ -42,7 +45,7 @@ evaluator, so `atanh(tanh(x))` is not `x`, as `tanh` saturates to `1` in floats;
 follows the reals, so it is, and also what holds only up to sign or domain, so `(x^2)^(1/2)`
 is `x`, where `strict` gives `abs(x)`), and prices
 that form. So
-`complexity(simplify(e, mode=m), mode=m) ≤ complexity(e, mode=m)` in every mode, and
+`complexity(simplify(e, mode=m), mode=m) ≤ complexity(e, mode=m)` in every mode, but for that exception, and
 prices of different modes are prices of different readings, not comparable across
 modes. Two *different spellings* of the same value may still settle at different
 fixpoints; each obeys its own bound.
@@ -281,7 +284,7 @@ every machine, and whatever any cache holds. Where a limit binds, the search ret
 state it accepted, a certificate asked past it refuses (fails closed), the walk takes no further
 step past the call's ceiling, and the call reports the `'allowance'` cap (`return_status=True`); a
 second call can continue it. On srbf's 6,531 ground truths and 125,127 model predictions the
-allowance binds on 30 rows in `strict` and 381 in `permissive`, and 7 and 190 answers come out
+allowance binds on 10 rows in `strict` and 120 in `permissive`, and 1 and 40 answers come out
 longer than the unbounded search makes them. `effort=simplipy.UNBOUNDED`
 (`math.inf`, so `float('inf')` is the same) searches without it, until a round finds nothing
 however long that takes. `simplify(expr, effort=64)` caps the search at 64
@@ -293,8 +296,8 @@ the cap a search needs grows with the expression: a sum of copies of an expressi
 candidates than the expression alone, so no fixed cap is enough. Capped at 4, the 0.14.7
 default, 731 of srbf's 125,127 model predictions change on a second call in `strict`, because
 the first call stopped between two improvements. At the default, none does wherever the
-allowance does not bind, on any of the three sets. On the predictions 1,487 answers are cheaper
-than at cap 4 in `strict`, and 6 are costlier, each one the allowance cut short. The search is one
+allowance does not bind, on any of the three sets. On the predictions 1,488 answers are cheaper
+than at cap 4 in `strict`, and 2 are costlier, each one the allowance cut short. The search is one
 walk: it rebuilds each candidate of the current answer into the whole expression it makes,
 tries them cheapest first, steps to the first whose descent ends cheaper than the current
 answer, and stops when a whole round finds nothing; `effort=k` is the first `k` descents of that
@@ -328,7 +331,7 @@ its nearest float keeps its spelling, written or computed (`x1 + 6.2862239543988
 through several folds is not always the nearest double of the real value; carrying exact values
 through the walk is coming soon. Its search has one move of its own, joining reciprocal sums
 (`c/(A*B)` is held as `c * A^-1 * B^-1`, and the move proposes `(A*B)^-1` and `(A/c)^-1` with the
-inside distributed). So, as in every mode, its answer never prices above the input and, wherever
+inside distributed). So, as in every mode, its answer never prices above the input (but for the exception above) and, wherever
 the call's work allowance does not bind, never above its answer at a smaller `effort`, and a
 second call returns it unchanged.
 
@@ -353,7 +356,7 @@ and 578 µs per call. The default call's allowance binds on
 Every guarantee above survives any budget: candidates are built under the same
 certificates (soundness), the incumbent is only ever replaced by something strictly
 below it (the result is never worse than the fixpoint, hence never costlier than the
-input), both
+input but for the exception named at the top), both
 phases move only on strict descent of a well-founded ordering
 (termination, independent of the budget), and the walk order is deterministic
 (reproducibility). Idempotence needs the search to run
@@ -711,6 +714,12 @@ fingerprint than the host's warns (a `RuntimeWarning`, once per process and file
 loads), and `verify-mine` prints both fingerprints and whether they match before its gate
 lines.
 {: #the-hosts-libm }
+
+It does **not** promise the same form under other variable names. Where two forms cost the same, the
+names can decide between them: `x1*x2 + x1*x3 + x2*x3^2` becomes `x1*(x2 + x3) + x2*x3^2`, and the
+same expression with `x1` and `x2` exchanged becomes `x1*(x2 + x3^2) + x2*x3`, a different
+factoring at the same price (47.6 bits). So a simplified form is not a key that recognises an
+expression up to its variable names.
 
 It does **not** promise to preserve your evaluation order. The canonical form flattens sums
 and products into bags and re-emits them, and IEEE-754 addition commutes but does not

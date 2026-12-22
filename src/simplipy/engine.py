@@ -120,7 +120,8 @@ class SimplifyStatus(NamedTuple):
     called with ``return_status=True``.
 
     ``interrupted`` is true where a resource cap stopped the call. Its answer is then the state
-    the walk reached by sound steps, never costlier than the input, but possibly not where the
+    the walk reached by sound steps, never costlier than the input (but for the exception
+    :meth:`SimpliPyEngine.complexity` names), but possibly not where the
     walk ends: a second call may simplify it further. ``caps`` names the caps that bound:
     ``'steps'`` (the step cap, 10^6 accepted rewrite steps per call), ``'max_passes'`` (the passes
     ran out before one confirmed the fixpoint), ``'effort'`` (the search budget ran out with
@@ -1165,7 +1166,10 @@ class SimpliPyEngine(_Evaluation):
         the simplify chain starts from), with the one codebook (the unified measure mu). It
         is the measure :meth:`simplify` descends in that mode, so for every mode
         ``complexity(simplify(e, mode=m), mode=m) <= complexity(e, mode=m)``, measured in the
-        mode's reading of ``e``, not on ``e`` as written. Prices in
+        mode's reading of ``e``, not on ``e`` as written. One exception is known: a decimal that
+        equals a named constant to float64's precision is answered as that constant, which no
+        longer combines with a number beside it (``max(3.141592653589793, 5, x1)`` is read as
+        ``max(5, x1)`` and answered as ``max(5, pi, x1)``, 4 bits more). Prices in
         different modes price different readings and are not comparable across modes;
         :func:`simplipy.mining.cross_mode_complexity` prices answers of every mode on one
         shared scale.

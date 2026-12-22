@@ -1018,8 +1018,8 @@ What the meter proves is a bound on the call's work: at most $C(n)$ units, plus 
 past it (one rebuild or descent of the search, one step of the walk, one interval evaluation), each
 of which the input's size bounds. The weights price each kind of work by its cost, so "fast" is
 an expectation calibrated on one machine, not a theorem for every machine [EMPIRICAL: on srbf's
-6,531 ground truths and 125,127 model predictions the allowance binds on 30 rows in `strict`
-and 381 in `permissive`, and 7 and 190 answers come out longer than the unbounded search makes
+6,531 ground truths and 125,127 model predictions the allowance binds on 10 rows in `strict`
+and 120 in `permissive`, and 1 and 40 answers come out longer than the unbounded search makes
 them]. A call a limit stops can stop
 between two accepted valleys or before a certificate it would have read; a second call then
 continues it, as after an `effort` cap.
