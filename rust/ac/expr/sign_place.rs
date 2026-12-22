@@ -876,7 +876,9 @@ fn trade_flip(f: &Ex, cx: &Cx, refit: bool) -> Option<Ex> {
 /// lives as long as the call (`call_lived`): a context a caller builds around a closure of its
 /// own (a sum's held sign, `Cx::sign_held`) is keyed by that closure's address, which a later
 /// caller's closure may take, so its decisions keep the extent of the decision that made them
-/// ([`FlipScope`]).
+/// ([`FlipScope`]). A decision the spent meter cut short is taken again only within the meter's
+/// stretch it was made in (`meter::Mark`): once the search's allowance ends with the search, it is
+/// made afresh.
 ///
 /// The memo holds a bounded share of the call's decisions ([`CallMemo`]): a key holds the
 /// factors as they arrived, and the search's candidates are whole states, so a memo that kept
@@ -896,13 +898,14 @@ pub(crate) struct CallMemo {
     older: Decisions,
 }
 
-/// One generation of the call's decisions ([`CallMemo`]), each with the nodes it holds.
+/// One generation of the call's decisions ([`CallMemo`]), each with the nodes it holds and its
+/// mark (`meter::Mark`).
 #[derive(Default)]
 pub(super) struct Decisions {
-    flips: FxHashMap<FlipKey, (Option<Ex>, u64)>,
-    opposite: FxHashMap<OppositeKey, (Ex, u64)>,
-    placements: FxHashMap<PlacementKey, (Ex, u64)>,
-    orientations: FxHashMap<OrientationKey, (bool, u64)>,
+    flips: FxHashMap<FlipKey, Remembered<Option<Ex>>>,
+    opposite: FxHashMap<OppositeKey, Remembered<Ex>>,
+    placements: FxHashMap<PlacementKey, Remembered<Ex>>,
+    orientations: FxHashMap<OrientationKey, Remembered<bool>>,
     /// The nodes the generation's keys and values hold.
     nodes: u64,
 }
@@ -920,8 +923,11 @@ pub(super) struct Decisions {
 /// recurring decisions before they recurred.
 const CALL_MEMO_NODES: u64 = 1 << 20;
 
+/// A decision remembered for the call: the decision, the nodes its entry holds and its mark.
+pub(super) type Remembered<V> = (V, u64, crate::meter::Mark);
+
 /// One of the call's tables of decisions ([`Decisions`]).
-pub(super) type Table<K, V> = fn(&mut Decisions) -> &mut FxHashMap<K, (V, u64)>;
+pub(super) type Table<K, V> = fn(&mut Decisions) -> &mut FxHashMap<K, Remembered<V>>;
 
 /// A flip's key: its context, the factor and whether a bare `Const` refits the product's sign.
 type FlipKey = (FlipCxKey, Ex, bool);
@@ -933,42 +939,56 @@ type PlacementKey = (DecisionCxKey, Rat, Vec<Ex>, Option<bool>);
 pub(super) type OrientationKey = (DecisionCxKey, Vec<Ex>, Wrapper, Tie);
 
 /// The flips ([`trade_flip`]).
-fn flips(d: &mut Decisions) -> &mut FxHashMap<FlipKey, (Option<Ex>, u64)> {
+fn flips(d: &mut Decisions) -> &mut FxHashMap<FlipKey, Remembered<Option<Ex>>> {
     &mut d.flips
 }
 
 /// The opposite-sums decisions ([`collect_opposite_sums`]).
-pub(super) fn opposites(d: &mut Decisions) -> &mut FxHashMap<OppositeKey, (Ex, u64)> {
+pub(super) fn opposites(d: &mut Decisions) -> &mut FxHashMap<OppositeKey, Remembered<Ex>> {
     &mut d.opposite
 }
 
 /// The sign placements ([`sign_place`]).
-fn placements(d: &mut Decisions) -> &mut FxHashMap<PlacementKey, (Ex, u64)> {
+fn placements(d: &mut Decisions) -> &mut FxHashMap<PlacementKey, Remembered<Ex>> {
     &mut d.placements
 }
 
 /// The sums' orientations (`flipped_orientation_wins`).
-pub(super) fn orientations(d: &mut Decisions) -> &mut FxHashMap<OrientationKey, (bool, u64)> {
+pub(super) fn orientations(d: &mut Decisions) -> &mut FxHashMap<OrientationKey, Remembered<bool>> {
     &mut d.orientations
 }
 
 impl CallMemo {
-    /// The decision remembered for `key` in `table`, from either generation.
+    /// The decision remembered for `key` in `table`, from either generation, where its mark stands
+    /// (`meter::Mark`).
     fn get<K: Eq + Hash + Clone, V: Clone>(&mut self, table: Table<K, V>, key: &K) -> Option<V> {
-        if let Some((v, _)) = table(&mut self.newer).get(key) {
-            return Some(v.clone());
+        if let Some((v, _, mark)) = table(&mut self.newer).get(key) {
+            return mark.stands().then(|| v.clone());
         }
-        let (v, nodes) = table(&mut self.older).remove(key)?;
-        self.put(table, key.clone(), v.clone(), nodes);
+        let (v, nodes, mark) = table(&mut self.older).remove(key)?;
+        if !mark.stands() {
+            return None;
+        }
+        self.put(table, key.clone(), v.clone(), nodes, mark);
         Some(v)
     }
 
-    /// Remember `value` for `key` in `table`; the entry holds `nodes` nodes.
-    fn put<K: Eq + Hash, V>(&mut self, table: Table<K, V>, key: K, value: V, nodes: u64) {
+    /// Remember `value` for `key` in `table` with its mark; the entry holds `nodes` nodes.
+    fn put<K: Eq + Hash, V>(
+        &mut self,
+        table: Table<K, V>,
+        key: K,
+        value: V,
+        nodes: u64,
+        mark: crate::meter::Mark,
+    ) {
         if self.newer.nodes > 0 && self.newer.nodes + nodes > CALL_MEMO_NODES {
             self.older = std::mem::take(&mut self.newer);
         }
-        if table(&mut self.newer).insert(key, (value, nodes)).is_none() {
+        if table(&mut self.newer)
+            .insert(key, (value, nodes, mark))
+            .is_none()
+        {
             self.newer.nodes += nodes;
         }
     }
@@ -983,11 +1003,12 @@ pub(super) fn call_memo_get<K: Eq + Hash + Clone, V: Clone>(
 }
 
 /// Remember `value` for `key` in `table` among the running call's decisions ([`CallMemo`]), where a
-/// call's memo is open; the entry holds `nodes` nodes.
+/// call's memo is open, with its mark (`meter::Mark`, as it stands now); the entry holds `nodes`
+/// nodes.
 pub(super) fn call_memo_put<K: Eq + Hash, V>(table: Table<K, V>, key: K, value: V, nodes: u64) {
     CALL_DECISIONS.with(|m| {
         if let Some(d) = m.borrow_mut().as_mut() {
-            d.put(table, key, value, nodes);
+            d.put(table, key, value, nodes, crate::meter::Mark::now());
         }
     });
 }

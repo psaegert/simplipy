@@ -18,7 +18,9 @@ use super::*;
 ///
 /// The verdict is a function of `e` and the context alone, so within a simplify call
 /// (`RegionScope`) each distinct `e` is decided once per context however often the products
-/// holding it are built.
+/// holding it are built. A verdict the spent meter cut short is taken again only within the
+/// meter's stretch it was decided in (`meter::Mark`): once the search's allowance ends with the
+/// search, the question is decided afresh.
 pub(super) fn zero_set_null(e: &Ex, cx: &Cx) -> bool {
     if cx.permits(Permissive::Agreement) {
         return true;
@@ -28,6 +30,7 @@ pub(super) fn zero_set_null(e: &Ex, cx: &Cx) -> bool {
         m.borrow()
             .as_ref()
             .and_then(|t| t.get(&key).and_then(|v| v.get(e).copied()))
+            .and_then(|(r, mark)| mark.stands().then_some(r))
     });
     if let Some(hit) = hit {
         crate::count!("zero_set_null_memo_hits", 1);
@@ -39,19 +42,23 @@ pub(super) fn zero_set_null(e: &Ex, cx: &Cx) -> bool {
             && cx.fin_licensed(b));
     REGION_MEMO.with(|m| {
         if let Some(t) = m.borrow_mut().as_mut() {
-            t.entry(key).or_default().insert(e.clone(), r);
+            t.entry(key)
+                .or_default()
+                .insert(e.clone(), (r, crate::meter::Mark::now()));
         }
     });
     r
 }
 
-/// `zero_set_null`'s verdicts, per context (`flip_cx_key`) and expression. The key holds whether a
+/// `zero_set_null`'s verdicts, per context (`flip_cx_key`) and expression, each with its mark
+/// (`meter::Mark`: complete, or cut short in a stretch of the spent meter). The key holds whether a
 /// confinement holds (`CONFINED_BIT`) but not its bases (`Cx::confined`), and needs none: the
 /// verdict reads the certificate closures (`nz_ae_licensed`, `fin_licensed`), never the bases,
 /// which only `Cx::confined_nonneg` reads (the composition of powers in `mul` and `laws`). So a
 /// verdict under one confinement is the verdict under any other and under none (measured: 0 re-ask
 /// differences over 300,000 random expressions in shuffled order).
-type RegionMemo = rustc_hash::FxHashMap<FlipCxKey, rustc_hash::FxHashMap<Ex, bool>>;
+type RegionMemo =
+    rustc_hash::FxHashMap<FlipCxKey, rustc_hash::FxHashMap<Ex, (bool, crate::meter::Mark)>>;
 
 thread_local! {
     static REGION_MEMO: std::cell::RefCell<Option<RegionMemo>> = const { std::cell::RefCell::new(None) };

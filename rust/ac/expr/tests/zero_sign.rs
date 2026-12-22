@@ -81,3 +81,78 @@ fn a_zero_term_stays_where_the_rest_may_be_neg_zero_on_a_region() {
         }
     });
 }
+
+/// A metered call (`meter`, THE CALL'S WORK) whose search has spent its allowance: `spent` runs
+/// while it is spent, then `after` once the search has ended (the call's ceiling not spent).
+fn spent_then_ended(spent: impl FnOnce(), after: impl FnOnce()) {
+    let _call = crate::meter::CallScope::open(true);
+    crate::meter::set_limits(1);
+    crate::meter::search_begin();
+    crate::meter::charge(crate::meter::allowance(1));
+    assert!(crate::meter::spent_out());
+    spent();
+    crate::meter::search_end();
+    assert!(!crate::meter::spent_out());
+    after();
+}
+
+/// A REGION VERDICT THE SPENT METER CUT SHORT ANSWERS ONLY WHILE IT STAYS SPENT: asked while the
+/// search's allowance is spent, the certificate fails closed, and the verdict is taken again within
+/// that stretch (decided once); once the search has ended it is decided afresh, not read back from
+/// the call's region memo.
+#[test]
+fn a_region_verdict_the_spent_meter_cut_short_is_decided_afresh_after_the_search() {
+    with_view(|view| {
+        // a certificate as every certificate is metered: refused once a limit is spent
+        let asked = std::cell::Cell::new(0);
+        let cert = |_: &Ex| {
+            asked.set(asked.get() + 1);
+            !crate::meter::refuses()
+        };
+        let e = add(vec![x(view), Ex::int(1)], &Cx::bare(view));
+        let mut cx = Cx::bare(view);
+        cx.cert_nzae = Some(&cert);
+        let _memos = RegionScope::open();
+        spent_then_ended(
+            || {
+                assert!(!zero_set_null(&e, &cx), "cut short: fails closed");
+                assert!(!zero_set_null(&e, &cx));
+                assert_eq!(
+                    asked.get(),
+                    1,
+                    "within the stretch the verdict is taken again"
+                );
+            },
+            || {
+                assert!(zero_set_null(&e, &cx), "after the search: decided afresh");
+                assert_eq!(asked.get(), 2);
+            },
+        );
+    });
+}
+
+/// A DECISION TAKEN WHILE THE METER IS SPENT ANSWERS ONLY WHILE IT STAYS SPENT: a flip remembered
+/// then (`remember_sign_trade_flip`, standing for any decision a spent meter cut short) is the
+/// call's flip within that stretch, and not once the search has ended, where the flip is decided
+/// as with no memo open.
+#[test]
+fn a_decision_taken_while_the_meter_is_spent_is_not_served_after_the_search() {
+    with_view(|view| {
+        let cx = Cx::bare(view);
+        let f = add(vec![x(view), mul(vec![Ex::int(-1), y(view)], &cx)], &cx);
+        let fresh = sign_trade_flip(&f, &cx);
+        assert_ne!(fresh, Some(Ex::int(7)));
+        let _decisions = CallDecisions::open(&cx);
+        spent_then_ended(
+            || {
+                remember_sign_trade_flip(f.clone(), Some(Ex::int(7)), &cx);
+                assert_eq!(
+                    sign_trade_flip(&f, &cx),
+                    Some(Ex::int(7)),
+                    "within the stretch"
+                );
+            },
+            || assert_eq!(sign_trade_flip(&f, &cx), fresh, "after the search"),
+        );
+    });
+}
