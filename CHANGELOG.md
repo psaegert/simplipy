@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.16.3 (unreleased)
+## 0.16.3 (2026-12-22)
 
 0.16.3 fixes a crash on malformed tagged input and bounds `simplify`'s memory over a long
 search. The shipped engines and their rules are 0.16.2's.
