@@ -31,8 +31,10 @@
 //! A FUNCTION OF THE INPUT ALONE. No cache that outlives the call answers a question of a metered
 //! call: the certificate caches an engine keeps across calls are neither read nor written under
 //! the meter (`engine::ac`), a ground reading is charged at every access whether its thread's
-//! memo holds it or not (`ground::read`), and a verdict a spent meter cut short is never stored in
-//! a per-call memo. The per-call memos stay: their contents are a function of the call so far. So
+//! memo holds it or not (`ground::read`), and a verdict a spent meter cut short never answers a
+//! question asked once the meter has left the stretch it was cut short in ([`Mark`]): the
+//! certificate memos do not keep it, and the memos of the call's decisions and regions keep it
+//! with its mark. The per-call memos stay: their contents are a function of the call so far. So
 //! the meter's reading, and with it every answer, is the same with every cache cold or warm. A
 //! debug build's own consistency checks run with the meter held still (`uncharged`), so debug
 //! and release builds meter a call alike.
@@ -111,6 +113,11 @@ struct Meter {
     last: Cell<u64>,
     /// Has the spent meter refused a certificate in the running call (`refused`)?
     refusal: Cell<bool>,
+    /// The stretch the meter is in ([`Mark`]): a new one where the search ends and where a call's
+    /// scope opens, so no two stretches of a thread share one.
+    stretch: Cell<u64>,
+    /// The stretch the next one takes.
+    next_stretch: Cell<u64>,
 }
 
 thread_local! {
@@ -126,6 +133,8 @@ thread_local! {
             next_serial: Cell::new(1),
             last: Cell::new(0),
             refusal: Cell::new(false),
+            stretch: Cell::new(1),
+            next_stretch: Cell::new(2),
         }
     };
 }
@@ -232,7 +241,7 @@ pub fn ceiling(n: u64) -> u64 {
 /// at zero, metered (the default call) or not, with no limit until `set_limits`, and restores the
 /// caller's meter when it closes (a call nested in another keeps its own).
 pub struct CallScope {
-    prev: (u64, bool, bool, u64, u64, u64, u64, bool),
+    prev: (u64, bool, bool, u64, u64, u64, u64, bool, u64),
 }
 
 impl CallScope {
@@ -250,8 +259,10 @@ impl CallScope {
                 m.call_limit.replace(u64::MAX),
                 m.serial.replace(serial),
                 m.refusal.replace(false),
+                m.stretch.get(),
             )
         });
+        METER.with(new_stretch);
         CallScope { prev }
     }
 }
@@ -270,6 +281,7 @@ impl Drop for CallScope {
             m.call_limit.set(self.prev.5);
             m.serial.set(self.prev.6);
             m.refusal.set(self.prev.7);
+            m.stretch.set(self.prev.8);
         });
     }
 }
@@ -304,9 +316,50 @@ pub fn search_begin() {
     METER.with(|m| m.search_from.set(m.spent.get()));
 }
 
-/// The search has ended.
+/// The search has ended: its allowance is no longer spent, so the meter's stretch ends ([`Mark`]).
 pub fn search_end() {
-    METER.with(|m| m.search_from.set(u64::MAX));
+    METER.with(|m| {
+        m.search_from.set(u64::MAX);
+        new_stretch(m);
+    });
+}
+
+/// The meter enters a new stretch ([`Mark`]).
+fn new_stretch(m: &Meter) {
+    let next = m.next_stretch.get();
+    m.next_stretch.set(next.wrapping_add(1).max(1));
+    m.stretch.set(next);
+}
+
+/// THE STANDING OF A VERDICT (THE CALL'S WORK): a verdict decided while no limit is spent is
+/// complete, a function of its question alone, and answers it for the rest of the call. One decided
+/// while a limit is spent was cut short (its certificates failed closed), and answers only within
+/// the stretch of the meter it was decided in: the meter stays spent through a stretch, as the units
+/// spent only grow, so a fresh ask there fails closed too. A stretch ends where the search does
+/// (`search_end`), as the search's allowance stops counting there; the call's ceiling, once
+/// spent, stays spent to the call's end. A memo kept for the call holds each verdict with its mark
+/// (`Mark::now`, where it is decided) and takes it again only where the mark stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mark(u64);
+
+impl Mark {
+    /// The mark of a verdict decided now: complete (no limit spent), or cut short in the meter's
+    /// present stretch.
+    #[inline]
+    pub fn now() -> Mark {
+        Mark(if spent_out() {
+            METER.with(|m| m.stretch.get())
+        } else {
+            0
+        })
+    }
+
+    /// Does the verdict still answer its question: complete, or cut short in the stretch the meter
+    /// is still in?
+    #[inline]
+    pub fn stands(self) -> bool {
+        self.0 == 0 || (METER.with(|m| m.stretch.get()) == self.0 && spent_out())
+    }
 }
 
 /// The nodes of `e` (the input as read: the limits' `n`).
@@ -398,6 +451,45 @@ mod tests {
             charge(7);
         }
         assert_eq!(last_call_work(), 42, "an unarmed call leaves no work");
+    }
+
+    #[test]
+    fn a_cut_short_mark_stands_only_within_its_stretch() {
+        let _scope = CallScope::open(true);
+        set_limits(1);
+        let complete = Mark::now();
+        search_begin();
+        charge(allowance(1));
+        let cut = Mark::now();
+        assert_ne!(cut, complete);
+        assert!(
+            complete.stands() && cut.stands(),
+            "the meter stays spent through the stretch"
+        );
+        {
+            // a nested call keeps its own meter, and the caller's stretch runs on after it
+            let _inner = CallScope::open(true);
+            assert!(!cut.stands());
+        }
+        assert!(cut.stands());
+        search_end();
+        assert!(
+            complete.stands() && !cut.stands(),
+            "the stretch ends with the search"
+        );
+        charge(ceiling(1));
+        let late = Mark::now();
+        assert!(
+            late.stands() && !cut.stands(),
+            "a later stretch is not the one it was cut in"
+        );
+        let _unarmed = CallScope::open(false);
+        charge(u64::MAX);
+        assert_eq!(
+            Mark::now(),
+            complete,
+            "an unmetered call decides every verdict complete"
+        );
     }
 
     #[test]

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **A verdict the default call's meter cut short answers only while the meter stays spent.** Once the
+  search's allowance or the call's ceiling is spent, every certificate fails closed, so a verdict
+  decided then is cut short. The call remembers two kinds of verdicts for the rest of the call:
+  whether a sum's zero set is null, and its sign decisions. Both kept a cut-short verdict like any
+  other, so a question asked again after the search, where the allowance no longer binds, could be
+  answered by it instead of being decided. Each remembered verdict now carries the stretch of the
+  meter it was decided in. A cut-short one is taken again within that stretch, where a fresh ask
+  fails closed too, and is decided afresh once the search has ended. Two tests plant such a
+  verdict, and fail on the code before. No answer, cap or metered work changes over 398 deep chains
+  of 2 to 200 levels (`x1 - x1/(x1 - x1/(...))` and `x1 - (x1 - (...))`) and 7,200 fuzzed calls,
+  and the time per call is the same within measurement noise (one machine, paired: 1.005 times
+  before for `simplify` and 0.992 for `prettify` over 2,000 expressions). Keeping no verdict
+  decided while the meter is spent, the simpler rule, cost up to 6.5 times the time on a capped
+  chain of 199 levels (1.57 s against 10.2 s), as every later meeting decided it again.
 - **`SimpliPyEngine.number_form`.** The form `prettify` writes a number in at a digit budget:
   `'exact'` (exactly, as one number), `'pi'` (with pi factored out), `'sum'` (a short exact sum)
   or `'float'`. The number stands on its own at a place, `'coefficient'`, `'alone'` or

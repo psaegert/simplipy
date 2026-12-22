@@ -1007,9 +1007,12 @@ once, read then as a fitted constant).
 The count is a function of the input, the engine (its rules and mode) and the code alone: never of
 time or of the machine, and never of what a cache holds. A default call reads and writes none of
 the certificate verdicts an engine or a thread keeps across calls, charges a ground reading at
-every access whether its thread's memo holds the reading or not, and keeps no verdict a spent meter
-cut short; its per-call memos stay, their contents a function of the call so far. A debug build's
-own consistency checks run with the meter held still, so both builds meter a call alike.
+every access whether its thread's memo holds the reading or not, and answers no question with a
+verdict a spent meter cut short once the meter is no longer spent where it was cut short: the
+meter stays spent until the search ends, as the units spent only grow, and a verdict cut short
+in the search is decided afresh after it. Its per-call memos stay, their contents a function of
+the call so far. A debug build's own consistency checks run with the meter held still, so both
+builds meter a call alike.
 `effort=UNBOUNDED` (`math.inf`) runs without the meter; `effort=k` caps the search's descents and
 reads no meter. The library's own checks (the mine's gates, verification, the promotion refund,
 the monitor, dominance) search unbounded, and the miner never reaches the default.
