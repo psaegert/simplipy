@@ -88,7 +88,7 @@ search. The shipped engines and their rules are 0.16.2's.
   against 2.67 s; their answers are as long as in 0.16.2. The law of 107 tokens takes 0.036 s
   against 0.029 s in `strict` and 0.059 s against 0.053 s in `permissive`.
 
-Five known limits of the 0.16 line remain in 0.16.3; the next minor release, 0.17, is to remove all five.
+Five known limits of the 0.16 line remain in 0.16.3. Removing them is planned for 0.17.
 
 - **Known limit: deeply nested input can overflow a thread's stack.** The reader and the engine walk
   an expression's tree recursively, and an expression nested deeper than the thread's stack holds
@@ -115,14 +115,17 @@ Five known limits of the 0.16 line remain in 0.16.3; the next minor release, 0.1
   `is_valid` of tagged products and sums nested in turn crashed from 736 levels on 1 MiB and not on
   2 MiB. Every thread Python starts gets at least 2,000,000 bytes on the platforms SimpliPy ships
   wheels for; a thread started with less (`threading.stack_size`), or one of a host that embeds
-  Python, can crash sooner. For deeply nested input, run the call in a thread with a larger stack
-  (`threading.stack_size`). 0.17 measures each expression's nesting before it walks it, refuses one
-  past its limits with a `ValueError`, and within them runs on any thread of at least 2,000,000
-  bytes.
+  Python, can crash sooner. A thread with a larger stack avoids the crash: call
+  `threading.stack_size(64 * 1024 * 1024)` before starting it. `x1 - sin(...)` takes about 7 KB of stack
+  per level, so the deepest one the input limit admits (4,091 levels) needs about 27 MiB: it crashed a
+  thread of 26 MiB and not one of 32 MiB, where the call was stopped after 25 minutes. In a thread of
+  64 MiB `simplify` finishes it at 1,400 levels in 36 s and at 2,000 levels in 95 s (CPU seconds, one
+  machine). Planned for 0.17: an expression's nesting is measured before it is walked, and one
+  nested too deeply is refused with a `ValueError`.
 - **Known limit: `as_code` and `as_callable` raise `SyntaxError` from 201 levels of nesting.** They
   compile the expression as one nested Python expression, and Python refuses more than 200 nested
   parentheses (`SyntaxError: too many nested parentheses`): `sin` nested 201 times (202 tokens) is
-  refused, 200 times compiles. 0.17 compiles every expression within its nesting limits.
+  refused, 200 times compiles.
 - **Known limit: a display is not always its own display.** The 0.16 line says that displaying a
   display gives it back (`prettify(prettify(x)) == prettify(x)`), at every precision. Where a
   function of numbers alone is written with a number the display shortened, reading the display
@@ -131,12 +134,12 @@ Five known limits of the 0.16 line remain in 0.16.3; the next minor release, 0.1
   `0.00159*x1`. It can happen at the default `precision=None` too: `asin(1.234e-17)*x1 +
   3.141592653589793*x1` displays as `pi*x1 + x1*asin(1.234e-17)`, and that display as
   `1.234e-17*x1 + pi*x1`. Of 87,916 displays on five fuzzed and constructed sets, 239 are of these
-  kinds (231 at a precision, 8 at `precision=None`); 0.17 displays each of them as its own display.
+  kinds (231 at a precision, 8 at `precision=None`).
 - **Known limit: `prettify` at `digits=1, precision=1` can take seconds on a sum of tiny powers.**
   `prettify(x, digits=1, precision=1)` of `1/1e4000^1 + 1/1e4000^2 + ... + 1/1e4000^24`, alone or
   as an exponent (`x1^(...)`), takes 4.5 s, and with 16 terms 1.0 s, as in 0.16.2 (4.6 s and
   1.0 s; one machine, the first call). It takes both settings: on the same machine the sum of 24
-  terms takes 0.32 s at `precision=1` alone and 0.09 s at the defaults. 0.17 removes it.
+  terms takes 0.32 s at `precision=1` alone and 0.09 s at the defaults.
 - **Known limit: an answer can cost more than its input.** The guide promises
   `complexity(simplify(e, mode=m), mode=m) <= complexity(e, mode=m)`. A decimal that equals a named
   constant to float64's precision (`3.141592653589793`, `1.4142135623730951`) is answered as that
