@@ -82,7 +82,7 @@ search. The shipped engines and their rules are 0.16.2's.
   machine; it varies by about 1.5 % between runs). Large inputs finish sooner: the 12 Friedman
   functions take 0.68 to 0.87 times as long.
 
-Three known limits of the 0.16 line remain in 0.16.3; 0.17 removes all three.
+Four known limits of the 0.16 line remain in 0.16.3; 0.17 removes all four.
 
 - **Known limit: deeply nested input can overflow a thread's stack.** The reader and the engine walk
   an expression's tree recursively, and an expression nested deeper than the thread's stack holds
@@ -121,6 +121,11 @@ Three known limits of the 0.16 line remain in 0.16.3; 0.17 removes all three.
   3.141592653589793*x1` displays as `pi*x1 + x1*asin(1.234e-17)`, and that display as
   `1.234e-17*x1 + pi*x1`. Of 87,916 displays on five fuzzed and constructed sets, 239 are of these
   kinds (231 at a precision, 8 at `precision=None`); 0.17 displays each of them as its own display.
+- **Known limit: `prettify` at `digits=1, precision=1` can take seconds on a sum of tiny powers.**
+  `prettify(x, digits=1, precision=1)` of `1/1e4000^1 + 1/1e4000^2 + ... + 1/1e4000^24`, alone or
+  as an exponent (`x1^(...)`), takes 4.5 s, and with 16 terms 1.0 s, as in 0.16.2 (4.6 s and
+  1.0 s; one machine, the first call). It takes both settings: on the same machine the sum of 24
+  terms takes 0.32 s at `precision=1` alone and 0.09 s at the defaults. 0.17 removes it.
 
 ## 0.16.2 (2026-12-13)
 
