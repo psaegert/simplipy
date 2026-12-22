@@ -82,7 +82,7 @@ search. The shipped engines and their rules are 0.16.2's.
   machine; it varies by about 1.5 % between runs). Large inputs finish sooner: the 12 Friedman
   functions take 0.68 to 0.87 times as long.
 
-Two known limits of the 0.16 line remain in 0.16.3; 0.17 removes both.
+Three known limits of the 0.16 line remain in 0.16.3; 0.17 removes all three.
 
 - **Known limit: deeply nested input can overflow a thread's stack.** The reader and the engine walk
   an expression's tree recursively, and an expression nested deeper than the thread's stack holds
@@ -112,6 +112,15 @@ Two known limits of the 0.16 line remain in 0.16.3; 0.17 removes both.
   compile the expression as one nested Python expression, and Python refuses more than 200 nested
   parentheses (`SyntaxError: too many nested parentheses`): `sin` nested 201 times (202 tokens) is
   refused, 200 times compiles. 0.17 compiles every expression within its nesting limits.
+- **Known limit: a display is not always its own display.** The 0.16 line says that displaying a
+  display gives it back (`prettify(prettify(x)) == prettify(x)`), at every precision. Where a
+  function of numbers alone is written with a number the display shortened, reading the display
+  folds the function into one number: at `digits=1, precision=3`,
+  `sin(3.141592653589793 + 1.234e-17)*x1` displays as `x1*sin(3.14)`, and that display as
+  `0.00159*x1`. It can happen at the default `precision=None` too: `asin(1.234e-17)*x1 +
+  3.141592653589793*x1` displays as `pi*x1 + x1*asin(1.234e-17)`, and that display as
+  `1.234e-17*x1 + pi*x1`. Of 87,916 displays on five fuzzed and constructed sets, 239 are of these
+  kinds (231 at a precision, 8 at `precision=None`); 0.17 displays each of them as its own display.
 
 ## 0.16.2 (2026-12-13)
 
